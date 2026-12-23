@@ -38,7 +38,7 @@ A daily job sets these from the real checks and real merges. Do not set them by 
 | `alignment:ci-fix-needed` | A check failed, or it conflicts with its own base: `main`, the integration line or another branch | Repair it before starting anything else |
 | `alignment:stack-blocked` | A draft | Finish it, or mark it ready once its checks pass |
 | | Based on another pull request's branch, or contains another open one | Land that one first. A `repair/<number>` is the exception: it goes into the branch it repairs first |
-| `alignment:founder-gate` | Touches a locked path. Can stand beside another label | Wait for the founder |
+| `alignment:founder-gate` | Touches a locked path, or merging it would change one. Can stand beside another label | Wait for the founder |
 
 No state label means its checks have not finished, or none have run. Wait; there is nothing to repair yet.
 
@@ -47,7 +47,7 @@ In the other three repositories the daily job can write labels only after the fo
 ## Who merges
 
 - **Into `main`:** the founder.
-- **Into the integration line:** the integrator named on [#196](https://github.com/dababiyoda/uniimente-kernel/pull/196). Three things first: a clean merge, passing tests on the merged result, and a review by someone who did not write the change. The pull request names that reviewer and links the findings. This is existing practice; the founder's recorded permission covers `.github/` only.
+- **Into the integration line:** the integrator named on [#196](https://github.com/dababiyoda/uniimente-kernel/pull/196). Three things first: a clean merge, passing tests on the merged result, and a review by someone who did not write the change. The pull request names that reviewer and links the findings. That the integrator merges here is existing practice; the outside review is now required. The founder's recorded permission covers `.github/` only.
 - **A `.github/` change into the line:** the integrator may merge it too (founder, 2026-12-23), under the [collaboration protocol](../RECURSIVE_COLLABORATION_PROTOCOL.md). On top of the three things above, the pull request links its deliberation record: five roles, alternatives, exactly two passes, dissent, rollback. One record may cover several small edits if it names each.
 - **Still the founder's, on every branch:** every other locked path. Also any change that removes or weakens a check, gives a workflow more permissions or a secret, or lets pull-request code run with a token that can write. A check is weakened when it can pass where it failed before, even if it still runs: a job, step, test path or gate that no longer runs, `continue-on-error`, `|| true`, a lower threshold, a narrower test selection. If the author and the reviewer disagree, the founder decides.
 - **After the founder merges something into `main`,** the integrator merges `main` into the line and regenerates `docs/CATALOG.md`, so both carry the same rules.
@@ -59,7 +59,7 @@ The reasons and the dissent are in [the decision record](deliberation-line-merge
 - **`dababiyoda`** is the founder's. Almost every agent session works through it today, so GitHub cannot tell those agents from the founder.
 - **`Artificial-Egregore-Uniimente`** is the egregore's own (founder, 2026-12-23). It contributes, and it proposes changes, including to the egregore itself. It does not approve or merge its own work. Any wider access is a separate founder decision.
 
-These rules rely on everyone keeping them. GitHub does not enforce them: CODEOWNERS only asks for a review, and both accounts could merge into `main` today.
+GitHub enforces part of this (read on 2026-12-23): no branch can be deleted, `main` and the integration line cannot be force-pushed, and `main` changes only through a pull request. It does not enforce who merges. CODEOWNERS only asks for a review, and both accounts could merge into `main` today. That part relies on everyone keeping it.
 
 ## Only the founder
 

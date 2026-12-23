@@ -49,7 +49,7 @@ REPOS = (HOME, "DALEOBANKS", "WealthMachineIntelligence", "RAILSCOUT")
 # Where a repository's work is put together before main. The Kernel's reaches main through a chain of drafts.
 LINES = {HOME: "claude/greg-full-machine-completion-whgiee"}
 PREFIX = "alignment:"
-LABELS = {
+LABELS = {              # the founder's words of 2026-12-23; the SOP says what each means in detail
     "green-ready": ("0e8a16", "CI passing, non-authority paths, ready for merge review."),
     "ci-fix-needed": ("d93f0b", "CI failing or merge conflict with `main`."),
     "stack-blocked": ("fbca04", "Stacked on unmerged branch, draft, or overlapping duplicate cluster."),
@@ -80,8 +80,9 @@ def founder_paths(text: str) -> tuple[str, ...]:
 
 
 def touches_protected_paths(files: list[str], locked: tuple[str, ...]) -> bool:
-    # In any letter case: on a Mac, Constitution/x.ucl lands on constitution/x.ucl.
-    return any(f == p or (p.endswith("/") and f.startswith(p))
+    # In any letter case: on a Mac, Constitution/x.ucl lands on constitution/x.ucl. With the slash, a file or a link
+    # that takes the place of a locked folder counts too.
+    return any(f == p or (p.endswith("/") and f"{f}/".startswith(p))
                for f in map(str.casefold, files) for p in map(str.casefold, locked))
 
 
@@ -229,6 +230,8 @@ def read_ci(hub: GitHub, repo: str, sha: str) -> tuple[str, list[str]]:
         return state, failing
     runs = hub.pages(f"{repo}/actions/runs?head_sha={sha}", "workflow_runs")
     listed = {run["id"] for run in runs} | {0}
+    # A pull request from a fork can stand on the same commit. Its runs wait for approval and say nothing about ours.
+    runs = [run for run in runs if (run["head_repository"] or {}).get("full_name") == f"{hub.owner}/{repo}"] or runs
     runs += [hub.call("GET", f"{repo}/actions/runs/{n}")            # GitHub's list of runs can lag behind its checks
              for n in sorted({run_id(check) for check in checks} - listed)]
     files = {run["id"]: run["path"].split("@")[0].split("/")[-1] for run in runs}
@@ -268,6 +271,8 @@ def merge(clone: Path, ours: str, theirs: str) -> tuple[list[str], list[str]]:
     code, out, err = try_git(clone, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours, theirs)
     if code in (0, 1) and out:  # git also exits 1, with nothing on stdout, when a commit is missing
         tree, *clash = out.split("\0")[:-1]
+        if code and not clash:      # git gives up without naming a file, for example when a folder was split in two
+            clash = ["(git names no file)"]
         return clash, git(clone, "diff", "--name-only", "--no-renames", "-z", ours, tree).split("\0")[:-1]
     if "unrelated histories" in err:
         return ["(no shared history)"], []

@@ -56,14 +56,22 @@ plan() { # what it does, method, path, JSON
   echo "   - $1: to do"
 }
 
-ruleset() { # repository, name, branch, rules
-  local have
+ruleset() { # repository, name, branch, what GitHub calls that branch in a ruleset, the kinds of rule, the rules
+  local have now kind missing=
+  now=$(read_all "$1/rules/branches/$3?per_page=100" '.[].type')      # from every ruleset that is on, whatever its name
+  for kind in $5; do
+    [[ "$nl$now$nl" == *"$nl$kind$nl"* ]] || missing="$missing $kind"
+  done
+  if [[ -z $missing ]]; then
+    echo "   - $1: already there"
+    return
+  fi
+  echo "   - $1: missing on $3:$missing"
   have=$(read_all "$1/rulesets?per_page=100" '.[] | .name + " is " + .enforcement')
   case "$nl$have$nl" in
-    *"$nl$2 is active$nl"*) echo "   - $1: already there" ;;
-    *"$nl$2 is "*) echo "   - $1: already there but switched off. Turn it on in Settings > Rules > Rulesets." ;;
+    *"$nl$2 is "*) echo "   - $1: LOOK BY HAND: \"$2\" exists without them. See Settings > Rules > Rulesets." ;;
     *) plan "$1: add the ruleset \"$2\"" POST "$1/rulesets" "{\"name\":\"$2\",\"target\":\"branch\",
-      \"enforcement\":\"active\",\"conditions\":{\"ref_name\":{\"include\":[\"$3\"],\"exclude\":[]}},\"rules\":[$4]}" ;;
+      \"enforcement\":\"active\",\"conditions\":{\"ref_name\":{\"include\":[\"$4\"],\"exclude\":[]}},\"rules\":[$6]}" ;;
   esac
 }
 
@@ -74,7 +82,10 @@ me=$(gh api user --jq '.login + " " + (.id | tostring)') ||
 [[ ${me% *} == "$owner" ]] || stop "signed in as ${me% *}, not $owner. Nothing was changed."
 
 # Read from main, so an SOP that is not approved yet, or an old copy, is never posted as the rules.
-[[ $(git hash-object "$sop") == "$(read_all "$kernel/contents/docs/collaboration/GITHUB_DEV_TEAM_SOP.md?ref=main" .sha)" ]] ||
+here=$(git hash-object "$sop") || stop "git does not work here. Nothing was changed."
+there=$(gh api "repos/$owner/$kernel/contents/docs/collaboration/GITHUB_DEV_TEAM_SOP.md?ref=main" --jq .sha) ||
+  stop "could not read the SOP on main. If #556 is not merged yet, merge it first. Nothing was changed."
+[[ $here == "$there" ]] ||
   stop "the SOP here is not the one on main. Run this from an up-to-date checkout of main. Nothing was changed."
 
 keep='{"type":"deletion"},{"type":"non_fast_forward"}'
@@ -87,17 +98,18 @@ pull='{"type":"pull_request","parameters":{"required_approving_review_count":0,"
 echo "1. main in the three other repositories"
 echo "   What it means: main changes only through a pull request. No force push, no deletion. This holds for everyone,"
 echo "   you included. No approval is needed, so you can still merge your own pull requests."
-echo "   To undo: in each repository, Settings > Rules > Rulesets > \"Protect main\" > delete it."
+echo "   To undo: in each repository, Settings > Rules > Rulesets > \"Protect main\" > delete it. A ruleset with another"
+echo "   name does not come from this script, and it does not change one."
 echo "   ($kernel's main has had such a ruleset since before this script.)"
 for repo in DALEOBANKS WealthMachineIntelligence RAILSCOUT; do
-  ruleset "$repo" "Protect main" "~DEFAULT_BRANCH" "$keep,$pull"
+  ruleset "$repo" "Protect main" main "~DEFAULT_BRANCH" "deletion non_fast_forward pull_request" "$keep,$pull"
 done
 
 echo
 echo "2. The integration line, $line"
 echo "   What it means: nobody can force-push or delete it, you included. Normal pushes and merges still work."
 echo "   To undo: $kernel, Settings > Rules > Rulesets > \"Protect the integration line\" > delete it."
-ruleset "$kernel" "Protect the integration line" "refs/heads/$line" "$keep"
+ruleset "$kernel" "Protect the integration line" "$line" "refs/heads/$line" "deletion non_fast_forward" "$keep"
 
 echo
 echo "3. The environment production-founder-gate in all four repositories"
@@ -140,7 +152,8 @@ case $found/$nl$branches$nl in
     '{"name":"main","type":"branch"}' ;;
 esac
 others=$(grep -vx main <<<"$branches" | paste -sd ' ' -) || true
-[[ -z $others ]] || echo "   - REMOVE BY HAND, before you save a token there: these can use it too: $others"
+open="Before you save a token in alignment-labels, remove these branches from it by hand: $others"
+[[ -z $others ]] || echo "   - $open"
 [[ $found != *required_reviewers* ]] ||
   echo "   - It asks for a reviewer, so the daily job waits for one. Remove that in Settings > Environments."
 
@@ -166,6 +179,7 @@ if [[ $pinned == true ]]; then echo "   - already pinned"; else echo "   - $kern
 echo
 if [[ $n == 0 && -z $post && $pinned == true ]]; then
   echo "Everything is in place. Nothing was changed."
+  [[ -z $others ]] || echo "$open"
   exit 0
 elif [[ -z $apply ]]; then
   echo "Nothing was changed. Add --apply to make the changes marked \"to do\"."
@@ -197,3 +211,4 @@ if [[ $pinned != true ]] && ! gh issue pin 554 --repo "$owner/$kernel"; then
   exit 0
 fi
 echo "Everything is done."
+[[ -z $others ]] || echo "$open"

@@ -52,7 +52,8 @@ def test_codeowners_locks_the_six_paths_the_founder_named_and_the_three_that_enf
 @pytest.mark.parametrize("path, locked", [
     ("constitution/constitution.ucl", True), ("policy/consequence_gate.py", True), ("AGENTS.md", True),
     (".github/workflows/x.yml", True), ("policy/other.py", False), ("docs/AGENTS.md", False), ("AGENTS.md.bak", False),
-    ("greg/authority/x.py", False), ("Constitution/c.ucl", True), ("agents.md", True)])
+    ("greg/authority/x.py", False), ("Constitution/c.ucl", True), ("agents.md", True),
+    ("constitution", True), ("AUTHORITY", True), ("constitutional", False)])
 def test_locked_paths_match_from_the_root_only(path, locked):
     assert engine.touches_protected_paths([path], LOCKED) is locked
 
@@ -353,14 +354,15 @@ class GitHubDouble:
         if sha in its["heads"].values():
             subprocess.run(["git", "-C", str(self.folder / repo), "update-ref", f"refs/pull/{number}/head", sha], check=True)
         if ci:
-            self.run(repo, sha, CI.get(repo, "ci.yml"), ci)
+            self.run(repo, sha, CI.get(repo, "ci.yml"), ci, owner="someone" if fork else "o")
 
-    def run(self, repo, sha, file, conclusion="success", jobs=("tests",), event="pull_request"):
+    def run(self, repo, sha, file, conclusion="success", jobs=("tests",), event="pull_request", owner="o"):
         """One workflow run and its checks. A run that has not begun has none."""
         its = self.repos[repo]
         number = 1000 + len(its["runs"]) + len(self.repos) * 10000
         status = "completed" if conclusion else "queued"
         its["runs"].append({"id": number, "path": f".github/workflows/{file}", "event": event, "head_sha": sha,
+                            "head_repository": {"full_name": f"{owner}/{repo}"},
                             "status": status, "conclusion": conclusion})
         for job in jobs:
             have = its["checks"].setdefault(sha, [])
@@ -534,6 +536,16 @@ def test_the_line_list_leaves_out_a_merge_that_brings_a_locked_change_from_the_b
     assert github.labels(KERNEL) == {4: ["founder-gate"], **{n: ["stack-blocked"] for n in (1, 2, 3, 5)}}
 
 
+def test_a_merge_that_git_refuses_without_naming_a_file_is_a_conflict(github):
+    """main split a folder in two, and the pull request adds a file to the old one. git cannot say where it belongs."""
+    text = {n: "".join(f"{n}{row}\n" for row in range(30)) for n in range(4)}
+    github.add(KERNEL, [("start", None, {f"d/f{n}": text[n] for n in text}), ("x", "start", {"d/new": "1\n"}),
+                        ("main", "start", {**{f"d/f{n}": None for n in text}, **{f"{'e' if n < 2 else 'f'}/f{n}": text[n] for n in text}})])
+    github.pr(KERNEL, 1, "x")
+    assert go(*WRITE) == 0
+    assert github.labels(KERNEL)[1] == ["ci-fix-needed"]
+
+
 def test_a_conflict_counts_with_the_branch_that_the_merge_goes_into_and_no_other(github):
     """The line changed a.txt and main changed b.txt. The label asks about the pull request's own base, the list about
     the line."""
@@ -653,6 +665,24 @@ def test_a_run_that_the_list_does_not_show_yet_is_asked_for_by_its_number(github
     github.pr(KERNEL, 1, "x", ci=None)
     github.lag.add(github.run(KERNEL, github.repos[KERNEL]["heads"]["x"], "canonical-ci.yml"))
     assert engine.read_ci(engine.GitHub("o", "t"), KERNEL, github.repos[KERNEL]["heads"]["x"]) == ("passing", [])
+
+
+def test_a_run_of_a_fork_on_the_same_commit_says_nothing_about_ours(github):
+    small_kernel(github)
+    sha = github.repos[KERNEL]["heads"]["x"]
+    github.run(KERNEL, sha, "canonical-ci.yml", "action_required", jobs=(), owner="someone")
+    assert engine.read_ci(engine.GitHub("o", "t"), KERNEL, sha) == ("passing", [])
+    github.repos[KERNEL]["runs"][-1]["head_repository"] = None              # a fork that was deleted
+    assert engine.read_ci(engine.GitHub("o", "t"), KERNEL, sha) == ("passing", [])
+
+
+def test_a_pull_request_from_a_fork_is_judged_by_its_own_runs(github):
+    small_kernel(github, ("good", "main", {"z.py": "1\n"}), ("bad", "main", {"z.py": "2\n"}))
+    github.pr(KERNEL, 3, "good", fork=True)
+    github.pr(KERNEL, 4, "bad", fork=True, ci="failure")
+    heads, hub = github.repos[KERNEL]["heads"], engine.GitHub("o", "t")
+    assert engine.read_ci(hub, KERNEL, heads["good"]) == ("passing", [])
+    assert engine.read_ci(hub, KERNEL, heads["bad"]) == ("failing", ["tests"])
 
 
 def test_a_job_that_failed_in_a_run_still_going_is_not_hidden_by_its_namesake(github):
@@ -1084,6 +1114,10 @@ elif bare == "graphql":
     answer = {"data": {"repository": {"issue": {"isPinned": state["pinned"]}}}}
 elif len(where) == 3:
     answer = {"node_id": "R_1", "owner": {"id": 7}}
+elif where[3] == "rules":
+    branch = "/".join(where[5:])
+    answer = [rule for r in state["rulesets"].get(repo, []) if r["enforcement"] == "active" for rule in r.get("rules", [])
+              if {"~ALL", "refs/heads/" + branch, *(["~DEFAULT_BRANCH"] if branch == "main" else [])} & set(r["conditions"]["ref_name"]["include"])]
 elif where[3] == "rulesets":
     have = state["rulesets"].setdefault(repo, [])
     if write:
@@ -1230,7 +1264,7 @@ def test_the_founder_script_stops_with_nothing_changed_when_a_reading_fails(foun
     founder.state["environments"] = {KERNEL: {"alignment-labels": {
         "deployment_branch_policy": {"custom_branch_policies": True}, "protection_rules": [{"type": "branch_policy"}], "branches": []}}}
     readings = len([row for row in founder.run().log if row["kind"] == "read"])
-    assert readings == 15
+    assert readings == 19
     for number in range(1, readings + 1):
         founder.run("--apply", read=number)
         assert founder.code == 1 and founder.writes == [] and "Nothing was changed." in founder.said, number
@@ -1239,9 +1273,12 @@ def test_the_founder_script_stops_with_nothing_changed_when_a_reading_fails(foun
 def test_the_founder_script_reads_lists_to_the_end(founder):
     founder.state["discussions"] = [{"title": f"Talk {n}"} for n in range(150)] + [{"title": "Dev-Team SOP: read this before any work"}]
     founder.state["rulesets"]["RAILSCOUT"] = [{"name": f"Rule {n}", "enforcement": "active"} for n in range(150)] + [
-        {"name": "Protect main", "enforcement": "active"}]
+        in_force("By hand", "~DEFAULT_BRANCH", "deletion", "non_fast_forward", "pull_request")]
+    founder.state["rulesets"]["DALEOBANKS"] = [{"name": f"Rule {n}", "enforcement": "active"} for n in range(150)] + [
+        {"name": "Protect main", "enforcement": "disabled"}]
     assert founder.run("--apply").code == 0
     assert len(founder.state["discussions"]) == 151 and len(founder.state["rulesets"]["RAILSCOUT"]) == 151
+    assert len(founder.state["rulesets"]["DALEOBANKS"]) == 151
 
 
 def test_the_founder_script_does_not_take_half_a_list_for_the_whole(founder):
@@ -1282,7 +1319,7 @@ def test_settings_the_founder_already_made_are_left_as_they_are(founder):
     founder.run("--apply")
     assert founder.code == 0 and founder.state["environments"][KERNEL] == {"production-founder-gate": mine, "alignment-labels": mine}
     assert founder.state["rulesets"]["DALEOBANKS"] == [{"name": "Protect main", "enforcement": "disabled"}]
-    for told in ("switched off", "without a reviewer", "Limit it by hand"):
+    for told in ("LOOK BY HAND", "without a reviewer", "Limit it by hand"):
         assert told in founder.said, told
 
 
@@ -1290,14 +1327,16 @@ def test_settings_the_founder_already_made_are_left_as_they_are(founder):
     (None, [], [], ["main"]),                                               # GitHub made it because the workflow names it
     ({"custom_branch_policies": True}, [{"type": "branch_policy"}], [], ["main"]),
     ({"custom_branch_policies": True}, [{"type": "branch_policy"}], ["dev"], ["dev", "main"]),
-    ({"custom_branch_policies": True}, [{"type": "branch_policy"}], ["dev", "main"], ["dev", "main"])])
+    ({"custom_branch_policies": True}, [{"type": "branch_policy"}], ["dev", "main"], ["dev", "main"])],
+    ids=["made by GitHub", "listed, empty", "listed, another", "listed, both"])
 def test_the_label_environment_always_ends_open_to_main(founder, policy, rules, branches, after):
     founder.state["environments"] = {KERNEL: {"alignment-labels": {"deployment_branch_policy": policy, "protection_rules": rules, "branches": branches}}}
     founder.run("--apply")
     its = founder.state["environments"][KERNEL]["alignment-labels"]
     assert founder.code == 0 and its["branches"] == after and its["deployment_branch_policy"]["custom_branch_policies"] is True
-    warned = [row for row in founder.said.splitlines() if "REMOVE BY HAND" in row]
-    assert [row.rsplit(": ", 1)[1] for row in warned] == (["dev"] if "dev" in branches else [])
+    warned = [row.rsplit(": ", 1)[1] for row in founder.said.splitlines() if "remove these branches" in row]
+    assert warned == (["dev"] * 2 if "dev" in branches else [])                 # in its place, and again as the last line
+    assert founder.run().said.splitlines()[-1].endswith(": dev") == ("dev" in branches)
 
 
 def test_a_reviewer_on_the_label_environment_is_said_because_the_daily_job_would_wait(founder):
@@ -1312,7 +1351,49 @@ def test_a_reviewer_on_the_label_environment_is_said_because_the_daily_job_would
 def test_only_the_sop_that_is_on_main_is_posted(founder, on_main, args):
     founder.state["sop"] = on_main
     founder.run(*args)
-    assert founder.code == 1 and founder.writes == [] and "not the one on main" in founder.said
+    assert founder.code == 1 and founder.writes == []
+    assert ("merge it first" if on_main is None else "not the one on main") in founder.said
+    assert founder.said.count("Stopped:") == 1
+
+
+def test_without_a_working_git_nothing_is_compared_and_nothing_is_changed(founder):
+    """Two readings that both fail are equal: both are empty."""
+    (founder.folder / "git").write_text("#!/bin/sh\nexit 1\n")
+    (founder.folder / "git").chmod(0o755)
+    for sop in (None, "0" * 40):
+        founder.state["sop"] = sop
+        founder.run("--apply")
+        assert founder.code == 1 and founder.writes == [] and "git does not work" in founder.said
+
+
+def in_force(name, branch, *kinds):
+    return {"name": name, "enforcement": "active", "conditions": {"ref_name": {"include": [branch], "exclude": []}},
+            "rules": [{"type": kind} for kind in kinds]}
+
+
+def test_rules_that_are_in_force_under_another_name_are_not_added_again(founder):
+    """As GitHub was on 2026-12-23 at 20:50 UTC: the same rules, made by hand, with other names."""
+    everywhere = in_force("Developmental inheritance - block branch deletion", "~ALL", "deletion")
+    for repo in REST:
+        founder.state["rulesets"][repo] = [everywhere, in_force("Protect main trunk", "~DEFAULT_BRANCH", "deletion", "non_fast_forward", "pull_request")]
+    founder.state["rulesets"][KERNEL] += [everywhere, in_force("Protect integration lines from force-push", f"refs/heads/{LINE}", "deletion", "non_fast_forward")]
+    before = json.dumps(founder.state["rulesets"])
+    founder.run("--apply")
+    assert founder.code == 0 and json.dumps(founder.state["rulesets"]) == before
+    assert not [row for row in founder.writes if row["path"].endswith("/rulesets")]
+
+
+def test_a_rule_that_is_missing_from_the_ones_in_force_is_named_and_added(founder):
+    founder.state["rulesets"]["RAILSCOUT"] = [in_force("Half", "~DEFAULT_BRANCH", "deletion", "pull_request")]
+    founder.run("--apply")
+    assert founder.code == 0 and "RAILSCOUT: missing on main: non_fast_forward" in founder.said
+    assert [r["name"] for r in founder.state["rulesets"]["RAILSCOUT"]] == ["Half", "Protect main"]
+
+
+def test_a_branch_whose_name_only_holds_the_word_main_is_named_too(founder):
+    founder.state["environments"] = {KERNEL: {"alignment-labels": {"deployment_branch_policy": {"custom_branch_policies": True},
+                                     "protection_rules": [{"type": "branch_policy"}], "branches": ["claude/maintenance", "main"]}}}
+    assert founder.run().said.splitlines()[-1].endswith(": claude/maintenance") or "by hand: claude/maintenance" in founder.said
 
 
 def test_the_founder_script_can_be_started_directly():

@@ -18,11 +18,11 @@ and a mandatory expiry).
 """
 from __future__ import annotations
 
-import hashlib
-import json
 import uuid
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone, timedelta
+
+from provenance.digests import sha256_json
 
 NAMESPACE = "spiffe://uniimente.internal"
 
@@ -37,11 +37,7 @@ _FOLDED_GENESIS = "sha256:" + "0" * 64
 
 
 def _fold_head(previous: str, passport_id: str, expires_at: str) -> str:
-    raw = json.dumps(
-        {"expires_at": expires_at, "passport_id": passport_id, "prev": previous},
-        sort_keys=True, separators=(",", ":"),
-    ).encode()
-    return "sha256:" + hashlib.sha256(raw).hexdigest()
+    return sha256_json({"expires_at": expires_at, "passport_id": passport_id, "prev": previous})
 
 
 class PassportError(ValueError):

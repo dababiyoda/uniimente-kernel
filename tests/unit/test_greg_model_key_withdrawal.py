@@ -8,7 +8,6 @@ Stub SDK clients and synthetic keys: nothing leaves this machine.
 from __future__ import annotations
 
 import json
-import subprocess
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -16,7 +15,7 @@ import pytest
 
 from greg import model_child, models
 from greg.body import Body, Layout
-from greg.capabilities import SecretBroker
+from greg.capabilities import CapabilityError, SecretBroker
 from tests.greg_fixtures import make_body
 
 KEY, OTHER = "sk-synthetic-one", "sk-synthetic-two"
@@ -42,16 +41,11 @@ class HostStore:
 
     def __init__(self, monkeypatch, **items):
         self.items, self.lookups = items, 0
-        real = SecretBroker.inspect
 
-        def inspect(broker, name):
-            if name in broker._file():
-                return real(broker, name)
+        def lookup(broker, name):
             self.lookups += 1
-            if name not in self.items:
-                raise models.RouteError("unavailable")
-            return self.items[name]
-        monkeypatch.setattr(SecretBroker, "inspect", inspect)
+            return self.items.get(name)
+        monkeypatch.setattr(SecretBroker, "_host_copy", lookup)
 
 
 def _broker(tmp_path, **values):
@@ -177,3 +171,26 @@ def test_two_writers_never_bring_back_a_removed_credential_or_show_a_half_writte
     threads[1].join()
     assert broker.names() == ["mcp:login"] and broken == []
     assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_a_removed_handle_stays_removed_even_where_the_host_store_holds_an_older_copy(tmp_path, monkeypatch):
+    """The lookup falls through from the file to the host's store. A removal must not turn into the release of an
+    older copy, with the bounds the founder had set gone."""
+    HostStore(monkeypatch, **{"mcp:svc": "old-copy", "mcp:only-there": "host-only"})
+    seen = []
+    broker = SecretBroker(tmp_path / "secrets.json", audit=seen.append)
+    broker.put("mcp:svc", "new", hosts=["service.test"])
+    for handle in ("mcp:svc", "mcp:only-there"):
+        assert broker.remove(handle) and not broker.remove(handle)
+        with pytest.raises(CapabilityError, match="was removed at"):
+            broker.resolve(handle, declared=(handle,), hosts={"elsewhere.test"})
+        with pytest.raises(CapabilityError):
+            broker.inspect(handle)
+        assert broker.usable(handle, host_store=True) is None
+    assert broker.withdrawn() == ["mcp:only-there", "mcp:svc"] and broker.names() == []
+    assert [s["outcome"] for s in seen] == ["refused", "refused"] and "old-copy" not in json.dumps(seen)
+    broker.put("mcp:svc", "newer")                                   # storing a value is what brings a handle back
+    assert broker.resolve("mcp:svc", declared=("mcp:svc",)) == "newer"
+    assert broker.remove("mcp:only-there", use_host_copy=True)       # or saying so
+    assert broker.resolve("mcp:only-there", declared=("mcp:only-there",)) == "host-only"
+    assert not broker.remove("mcp:never-stored") and broker.withdrawn() == []

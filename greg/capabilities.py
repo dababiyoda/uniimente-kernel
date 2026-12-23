@@ -268,16 +268,29 @@ class SecretBroker:
                 bounds[name] = bound
             self._write({**data, name: value, **({self.BOUNDS: bounds} if bounds else {})})
 
-    def remove(self, name: str) -> bool:
+    def remove(self, name: str, *, use_host_copy: bool = False) -> bool:
+        """Withdraw a handle. The host's own store may hold an older copy, which the lookup would fall through to with
+        the handle's bounds gone, so the withdrawal is kept until a value is stored again. ``use_host_copy``: the
+        founder means that copy to be used from now on."""
+        if name == self.BOUNDS:
+            return False
         with self._writing():
             data = self._file()
-            if name not in data or name == self.BOUNDS:
-                return False
-            del data[name]
             bounds = data.pop(self.BOUNDS, {})
-            bounds.pop(name, None)
-            self._write({**data, **({self.BOUNDS: bounds} if bounds else {})})
-            return True
+            stored, prior = data.pop(name, None) is not None, bounds.pop(name, {})
+            if use_host_copy:
+                changed = stored or "withdrawn" in prior
+            else:
+                changed = stored or ("withdrawn" not in prior and self._host_copy(name) is not None)
+                if changed or "withdrawn" in prior:
+                    bounds[name] = {"withdrawn": prior.get("withdrawn") or datetime.now(timezone.utc).isoformat()}
+            if changed:
+                self._write({**data, **({self.BOUNDS: bounds} if bounds else {})})
+            return changed
+
+    def withdrawn(self) -> list[str]:
+        """Handles the founder removed and has not stored again: refused even where the host's store has a copy."""
+        return sorted(n for n, b in self._file().get(self.BOUNDS, {}).items() if "withdrawn" in b)
 
     def names(self) -> list[str]:
         return sorted(set(self._file()) - {self.BOUNDS})
@@ -291,8 +304,9 @@ class SecretBroker:
         keeps a value (a model route keeps its key) compares this to see that it must stop using it. The file only,
         unless ``host_store``: that also asks the host's own store, a process each time."""
         data = self._file()
-        value, expires = data.get(name), data.get(self.BOUNDS, {}).get(name, {}).get("expires_at")
-        if name == self.BOUNDS or (expires and _expiry(expires) <= datetime.now(timezone.utc)):
+        value, bound = data.get(name), data.get(self.BOUNDS, {}).get(name, {})
+        expires = bound.get("expires_at")
+        if name == self.BOUNDS or "withdrawn" in bound or (expires and _expiry(expires) <= datetime.now(timezone.utc)):
             return None
         if value is None and host_store:
             try:
@@ -313,13 +327,20 @@ class SecretBroker:
         data = self._file()
         if name in data and name != self.BOUNDS:
             return data[name]
+        value = None if "withdrawn" in data.get(self.BOUNDS, {}).get(name, {}) else self._host_copy(name)
+        if value is None:
+            raise CapabilityError(f"credential {name!r} unavailable")
+        return value
+
+    def _host_copy(self, name: str) -> str | None:
+        """The value in the host's own store, or None."""
         if sys.platform == "darwin" and Path("/usr/bin/security").exists():
             proc = subprocess.run(["/usr/bin/security", "find-generic-password", "-s",
                                    self.keychain_service, "-a", name, "-w"],
                                   capture_output=True, text=True, timeout=10)
             if proc.returncode == 0:
                 return proc.stdout.rstrip("\n")
-        raise CapabilityError(f"credential {name!r} unavailable")
+        return None
 
     def _record(self, outcome: str, name: str, hosts, use: dict | None, why: str | None = None) -> None:
         if self.audit is not None:
@@ -336,8 +357,11 @@ class SecretBroker:
         say, which a host-bound handle refuses. ``use``: who asks (capability, mission_id, target), for the record."""
         if name not in declared:
             self.refuse(name, f"credential {name!r} not declared by this capability", hosts=hosts, use=use)
-        value = self.inspect(name)                      # nothing stored: nothing was used, so nothing is recorded
         bound = self.bounds(name)
+        if "withdrawn" in bound:
+            self.refuse(name, f"credential {name!r} was removed at {bound['withdrawn']}; store a new one with "
+                              f"greg secret set {name}", hosts=hosts, use=use)
+        value = self.inspect(name)                      # nothing stored: nothing was used, so nothing is recorded
         if bound.get("expires_at") and _expiry(bound["expires_at"]) <= datetime.now(timezone.utc):
             self.refuse(name, f"credential {name!r} expired at {bound['expires_at']}; store a new one with "
                               f"greg secret set {name}", hosts=hosts, use=use)

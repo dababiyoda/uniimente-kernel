@@ -49,6 +49,8 @@ WITHDRAWAL_MUTANTS = [
     (BODY, "a running body never notices a host-stored key change", "if self.monotonic() >= self._host_keys_due:", "if False:"),
     (BODY, "the host's store is asked on every turn", "self._host_keys_due = now + max(HOST_KEYS_SECONDS, 60 * (now - began))",
      "self._host_keys_due = 0.0"),
+    (BROKER, "a removed handle falls through to the copy in the host's store",
+     '                    bounds[name] = {"withdrawn":', '                    _ = {"withdrawn":'),
     (BROKER, "two writers undo each other", "            fcntl.flock(fd, fcntl.LOCK_EX)\n", ""),
     (BROKER, "a reader sees a half-written store", "            os.replace(staged, self.path)\n",
      "            open(self.path, 'w').write(open(staged).read()); os.chmod(self.path, 0o600); os.unlink(staged)\n"),

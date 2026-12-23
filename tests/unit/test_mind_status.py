@@ -39,10 +39,13 @@ POSITIVE = ("DEFAULT_FOR_GEOMETRY", "NICHE_CAPABILITY")
 SIMULATED_WORLDS = {"basal_bandit", "basal_breaker", "basal_kalman", "basal_pid", "basal_hysteresis",
                     "basal_bayes_filter", "causal_backdoor", "collective_market", "mech_vcg", "collective_flock",
                     "control_mpc", "develop_repair", "pid_simopt", "collective_quorum", "collective_immune",
-                    "bayes_interval", "bootstrap_ci"}
-NATURAL = {"forecast_quantile", "forecast_seasonal_quantile"}   # recorded M4 series and their real continuations
+                    "bayes_interval", "bootstrap_ci", "simulation_causal_twin", "collective_immune_tolerance",
+                    "micro_hebbian_decay"}
+# recorded M4 and Uber/bank series and their real continuations
+NATURAL = {"forecast_quantile", "forecast_seasonal_quantile", "forecast_short_cycle_quantile",
+           "meta_workspace_arbitration"}
 MATHEMATICAL = {"flow_maxflow", "queue_erlang", "verify_modelcheck", "synth_cegis", "mc_importance", "game_minimax",
-                "dp_knapsack", "collective_aco", "info_experiment", "search_astar"}
+                "dp_knapsack", "collective_aco", "info_experiment", "search_astar", "probabilistic_program_exact"}
 # Organ payload parts the cortex route policy sends to each organ (cortex/routing.py::_route_parts).
 ORGAN_PAYLOAD = {"estimation_model": {}, "deterrence_model": {}, "sources": ["s"], "schedule_request": {},
                  "claim": {"type": "intervention"}}
@@ -515,8 +518,10 @@ def test_frontier_records_stay_frontier_and_the_descendant_is_never_claimed():
         assert row["label"] == "FRONTIER" and row["buildability_status"] == record["buildability_status"]
     descendants = [i for i, b in frontier.items() if b["buildability_status"] == "SCIENCE_FICTION_DESCENDANT"]
     assert descendants == ["substrate_independent_developmental_intelligence"]
+    # every reserved family without an executor is UNRESOLVED (none remain once each has one)
+    from greg.cognition.reserved import RESERVED_WITHOUT_EXECUTOR
     reserved = [r for r in rows.values() if r["kind"] == "reserved_cortex_family"]
-    assert reserved and all(r["label"] == "UNRESOLVED" for r in reserved)
+    assert len(reserved) == len(RESERVED_WITHOUT_EXECUTOR) and all(r["label"] == "UNRESOLVED" for r in reserved)
 
 
 def test_the_cli_prints_the_same_json_and_writes_nothing():

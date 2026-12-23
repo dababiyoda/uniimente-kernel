@@ -1488,6 +1488,67 @@
    },
    "version": "1.0.2"
   },
+  "collective_immune_tolerance": {
+   "code": {
+    "closure_members": {
+     "greg/cognition/genomes/contract.py::GenomeError": "sha256:52e14aeef5deb1d61a5fd29c49e9bf051c9858046e08335c95921a242cdcbf3e",
+     "greg/cognition/genomes/contract.py::answer": "sha256:d8785786fb45e388d25b584f19db70773f1d03897ffd4264c38ddc4e8d76abb7",
+     "greg/cognition/genomes/contract.py::bounded_int": "sha256:0dbf539071a00ce139a03a623c785be33860ddd71946075a7590473707c8bb42",
+     "greg/cognition/genomes/immune_tolerance.py::H0": "sha256:59c4819036551ad3eea1beb7a1bfcf4d2ff9151989ec1541ad977e202a3475f2",
+     "greg/cognition/genomes/immune_tolerance.py::H_MAX": "sha256:59c4819036551ad3eea1beb7a1bfcf4d2ff9151989ec1541ad977e202a3475f2",
+     "greg/cognition/genomes/immune_tolerance.py::H_MIN": "sha256:59c4819036551ad3eea1beb7a1bfcf4d2ff9151989ec1541ad977e202a3475f2",
+     "greg/cognition/genomes/immune_tolerance.py::LOWER": "sha256:eaf2ff602b06b9eab2dcde9b88f57378f0af25fc84728553620b1e6ffd4eddd8",
+     "greg/cognition/genomes/immune_tolerance.py::RAISE": "sha256:eaf2ff602b06b9eab2dcde9b88f57378f0af25fc84728553620b1e6ffd4eddd8",
+     "greg/cognition/genomes/immune_tolerance.py::RELEASE_WINDOW": "sha256:fe12fd934bef5f3f52fd3cecb3d6d64d8265c6c5ad58b4b5be6c37c12a7ad126",
+     "greg/cognition/genomes/immune_tolerance.py::SHIFT": "sha256:e1ce9115a737138898c6aaac04347eabd27dac5066062a53a4d34344e492ea2b",
+     "greg/cognition/genomes/immune_tolerance.py::WARMUP": "sha256:d9018d8e8a8f221cc9e0de13dbaf970a0baa0d72265102b96ddc5ecdec1091bf",
+     "greg/cognition/genomes/immune_tolerance.py::_llr": "sha256:0f68909d3826fbcdd7d3d864a0c6733f68e207fe2119d31b52611a9a8bd646b4",
+     "greg/cognition/genomes/immune_tolerance.py::_policy": "sha256:60b2f64bd4880c63d4b0788e7c6e2d22d3552040240ae292e4d78a693ef5024e",
+     "greg/cognition/genomes/immune_tolerance.py::parse": "sha256:ef854ab7eb2572633cd762fb777cd9460dab6d72c6cb5e1a2ec3a176cd2e6660",
+     "greg/cognition/genomes/immune_tolerance.py::solve": "sha256:617c93180f6e559749774ab06e10e719d72b217f18117e07710805108e6f7abf"
+    },
+    "closure_sha256": "sha256:fc42c07a61e56d5fcc7260f6fc2210ead820d368b5e51e3e1067391385e23ff3",
+    "function": "greg/cognition/genomes/immune_tolerance.py::solve"
+   },
+   "competitor": "fixed CUSUM (p0 from the first 50 steps, h = 5) with the same release rule, no tolerance learning (the precursor mechanism)",
+   "evidence": "docs/evidence/greg-genome-admission/2026-12-23-v14/results.json#genomes.collective_immune_tolerance",
+   "history": [
+    {
+     "run": "2026-12-23-v14",
+     "status": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.1"
+    }
+   ],
+   "median_seconds": 0.00271,
+   "status": "DEFAULT_FOR_GEOMETRY",
+   "subregions_vs_competitor": {
+    "benign_changes_1": {
+     "losses": 1,
+     "n": 5,
+     "p_better": 0.1875,
+     "p_worse": 0.96875,
+     "ties": 0,
+     "wins": 4
+    },
+    "benign_changes_2": {
+     "losses": 0,
+     "n": 13,
+     "p_better": 0.000122,
+     "p_worse": 1.0,
+     "ties": 0,
+     "wins": 13
+    },
+    "benign_changes_3": {
+     "losses": 0,
+     "n": 12,
+     "p_better": 0.000244,
+     "p_worse": 1.0,
+     "ties": 0,
+     "wins": 12
+    }
+   },
+   "version": "1.0.1"
+  },
   "collective_market": {
    "code": {
     "closure_members": {
@@ -3270,6 +3331,85 @@
    },
    "version": "1.0.0"
   },
+  "forecast_short_cycle_quantile": {
+   "code": {
+    "closure_members": {
+     "greg/cognition/genomes/contract.py::GenomeError": "sha256:52e14aeef5deb1d61a5fd29c49e9bf051c9858046e08335c95921a242cdcbf3e",
+     "greg/cognition/genomes/contract.py::answer": "sha256:d8785786fb45e388d25b584f19db70773f1d03897ffd4264c38ddc4e8d76abb7",
+     "greg/cognition/genomes/contract.py::bounded_int": "sha256:0dbf539071a00ce139a03a623c785be33860ddd71946075a7590473707c8bb42",
+     "greg/cognition/genomes/contract.py::finite": "sha256:1d8420fc918c0f1376a817332575834eefd9d86533f9be134dde960ffacc6479",
+     "greg/cognition/genomes/forecasting.py::DEFAULT_CONFIG": "sha256:8e409e28925092a00da69a190d4eea3decf30daa9bfcd6d5aa13ab2cee848c06",
+     "greg/cognition/genomes/forecasting.py::FIT_WINDOW": "sha256:76f53536b5684abb1fcd8ae39d2a8be5c025d7be5be3db25fc29a329489bde8e",
+     "greg/cognition/genomes/forecasting.py::LEVELS": "sha256:72d2869e336f2036c3a62421bfb643cee1ccc534a6dacde7831195b8b21f8605",
+     "greg/cognition/genomes/forecasting.py::MIN_HISTORY": "sha256:43c01ce9b16c246a1c03830274297e928dcb3d3fd2a788b8b2823c7ce611d82b",
+     "greg/cognition/genomes/forecasting.py::ORIGINS": "sha256:76f53536b5684abb1fcd8ae39d2a8be5c025d7be5be3db25fc29a329489bde8e",
+     "greg/cognition/genomes/forecasting.py::_empirical_quantile": "sha256:f2c3f087504d154fdeaccbdcc2473cc3918a6c77cb1cbf0ac481297051e1c3a5",
+     "greg/cognition/genomes/forecasting.py::_grid": "sha256:ca183915891651c2bc02ea026df1b150c2c5cee5db88892db8040ff521c86896",
+     "greg/cognition/genomes/forecasting.py::_holt_point": "sha256:9c8aa197e28c53fbc83a9c39ef3ebe1939350eeae1bf4a9d731d24c909d7e8dd",
+     "greg/cognition/genomes/forecasting.py::_path": "sha256:f66deacb769717bbe099b938d380e150cd408689b65ee98bf7c3f7257f38fde5",
+     "greg/cognition/genomes/forecasting.py::_series": "sha256:d2edab4ce8b2ecbf5d8b4c914945df8e7fe756ed94ef75e08aa0bd543c2227e3",
+     "greg/cognition/genomes/forecasting.py::_sig": "sha256:ed6095742ba9ba3b07dae51aceaf213207290074447011a671ba79f5837ca919",
+     "greg/cognition/genomes/forecasting.py::_smooth": "sha256:c86b75ef0e385e3c1bfa2067d6544adc4502a2f1c44ae13b7acc84a83652eb28",
+     "greg/cognition/genomes/forecasting.py::fit": "sha256:bbef1a541147822a95423e14f13506b8f705afc4796186637b19f751f33cee49",
+     "greg/cognition/genomes/forecasting_seasonal.py::MAX_PERIOD": "sha256:5ca39acd89e198a8da26044b6e552330409916dc16d9fa73518238e1525dff17",
+     "greg/cognition/genomes/forecasting_seasonal.py::WINDOW": "sha256:362a169c79159008abc1b8f6d543ca13a75c02f56747367d280cb9cb982df08d",
+     "greg/cognition/genomes/forecasting_seasonal.py::_detrended": "sha256:6428fb061ce1bdff913402470e789e5b29678fb2f5b09b2c62a093332c506fc2",
+     "greg/cognition/genomes/forecasting_seasonal.py::_indices": "sha256:3e8ba2005e6d422aa54919a21b1508237be07a0e777203cd3f3b9b6a25795dd8",
+     "greg/cognition/genomes/forecasting_seasonal.py::_mean": "sha256:4dbb7ded68ed99890973f7d67e10d5f569359eb5eb29e96bced18922aa3901c7",
+     "greg/cognition/genomes/forecasting_seasonal.py::_point": "sha256:87753e7faf6b73d3a5dfad3e3ca84edab7f8767e0db98e65281f89254d2de02a",
+     "greg/cognition/genomes/forecasting_seasonal.py::_series": "sha256:7fcf9dbd68703e0635f1085cca0209fc8e2ade2a2d1f322fef8fcd4475ee15a7",
+     "greg/cognition/genomes/forecasting_seasonal.py::distribution": "sha256:4a3a510d2a6fbad85ac10061e6e4581d6ecd90ad7d69f53eda2420ee3ccb3a5f",
+     "greg/cognition/genomes/forecasting_seasonal.py::first_origin": "sha256:d45e35b9d5d85f361c04287847f705a25113734efe8c7bebacd8e98d82c1c8e6",
+     "greg/cognition/genomes/forecasting_seasonal.py::seasonality": "sha256:6b4e4f7c70b101f0393fdae122189fb35710461c5761fa39029b3c0eba10f35b",
+     "greg/cognition/genomes/forecasting_seasonal.py::strength_at": "sha256:489df78cc0ab69efaa90ddfcaa4e955f0badaf632fd9e1ab4f926c77e0cd5b24",
+     "greg/cognition/genomes/forecasting_short_cycle.py::HARMONIC_TOLERANCE": "sha256:f1a3a54cfbd1ea6cb7583f30b88ec6eee563b4d5446fb1dbe9c7cde771fe3316",
+     "greg/cognition/genomes/forecasting_short_cycle.py::MAX_SHORT": "sha256:40bd4653f3e6be187282f8244a288b5029df60be99e97f6211500113cdc3a9d2",
+     "greg/cognition/genomes/forecasting_short_cycle.py::distribution": "sha256:bc95fbb34117ae5c22bd0d673efb86f9c3d817113ada028e40fc0534c3ab646a",
+     "greg/cognition/genomes/forecasting_short_cycle.py::short_seasonality": "sha256:817b62c7af64ac556d771de4bd288cd9e1442f7df085c5d0c6cc90e60585c82a",
+     "greg/cognition/genomes/forecasting_short_cycle.py::solve": "sha256:666b5f74bfb0d517a74b66532c2c32549179b15e67b1ea40afeda9168e17ff8b"
+    },
+    "closure_sha256": "sha256:db73dbde4496d13cbdb082a53275ec9c4b09ac34ac007846f24e85d1c4a58850",
+    "function": "greg/cognition/genomes/forecasting_short_cycle.py::solve"
+   },
+   "competitor": "solver.forecast.seasonal_damped_quantiles (the admitted seasonal genome), unchanged",
+   "evidence": "docs/evidence/greg-genome-admission/2026-12-23-v14/results.json#genomes.forecast_short_cycle_quantile",
+   "history": [
+    {
+     "run": "2026-12-23-v14",
+     "status": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0"
+    }
+   ],
+   "median_seconds": 0.008967,
+   "status": "DEFAULT_FOR_GEOMETRY",
+   "subregions_vs_competitor": {
+    "period_14_strength>=0.9": {
+     "losses": 0,
+     "n": 1,
+     "p_better": 1.0,
+     "p_worse": 1.0,
+     "ties": 1,
+     "wins": 0
+    },
+    "period_14_strength_0.8-0.9": {
+     "losses": 0,
+     "n": 7,
+     "p_better": 0.5,
+     "p_worse": 1.0,
+     "ties": 6,
+     "wins": 1
+    },
+    "period_7_strength_0.8-0.9": {
+     "losses": 1,
+     "n": 22,
+     "p_better": 0.035156,
+     "p_worse": 0.996094,
+     "ties": 14,
+     "wins": 7
+    }
+   },
+   "version": "1.0.0"
+  },
   "formal_property_search": {
    "code": {
     "closure_members": {
@@ -4617,6 +4757,105 @@
    },
    "version": "1.0.0"
   },
+  "meta_workspace_arbitration": {
+   "code": {
+    "closure_members": {
+     "greg/cognition/genomes/contract.py::GenomeError": "sha256:52e14aeef5deb1d61a5fd29c49e9bf051c9858046e08335c95921a242cdcbf3e",
+     "greg/cognition/genomes/contract.py::answer": "sha256:d8785786fb45e388d25b584f19db70773f1d03897ffd4264c38ddc4e8d76abb7",
+     "greg/cognition/genomes/contract.py::bounded_int": "sha256:0dbf539071a00ce139a03a623c785be33860ddd71946075a7590473707c8bb42",
+     "greg/cognition/genomes/contract.py::finite": "sha256:1d8420fc918c0f1376a817332575834eefd9d86533f9be134dde960ffacc6479",
+     "greg/cognition/genomes/forecasting.py::LEVELS": "sha256:72d2869e336f2036c3a62421bfb643cee1ccc534a6dacde7831195b8b21f8605",
+     "greg/cognition/genomes/forecasting.py::MIN_HISTORY": "sha256:43c01ce9b16c246a1c03830274297e928dcb3d3fd2a788b8b2823c7ce611d82b",
+     "greg/cognition/genomes/forecasting.py::_series": "sha256:d2edab4ce8b2ecbf5d8b4c914945df8e7fe756ed94ef75e08aa0bd543c2227e3",
+     "greg/cognition/genomes/forecasting.py::score": "sha256:2631524fac04c272da2386d2cf2c2ac2843367c20781b612d46f39f2fcce4e71",
+     "greg/cognition/genomes/workspace_arbitration.py::HOLDOUTS": "sha256:7580a55f61c36020137fd5ee8d81bf20bc11855a2e39b7f28295ac9913b5060c",
+     "greg/cognition/genomes/workspace_arbitration.py::MODULES": "sha256:2df378dfa9fa9b7918aaf4ca8e5bb76f8bd18cb622bbfdf1dae45cb131ca0a28",
+     "greg/cognition/genomes/workspace_arbitration.py::ROSTER": "sha256:5c6d0e6881c3f9aebf0fb412673024a43bfc80adac239da4db68ba87eb76920a",
+     "greg/cognition/genomes/workspace_arbitration.py::_executable": "sha256:8e8b569decc9dc97a6390e486784d3d028d8e2576aa0fd9c56b2a350ba3f9906",
+     "greg/cognition/genomes/workspace_arbitration.py::_request": "sha256:5825862fec2b59ecf7f675b8a47a6ae4bd8a41802a40e6ee539ef1c474178c98",
+     "greg/cognition/genomes/workspace_arbitration.py::_try": "sha256:9b06fb01ca7ea6e062f359615b9d1bf689bde9ec2bc0cee91a0f05b5a91fb7d9",
+     "greg/cognition/genomes/workspace_arbitration.py::arbitrate": "sha256:f73f989e4f439685584c0462195435c76fe50babf8aac1ec9f93235539242e48",
+     "greg/cognition/genomes/workspace_arbitration.py::salience": "sha256:9feba6d4224e78404bed716cc44099f655638ae479bc57df7758a5571b963460",
+     "greg/cognition/genomes/workspace_arbitration.py::solve": "sha256:5d98129ee152ab77257d1d710a91d467d1ffef2218296137e3a18ed0c69e323d"
+    },
+    "closure_sha256": "sha256:9caa1f52542b17fcbcfa4ebab2fb526616509c1aad0153537d96b43bac57486b",
+    "function": "greg/cognition/genomes/workspace_arbitration.py::solve"
+   },
+   "competitor": "static screen router (seasonal strength thresholds and measured period ranges)",
+   "evidence": "docs/evidence/greg-genome-admission/2026-12-23-v14/results.json#genomes.meta_workspace_arbitration",
+   "history": [
+    {
+     "run": "2026-12-23-v14",
+     "status": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0"
+    }
+   ],
+   "median_seconds": 0.069635,
+   "status": "DEFAULT_FOR_GEOMETRY",
+   "subregions_vs_competitor": {
+    "daily": {
+     "losses": 0,
+     "n": 15,
+     "p_better": 0.0625,
+     "p_worse": 1.0,
+     "ties": 11,
+     "wins": 4
+    },
+    "weekly": {
+     "losses": 3,
+     "n": 15,
+     "p_better": 0.171875,
+     "p_worse": 0.945312,
+     "ties": 5,
+     "wins": 7
+    }
+   },
+   "version": "1.0.0"
+  },
+  "micro_hebbian_decay": {
+   "code": {
+    "closure_members": {
+     "greg/cognition/genomes/contract.py::GenomeError": "sha256:52e14aeef5deb1d61a5fd29c49e9bf051c9858046e08335c95921a242cdcbf3e",
+     "greg/cognition/genomes/contract.py::answer": "sha256:d8785786fb45e388d25b584f19db70773f1d03897ffd4264c38ddc4e8d76abb7",
+     "greg/cognition/genomes/micro_associative.py::LAMBDAS": "sha256:e118aeb5960f7c0c1d60e2a34ecfdfce4f2d7ccc448d8324789d876f1384be57",
+     "greg/cognition/genomes/micro_associative.py::MAX_CUES": "sha256:f33fbb78d24130121e3c17b13440cb2be537f4669a2ccf703e93b9105612b257",
+     "greg/cognition/genomes/micro_associative.py::MAX_TRIALS": "sha256:4536b7ae81a6beecd03dc66dc74f8835a09f970da5772456cf20a738f15ced71",
+     "greg/cognition/genomes/micro_associative.py::PRIOR_A": "sha256:028ff95abd21f377fd636d4e401e3111de0422c7368be6b0d8594c82a18acc15",
+     "greg/cognition/genomes/micro_associative.py::PRIOR_B": "sha256:028ff95abd21f377fd636d4e401e3111de0422c7368be6b0d8594c82a18acc15",
+     "greg/cognition/genomes/micro_associative.py::_clip": "sha256:47a32e7fddfb1b4f70c8a0ed6e777fd57c6325373d71d573b34109d6cb04ce1f",
+     "greg/cognition/genomes/micro_associative.py::_logloss": "sha256:179dabd5656a24e395bcb8a2130522938faac5cfb1233ef12350a042897e0f49",
+     "greg/cognition/genomes/micro_associative.py::_readout": "sha256:a94fa1e865daa7d6435fc5ac26896070719d57754ef557a004794c1f8f175c68",
+     "greg/cognition/genomes/micro_associative.py::associate": "sha256:dcd2932decf2e1de7fb65df6e22f21a5bd4d383de5c6fb03e4a60e5fda2cbaf5",
+     "greg/cognition/genomes/micro_associative.py::hebbian_run": "sha256:10eefb99d09b38cb683eec5bea6d9f54e1fc5759a5dec4825960c1c378220783",
+     "greg/cognition/genomes/micro_associative.py::parse": "sha256:49bd9612057f34ea37742b5bbeec7c70addb57da7b59e7672fc85c9df4ac660f",
+     "greg/cognition/genomes/micro_associative.py::solve": "sha256:cda652215bfd595811613b497a730ea0b9fffbb37c8d487eaa52b5948439ba4a"
+    },
+    "closure_sha256": "sha256:9438587b146d8fc7bed1171ca84be1dac1ae040f4b2f9a7717249cdb89b71759",
+    "function": "greg/cognition/genomes/micro_associative.py::solve"
+   },
+   "competitor": "Rescorla-Wagner delta rule with logistic output, learning rate by prequential log loss",
+   "evidence": "docs/evidence/greg-genome-admission/2026-12-23-v14/results.json#genomes.micro_hebbian_decay",
+   "history": [
+    {
+     "run": "2026-12-23-v14",
+     "status": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0"
+    }
+   ],
+   "median_seconds": 0.01028,
+   "status": "DEFAULT_FOR_GEOMETRY",
+   "subregions_vs_competitor": {
+    "stream_600": {
+     "losses": 4,
+     "n": 30,
+     "p_better": 3e-05,
+     "p_worse": 0.999996,
+     "ties": 0,
+     "wins": 26
+    }
+   },
+   "version": "1.0.0"
+  },
   "milp_optimize": {
    "code": {
     "closure_members": {
@@ -4849,6 +5088,67 @@
      "n": 20,
      "p_better": 0.748278,
      "p_worse": 0.411901,
+     "ties": 0,
+     "wins": 9
+    }
+   },
+   "version": "1.0.0"
+  },
+  "probabilistic_program_exact": {
+   "code": {
+    "closure_members": {
+     "greg/cognition/genomes/contract.py::GenomeError": "sha256:52e14aeef5deb1d61a5fd29c49e9bf051c9858046e08335c95921a242cdcbf3e",
+     "greg/cognition/genomes/contract.py::answer": "sha256:d8785786fb45e388d25b584f19db70773f1d03897ffd4264c38ddc4e8d76abb7",
+     "greg/cognition/genomes/contract.py::bounded_int": "sha256:0dbf539071a00ce139a03a623c785be33860ddd71946075a7590473707c8bb42",
+     "greg/cognition/genomes/probabilistic_program.py::MAX_FACTOR": "sha256:965927edaee3a35b04811b320c5b64cbd92c54c4b22c88e9ca37e97ef4d36d1e",
+     "greg/cognition/genomes/probabilistic_program.py::MAX_PARENTS": "sha256:40eba0f90f76bcd2d968909208e66a057dfaf78fc8df40e0a8e53f4ba4c995ec",
+     "greg/cognition/genomes/probabilistic_program.py::MAX_VALUES": "sha256:77cc4fa10ee93e889e17a63ee996902f6d6b81e205bd86716b8e063e40546c15",
+     "greg/cognition/genomes/probabilistic_program.py::MAX_VARIABLES": "sha256:b66b6b39b2ccc407baba68961c49e56451f8526e7abf7a767f892bf92df5531d",
+     "greg/cognition/genomes/probabilistic_program.py::OPS": "sha256:82912411518ca460895eb7c2b247b1cec01f48a96cd9da4b0723604a111daa49",
+     "greg/cognition/genomes/probabilistic_program.py::_factor": "sha256:926ba30ad068c224043927e16271026224e646dc6cb9e245a3fbeb1e9f42db24",
+     "greg/cognition/genomes/probabilistic_program.py::_multiply": "sha256:62dd46a21f213076885c9f7d492f62248ef3b276dcf1fc9c5156ac661fc499a5",
+     "greg/cognition/genomes/probabilistic_program.py::_op_value": "sha256:e2b680bdab14c854fa9e3eeb038adc4954de7a37375ad77dd294337019a1e239",
+     "greg/cognition/genomes/probabilistic_program.py::_order": "sha256:055bfd08c842af0db0c7ff0c26d2aaace31441a9079913b7984581fd2a738fee",
+     "greg/cognition/genomes/probabilistic_program.py::eliminate": "sha256:a48ed2fe2010b7bcad694e40a3cb7f78c1476dc7fa8f5b20c81843cc4f59417f",
+     "greg/cognition/genomes/probabilistic_program.py::parse": "sha256:a1b0b2e6c6482af26ccfada675c72b8e4ec76050b452fa4b576ee9129d7e86b7",
+     "greg/cognition/genomes/probabilistic_program.py::solve": "sha256:075bc7fbe8ddcd6209051d514e9acff72891b43fb59970d4ccfd8be19b75f3b1"
+    },
+    "closure_sha256": "sha256:11dbb712982612371d6d8246cb151d12d69b3a5277bdb6754852dadb1e871824",
+    "function": "greg/cognition/genomes/probabilistic_program.py::solve"
+   },
+   "competitor": "likelihood weighting with 20,000 samples (importance sampling, a PPL default)",
+   "evidence": "docs/evidence/greg-genome-admission/2026-12-23-v14/results.json#genomes.probabilistic_program_exact",
+   "history": [
+    {
+     "run": "2026-12-23-v14",
+     "status": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0"
+    }
+   ],
+   "median_seconds": 0.00167,
+   "status": "DEFAULT_FOR_GEOMETRY",
+   "subregions_vs_competitor": {
+    "observations_4": {
+     "losses": 0,
+     "n": 10,
+     "p_better": 0.000977,
+     "p_worse": 1.0,
+     "ties": 0,
+     "wins": 10
+    },
+    "observations_5": {
+     "losses": 0,
+     "n": 11,
+     "p_better": 0.000488,
+     "p_worse": 1.0,
+     "ties": 0,
+     "wins": 11
+    },
+    "observations_6": {
+     "losses": 0,
+     "n": 9,
+     "p_better": 0.001953,
+     "p_worse": 1.0,
      "ties": 0,
      "wins": 9
     }
@@ -5276,6 +5576,55 @@
     }
    },
    "version": "1.0.0"
+  },
+  "simulation_causal_twin": {
+   "code": {
+    "closure_members": {
+     "greg/cognition/genomes/causal_twin.py::MAX_NODES": "sha256:d550a8677668895edf47e52b691fa72cee339c5be4c3f8b8ca3d79fc7b1accac",
+     "greg/cognition/genomes/causal_twin.py::SIMULATIONS": "sha256:1a75c73b9e3bb513e5658a3f49fd01440ef318f055b8f586eaf33ef8b863ffd8",
+     "greg/cognition/genomes/causal_twin.py::_descendants": "sha256:1128c3bc6e2ee456f2a7ba47a290843c936729c30486363fb6d1d9a262aad4af",
+     "greg/cognition/genomes/causal_twin.py::_features": "sha256:de0d537f9a81aae7ac8f2e038b7c74cd5b9b9844aaf3d7c2988e2101008a528d",
+     "greg/cognition/genomes/causal_twin.py::calibrate": "sha256:fa33dfcc6d5662e599a9bc7d1df52aac33af8edeadeffd4bfe414d440fa26a17",
+     "greg/cognition/genomes/causal_twin.py::parse": "sha256:a01570b67a73ed0678fcfd4ffb76372970f43cfd505e546e07fa9b6bcc2addac",
+     "greg/cognition/genomes/causal_twin.py::solve": "sha256:6a540944ce589a2e0e9f6807c3bbb98d1fd16a78f4b32df97787ad200b9a561e",
+     "greg/cognition/genomes/causal_twin.py::twin": "sha256:8e2b0cc5f931d110048f368ef3b22294a842a699110d55385734dbf431011609",
+     "greg/cognition/genomes/contract.py::GenomeError": "sha256:52e14aeef5deb1d61a5fd29c49e9bf051c9858046e08335c95921a242cdcbf3e",
+     "greg/cognition/genomes/contract.py::answer": "sha256:d8785786fb45e388d25b584f19db70773f1d03897ffd4264c38ddc4e8d76abb7",
+     "greg/cognition/genomes/contract.py::finite": "sha256:1d8420fc918c0f1376a817332575834eefd9d86533f9be134dde960ffacc6479"
+    },
+    "closure_sha256": "sha256:3019368552732e6d69c3d8ff3a0f855975596324785b6c3b08fe58df70477044",
+    "function": "greg/cognition/genomes/causal_twin.py::solve"
+   },
+   "competitor": "quadratic backdoor-regression g-formula averaged over the records",
+   "evidence": "docs/evidence/greg-genome-admission/2026-12-23-v14/results.json#genomes.simulation_causal_twin",
+   "history": [
+    {
+     "run": "2026-12-23-v14",
+     "status": "NICHE_CAPABILITY",
+     "version": "1.0.1"
+    }
+   ],
+   "median_seconds": 0.004445,
+   "status": "NICHE_CAPABILITY",
+   "subregions_vs_competitor": {
+    "direct_and_mediated": {
+     "losses": 10,
+     "n": 20,
+     "p_better": 0.588099,
+     "p_worse": 0.588099,
+     "ties": 0,
+     "wins": 10
+    },
+    "mediated_only": {
+     "losses": 3,
+     "n": 10,
+     "p_better": 0.171875,
+     "p_worse": 0.945312,
+     "ties": 0,
+     "wins": 7
+    }
+   },
+   "version": "1.0.1"
   },
   "synth_cegis": {
    "code": {
@@ -7674,6 +8023,11 @@
    "path": "docs/evidence/greg-genome-admission/2026-12-15-v11/results.json",
    "sha256": "sha256:f80bcf2672684c9197e2d1bddf4b649047b807329a885c87048fd8a68693c096",
    "source_commit": "6f0c2f9f73e8bd6bb839cfa2f9cc01ee31c5a0ef"
+  },
+  {
+   "path": "docs/evidence/greg-genome-admission/2026-12-23-v14/results.json",
+   "sha256": "sha256:e2b3cf64cc1c0d7142e04af335f4ed22c3ada5645c38af865f69e1471c9bc7df",
+   "source_commit": "e9594e9cd494b9acdd12e96db720b8d2feb17ab5"
   },
   {
    "path": "docs/evidence/greg-genome-admission/2026-10-14/results.json",

@@ -284,6 +284,15 @@ def _op_summary(name: str, receipt: dict) -> dict:
 # period in this range goes to that genome; a shorter one (a weekly cycle in daily data) has no admitted forecaster.
 SEASONAL_MEASURED_PERIODS = (18, 52)
 SEASONAL_OPERATION = "forecast_seasonal_distribution"
+# The short cycles the short-cycle genome's held-out evidence measured: admission v14 (docs/evidence/greg-genome-
+# admission/2026-12-23-v14, DEFAULT_FOR_GEOMETRY, 24-6 against repeating the last cycle and 8-1-21 against the seasonal
+# genome) drew every instance from daily Uber/bank histories whose fundamental period was 7 (22) or 14 (8). The routing
+# rule was pre-registered before that run: a counterindicated history with one of these fundamental periods goes to
+# that genome; every other period under 18 keeps the refusal.
+SHORT_CYCLE_MEASURED_PERIODS = (7, 14)
+SHORT_CYCLE_OPERATION = "forecast_short_cycle_distribution"
+FORECASTER_OF = {SEASONAL_OPERATION: "cognition.forecast_seasonal_quantile",
+                 SHORT_CYCLE_OPERATION: "cognition.forecast_short_cycle_quantile"}
 # A cycle of 7 is also a cycle of 14 and 21, and rounding can lift a multiple a hair above it (a weekly pattern in whole
 # counts read 21 at 0.99684 against 7 at 0.99659). Routing reads the fundamental: the shortest divisor of the strongest
 # period whose strength is within this tolerance of it. On all 1,260 histories of the seasonal genome's benchmark pool
@@ -320,18 +329,23 @@ def _forecast(reason, pid: str, name: str, history, horizon: int, levels: list, 
             low, high = SEASONAL_MEASURED_PERIODS
             cycle = fundamental_period(history, period, strength)
             screen["fundamental_period"] = cycle
-            if not low <= cycle <= high:
+            if low <= cycle <= high:
+                operation, data = SEASONAL_OPERATION, {**data, "period": period}
+            elif cycle in SHORT_CYCLE_MEASURED_PERIODS:
+                operation, data = SHORT_CYCLE_OPERATION, {**data, "period": cycle}
+            else:
                 return None, (f"forecast {name}: COUNTERINDICATED strong seasonality (period {cycle}, strength "
                               f"{strength:.2f} >= {SEASONAL_LIMIT}); the forecaster does not model seasonality, and "
                               f"no admitted forecaster's held-out evidence covers period {cycle} (the seasonal "
-                              f"genome measured periods {low}-{high})")
-            operation, data = SEASONAL_OPERATION, {**data, "period": period}
-            screen["routed_to"] = SEASONAL_OPERATION
+                              f"genome measured periods {low}-{high}, the short-cycle genome periods "
+                              f"{' and '.join(map(str, SHORT_CYCLE_MEASURED_PERIODS))})")
+            screen["routed_to"] = operation
     f = _operation(reason, f"{pid}/forecast-{name}", operation, data, **kw)
     receipt["stages"].append(_op_summary(f"forecast:{name}", f))
     if not _answered(f):
         return None, f"forecast {name}: {f['abstention_state']}" + (
-            " (the seasonal forecaster cognition.forecast_seasonal_quantile)" if operation == SEASONAL_OPERATION else "")
+            f" (the {'seasonal' if operation == SEASONAL_OPERATION else 'short-cycle'} forecaster "
+            f"{FORECASTER_OF[operation]})" if operation in FORECASTER_OF else "")
     return f, None
 
 

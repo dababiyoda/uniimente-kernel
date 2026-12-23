@@ -57,6 +57,12 @@ MODULES = (
     "greg.cognition.genomes.ecology",       # L2 ecology bidding: compute budget among solver species by reputation
     "greg.cognition.genomes.workspace",     # L5 global workspace: salience-gated selective broadcast on a narrow bus
     "greg.cognition.genomes.forecasting_seasonal",  # L3 seasonal decomposition around the damped-trend forecaster
+    "greg.cognition.genomes.probabilistic_program",  # L3 exact posterior queries over discrete generative programs
+    "greg.cognition.genomes.causal_twin",   # L3 calibrated structural simulator answering do-queries
+    "greg.cognition.genomes.immune_tolerance",  # L2 quarantine/release that learns tolerance from verified records
+    "greg.cognition.genomes.micro_associative",  # L4 Hebbian association with decay (associative microcircuit)
+    "greg.cognition.genomes.forecasting_short_cycle",  # L3 short-cycle seasonal forecasting (periods 2-17)
+    "greg.cognition.genomes.workspace_arbitration",  # L5 workspace arbitration among the admitted forecasters
 )
 PROOF_CLASS = "genome_certificate"
 PROOF_FIELDS = ("intelligence_id", "version", "evidence_type", "inputs_digest", "certificate", "limits")

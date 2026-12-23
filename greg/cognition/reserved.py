@@ -112,28 +112,53 @@ EXECUTED_ON_GREG = {
                                          "the Competency Compiler's settled competence "
                                          "(greg.cognition.compiler._settled_competence, _settled_inhibition), which "
                                          "re-ranks methods by settled outcomes without a market"),
+    "cortex.probabilistic.bayes": (("cognition.probabilistic_program_exact",),
+                                   "exact posterior queries over straight-line discrete generative programs (table "
+                                   "and deterministic statements, observations) by variable elimination, abstaining "
+                                   "above a factor-size limit; no continuous variables, recursion, MCMC or "
+                                   "variational inference. Conjugate Beta-binomial updates (cognition.probabilistic, "
+                                   "cognition.bayes_interval) and two-state HMM filtering (cognition.basal_bayes_filter) "
+                                   "remain narrower precursors"),
+    "cortex.simulation.twin": (("cognition.simulation_causal_twin",),
+                               "a structural simulator of a declared causal DAG calibrated to its records (additive "
+                               "quadratic equations, empirical residuals) answering do-queries by forward "
+                               "simulation; the graph is declared, never learned, and a wrong graph biases every "
+                               "answer. cognition.simulation (uncalibrated iid Bernoulli Monte Carlo) and "
+                               "cognition.mc_expectation are not twins; cognition.causal_backdoor estimates one "
+                               "average effect by adjustment without simulating the system"),
+    "cortex.collective.swarm_pso": (("cognition.swarm",),
+                                    "Clerc-Kennedy constricted global-best particle swarm on a declared menu objective "
+                                    "under a hard evaluation budget (greg/cognition/repertoire.py swarm_minimize, "
+                                    "operation admission 2026-10-16-v3 DEFAULT_FOR_GEOMETRY against differential "
+                                    "evolution); the earlier no-executor record missed it because the family is named "
+                                    "swarm. cognition.collective_flock (local collision-avoidance rules) and "
+                                    "cognition.evolutionary (differential evolution) are different mechanisms"),
+    "cortex.collective.immune": (("cognition.collective_immune_tolerance",),
+                                 "online per-capability CUSUM quarantine and canary release over verification-failure "
+                                 "streams, with tolerance (re-baseline and a higher threshold after a verified benign "
+                                 "change) and memory (a lower threshold after a verified incident) learned only from "
+                                 "records available at the step; it recommends only: acting on a recommendation stays "
+                                 "with greg.genesis.Genesis.repair, which quarantines a formed capability that fails in "
+                                 "service and re-forms its function through Capability Genesis (not yet fed by these "
+                                 "detections). cognition.collective_immune (negative selection under a fixed "
+                                 "false-alarm tolerance) remains a partial precursor"),
+    "cortex.developmental.molecular_micro": (("cognition.micro_hebbian_decay",),
+                                             "an associative microcircuit: decaying Hebbian synapses from binary cues "
+                                             "to two outcome units with a naive-Bayes log-odds readout, forgetting "
+                                             "rate by prequential loss; cognition.micro (a ternary set-point rule "
+                                             "with no association or decay) is a different mechanism and "
+                                             "cognition.basal_hopfield (Hebbian Hopfield recall) associates without "
+                                             "decay, a partial precursor"),
+    "cortex.meta.global_workspace": (("cognition.meta_workspace_arbitration",),
+                                     "salience competition among GREG's admitted forecasting genomes (damped trend, "
+                                     "seasonal, short cycle) on a mixed suite of forecast requests: held-back loss "
+                                     "as salience, the most salient verified answer broadcast. Arbitration among "
+                                     "intelligences that do not share a request contract is not covered; "
+                                     "cognition.meta_global_workspace (salience-gated broadcast among one problem's "
+                                     "block specialists) is a partial precursor"),
 }
 
-RESERVED_WITHOUT_EXECUTOR = {
-    "cortex.probabilistic.bayes": "conjugate Beta-binomial updates (cognition.probabilistic, "
-                                  "cognition.bayes_interval) and exact two-state HMM forward filtering "
-                                  "(cognition.basal_bayes_filter) only; no probabilistic-programming executor",
-    "cortex.simulation.twin": "cognition.simulation is an uncalibrated iid Bernoulli Monte Carlo and "
-                              "cognition.mc_expectation estimates expectations of declared distributions; no twin of "
-                              "a strategic or causal system exists",
-    "cortex.collective.swarm_pso": "no particle swarm: cognition.collective_flock is local collision-avoidance "
-                                   "rules and cognition.evolutionary is differential evolution",
-    "cortex.collective.immune": "partial precursors only: cognition.collective_immune is negative-selection "
-                                "detection under a fixed false-alarm tolerance, and greg.genesis.Genesis.repair "
-                                "quarantines a formed capability that fails in service and re-forms its function "
-                                "through Capability Genesis; no anomaly-tolerance family updates its tolerance from "
-                                "verified incidents or feeds its detections into that quarantine and repair",
-    "cortex.developmental.molecular_micro": "cognition.micro is a ternary set-point rule with no association or "
-                                            "decay",
-    "cortex.meta.global_workspace": "partial precursor only: cognition.meta_global_workspace executes salience-gated "
-                                    "selective broadcast among the block specialists of one problem on a declared "
-                                    "bus; no workspace arbitrates among GREG's intelligences on a mixed suite",
-}
+RESERVED_WITHOUT_EXECUTOR: dict[str, str] = {}
 
 
 def reconciled() -> dict[str, dict]:

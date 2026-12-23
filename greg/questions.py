@@ -446,6 +446,27 @@ def _refusal(ctx, groups) -> dict:
 
 # -- spend --------------------------------------------------------------------------------------------------------
 
+def _reserved(ctx, span) -> list:
+    """(record, USD held) of each dispatch whose outcome is still unknown: it may have spent up to that."""
+    from greg.missions import MissionBook
+    out, missions = [], MissionBook(ctx.journal).missions
+    for e in ctx.events:
+        p = e.payload
+        if e.type == "greg.mission.action" and p.get("status") == "UNCERTAIN" and span.holds(e):
+            mission = missions.get(p.get("mission_id"))
+            held = mission.reserved.get((p.get("action_id"), p.get("attempt"))) if mission else None
+            if held:
+                out.append((e, held))
+    return out
+
+
+def _held(unknown: list) -> list:
+    return [_say(f"${sum(usd for _, usd in unknown):.2f} more may have been spent: {len(unknown)} paid "
+                 f"run{'s' if len(unknown) != 1 else ''} stopped with the outcome unknown and "
+                 f"{'are' if len(unknown) != 1 else 'is'} not settled.",
+                 [e.event_id for e, _ in unknown])] if unknown else []
+
+
 def _spend(ctx, groups) -> dict:
     span = window(groups.get("rest", ""), ctx.now)
     rows = []
@@ -463,7 +484,9 @@ def _spend(ctx, groups) -> dict:
             cost = float(p.get("cost_usd") or 0.0)
             rows.append((e, p.get("mission_id") or p.get("deficit_id"), cost, 0.0, cost if p.get("at_cap") else 0.0,
                          "build"))
-    paid = [r for r in rows if r[2] > 0]
+    paid, unknown = [r for r in rows if r[2] > 0], _reserved(ctx, span)
+    if not paid and unknown:
+        return _known(_say(f"GREG booked no spend {span.text()}.", [r.event_id for r, _ in unknown]), *_held(unknown))
     if not paid:
         return _absence(ctx, f"GREG booked no spend {span.text()}: no paid dispatch or build is recorded.")
     total = sum(r[2] for r in paid)
@@ -483,7 +506,7 @@ def _spend(ctx, groups) -> dict:
         per.setdefault(r[1] or "no mission recorded", []).append(r)
     for mid, items in sorted(per.items()):
         out.append(_say(f"{mid}: ${sum(r[2] for r in items):.2f}.", [r[0].event_id for r in items]))
-    return _known(*out)
+    return _known(*out, *_held(unknown))
 
 
 # -- what happened ------------------------------------------------------------------------------------------------

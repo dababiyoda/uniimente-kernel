@@ -23,13 +23,22 @@ MUTANTS = [
      "        refused = [m for m in OP_METHODS.get(step[\"op\"], (\"?\",)) if method_class(m) not in (READ, INPUT)]\n",
      "        refused = []\n"),
     ("writes other than GET/HEAD leave the browser", "greg/computer.py",
-     "        if request.method not in SAFE_METHODS or carried:\n", "        if carried:\n"),
-    ("a shared worker sends past the gate", "greg/computer.py",
-     '[*launch["args"], "--disable-shared-workers"]', '[*launch["args"]]'),
+     "        if request.method not in SAFE_METHODS or line.sealed:\n", "        if line.sealed:\n"),
+    ("a worker's socket sends what the session types", "greg/computer.py",
+     'for (const name of ["Worker", "SharedWorker",', 'for (const name of ['),
+    ("a page's socket sends what the session types", "greg/computer.py",
+     '                if not current["input"]:\n', "                if True:\n"),
+    ("a beacon leaves while the page is left", "greg/computer.py",
+     'for (const type of ["pagehide", "unload",', 'for (const type of ["unload",'),
+    ("the network stays open after a credential is typed", "greg/computer.py",
+     "                        line.seal()          # before the page can see it", "                        pass  # before"),
+    ("a redirect reaches an unsigned origin", "greg/computer.py",
+     '            if address not in self.origins or not (tunnel or parts.scheme == "http"):\n',
+     '            if not (tunnel or parts.scheme == "http"):\n'),
     ("a typed credential may leave", "greg/computer.py",
      "    if not typed:\n        return False\n", "    if True:\n        return False\n"),
     ("a write that page input caused does not stop the session", "greg/computer.py",
-     '"stops": navigation or carried or current["op"] in INPUT_OPS', '"stops": navigation or carried'),
+     '(current["op"] in INPUT_OPS\n', '(False\n'),
     ("a refused write navigation reads as a failed step", "greg/computer.py",
      "                        if _write_stop(writes, index):      # the aborted write is why the step failed\n",
      "                        if False:\n"),
@@ -57,7 +66,7 @@ def main() -> int:
         repo = Path(temp) / "repo"
         shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
         env = {**os.environ, "PYTHONPATH": str(repo), "PYTHONDONTWRITEBYTECODE": "1", "GREG_REQUIRE_BROWSER": "1"}
-        base = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", TEST],
+        base = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-k", "not behind", TEST],
                               cwd=repo, env=env, capture_output=True, text=True, timeout=600)
         if base.returncode != 0 or " skipped" in base.stdout:
             print("UNMUTATED FAIL\n" + base.stdout[-2000:])
@@ -72,7 +81,7 @@ def main() -> int:
                 continue
             path.write_text(original.replace(old, new))
             try:
-                run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-x", TEST],
+                run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-k", "not behind", "-x", TEST],
                                      cwd=repo, env=env, capture_output=True, text=True, timeout=600)
             finally:
                 path.write_text(original)

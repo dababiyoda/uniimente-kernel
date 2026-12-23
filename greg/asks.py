@@ -309,9 +309,7 @@ ANSWER_ONLY_RECORDS = {
                       "Any consequence still crosses the Gate under its own authority.",
     "EVIDENCE_CORRECTION": "Your answer is only recorded; GREG undoes, re-runs and withdraws nothing. The claims stay "
                            "delivered and marked NEEDS_REVIEW until a later reading requalifies them; a new mission "
-                           "you sign answers again. A mission step held because it would consume the corrected "
-                           "output may consume it after an approve (your re-confirmation); after a reject it stays "
-                           "held until a later reading requalifies the output or the output is produced again.",
+                           "you sign answers again.",
     "CAPABILITY_ATTACH": "Approve or Reject only records your answer. Attaching is its own signed command: the "
                          "Attach button beside a verified candidate, or `greg attach <capability_id>`.",
     "CAPABILITY_DISPOSITION": "Your answer is only recorded; GREG applies no disposition. Detaching or re-attaching "

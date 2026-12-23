@@ -7,6 +7,7 @@ way to re-read a delivered claim's sources at a cadence).
 """
 from __future__ import annotations
 
+from datetime import timedelta
 import json
 
 from greg import asks, corrections
@@ -24,8 +25,8 @@ def ticks(body, clock, n, seconds=61):
     return out
 
 
-def correction_asks(body):
-    return [r for r in asks.open_requests(body.journal.replay()) if r["kind"] == "EVIDENCE_CORRECTION"]
+def correction_asks(body, kind="EVIDENCE_CORRECTION"):
+    return [r for r in asks.open_requests(body.journal.replay()) if r["kind"] == kind]
 
 
 def copier(home, src, mid="m:copier"):
@@ -72,34 +73,32 @@ def test_a_rejected_output_holds_the_step_that_would_consume_it_until_the_founde
         made = [e.payload for e in body.journal.replay("evidence.correction")]
         assert {x["class"] for x in made} == {"FOUNDER_REJECTED"} and {x["root"]["check_id"] for x in made} == {"c", "d"}
         [c] = [x for x in made if x["root"]["check_id"] == "c"]       # the reading the copy step consumes
-        assert c["held_consumers"] == [{"mission_id": "m:copier",
-                                                                             "action_id": "copy"}]
-        [ask] = correction_asks(body)                    # a held step makes the correction the founder's question
-        assert ask["request_id"] == c["request_id"] and ask["evidence"]["affected"]["held_steps"]
-        assert "re-confirm" in asks.surface(ask)["answer_effect"]
+        assert correction_asks(body, "CORRECTED_INPUT") == []        # no step has needed the input yet: nothing to ask
         done = len(copy_runs(body))
         out.unlink()                                     # the workspace copy is lost: the step would run again
         ticks(body, clock, 3)
         m = body.engine.book.missions["m:copier"]
         assert len(copy_runs(body)) == done              # never re-run on the rejected output
         assert m.blocker["type"] == "correction" and m.blocker["cause_id"] == c["cause_id"]
-        assert m.blocker["action_id"] == "copy" and m.blocker["request_id"] == c["request_id"]
+        [ask] = correction_asks(body, "CORRECTED_INPUT")
+        assert m.blocker["action_id"] == "copy" and m.blocker["request_id"] == ask["request_id"]
+        assert ask["evidence"]["step"] == "copy" and ask["evidence"]["cause_id"] == c["cause_id"]
         constraint = active_constraint(m, body.engine.book)
-        assert constraint["blocker"]["kind"] == "EVIDENCE_CORRECTION" and constraint["blocker"]["cause_class"] == \
+        assert constraint["blocker"]["kind"] == "CORRECTED_INPUT" and constraint["blocker"]["cause_class"] == \
             "FOUNDER_REJECTED"
         assert not out.exists()
         from greg import blockers
         for engine in (body.engine, None):           # the running engine, and the read-only projection
             [typed] = blockers.open_blockers(body.journal, engine=engine, mission_id="m:copier")
             assert typed["kind"] == "correction" and c["cause_id"] in typed["blocker"]
-            assert c["request_id"] in typed["next_move"]
-        body.apply(signed(key, body_id, "DECISION", {"request_id": c["request_id"], "answer": "approve"},
+            assert ask["request_id"] in typed["next_move"]
+        body.apply(signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"},
                           now=clock.now))
         ticks(body, clock, 3)
         assert len(copy_runs(body)) == done + 1 and out.read_text() == "alpha v1"
         lifted = [e.payload for e in body.journal.replay("mission.unblocked")
                   if (e.payload.get("resolved") or {}).get("type") == "correction"]
-        assert lifted and "re-confirmed" in lifted[-1]["why"]
+        assert lifted and "the founder approved this step" in lifted[-1]["why"]
         assert body.journal.replay("evidence.invalidated")      # history kept, nothing undone
     finally:
         body.close()
@@ -108,12 +107,14 @@ def test_a_rejected_output_holds_the_step_that_would_consume_it_until_the_founde
 def test_a_reject_keeps_the_step_held_until_its_input_is_produced_again(tmp_path):
     body, key, body_id, clock, src, out = held_and_rejected(tmp_path)
     try:
-        [c] = [e.payload for e in body.journal.replay("evidence.correction") if e.payload["root"]["check_id"] == "c"]
-        body.apply(signed(key, body_id, "DECISION", {"request_id": c["request_id"], "answer": "reject"},
-                          now=clock.now))
         done = len(copy_runs(body))
         out.unlink()
-        ticks(body, clock, 4)
+        ticks(body, clock, 2)
+        [ask] = correction_asks(body, "CORRECTED_INPUT")
+        body.apply(signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "reject"},
+                          now=clock.now))
+        ticks(body, clock, 3)
+        assert correction_asks(body, "CORRECTED_INPUT") == []        # answered once, never asked again
         assert len(copy_runs(body)) == done and body.engine.book.missions["m:copier"].blocker["type"] == "correction"
         src.write_text("alpha v2")                       # a new source: the step's input is produced again
         ticks(body, clock, 4)
@@ -123,7 +124,61 @@ def test_a_reject_keeps_the_step_held_until_its_input_is_produced_again(tmp_path
         body.close()
 
 
-def test_consumption_hold_reads_recorded_facts_only_and_an_approve_reconfirms():
+def test_a_revoked_phones_approve_releases_nothing_and_the_step_is_asked_again(tmp_path):
+    """Outside review of #445: a phone's approve still released the step after the founder revoked the phone."""
+    from greg.founder import generate_founder_key, load_founder_key
+    body, key, body_id, clock, src, out = held_and_rejected(tmp_path)
+    try:
+        public = generate_founder_key(tmp_path / "phone.pem", None)
+        phone = load_founder_key(tmp_path / "phone.pem", None)
+        body.apply(signed(key, body_id, "DEVICE_ENROLL", {
+            "public_key": public, "label": "phone", "kinds": ["DECISION"],
+            "expires_at": (clock.now + timedelta(days=30)).isoformat().replace("+00:00", "Z")},
+                          now=clock.now))
+        done = len(copy_runs(body))
+        out.unlink()
+        ticks(body, clock, 2)
+        [ask] = correction_asks(body, "CORRECTED_INPUT")
+        body.apply(signed(phone, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"},
+                          now=clock.now))
+        kid = [e.payload for e in body.journal.replay("device.enrolled")][-1]["device_key_id"]
+        body.apply(signed(key, body_id, "DEVICE_REVOKE", {"device_key_id": kid}, now=clock.now))
+        assert ask["request_id"] in body.engine.book.voided
+        ticks(body, clock, 4)
+        assert len(copy_runs(body)) == done and not out.exists()
+        [again] = correction_asks(body, "CORRECTED_INPUT")
+        assert again["request_id"] != ask["request_id"]
+        body.apply(signed(key, body_id, "DECISION", {"request_id": again["request_id"], "answer": "approve"},
+                          now=clock.now))
+        ticks(body, clock, 3)
+        assert len(copy_runs(body)) == done + 1
+    finally:
+        body.close()
+
+
+def test_a_later_mission_held_on_rejected_content_is_asked_about_and_only_its_own_step_is_released(tmp_path):
+    """Outside review of #445: such a mission was blocked with no ask that could ever release it."""
+    body, key, body_id, clock, src, out = held_and_rejected(tmp_path)
+    try:
+        spec, second = copier(body.layout.home, src, "m:second")
+        body.apply(signed(key, body_id, "MISSION", spec, now=clock.now))
+        ticks(body, clock, 4)
+        asked = {r["mission_id"]: r for r in correction_asks(body, "CORRECTED_INPUT")}
+        assert "m:second" in asked and not second.exists()
+        out.unlink()
+        ticks(body, clock, 3)
+        body.apply(signed(key, body_id, "DECISION", {"request_id": asked["m:second"]["request_id"],
+                                                     "answer": "approve"}, now=clock.now))
+        ticks(body, clock, 4)
+        assert second.read_text() == "alpha v1" and not out.exists()     # the other mission's step is still held
+        src.write_text("alpha v2")                       # its input is produced again: its own ask is withdrawn
+        ticks(body, clock, 4)
+        assert out.read_text() == "alpha v2" and correction_asks(body, "CORRECTED_INPUT") == []
+    finally:
+        body.close()
+
+
+def test_consumption_hold_reads_recorded_facts_only_and_an_approve_covers_one_step_and_cause():
     from tests.unit.test_greg_evidence_corrections import NOW, World, file_read
     w = World()
     w.mission("m:a", ("a", "fs.read", {"path": "/docs/a.txt"}, {"op": "contains", "field": "text", "value": "a"}))
@@ -134,15 +189,20 @@ def test_consumption_hold_reads_recorded_facts_only_and_an_approve_reconfirms():
     w.tick(NOW)
     [c] = [e.payload for e in w.journal.replay("evidence.correction")]
     assert c["content"][1:] == ["path:/docs/a.txt", file_read("/docs/a.txt", "a v1")["sha256"]]
-    hold = corrections.consumption_hold(w.journal, [ra])
+    def held(receipts, **kw):
+        return corrections.consumption_hold(w.journal, receipts, **{"mission_id": "m:b", "step": "s", **kw})
+    hold = held([ra])
     assert hold["cause_id"] == c["cause_id"] and hold["receipt"] == ra
     again = w.read("m:a", "a", file_read("/docs/a.txt", "a v1"))      # the same rejected content, read again
-    assert corrections.consumption_hold(w.journal, [again])["by"] == "the same content"
+    assert held([again])["by"] == "the same content"
     moved = w.read("m:a", "a", file_read("/docs/a.txt", "a v2"))
-    assert corrections.consumption_hold(w.journal, [moved]) is None
-    assert "request_id" not in c and "held_consumers" not in c   # no step consumes it: recorded quietly
+    assert held([moved]) is None
+    approved = {hold["scope_digest"]}
+    assert held([ra], approved=approved) is None and held([again], approved=approved) is None
+    assert held([ra], step="other", approved=approved) and held([ra], mission_id="m:c", approved=approved)
+    assert "request_id" not in c   # no step consumes it: recorded quietly
     events = len(w.journal.replay())
-    corrections.consumption_hold(w.journal, [ra, again])
+    held([ra, again])
     assert len(w.journal.replay()) == events             # a read: nothing recorded
 
 

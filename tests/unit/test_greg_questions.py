@@ -83,6 +83,21 @@ def test_what_a_mission_waits_on_is_answered_from_its_blocker_and_ask_records(wa
     assert tree(home) == before                                  # read-only: nothing on the body changed
 
 
+def test_a_paid_run_with_an_unknown_outcome_is_named_never_reported_as_no_spend(waiting):
+    """Outside review of #445: such a run was left out, so GREG could say no paid dispatch is recorded."""
+    from greg.body import Body
+    home, key, body_id, clock, mid = waiting
+    with Body(home, clock=clock) as body:
+        body.journal.record("mission.action", {
+            "mission_id": mid, "action_id": "write", "attempt": 0, "status": "UNCERTAIN", "reserved_usd": 0.5,
+            "reasons": ["the body stopped inside it"], "scope_digest": "sha256:x", "at": clock().isoformat()},
+            key=["unknown"])
+    out = questions.ask(home, "what did GREG spend this week?")
+    assert_grounded(home, out)
+    text = " ".join(s["text"] for s in out["answer"])
+    assert "$0.50 more may have been spent" in text and "no paid dispatch" not in text
+
+
 def test_spend_and_closure_are_answered_from_the_paid_dispatch_receipt(waiting):
     home, key, body_id, clock, mid = waiting
     assert questions.ask(home, "what did GREG spend this week?")["answer"][0]["evidence"] == [

@@ -44,11 +44,11 @@ once per triggering record and mission (EVIDENCE_CORRECTION, answer only recorde
 A correction also **holds consumption** (``consumption_hold``): a mission step whose signed input is an affected
 receipt (a ``bind`` edge from the corrected check or a later action that bound it, an inline ``$from_action``, or a
 sensor parameter handed on from such an action) is not run on it. The mission blocks with a typed ``correction``
-blocker naming the cause (greg/missions.py) until a later reading requalifies the cause, the founder re-confirms the
-output by answering the correction's ask ``approve``, or the step's input is produced again (a later passing
-reading of the check, a later run of the action). Completed actions keep their receipts; nothing is undone. A
-correction with such a held step is put to the founder (its ``held_consumers``), so that a re-confirmation is
-possible. A cause that impugns the measurement also keeps its settled outcomes out of competence
+blocker naming the cause (greg/missions.py) until a later reading requalifies the cause, the step's input is produced
+again (a later passing reading of the check, a later run of the action), or the founder approves the step's own
+CORRECTED_INPUT ask, which covers that step, that input and that cause only and is void when it came from a device
+whose key is revoked. The review ask of the correction itself stays a record. Completed actions keep their receipts;
+nothing is undone. A cause that impugns the measurement also keeps its settled outcomes out of competence
 (``contained_receipts``, read by greg/cognition/settlement.py ``measured_outcomes``), so no competence or routing
 update learns from them until the cause is requalified.
 
@@ -464,32 +464,6 @@ def _inline_actions(params) -> set:
     return {r.get("action_id") for r in inline_refs(params or {})}
 
 
-def held_consumers(index: "Index", affected: dict) -> list[dict]:
-    """The signed steps that would consume an affected output: a strategy of an affected mission that binds the
-    corrected check, or an action whose receipt is affected (``bind`` or inline ``$from_action``), and a sensor whose
-    params take such an action's output. ``consumption_hold`` holds each of them; listed so the founder is asked."""
-    sources = defaultdict(set)              # mission -> ("check"|"action", id) whose retained output is affected
-    for r in affected["receipts"]:
-        reading = index.by_receipt.get(r)
-        if reading is not None:
-            sources[reading["mission_id"]].add(("check", reading["check_id"]))
-    for a in affected["actions"]:
-        sources[a["mission_id"]].add(("action", a["action_id"]))
-    out = []
-    for mid, names in sorted(sources.items()):
-        spec = index.specs.get(mid) or {}
-        for s in spec.get("strategies", []):
-            refs = {("check", e["from"]["check_id"]) if "check_id" in e.get("from", {})
-                    else ("action", e.get("from", {}).get("action_id")) for e in s.get("bind") or []}
-            refs |= {("action", aid) for aid in _inline_actions(s.get("params"))}
-            if refs & names:
-                out.append({"mission_id": mid, "action_id": s["action_id"]})
-        for c in spec.get("success_checks", []):
-            if {("action", aid) for aid in _inline_actions((c.get("sensor") or {}).get("params"))} & names:
-                out.append({"mission_id": mid, "check_id": c["check_id"]})
-    return out
-
-
 def open_corrections(journal: Journal) -> dict:
     """receipt -> the recorded corrections not requalified whose affected receipts include it."""
     if not journal.replay("evidence.correction"):
@@ -500,8 +474,7 @@ def open_corrections(journal: Journal) -> dict:
         if cid in requalified:
             continue
         summary = {"cause_id": cid, "class": c["class"], "why": c["why"], "root": c["root"]["receipt"],
-                   "root_mission": c["root"]["mission_id"], **({"request_id": c["request_id"]}
-                                                               if c.get("request_id") else {})}
+                   "root_mission": c["root"]["mission_id"]}
         for r in c["affected"]["receipts"]:
             out[r].append(summary)
         if c.get("content"):                 # a later reading of the impugned content is the same output
@@ -509,30 +482,38 @@ def open_corrections(journal: Journal) -> dict:
     return dict(out)
 
 
-def consumption_hold(journal: Journal, receipts, answers: dict | None = None) -> dict | None:
-    """The open correction that holds consuming any of ``receipts`` (a step's signed inputs), or None: one whose
-    affected receipts include it, or, for a cause that impugns the measurement, a later reading of the same content
-    (the same signed sensor on the same bytes, or the same signed computation).
+def hold_scope(mission_id: str, step: str, hold: dict) -> str:
+    """The exact scope a founder's approve of a CORRECTED_INPUT ask covers: this step of this mission consuming this
+    input (its content when it has one, so a re-read of the same bytes is the same question) despite this one cause."""
+    return sha256_json({"corrected_input": hold["cause_id"], "mission": mission_id, "step": step,
+                        "input": hold.get("content") or hold["receipt"]})
 
-    A correction whose ask the founder answered ``approve`` (``answers``: request id -> the recorded answer, as the
-    mission book derived it from a signed DECISION) is re-confirmed: its output may be consumed again. A reject, or
-    no answer, keeps the step held. Requalification by evidence lifts it as it lifts the claim's mark. Reads recorded
-    facts only and writes nothing: it narrows what may run, never widens it."""
+
+def consumption_hold(journal: Journal, receipts, *, mission_id: str, step: str, approved=frozenset()) -> dict | None:
+    """The open correction that holds ``step`` of ``mission_id`` consuming any of ``receipts`` (its signed inputs), or
+    None: one whose affected receipts include it, or, for a cause that impugns the measurement, a later reading of the
+    same content (the same signed sensor on the same bytes, or the same signed computation).
+
+    ``approved`` is the mission's approved scopes, as the mission book derived them from signed DECISIONs and voided
+    them for a revoked device. A hold whose own ``hold_scope`` is there was re-confirmed by the founder. Nothing else
+    is: not an answer to the correction's review ask, and not an approve given for another cause, step or input.
+    Requalification by evidence lifts it as it lifts the claim's mark. Reads recorded facts only and writes nothing."""
     holds = open_corrections(journal)
     if not holds:
         return None
-    answers = answers or {}
     receipts = [r for r in receipts if r]
-    contents = _contents(journal, [r for r in receipts if r not in holds]) \
-        if any(k.startswith("content:") for k in holds) else {}
+    contents = _contents(journal, receipts)
     for r in receipts:
-        found = list(holds.get(r, ()))
-        if contents.get(r):
-            found += [{**c, "by": "the same content"} for c in holds.get("content:" + json.dumps(contents[r]), ())]
+        found, content = list(holds.get(r, ())), contents.get(r)
+        if content:
+            direct = {c["cause_id"] for c in found}
+            found += [{**c, "by": "the same content"} for c in holds.get("content:" + json.dumps(content), ())
+                      if c["cause_id"] not in direct]
         for c in found:
-            if c.get("request_id") and (answers.get(c["request_id"]) or {}).get("answer") == "approve":
-                continue
-            return {**c, "receipt": r}
+            hold = {**c, "receipt": r, **({"content": content} if content else {})}
+            hold["scope_digest"] = hold_scope(mission_id, step, hold)
+            if hold["scope_digest"] not in approved:
+                return hold
     return None
 
 
@@ -599,32 +580,21 @@ def _ask(group: list[dict]) -> dict:
     claims, decisions = _union(group, "claims", "claim"), _union(group, "decisions", "request_id")
     procedures = sorted({p for c in group for p in c["affected"]["procedures"]})
     total = first["affected"]["unaffected_claims"] + len(first["affected"]["claims"])
-    steps, seen = [], set()
-    for c in group:
-        for x in c.get("held_consumers") or ():
-            if json.dumps(x, sort_keys=True) not in seen:
-                seen.add(json.dumps(x, sort_keys=True))
-                steps.append(x)
-    held = (f"; {len(steps)} mission step(s) that would consume it are held: approve re-confirms the output so they "
-            "may consume it, reject keeps them held until a later reading requalifies it or it is produced again"
-            ) if steps else ""
     return {"request_id": first["request_id"], "kind": "EVIDENCE_CORRECTION",
             "mission_id": first["root"]["mission_id"], "action_id": None, "scope_digest": first["cause_id"],
             "why_now": f"{first['class']}: {first['why']}" + (f" (and {len(group) - 1} more reading(s) of this mission)"
                                                               if len(group) > 1 else ""),
             "recommendation": f"review {len(claims)} delivered claim(s) and {len(decisions)} decision(s) that rest on "
-                              "it; re-run the affected missions if their answers still matter" + held,
+                              "it; re-run the affected missions if their answers still matter",
             "alternatives": ["keep the claims as delivered, marked NEEDS_REVIEW (costs nothing)",
                              "sign a new mission that re-reads the source and answers again"],
             "evidence": {"causes": [{k: c[k] for k in ("cause_id", "class", "root")}
                                     | ({"detail": c["detail"]} if c.get("detail") else {}) for c in group],
-                         "affected": {"claims": claims, "decisions": decisions, "procedures": procedures,
-                                      **({"held_steps": steps} if steps else {})},
+                         "affected": {"claims": claims, "decisions": decisions, "procedures": procedures},
                          "unaffected_claims": total - len(claims)},
             "authority_requested": {"command": None, "spend": "none"},
             "consequence_of_no_response": "nothing is undone: the claims stay delivered and marked NEEDS_REVIEW, and "
-                                          "every decision listed stays as the founder made it"
-                                          + ("; the held steps stay held" if steps else ""),
+                                          "every decision listed stays as the founder made it",
             "created_at": first["at"], "reality_status": "RECORDED_LOCAL_MESSAGE"}
 
 
@@ -656,12 +626,7 @@ def propagate(journal: Journal, now: datetime) -> list[dict]:
         content = content_of(index.by_receipt[cause["root"]["receipt"]]) if cause["impugns_measurement"] else None
         if content is not None:          # the impugned output itself: a later reading of the same content is it too
             correction["content"] = content
-        consumers = held_consumers(index, affected)
-        if consumers:                    # steps that would consume the corrected output are held: the founder may
-            correction["held_consumers"] = consumers      # re-confirm it, so the correction is put to them
         if terminal or outside or affected["decisions"]:
-            correction["request_id"] = _group_id(cause)
-        elif consumers:                  # nothing else asks, but a held step waits on the founder's re-confirmation
             correction["request_id"] = _group_id(cause)
         journal.record("evidence.correction", correction, key=[cid, "correction"])
         recorded.append(correction)

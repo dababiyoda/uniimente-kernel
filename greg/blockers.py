@@ -191,11 +191,11 @@ def _correction(m, b: dict, request: dict, state: str, held: bool) -> dict:
             "reconsider_when": _join(b.get("reconsider"), "every tick while the mission re-observes at its cadence"),
             "required_evidence": "a later reading of the same signed check that requalifies the output, or the "
                                  f"input {step} consumes produced again (a later passing reading or run)",
-            "required_authority": (f"your approve of ask {rid} re-confirms the output ({_signer('DECISION')}); "
-                                   + asks.ANSWER_ONLY_RECORDS["EVIDENCE_CORRECTION"]) if rid else
-                                  _none("no ask is open for this correction; only evidence lifts it"),
-            "next_move": (f"answer {rid}: approve to let {step} consume the output, reject to keep it held"
-                          if rid else "GREG keeps re-observing; sign a new mission that re-reads the source")}
+            "required_authority": f"your approve of ask {rid} lets {step} use this one output ({_signer('DECISION')}); "
+                                  "it covers no other step, input or correction, and the step still needs its own "
+                                  "authority to run",
+            "next_move": f"answer {rid}: approve to let {step} use the output, reject to keep it held; GREG keeps "
+                         "re-observing either way"}
 
 
 TYPES = {"decision": _decision, "reconciliation": _reconciliation, "capability": _capability,

@@ -1120,8 +1120,8 @@ class MissionState:
 CONSTRAINT_LIFTED_BY = {"APPROVAL": "authority", "SCOPE_RENEWAL": "authority", "CAPABILITY_ATTACH": "capability",
                         "HUMAN_WORK": "a person's work", "RECONCILIATION": "evidence of what happened",
                         "NO_STRATEGY": "a strategy",
-                        "EVIDENCE_CORRECTION": "a later reading that requalifies it, the input produced again, or "
-                                               "the founder's approve re-confirming it"}
+                        "CORRECTED_INPUT": "a later reading that requalifies the input, the input produced again, "
+                                           "or the founder's approve of this step's own ask"}
 
 
 MISSION_RESUME_LIFTS = ("a signed LIFECYCLE ACTIVE for this mission: the founder key, or a device key the founder "
@@ -1167,7 +1167,7 @@ def active_constraint(m: "MissionState", book: "MissionBook", *, body_paused: li
         elif rid in book.answers and m.blocker.get("type") in ("decision", "reconciliation") \
                 and kind not in NOT_ANSWERABLE:    # a legacy answer to these lifts nothing: the mission asks again
             out["blocker"].update(answered=book.answers[rid].get("answer"), lifted_by="the next tick")
-        elif rid in book.answers and m.blocker.get("type") == "correction":   # only an approve re-confirms
+        elif rid in book.answers and m.blocker.get("type") == "correction":   # only an approve lets it go on
             out["blocker"].update(answered=book.answers[rid].get("answer"),
                                   **({"lifted_by": "the next tick"} if book.answers[rid].get("answer") == "approve"
                                      else {}))
@@ -1281,6 +1281,9 @@ RECONCILIATION_ASKS = ("RECONCILIATION",)
 NO_AUTHORITY_ASKS = ("NO_STRATEGY", "SENSOR_FAILURE", "COMPUTE", "BODY_AVAILABILITY")
 # REINVESTMENT (greg.reinvestment) is added on its own line so the revoked-device mutants' anchor above stays exact.
 NO_AUTHORITY_ASKS += ("REINVESTMENT",)
+# CORRECTED_INPUT: an approve lets one step consume one input an evidence correction holds (greg/corrections.py
+# ``hold_scope``). Its scope is never an act the Gate dispatches: that dispatch still needs its own authority.
+GATE_SCOPE_ASKS += ("CORRECTED_INPUT",)
 
 
 def post_action_deficit(output) -> dict | None:
@@ -3060,16 +3063,42 @@ class MissionEngine:
         holds = [h for h in (self._handoff_hold(m, producer, receipt) for producer, receipt in links) if h]
         if holds:
             raise Unbound("; ".join(holds))
-        corrected = self._correction_hold([*bound[2], *(r for _, r in links)])
+        corrected = self._correction_hold(m, s["action_id"], [*bound[2], *(r for _, r in links)])
         if corrected is not None:       # an output corrected after delivery is never consumed silently
             raise CorrectionHold(corrected)
         return bound, inline
 
-    def _correction_hold(self, receipts) -> dict | None:
-        """The open evidence correction that holds consuming any of these receipts (greg/corrections.py), or None:
-        a later reading requalifying it, or the founder's approve of its ask, lifts it."""
+    def _correction_hold(self, m: MissionState, step: str, receipts) -> dict | None:
+        """The open evidence correction that holds this step consuming any of these receipts (greg/corrections.py),
+        or None: a later reading requalifying it, or a standing approve of this step's own ask, lifts it."""
         from greg.corrections import consumption_hold
-        return consumption_hold(self.journal, [r for r in receipts if r], self.book.answers)
+        return consumption_hold(self.journal, receipts, mission_id=m.mission_id, step=step, approved=m.approved_scopes)
+
+    def _ask_corrected_input(self, m: MissionState, step: str, hold: dict, now: datetime) -> str:
+        """The founder's question about one held step: may it use this one corrected input. Asked when a step is
+        held, so no step waits on an answer nobody was asked for."""
+        return self._request(
+            m, kind="CORRECTED_INPUT", scope_digest=hold["scope_digest"], action_id=None,
+            why=f"{step} would use an output corrected after delivery ({hold['class']}): {hold['why']}"[:600],
+            recommendation="reject, or leave it, unless you know the output is right despite the correction",
+            alternatives=["wait: a later reading that requalifies it, or a new input, releases the step by itself",
+                          "sign a mission that reads another source"],
+            requested={"command": None, "spend": "none", "step": step, "input": hold["receipt"]},
+            evidence={"step": step, "cause_id": hold["cause_id"], "class": hold["class"], "input": hold["receipt"],
+                      **({"content": hold["content"]} if hold.get("content") else {})},
+            consequence=f"{step} stays held and the mission keeps observing; nothing is undone",
+            quoted=(hold["why"],), now=now)
+
+    def _close_corrected_input(self, m: MissionState, step: str, now: datetime) -> None:
+        """Withdraw this step's open CORRECTED_INPUT asks once nothing holds it: they ask about nothing any more."""
+        for rid, r in list(self.book.requests.items()):
+            if r.get("kind") == "CORRECTED_INPUT" and r.get("mission_id") == m.mission_id \
+                    and (r.get("evidence") or {}).get("step") == step \
+                    and rid not in self.book.answers and rid not in self.book.withdrawn:
+                self.journal.record("decision.withdrawn", {
+                    "request_id": rid, "mission_id": m.mission_id, "at": iso(now),
+                    "why": "the step is no longer held: its input was requalified or produced again, or it is not "
+                           "needed"}, key=[rid, "withdrawn"])
 
     def _held(self, m: MissionState, s: dict) -> bool:
         from greg.pipeline import BindingError
@@ -3248,10 +3277,13 @@ class MissionEngine:
             from greg.pipeline import resolve, PendingInput, BindingError
             try:
                 bound_params, input_bindings = resolve(sensor.get("params", {}), self.journal, m.mission_id)
-                corrected = self._correction_hold([b.get("receipt") for b in input_bindings])
+                corrected = self._correction_hold(m, check["check_id"], [b.get("receipt") for b in input_bindings])
                 if corrected is not None:   # the sensor would read an output corrected after delivery: unread
                     from greg.corrections import hold_text
+                    self._ask_corrected_input(m, check["check_id"], corrected, now)
                     raise BindingError(hold_text(corrected))
+                if input_bindings:
+                    self._close_corrected_input(m, check["check_id"], now)
             except (PendingInput, BindingError) as exc:
                 failing.add(check["check_id"])
                 unread.add(check["check_id"])
@@ -3413,8 +3445,8 @@ class MissionEngine:
                         key=[m.mission_id, aid, which, "revision", prior.event_id], causal_parent=prior.event_id)
 
     def _correction_lifted(self, m: MissionState) -> tuple[bool, str]:
-        """Whether the step a correction blocker holds may go on: its input is no longer held (requalified, the
-        founder's approve re-confirmed it, or it was produced again), or the checks it advances no longer fail."""
+        """Whether the step a correction blocker holds may go on: its input is no longer held (requalified, approved
+        by the founder for this step, or produced again), or the checks it advances no longer fail."""
         b = m.blocker
         s = next((x for x in m.spec["strategies"] if x["action_id"] == b.get("action_id")), None)
         if s is None:
@@ -3427,7 +3459,7 @@ class MissionEngine:
         from greg.pipeline import BindingError
         try:
             if self.office is None:         # a read-only projection (greg/blockers.py): the recorded input decides
-                held = self._correction_hold([b.get("receipt")])
+                held = self._correction_hold(m, s["action_id"], [b.get("receipt")])
                 if held is not None:
                     raise CorrectionHold(held)
             else:
@@ -3437,8 +3469,8 @@ class MissionEngine:
         except (Unbound, BindingError):
             return True, "the corrected output is no longer this step's input"
         rid = b.get("request_id")
-        if rid and (self.book.answers.get(rid) or {}).get("answer") == "approve":
-            return True, f"the founder re-confirmed the corrected output (approve of {rid})"
+        if rid not in self.book.withdrawn and (self.book.answers.get(rid) or {}).get("answer") == "approve":
+            return True, f"the founder approved this step using the corrected output ({rid})"
         return True, f"evidence correction {b.get('cause_id')} no longer holds this step's input (requalified by a " \
                      "later reading, or the input was produced again)"
 
@@ -3458,6 +3490,7 @@ class MissionEngine:
             if not resolved:
                 self._schedule(m, now, m.spec["closure"].get("cadence_seconds", 3600))
                 return {"state": "WAITING", "blocker": m.blocker, "why": why}
+        self._close_corrected_input(m, m.blocker["action_id"], now)
         self._unblock(m, why)
         self.book.rebuild()
         return {"state": "RESUMED", "why": why}
@@ -4606,11 +4639,11 @@ class MissionEngine:
             hold = corrected[aid]
             self._block(m, {"type": "correction", "action_id": aid, "cause_id": hold["cause_id"],
                             "class": hold["class"], "receipt": hold["receipt"],
-                            **({"request_id": hold["request_id"]} if hold.get("request_id") else {}),
+                            "request_id": self._ask_corrected_input(m, aid, hold, now),
                             "advances": sorted(set(next(s for s in m.spec["strategies"]
                                                         if s["action_id"] == aid)["advances"]) & failing),
                             "why": f"{aid}: " + str(CorrectionHold(hold)),
-                            "reconsider": CONSTRAINT_LIFTED_BY["EVIDENCE_CORRECTION"]})
+                            "reconsider": CONSTRAINT_LIFTED_BY["CORRECTED_INPUT"]})
             return {"state": "BLOCKED", "blocker": m.blocker}
         if not candidates:
             key = sha256_json({"failing": sorted(failing), "failed": sorted(m.failed), "excluded": sorted(m.excluded)})

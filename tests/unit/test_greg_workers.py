@@ -135,6 +135,7 @@ def test_accepted_work_is_committed_on_a_greg_branch_in_a_private_clone_and_the_
     assert evidence["summary"]["greg_tests_passed"] and evidence["summary"]["authority_created"] is False
     lease = json.loads((clone.parent / "lease.json").read_text())
     assert lease["push_rights"] is False and lease["grant_id"]
+    assert lease["secrets"] == "none" and lease["authority_created"] is False and lease["expires_at"]
 
 
 def test_worker_timeout_is_recorded_and_never_accepted(tmp_path, monkeypatch):

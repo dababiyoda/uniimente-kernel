@@ -14,6 +14,7 @@ need no checkout and always run. No platform credentials or LIVE arming are ever
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -69,7 +70,8 @@ def test_verified_draft_and_publish_request_is_truthfully_blocked_by_daleobanks(
     out = bridge.publish(params, ctx(tmp_path, "daleobanks.publish"))
     assert out["status"] == "BLOCKED_BY_DALEOBANKS" and out["published"] == {}
     assert out["kill_switch_armed"] is False and all(r["dry_run"] for r in out["dry_run"].values())
-    assert out["publish_gated"] == []                       # disarmed: the kill switch decided, no grant was asked
+    # Disarmed: the kill switch decided and no grant was asked. DALEOBANKS since its #98 also ledgers that refusal.
+    assert {g["reason"] for g in out["publish_gated"]} <= {"disarmed_or_disabled"}
     assert out["daleobanks_ledger"]["chain_ok"] is True
     # The outcome sensor projects this mission's canonical publish receipt; the organ file only confirms it.
     from dataclasses import replace
@@ -134,12 +136,28 @@ def _armed_interpreter(tmp_path) -> str:
     return str(shim)
 
 
+def _environment_arms(interpreter: str) -> bool:
+    """Whether this DALEOBANKS lets an inherited LIVE=true arm a new process: asked of its own config, not assumed."""
+    code = "from config import get_config; print('ARMED' if get_config().LIVE is True else 'DISARMED')"
+    done = subprocess.run([interpreter, "-c", code], cwd=DALEOBANKS, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr[-500:]
+    return done.stdout.split()[-1] == "ARMED"
+
+
 def test_an_armed_daleobanks_without_its_grant_is_reported_with_its_own_gate_reason(tmp_path, real_organ):
     """Armed and under its rate limit, DALEOBANKS still needs a grant a human approved there for this exact draft.
     Without one its publish authority refuses before any platform call and ledgers why; GREG reports that reason,
     not a guess (before: "rate governor or credentials")."""
     params = {**files(tmp_path, "z3-solver 5.1.0.0 is on PyPI."), "python": _armed_interpreter(tmp_path)}
     out = bridge.publish(params, ctx(tmp_path, "daleobanks.publish"))
+    if not _environment_arms(params["python"]):
+        # Since DALEOBANKS #98 every process starts disarmed and only an authenticated operator arms a running one.
+        # The bridge starts a new process per request, so it cannot post there at all, and must say why.
+        assert out["kill_switch_armed"] is False and out["published"] == {}
+        assert out["status"] == "BLOCKED_BY_DALEOBANKS" and "disarmed" in out["why"]
+        assert [g["reason"] for g in out["publish_gated"]] == ["disarmed_or_disabled"] * len(out["platforms"])
+        assert all(r["dry_run"] for r in out["dry_run"].values()) and out["daleobanks_ledger"]["chain_ok"] is True
+        return
     assert out["kill_switch_armed"] is True and out["published"] == {}
     assert out["status"] == "BLOCKED_BY_DALEOBANKS" and out["platforms"]
     if not (DALEOBANKS / "services/publish_authority.py").exists():

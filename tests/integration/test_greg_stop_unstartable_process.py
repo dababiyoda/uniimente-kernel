@@ -7,10 +7,12 @@ the real ``greg run`` process, twice under a real supervisord.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -18,7 +20,7 @@ import time
 import pytest
 
 from greg.body import Layout
-from tests.greg_fixtures import make_body
+from tests.greg_fixtures import drop, make_body, mission, note_check, signed, workspace, write_strategy
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -139,20 +141,15 @@ def test_a_stopped_body_outlives_the_time_a_supervisor_takes_for_a_failed_start(
     assert time.monotonic() - began > 3
 
 
-@pytest.mark.parametrize("damaged", [True, False], ids=["history-does-not-verify", "healthy"])
-def test_a_real_supervisor_starts_a_stopped_body_once(tmp_path, request, damaged):
-    """The program GREG writes for supervisord, run by supervisord, as after the machine restarts under a STOP.
-
-    supervisord calls a process that ends within ``startsecs`` a failed start and launches it again whatever its exit
-    status, so a clean exit alone is not enough: a healthy body booted, stopped and was booted again."""
+@contextlib.contextmanager
+def supervised(home, tmp_path):
+    """The program GREG writes for supervisord, run by supervisord; yields a reader of supervisord's own log."""
     from greg import service
     from tests.integration.test_greg_body_supervised import supervisor_endpoint
     supervisord = shutil.which("supervisord")
     if supervisord is None:
         pytest.skip("supervisord (requirements-dev) not installed; no substitute supervisor is used")
-    home = request.getfixturevalue("broken") if damaged else make_body(tmp_path)[0]
     (home / "logs").mkdir(exist_ok=True)
-    assert greg(home, "stop", "--local").returncode == 0
     server, ctl = supervisor_endpoint(tmp_path)
     conf, log = tmp_path / "supervisord.conf", tmp_path / "supervisord.log"
     conf.write_text(f"[supervisord]\nnodaemon=true\nlogfile={log}\npidfile={tmp_path / 'sd.pid'}\n" + server +
@@ -162,9 +159,58 @@ def test_a_real_supervisor_starts_a_stopped_body_once(tmp_path, request, damaged
     supervisor = subprocess.Popen([supervisord, "-c", str(conf)], cwd=ROOT, stdout=subprocess.DEVNULL,
                                   stderr=subprocess.DEVNULL)
     try:
-        time.sleep(8)
-        text = log.read_text()
+        yield log.read_text
     finally:
         supervisor.terminate()
         supervisor.wait(timeout=20)
+
+
+def _everything(home):
+    """History, configuration, witness key and credentials, all damaged at once."""
+    layout = Layout(home)
+    layout.ledger.write_text(layout.ledger.read_text()[:200])
+    layout.config.write_text("{")
+    layout.secrets.write_text("{")
+    layout.witness_key.unlink()
+
+
+@pytest.mark.parametrize("damage", [_everything, _no_witness, None], ids=["everything", "one-key", "healthy"])
+def test_a_real_supervisor_starts_a_stopped_body_once(tmp_path, damage):
+    """As after the machine restarts under a STOP. supervisord calls a process that ends within ``startsecs`` a failed
+    start and launches it again whatever its exit status, so a clean exit alone is not enough: a healthy body booted,
+    stopped and was booted again."""
+    home = make_body(tmp_path)[0]
+    if damage:
+        damage(home)
+    assert greg(home, "stop", "--local").returncode == 0
+    with supervised(home, tmp_path) as log:
+        time.sleep(8)
+        text = log()
     assert text.count("spawned:") == 1 and "exit status 0; expected" in text, text[-1500:]
+
+
+def test_an_accident_is_recovered_from_and_a_stop_during_another_one_is_not(tmp_path):
+    """The supervisor's two duties, on one body: a killed body comes back and does new work, with its credential file
+    damaged meanwhile; a body killed just as the founder stops it stays down."""
+    from tests.integration.test_greg_body_supervised import heartbeat, wait_for
+    home, key, body_id, _ = make_body(tmp_path)
+
+    def running(after=None):
+        beat = heartbeat(home)
+        return beat["state"] == "RUNNING" and beat["pid"] != after and beat
+    with supervised(home, tmp_path) as log:
+        first = wait_for(running, what="start")
+        Layout(home).secrets.write_text("{")
+        os.kill(first["pid"], signal.SIGKILL)
+        second = wait_for(lambda: running(first["pid"]), what="recovery")
+        note = workspace(home, "m:after") / "n.txt"
+        drop(home, signed(key, body_id, "MISSION", mission(
+            "m:after", checks=[note_check("n", note, "done")], strategies=[write_strategy("w", "n.txt", "done", ["n"])],
+            capabilities=["fs.read", "fs.write"])))
+        wait_for(lambda: note.read_text() == "done", what="work after the recovery")
+        Layout(home).stop_file.touch()
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(second["pid"], signal.SIGKILL)
+        time.sleep(8)
+        text = log()
+    assert text.count("spawned:") <= 3 and "exit status 0; expected" in text.split("spawned:")[-1], text[-1500:]

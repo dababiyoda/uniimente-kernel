@@ -559,6 +559,8 @@ def main(argv=None) -> int:
                                 help="forecast: one observed value per horizon step, in order")
             values.add_argument("--objective-value", type=float,
                                 help="construction: one observed scalar value of the named objective")
+            q.add_argument("--record", help="with --occurred: content_sha256 of an outside record GREG holds")
+            q.add_argument("--quote", help="with --record: the words in it that show the outcome")
             values.add_argument("--occurred", choices=["yes", "no"],
                                 help="an ask's forecast: whether every check it named passed by its deadline")
             values.add_argument("--resolves", action="append", metavar="EVENT",
@@ -1196,7 +1198,9 @@ def main(argv=None) -> int:
                 raise BodyError("--accept is used with --resolves")
             if args.occurred is not None:
                 print(_drop(home, "REALIZATION", {"judgment": args.receipt, "occurred": args.occurred == "yes",
-                                                  "source": args.source, "note": args.note}, args))
+                                                  "source": args.source, "note": args.note,
+                                                  **({"record": args.record} if args.record else {}),
+                                                  **({"quote": args.quote} if args.quote else {})}, args))
                 return 0
             realized = args.value
             if args.objective_value is not None:

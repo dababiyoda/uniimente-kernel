@@ -1320,6 +1320,17 @@
    ],
    "justification": "runs only the argv desktop_notifier builds (notify-send or osascript, found on PATH) with the alert's title, detail and action as arguments, no shell, a 15 s timeout and check=False; output is captured and only the return code is read; a person starts it with --notify",
    "pin": "abb6b9f48a26bd65a0d7a94355c78deef1a634f655a09274396d67b94d56d110"
+  },
+  {
+   "module": "greg/path.py",
+   "qualname": "tracked_files",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "operator:python -m pytest tests/unit/test_section5_disposition_index.py (the S5.A1 disposition-index check; disposition_index is its only caller and takes an explicit tracked list)"
+   ],
+   "justification": "read-only `git -C <root> ls-files -z` over the kernel checkout (root defaults to the repository this module sits in), with no shell, check=True and its output only split into paths; plain git, so the repository's own config applies; no process outside the test or a person-run caller reaches it",
+   "pin": "e2ee39ff9e104a21ecf8667c521ff82c37d7883c56a51ce4a9d880eeadb5be5b"
   }
  ],
  "known_unmediated": [
@@ -1704,6 +1715,14 @@
    "count": 1,
    "searches": "ambient PATH",
    "note": "the osascript found first on the PATH of the person running `python -m greg.remote alerts --notify`, unconfined, as that person, with the inherited environment; it is handed the alert text as arguments"
+  },
+  {
+   "module": "greg/path.py",
+   "qualname": "tracked_files",
+   "program": "git",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "the person's git, found first on the PATH of whoever runs the test or caller, unconfined, with the inherited environment; it only lists the checkout's tracked files"
   }
  ]
 }

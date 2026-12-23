@@ -1376,6 +1376,26 @@ SIGNAL_SCOPE_MUTANTS = [
      '            shutil.rmtree(env["TMPDIR"], ignore_errors=True)', "            pass"),
     ("a host's 'no Landlock' record is read as Landlock", "greg/workers.py",
      'return confinement if (confinement or {}).get("filesystem") == "landlock" else None', "return confinement"),
+# 2026-12-15: port of #184 7f75f6ed onto the line. #173's interruption guards (appraiser retry bound, Genesis build
+# reservation) pinned by the review of the PR #184 port branch (f63f218). The guards are present on the line and the
+# tests pass; before this group none of these mutants was run, so each guard could be removed unnoticed.
+INTERRUPTION_TESTS = ["tests/unit/test_greg_genesis_build_reservation.py", "tests/unit/test_greg_appraisal_retry_bound.py"]
+INTERRUPTION_MUTANTS = [
+    ("an interrupted call by a builder with no ceiling is charged nothing", "greg/genesis.py",
+     '"reserved_usd": ceiling if ceiling is not None else remaining,',
+     '"reserved_usd": ceiling if ceiling is not None else 0.0,'),
+    ("the appraiser's read-only restore completes an unresolved auto-attach", "greg/genesis.py",
+     "        if record:\n            self._finish_attaches()", "        self._finish_attaches()"),
+    ("the third unavailable appraisal waits a tick for its final verdict", "greg/body.py",
+     '        if attempt >= APPRAISAL_ATTEMPTS:\n            self.journal.record("mission.appraised"',
+     '        if False:\n            self.journal.record("mission.appraised"'),
+    ("a build budget left only by binary rounding is not used up", "greg/genesis.py",
+     'round(contract["build_budget_usd"] - spent, 6) <= 0', 'contract["build_budget_usd"] - spent <= 0'),
+    ("a cone left only by binary rounding buys another call", "greg/genesis.py",
+     'remaining = round(min(contract["build_budget_usd"] - spent,\n                                          '
+     'cone_left - (spent - spent_at_entry)), 6)',
+     'remaining = min(contract["build_budget_usd"] - spent,\n                                          '
+     'cone_left - (spent - spent_at_entry))'),
 ]
 
 # 2026-12-15 (acceptance C.G4): reconfigure or compose what the body already has, before acquiring or building
@@ -1423,6 +1443,7 @@ GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("founder key errors", FOUNDER_KEY_TESTS, FOUNDER_KEY_MUTANTS),
           ("proof acceptance", PROOF_ACCEPTANCE_TESTS, PROOF_ACCEPTANCE_MUTANTS),
           ("signal scoping", SIGNAL_SCOPE_TESTS, SIGNAL_SCOPE_MUTANTS)]
+          ("interruption", INTERRUPTION_TESTS, INTERRUPTION_MUTANTS)]
 
 
 def _run_one(work: Path, group: str, tests: list, name: str, rel: str, old: str, new: str) -> tuple[bool, str]:

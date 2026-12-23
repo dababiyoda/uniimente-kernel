@@ -12,7 +12,8 @@ VENTURES = "greg/ventures.py"
 TESTS = "tests/unit/test_greg_railscout_contract.py"
 MUTANTS = [
     (VENTURES, "assess takes the organ's receipt without the contract",
-     '    receipt = _contracted(_organ(_RAILSCOUT, manifest,', '    receipt = (_organ(_RAILSCOUT, manifest,'),
+     'return manifest, _contracted(_organ(_RAILSCOUT, manifest,',
+     'return manifest, (lambda receipt, _: receipt)(_organ(_RAILSCOUT, manifest,'),
     (VENTURES, "the appraiser takes a stored receipt without the contract",
      '        problems = railscout_receipt_problems(inputs["railscout"], manifest)\n        if problems:',
      '        problems = []\n        if problems:'),

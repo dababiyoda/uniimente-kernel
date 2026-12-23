@@ -151,6 +151,25 @@ class Hub:
         return {}
 
 
+def test_a_write_says_it_is_json_and_waits_a_second(monkeypatch):
+    sent, slept = [], []
+
+    class Answer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return b""
+    monkeypatch.setattr(engine.time, "sleep", slept.append)
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda request, timeout: sent.append(request) or Answer())
+    engine.GitHub("o", "t").call("POST", "r/labels", {"name": "x"})
+    assert sent[0].get_header("Content-type") == "application/json" and sent[0].data == b'{"name": "x"}'
+    assert slept == [1]
+
+
 def test_labels_change_only_where_wrong_and_other_labels_stay():
     right, wrong = pr(1), pr(2, draft=True)
     right.labels, wrong.labels = ["bug", "alignment:green-ready"], ["bug", "alignment:green-ready"]

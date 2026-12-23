@@ -124,7 +124,7 @@ class GitHub:
 
     def call(self, method: str, path: str, payload=None):
         head = {"Accept": "application/vnd.github+json", "User-Agent": "uniimente-alignment-engine",
-                "X-GitHub-Api-Version": "2022-11-28"}
+                "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json"}
         if self.token:
             head["Authorization"] = f"Bearer {self.token}"
         body = None if payload is None else json.dumps(payload).encode()

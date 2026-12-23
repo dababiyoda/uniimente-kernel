@@ -34,11 +34,14 @@ from __future__ import annotations
 
 import argparse
 import ast
+from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
+import gc
 import hashlib
 import importlib
 import inspect
 import json
+import multiprocessing
 from pathlib import Path
 import re
 import subprocess
@@ -1077,10 +1080,23 @@ def current_generators() -> dict:
     return out
 
 
+def _sample_digest(job: tuple[str, int]) -> str:
+    """One sampled instance's digest, in a worker process. An exact game solve leaves its table (up to 3M positions)
+    in a reference cycle and takes about a minute: collect it at once, or ten of them pass 8 GB."""
+    key, seed = job
+    try:
+        return instance_digest(current_generators()[key], seed)
+    finally:
+        gc.collect()
+
+
 def aliasing(seeds=SAMPLE_SEEDS) -> dict:
     seeds = guard_sample(seeds)
     gens = current_generators()
-    digests = {key: {s: instance_digest(fn, s) for s in seeds} for key, fn in sorted(gens.items())}
+    jobs = [(key, s) for key in sorted(gens) for s in seeds]
+    with ProcessPoolExecutor(mp_context=multiprocessing.get_context("fork")) as pool:
+        found = dict(zip(jobs, pool.map(_sample_digest, jobs)))
+    digests = {key: {s: found[key, s] for s in seeds} for key in sorted(gens)}
     within = []
     for key, by_seed in digests.items():
         groups: dict[str, list] = {}

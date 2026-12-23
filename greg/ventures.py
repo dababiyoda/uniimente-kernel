@@ -104,6 +104,89 @@ def _git_head(path: Path) -> str | None:
         return None
 
 
+RAILSCOUT_RECEIPT_VERSION = "railscout.appraisal/1"
+_APPRAISAL_FIELDS = {"question": str, "transaction": str, "status": str, "next_action": str,
+                     "missing": list, "claims": list, "sources": list, "failure": dict, "candidate": dict}
+_CLAIM_FIELDS = {"id": str, "source_id": str, "stance": str, "kind": str, "assertion": str,
+                 "byte_start": int, "byte_end": int}
+_SOURCE_FIELDS = {"id": str, "path": str, "sha256": str, "collected_at": str}
+
+
+def _canonical_bytes(value) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def railscout_receipt_problems(receipt, manifest: dict | None = None) -> list[str]:
+    """Consumer contract: every RailScout receipt field GREG reads, and the binding a versioned receipt claims.
+
+    GREG maps the appraisal into a wire packet, renders the memo from it and caps the verdict by its status, so a
+    receipt missing any of those fields would otherwise fail as a bare KeyError deep in the mapping, or render a memo
+    from a value of the wrong type. An unknown ``status`` is not a problem here: ``binding_verdict`` caps it.
+
+    A receipt that declares ``railscout.appraisal/1`` (RailScout's own source-bound appraiser) also carries the
+    manifest it appraised and a digest over both; GREG checks that the manifest is the one it sent and that the digest
+    covers it, so a receipt for another signal, or an appraisal edited after hashing, is refused. An undeclared version
+    is held to the field contract only."""
+    if not isinstance(receipt, dict):
+        return ["the receipt is not an object"]
+    problems = []
+    digest = receipt.get("receipt_sha256")
+    if not (isinstance(digest, str) and len(digest) == 64 and all(ch in "0123456789abcdef" for ch in digest)):
+        problems.append("receipt_sha256 is not a sha256 hex digest")
+    appraisal = receipt.get("appraisal")
+    if not isinstance(appraisal, dict):
+        return problems + ["appraisal is not an object"]
+    for field, kind in _APPRAISAL_FIELDS.items():
+        if not isinstance(appraisal.get(field), kind):
+            problems.append(f"appraisal.{field} is missing or not a {kind.__name__}")
+    for name, field, kind in (("failure", "layer", str), ("failure", "description", str),
+                              ("candidate", "current_form", str)):
+        if isinstance(appraisal.get(name), dict) and not isinstance(appraisal[name].get(field), kind):
+            problems.append(f"appraisal.{name}.{field} is missing or not a {kind.__name__}")
+    if "market" in appraisal and not isinstance(appraisal["market"], dict):
+        problems.append("appraisal.market is not a dict")
+    sources = appraisal.get("sources") if isinstance(appraisal.get("sources"), list) else []
+    if isinstance(appraisal.get("sources"), list) and not sources:
+        problems.append("appraisal.sources is empty: a packet cannot be dated from no source")
+    source_ids = set()
+    for i, source in enumerate(sources):
+        if not isinstance(source, dict):
+            problems.append(f"appraisal.sources[{i}] is not a dict")
+            continue
+        problems += [f"appraisal.sources[{i}].{f} is missing or not a {k.__name__}"
+                     for f, k in _SOURCE_FIELDS.items() if not isinstance(source.get(f), k)]
+        source_ids.add(source.get("id"))
+    for i, claim in enumerate(appraisal.get("claims") if isinstance(appraisal.get("claims"), list) else []):
+        if not isinstance(claim, dict):
+            problems.append(f"appraisal.claims[{i}] is not a dict")
+            continue
+        problems += [f"appraisal.claims[{i}].{f} is missing or not a {k.__name__}"
+                     for f, k in _CLAIM_FIELDS.items()
+                     if not isinstance(claim.get(f), k) or isinstance(claim.get(f), bool)]
+        if isinstance(claim.get("source_id"), str) and claim["source_id"] not in source_ids:
+            problems.append(f"appraisal.claims[{i}] cites source {claim['source_id']!r}, "
+                            "which the appraisal does not list")
+    version = appraisal.get("version")
+    if version == RAILSCOUT_RECEIPT_VERSION:
+        if "manifest" not in receipt:
+            problems.append(f"a {version} receipt carries no manifest")
+        elif manifest is not None and receipt["manifest"] != manifest:
+            problems.append("the receipt appraises a manifest other than the one GREG sent")
+        elif hashlib.sha256(_canonical_bytes({"manifest": receipt["manifest"], "appraisal": appraisal})).hexdigest() \
+                != digest:
+            problems.append("receipt_sha256 does not cover the manifest and appraisal it carries")
+    elif version is not None and not isinstance(version, str):
+        problems.append("appraisal.version is not a string")
+    return problems
+
+
+def _contracted(receipt, manifest: dict) -> dict:
+    problems = railscout_receipt_problems(receipt, manifest)
+    if problems:
+        raise CapabilityError("RailScout receipt breaks GREG's consumer contract: " + "; ".join(problems))
+    return receipt
+
+
 def packet_from_appraisal(receipt: dict) -> dict:
     """Wire OpportunityPacket from a RailScout receipt. Unevidenced fields stay empty."""
     appraisal = receipt["appraisal"]
@@ -378,8 +461,8 @@ def assess(params, ctx: InvocationContext) -> dict:
     manifest_bytes = p["manifest"].read_bytes()
     manifest = json.loads(manifest_bytes.decode("utf-8"))
     confined = ctx.egress is not None
-    receipt = _organ(_RAILSCOUT, manifest, str(p["railscout_root"]), str(p["source_root"]), cwd=p["railscout_root"],
-                     confined=confined)
+    receipt = _contracted(_organ(_RAILSCOUT, manifest, str(p["railscout_root"]), str(p["source_root"]),
+                                 cwd=p["railscout_root"], confined=confined), manifest)
     packet = packet_from_appraisal(receipt)
     assessment = _organ(_WEALTHMACHINE, packet, str(p["wmi_root"]), str(KERNEL_ROOT), cwd=p["wmi_root"],
                         confined=confined)
@@ -477,6 +560,9 @@ def verify_delivery(output: dict, deliver_root: Path | None, ledger=None, *, con
         if hashlib.sha256(manifest_bytes).hexdigest() != inputs["manifest_sha256"]:
             return False, "the signal manifest changed since the assessment"
         manifest = json.loads(manifest_bytes.decode("utf-8"))
+        problems = railscout_receipt_problems(inputs["railscout"], manifest)
+        if problems:
+            return False, "the receipted RailScout appraisal breaks the consumer contract: " + "; ".join(problems)
         again = _organ(_RAILSCOUT, manifest, str(paths["railscout_root"]), str(paths["source_root"]),
                        cwd=paths["railscout_root"], confined=confined)
         if again != inputs["railscout"]:

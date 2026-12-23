@@ -1,0 +1,154 @@
+{
+ "decision_id": "BLOCKED-GAP-INVENTORY-20261215",
+ "title": "Each acceptance gap labelled 'cannot be built now' carries a per-gap dependency analysis that acceptance check enforces",
+ "problem": "On line 6cc647ac, 23 gaps in acceptance/missions.json carried buildable_now: false with one dependency word each. The founder refused the collective designation (directive 2026-12-15, section XII): each gap must be decomposed into eleven distinct conditions, reconciled with current work, and everything buildable around it named. Two of the 23 were wrongly labelled (A.G5, D.G10) and two named a dependency that no longer held (G.G6, L.G2).",
+ "founder_intent_refs": [
+  "Founder directive 2026-12-15 'OPUS MAXIMUS ABSOLUTUM', sections XII, XIII and XVII (chat, not authenticated)",
+  "Claim #96 comment 7745263681, lane B"
+ ],
+ "baseline": "6cc647ac: buildable_now and dependency per gap; acceptance check only requires a dependency other than none on a blocked gap",
+ "alternatives": [
+  {
+   "name": "Machine-readable dependency_analysis on each gap, enforced by acceptance check (selected)",
+   "description": "Components with one of eleven classes and a buildable flag; four rules in acceptance.problems; a human-readable inventory beside it.",
+   "advantages": ["The label cannot drift from its reasons unnoticed", "One record per gap, no second ledger"],
+   "disadvantages": ["Larger missions.json records", "A schema change other lanes' records must respect"],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "A separate inventory document only",
+   "description": "Write the analysis as prose beside the manifest.",
+   "advantages": ["No schema change"],
+   "disadvantages": ["Nothing checks that the label and the reasons agree; the prose goes stale"],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Split each gap into one gap per component",
+   "description": "Turn components into gaps of their own.",
+   "advantages": ["Each buildable piece becomes its own record"],
+   "disadvantages": ["Renumbers gaps other records cite (gap:D.G9, gap:I.G1); loses the obligation as written"],
+   "revival_evidence": "A founder request to track components as gaps"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "23 gaps stay labelled blocked by one word; buildable work around them stays invisible; two wrong labels stay.",
+  "advantages": ["No change"],
+  "disadvantages": ["Directly contrary to directive section XII"]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Section XII's eleven conditions are the enum, word for word; nothing is closed or promoted.",
+   "material_concerns": ["A relabel to buildable must rest on facts checked here, not on optimism"],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": ["docs/collaboration/BLOCKED-GAP-INVENTORY-2026-12-15.md"]
+  },
+  {
+   "role": "systems architect",
+   "position": "The analysis lives on the existing gap record and is checked by the existing acceptance.problems; no new ledger or harness.",
+   "material_concerns": ["Schema is additive and optional except where the rule requires it"],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": ["acceptance/missions.schema.json", "acceptance/__init__.py"]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: hiding engineering work as a blocker, a blocked label with only buildable components, a buildable label hiding a blocker, a dependency word its components do not justify, an invented class.",
+   "material_concerns": ["Each rule has a test that fails without it and a mutant that is caught"],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": ["tests/unit/test_acceptance_blocked_gaps.py", "scripts/ci/check_acceptance_mutants.py"]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Consumers of buildable_now (mission_status blocked_beyond_tests, directive _record_problem) checked: no directive blocker cites A.G5 or D.G10, so their relabel breaks no directive record.",
+   "material_concerns": ["Other lanes editing their gaps must keep the rule; a closed gap may keep its analysis"],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": ["acceptance/directive.py", "tests/unit/test_directive_sections.py"]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Reconciliation states what was run where: the RailScout tests passed against an unmerged draft revision; Chromium installed in this container; the Ollama download was refused here.",
+   "material_concerns": ["A test double is never counted as the real-world result; the record says so for H.G8 and G.G6"],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": ["acceptance/missions.json"]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The four rules reject the five mutations they target",
+   "finding": "8 tests fail on 6cc647ac and pass at this branch; 5 new mutants caught, 13 of 13 in the gate",
+   "reference": "tests/unit/test_acceptance_blocked_gaps.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A.G5 is buildable here",
+   "finding": "pip download playwright and python -m playwright install chromium-headless-shell succeeded in this container on 2026-12-15; supervisord installed",
+   "reference": "acceptance/missions.json A.G5 dependency_analysis",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "The RailScout source exists and GREG consumes it",
+   "finding": "test_real_organs and test_real_organs_consume_the_minds_receipts_on_a_signed_mission passed against RAILSCOUT PR #9 at 232f7242 and WMI ec82b80; the confined variant skipped (no bubblewrap)",
+   "reference": "tests/unit/test_greg_ventures.py",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "B.G1's model dependency is environmental",
+   "finding": "Only shown for this container; whether a GitHub-hosted runner can fetch Ollama is not verified from here",
+   "reference": "acceptance/missions.json B.G1 dependency_analysis",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Every blocked gap says exactly what blocks it and what can be built now, and the checker refuses a label its reasons do not support.",
+  "advantages": [
+   {"id": "A1", "statement": "Buildable work around blocked gaps becomes visible and claimable", "amplified_value": "Section XII's 'do not stop building everything that can legitimately be built around it'"},
+   {"id": "A2", "statement": "Two wrong labels corrected with the facts that correct them", "amplified_value": "Acceptance records track executable reality (section XVII)"}
+  ],
+  "disadvantages": [
+   {"id": "D1", "statement": "Reconciliation text dates as other PRs land", "severity": "medium", "response_type": "evidence", "redesigned_response": "Each analysis names the revision it was reconciled against"},
+   {"id": "D2", "statement": "The class of a component is a judgement", "severity": "low", "response_type": "governance", "redesigned_response": "Rules constrain the judgement where it matters: engineering is never a blocker, and the dependency must match"}
+  ],
+  "selected_design": "dependency_analysis on the gap record, four rules in acceptance.problems, a human-readable inventory",
+  "comparisons": {
+   "baseline": "One dependency word per gap",
+   "do_nothing": "Collective label stays",
+   "simplest_viable_alternative": "A prose inventory",
+   "strongest_competing_architecture": "One gap per component",
+   "reversible_experiment": "Revert removes the field, the rules and the doc"
+  },
+  "rejected_alternatives": [
+   {"name": "Prose only", "rejection_reason": "Nothing keeps label and reasons in agreement", "revival_evidence": "None"},
+   {"name": "One gap per component", "rejection_reason": "Breaks existing gap citations", "revival_evidence": "A founder request"}
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for gaming the label, stale reconciliation and over-claiming from local runs.",
+  "new_weaknesses": [
+   {"id": "W1", "category": "gaming", "statement": "A blocked gap could list only blocked components and hide buildable work", "strengthening_response": "Every one of the 21 still-blocked gaps names at least one buildable component (checked when written; F.G5 was missing one and got its runbook component)"},
+   {"id": "W2", "category": "gaming", "statement": "A blocker could be labelled 'test infrastructure' to look external", "strengthening_response": "Engineering classes are refused as blockers"},
+   {"id": "W3", "category": "fragility", "statement": "A local pass against an unmerged organ revision could read as closure", "strengthening_response": "G.G6 stays open; the merge is named as the founder's and the record says the revision was a draft"}
+  ],
+  "residual_risks": [
+   {"risk": "Reconciliation goes stale as PRs merge", "mitigation": "reconciled_against names the line revision", "owner": "the #196 integrator", "review_trigger": "Any of the cited PRs landing"}
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {"disadvantage_id": "D1", "outcome": "accepted", "owner": "the #196 integrator", "rationale": "Dated by revision", "review_trigger": "Next reassessment"},
+   {"disadvantage_id": "D2", "outcome": "resolved", "owner": "this lane", "rationale": "Constrained by rules 2 and 4", "review_trigger": "A disputed class"}
+  ],
+  "final_design": "Optional dependency_analysis on a gap, required on every open gap with buildable_now false; components classed by section XII's eleven conditions; acceptance.problems enforces four rules; A.G5 and D.G10 relabelled buildable; G.G6 and L.G2 relabelled founder.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {"present": false, "handling": "None recorded.", "entries": []},
+ "authority_impact": {"level": "standard", "changes_authority": false, "requires_authorized_human": false, "approval_status": "not_required", "approver": null},
+ "migration_plan": "None: an additive field; gaps without it keep their meaning, except that an open blocked gap now needs one.",
+ "rollback_plan": {"possible": true, "steps": ["Revert this PR's commits"], "reason_impossible": null},
+ "kill_criteria": [
+  "A gap labelled blocked whose every component is buildable",
+  "A relabel to buildable that a later run shows needs an external party"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "Any cited PR landing, or the founder's response to section XII"
+}

@@ -27,15 +27,19 @@ that are already inside the founder-signed light cone.
 from __future__ import annotations
 
 from collections import defaultdict
+import re
 
 from greg.journal import Journal
+
+# The one form the engine blames an execution in (greg.missions fold): "executed but <check> still failing: <detail>".
+_BLAME = re.compile(r"executed but (.+?) still failing: ", re.S)
 
 SUCCESS = {"DONE"}
 FAILURE = {"REFUSED", "UNAVAILABLE", "UNCERTAIN", "RECONCILED_NOT_EXECUTED"}
 EFFECT_CHECKS = ("checks_rederived_from_receipts", "world_reobserved")  # appraiser checks a capability owns
 
 
-RECONCILIATION_ROUTES = ("founder_reconciliation", "standing_reconciliation")
+RECONCILIATION_ROUTES = ("founder_reconciliation", "standing_reconciliation", "retry_reconciliation")
 
 
 def founder_reconciled(action: dict) -> bool:
@@ -99,7 +103,7 @@ def track_record(journal: Journal) -> dict[str, dict]:
                 record[capability][appraisals[data["mission_id"]]] += 1
         elif data["status"] in FAILURE:
             record[capability]["failed"] += 1
-    for event in journal.replay("routing.outcome"):
+    for event in current_outcomes(journal):
         if event.payload["verdict"] == "ineffective":
             record[event.payload.get("capability") or "?"]["ineffective"] += 1
     for capability, learned in antifragile_credit(journal).items():
@@ -127,6 +131,47 @@ def antifragile_credit(journal) -> dict[str, int]:
         return {}
     return {cap: v["failures_before_learning"] for cap, v in verdicts.items()
             if v["verdict"] == "ANTIFRAGILE_EVIDENCE" and v.get("failures_before_learning")}
+
+
+def material(outcome: dict) -> tuple:
+    """What a ``routing.outcome`` says about its execution, without the observation's wording.
+
+    An outcome is material in its verdict, the capability it judges, the receipt of the execution it judges and the
+    check it blames. The rest of its reason is the latest observation's detail, which moves while the blame stands
+    (another step moves the same check part way): a new wording of the same blame is not a new outcome. A reason that
+    names no check in the engine's one form (truncated, or written by something else) is material word for word, so
+    nothing unrecognised is ever deduplicated away. The ``supersedes`` link is bookkeeping, not content."""
+    reason = str(outcome.get("reason") or "")
+    blamed = _BLAME.match(reason)
+    return (outcome.get("verdict"), outcome.get("capability"), outcome.get("receipt"),
+            blamed.group(1) if blamed else reason)
+
+
+def outcome_chains(journal: Journal) -> list[tuple]:
+    """(first record, current record) of every routing outcome, in ledger order of the first.
+
+    A material change to an execution's outcome is appended as a revision naming the record it ``supersedes``; history
+    is never edited. The current record is the one nothing supersedes. Records that supersede nothing and are
+    superseded by nothing (every legacy record) are their own chain."""
+    events = journal.replay("routing.outcome")
+    by_id = {e.event_id: e for e in events}
+    successor = {e.payload["supersedes"]: e for e in events if e.payload.get("supersedes") in by_id}
+    chains = []
+    for e in events:
+        if e.payload.get("supersedes") in by_id:
+            continue                    # a revision belongs to the chain of the record it supersedes
+        head, seen = e, {e.event_id}
+        while head.event_id in successor and successor[head.event_id].event_id not in seen:
+            head = successor[head.event_id]
+            seen.add(head.event_id)
+        chains.append((e, head))
+    return chains
+
+
+def current_outcomes(journal: Journal) -> list:
+    """The current routing outcome of each judged execution: a superseded record no longer counts (it stays in the
+    journal as history), so one execution moves routing once however often its outcome was corrected."""
+    return [head for _, head in outcome_chains(journal)]
 
 
 def reliability(record: dict | None) -> float:

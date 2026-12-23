@@ -49,10 +49,14 @@ from greg import revocation   # its own line: the D-LIC-1 draft patch is anchore
 from greg.workers import WORKER_CONFINEMENT, confinement_mode
 from identity.machine_passport import PassportRegistry
 from provenance.commit_witness import WitnessSigner
-from provenance.ledger import EvidenceLedger, sha256_json
+from provenance.ledger import EvidenceLedger, WriterConflict, sha256_json
 
 KERNEL_ROOT = Path(__file__).resolve().parents[1]
 BODY_VERSION = "greg-body/0.1.0"
+# How often `greg run` retries the ledger while another process holds its writer (H.G7, the supervisor): an orphan
+# left running by a killed supervisor, or a command that briefly opened the body. One retry costs one constitution
+# compile, about 15 ms.
+STANDBY_POLL_SECONDS = 1.0
 
 
 class BodyError(RuntimeError):
@@ -341,6 +345,15 @@ class Layout:
         self.stop_file = self.home / "STOP"
         self.pause_file = self.home / "PAUSE"
 
+    def read_config(self) -> dict:
+        """This body's configuration; a home ``greg init`` never made is a one-line refusal, not a traceback."""
+        try:
+            raw = self.config.read_text()
+        except FileNotFoundError:
+            raise BodyError(f"no body at {self.home}: run `greg init` first "
+                            "(greg/CHROMEBOOK_FIRST_MISSION.md section 1)") from None
+        return json.loads(raw)
+
 
 def _private_write(path: Path, data: bytes):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -455,7 +468,7 @@ class Body:
         self.monotonic = monotonic or time.monotonic   # excludes host sleep: presence.note_gap compares it
         if not self.layout.config.exists():
             raise BodyError("no body here; run `greg init` first")
-        self.config = json.loads(self.layout.config.read_text())
+        self.config = self.layout.read_config()
         # Bodies created before deliverables existed deliver inside their own home.
         self.deliver_root = Path(self.config.get("deliver_root") or self.layout.home / "deliveries")
         self.clock = clock or (lambda: datetime.now(timezone.utc))
@@ -1368,6 +1381,35 @@ class Body:
         tmp.write_text(json.dumps(data, indent=1, default=str))
         tmp.replace(self.layout.heartbeat)
 
+    def _open_or_stand_by(self) -> bool:
+        """Open as the one writer, or stand by until the process holding the writer is gone.
+
+        A supervisor that is killed (SIGKILL, OOM) does not take its Body with it: the orphan keeps running and keeps
+        the ledger's writer lock. The supervisor started again then starts another `greg run` on the same home. That
+        process used to exit at once on WriterConflict, so supervisord backed off and, after startretries, left the
+        program FATAL (systemd and launchd loop on the same traceback); when the orphan later died nothing restarted
+        the Body. Standing by keeps one writer, writes nothing, and boots the moment the lock is free: the boot then
+        records body.recovered for the orphan's unfinished boot and reconciles its uncertain dispatches, never
+        blind-retrying them. A STOP file or SIGTERM ends the wait with exit 0 (nothing was opened, nothing recorded).
+        """
+        announced = False
+        while True:
+            try:
+                self.open()
+                return True
+            except WriterConflict:
+                pass
+            if self.stop_requested or self.layout.stop_file.exists():
+                return False
+            if not announced:
+                print(f"greg: another process holds the ledger writer of {self.layout.home}; standing by to take "
+                      f"over (retrying every {STANDBY_POLL_SECONDS:g} s; STOP or SIGTERM ends the wait)",
+                      file=sys.stderr, flush=True)
+                announced = True
+            deadline = time.monotonic() + STANDBY_POLL_SECONDS
+            while time.monotonic() < deadline and not self.stop_requested and not self.layout.stop_file.exists():
+                time.sleep(0.1)
+
     def run(self, *, tick_seconds: float = 30.0, max_ticks: int | None = None,
             telemetry_every: int = 20) -> int:
         """Main loop. Returns the process exit code for the supervisor."""
@@ -1377,7 +1419,8 @@ class Body:
             signal.signal(signal.SIGTERM, on_signal)
             signal.signal(signal.SIGINT, on_signal)
         reason = "unknown"
-        self.open()
+        if not self._open_or_stand_by():
+            return 0
         try:
             self.boot(main_loop=True)
             # The main loop runs a long adapter (a worker) off its turn: one worker no longer freezes every other
@@ -1467,7 +1510,7 @@ def observe(home: str | Path, *, actor: str = "spiffe://uniimente.internal/greg/
     a crash) was never acknowledged and is left out rather than failing the read.
     """
     layout = Layout(home)
-    config = json.loads(layout.config.read_text())
+    config = layout.read_config()
     ledger = EvidenceLedger(config["constitution_hash"], str(layout.ledger), read_only=True, tail="ignore")
     try:
         yield Journal(EventSpine(ledger), actor=actor)
@@ -1531,7 +1574,7 @@ def send_signed(home: str | Path, key, kind: str, body: dict, *, ttl: timedelta 
     """Sign one founder command and drop it into the body inbox (any interface, then close)."""
     from greg.founder import sign_command
     layout = Layout(home)
-    config = json.loads(layout.config.read_text())
+    config = layout.read_config()
     envelope = sign_command(key, kind, body, body_id=config["body_id"], ttl=ttl)
     target = layout.inbox / f"{envelope['issued_at'].replace(':', '')}-{kind.lower()}-{envelope['nonce'][:8]}.json"
     temporary = target.with_suffix(".tmp")
@@ -1573,6 +1616,9 @@ def _attach_waiting(journal, achieved: set) -> list[dict]:
     attaching is its own signed command. Derived from the ledger, so a mission stays unblockable from the console
     after an answer given there or on the phone (which can never attach)."""
     mission_of = {e.payload["deficit_id"]: e.payload.get("mission_id") for e in journal.replay("deficit.opened")}
+    # a mission the founder ended (abandoned or superseded) waits for nothing, as an achieved one does not
+    achieved = set(achieved) | {e.payload["mission_id"] for e in journal.replay("mission.lifecycle")
+                                if e.payload.get("state") in ("ABANDONED", "SUPERSEDED")}
     resolved = {e.payload["deficit_id"] for e in journal.replay("deficit.resolved")}
     latest = {}
     for e in journal.replay("capability.state"):
@@ -1593,7 +1639,7 @@ def _attach_waiting(journal, achieved: set) -> list[dict]:
 def status(home: str | Path) -> dict:
     """Read-only projection for the founder; safe while the body runs."""
     layout = Layout(home)
-    config = json.loads(layout.config.read_text())
+    config = layout.read_config()
     ledger = EvidenceLedger(config["constitution_hash"], str(layout.ledger), read_only=True, tail="ignore") \
         if layout.ledger.exists() else None
     heartbeat = json.loads(layout.heartbeat.read_text()) if layout.heartbeat.exists() else None

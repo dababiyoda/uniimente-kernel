@@ -341,7 +341,7 @@ MUTANTS = [
      FORMED, "must say, in words grounded in the code"),
     ("wrapper undeclared (greg.egress.send)", one(ALLOWLIST,
      allowlist(wrapper("send", lambda d, w: d["wrappers"].remove(w)))),
-     TREE, "STALE allowed entry greg/anchor.py :: _post :: greg.egress.send"),
+     TREE, "STALE allowed entry greg/anchor.py :: _exchange :: greg.egress.send"),
     ("wrapper exemption misstated (isolate_network=False)", one(ALLOWLIST,
      allowlist(wrapper("run_isolated", lambda d, w: w.update(exempt_when={"isolate_network": False})))),
      TREE, "exempt_when isolate_network=False needs a keyword-only parameter"),

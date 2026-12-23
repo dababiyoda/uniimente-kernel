@@ -1,0 +1,267 @@
+{
+ "decision_id": "ENDED-MISSION-ATTACH-ASK-20261215",
+ "title": "A mission the founder ended stops asking him to attach a capability for it",
+ "problem": "On #196 df4414ec, after the founder signs LIFECYCLE ABANDONED or SUPERSEDED for a mission blocked on an attach, status() still lists its open CAPABILITY_ATTACH under decisions_required and attach_waiting still names the capability: MissionEngine.lifecycle() withdrew none of the mission's asks and body._attach_waiting left out only achieved missions.",
+ "founder_intent_refs": [
+  "Board #96 claim 7720992248 (new defect; every packet in 7720550841 claimed)",
+  "INTENT-20261112-CONVERGENCE-USEFUL-PATH: refusal, uncertainty and outcomes told apart truthfully"
+ ],
+ "baseline": "#196 df4414ec: an ended mission's attach ask stays open and its capability stays in attach_waiting",
+ "alternatives": [
+  {
+   "name": "lifecycle() withdraws the ended mission's own attach asks; _attach_waiting filters ended missions (selected)",
+   "description": "At the founder's end, close only the questions that asked for that mission alone.",
+   "advantages": [
+    "Recorded with the founder's own command",
+    "Leaves every other ask standing"
+   ],
+   "disadvantages": [
+    "Ledgers ended before this change keep their old ask"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Withdraw every open ask of the ended mission",
+   "description": "Close all of its questions.",
+   "advantages": [
+    "Simplest"
+   ],
+   "disadvantages": [
+    "Closes reconciliations and compensations the founder still has to decide"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Hide ended missions' asks in status() only",
+   "description": "A read-side filter.",
+   "advantages": [
+    "Also covers old ledgers"
+   ],
+   "disadvantages": [
+    "The ask stays open in the book and can still be answered; reconciliation asks would be hidden too"
+   ],
+   "revival_evidence": "A per-kind read filter if old ledgers need it"
+  },
+  {
+   "name": "Withdraw on the next tick for terminal missions",
+   "description": "A sweep in the engine loop.",
+   "advantages": [
+    "Also covers old ledgers"
+   ],
+   "disadvantages": [
+    "A write on every tick for every terminal mission; touches missions.py's hot loop, which W7 is editing"
+   ],
+   "revival_evidence": "Founder asks for old-ledger cleanup"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The founder keeps seeing attach asks for work he cancelled.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "A false decision on his surfaces"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "When the founder ends a mission, nothing should still ask him to act for it; what still needs him stays.",
+   "material_concerns": [
+    "Reconciliation of an interrupted dispatch stays open"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_ended_mission_attach_ask.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "MissionEngine.lifecycle is the one owner of ending a mission; the withdrawal rides that command.",
+   "material_concerns": [
+    "Body-level shared asks (mission_id null) stay"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/missions.py",
+    "greg/body.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: a crash between the end and the withdrawal, a paused mission, another mission's ask, a reconciliation on the ended mission.",
+   "material_concerns": [
+    "Each guard has a test that fails without it (five ablation mutants)"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_ended_mission_attach_ask.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "No per-tick cost; the console reads status() unchanged.",
+   "material_concerns": [
+    "Old ledgers keep the stale ask in decisions_required"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/console.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "The withdrawal says why, names the founder's command and is dated by the end itself.",
+   "material_concerns": [
+    "A replay records the identical fact"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_ended_mission_attach_ask.py::test_the_same_signed_end_re_applied_after_a_crash_finishes_its_withdrawal"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Ending a mission withdraws its attach ask once",
+   "finding": "One decision.withdrawn with the end and its digest; none added on restart; attach_waiting empty for it",
+   "reference": "tests/unit/test_greg_ended_mission_attach_ask.py::test_ending_a_mission_withdraws_its_attach_ask_once_and_clears_its_attach_waiting",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Other asks stay",
+   "finding": "A paused mission's ask, another mission's ask and an ended mission's reconciliation stay open",
+   "reference": "tests/unit/test_greg_ended_mission_attach_ask.py",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Every stale attach ask disappears",
+   "finding": "Ledgers that ended a mission before this change keep that ask in decisions_required",
+   "reference": "PR #372 Limits",
+   "tier": "other"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "The founder's decisions show only questions that still matter.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "No attach ask for cancelled work",
+    "amplified_value": "Founder attention goes to live decisions"
+   },
+   {
+    "id": "A2",
+    "statement": "The crash window closes",
+    "amplified_value": "The same signed end finishes its own withdrawal"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Old ledgers keep their stale ask",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "Stated as a limit; attach_waiting is filtered for them"
+   },
+   {
+    "id": "D2",
+    "statement": "lifecycle() now accepts one re-applied command on an ended mission",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "Only the command that ended it (ended_command); any other is refused, tested"
+   }
+  ],
+  "selected_design": "lifecycle() withdraws open CAPABILITY_ATTACH asks whose mission_id is the ended mission; _attach_waiting skips abandoned and superseded missions",
+  "comparisons": {
+   "baseline": "Asks stay open",
+   "do_nothing": "Stale asks on the founder's surfaces",
+   "simplest_viable_alternative": "Withdraw every ask of the mission",
+   "strongest_competing_architecture": "Per-tick sweep of terminal missions",
+   "reversible_experiment": "Revert; existing withdrawals stay as history"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Withdraw every ask",
+    "rejection_reason": "Closes reconciliations",
+    "revival_evidence": "None"
+   },
+   {
+    "name": "Read-side filter only",
+    "rejection_reason": "Ask stays answerable; hides reconciliations",
+    "revival_evidence": "Old-ledger cleanup"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for over-withdrawal, a lost withdrawal after a crash, and a revived ended mission.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "A body killed after the end and before the withdrawal left the ask open for good",
+    "strengthening_response": "The same signed end, re-applied, finishes it; dated by the retained lifecycle fact"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "Re-applying a command could change an ended mission",
+    "strengthening_response": "Only the command whose digest ended it passes, and it records nothing new about the mission"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "Old ledgers keep a stale attach ask",
+    "mitigation": "attach_waiting filtered; ask remains answerable without effect",
+    "owner": "the #196 integrator",
+    "review_trigger": "Founder asks for old-ledger cleanup"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "No ledger rewrite",
+    "review_trigger": "Founder request"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "owner": "this session",
+    "rationale": "Tested refusal of any other command",
+    "review_trigger": "Integrator review"
+   }
+  ],
+  "final_design": "Ending a mission withdraws its own open attach asks, once, dated by the end; the same signed end re-applied finishes it; attach_waiting skips ended missions.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: new decision.withdrawn records only; no stored state is rewritten.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commits; recorded withdrawals stay as history"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A reconciliation, compensation or shared ask withdrawn by a mission's end",
+  "An ended mission changed by a re-applied command"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "Integrator review, or a founder request for old-ledger cleanup"
+}

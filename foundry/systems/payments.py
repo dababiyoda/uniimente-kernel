@@ -218,17 +218,27 @@ class Rail:
                                {"account": "revenue:services", "credit": quantity * unit_cents}])
         return row
 
-    def charge(self, *, case_id: str, customer: str, amount_cents: int, delivery_receipt: str, grant: dict,
-               payment_method: str = "pm_card_visa", usage_ids: list[str] | None = None) -> dict:
+    def charge(self, *, case_id: str, customer: str, amount_cents: int, delivery_receipt: str, grant: dict | None = None,
+               payment_method: str = "pm_card_visa", usage_ids: list[str] | None = None, dispatch=None) -> dict:
+        """``grant``: a grant the Gate governing this rail issued; the charge then runs through that Gate. ``dispatch``
+        (kernel_stack.ClaimedDispatch) instead: the charge is already inside a Gate's executor, which governs it and
+        receipts it; a rail constructed with its own Gate takes no other Gate's dispatch."""
         import stripe
         if not (delivery_receipt or "").startswith("sha256:"):
             raise PaymentError("a charge needs the delivery receipt hash it bills for")
-        if not grant or grant.get("grant_id") is None or grant.get("objective") != f"charge:{case_id}":
+        if dispatch is not None:
+            if self.gate is not None or grant is not None:
+                raise PaymentError("a charge is governed by one Gate: either this rail's grant or the dispatch it runs in")
+            problems = dispatch.problems(case_id=case_id, amount_cents=amount_cents)
+            if problems:
+                raise PaymentError("dispatch not honoured: " + "; ".join(problems))
+            grant = {"grant_id": dispatch.grant_id}
+        elif not grant or grant.get("grant_id") is None or grant.get("objective") != f"charge:{case_id}":
             raise PaymentError("a charge needs a Consequence Gate grant issued for this exact case")
         from foundry.systems.kernel_stack import grant_problems
         effect = dict(action_class="business.charge", objective=f"charge:{case_id}", target=f"buyer:{case_id}",
                       payload={"case_id": case_id, "amount_cents": amount_cents})
-        problems = grant_problems(self.gate, grant, **effect)
+        problems = [] if dispatch is not None else grant_problems(self.gate, grant, **effect)
         if problems:
             raise PaymentError("grant not honoured: " + "; ".join(problems))
         s = self._state()
@@ -257,16 +267,20 @@ class Rail:
             return {"observed_outcome": "payment settled", "result_class": "positive",
                     "output": {"intent": moved["intent"]["id"]}, "validation_status": "processor_reported"}
 
-        record = run_under_grant(self.gate, grant, consequence_class="financial", evidence_refs=[delivery_receipt],
-                                 expected_outcome="payment settled", executor=execute, **effect)
-        if record.state != "recorded":
+        if dispatch is not None:      # inside the governing Gate's executor: that Gate receipts this call
+            execute(None)
+            record = None
+        else:
+            record = run_under_grant(self.gate, grant, consequence_class="financial", evidence_refs=[delivery_receipt],
+                                     expected_outcome="payment settled", executor=execute, **effect)
+        if record is not None and record.state != "recorded":
             if moved or record.state == "reconciliation_required":
                 raise PaymentError(f"charge outcome unknown ({record.state}); reconcile with the processor, never "
                                    f"retry: {record.refusal_reasons}")
             raise PaymentError(f"the Consequence Gate refused the charge ({record.state}): {record.refusal_reasons}")
         if "declined" in moved:
             s["charges"][case_id] = {"status": "declined", "decline_code": moved["declined"], "amount_cents": amount_cents,
-                                     "grant_id": grant["grant_id"], "gate_receipt": record.receipt_hash}
+                                     "grant_id": grant["grant_id"], "gate_receipt": record.receipt_hash if record else None}
             self._save(s)
             return {"status": "declined", "decline_code": moved["declined"]}
         pi = moved["intent"]
@@ -285,7 +299,7 @@ class Rail:
         money = money_label(pi)
         s["charges"][case_id] = {"status": "settled", "intent": pi["id"], "amount_cents": amount_cents, "fee_cents": fee,
                                  "reserve_cents": reserve, "delivery_receipt": delivery_receipt, "grant_id": grant["grant_id"],
-                                 "gate_receipt": record.receipt_hash, "idempotency_key": idem, "usage": usage_ids, **money}
+                                 "gate_receipt": record.receipt_hash if record else None, "idempotency_key": idem, "usage": usage_ids, **money}
         self._save(s)
         return {"status": "settled", "intent": pi["id"], "fee_cents": fee, "reserve_cents": reserve, **money}
 

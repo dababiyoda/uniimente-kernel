@@ -696,12 +696,17 @@ def main(argv=None) -> int:
         if name == "lifecycle":
             q.add_argument("mission_id"); q.add_argument("state"); q.add_argument("--reason", default="")
         if name == "realize":
-            q.add_argument("receipt", help="ledger hash of the forecast or construction receipt (greg cognition calibration lists them)")
+            q.add_argument("receipt", help="ledger hash of the forecast or construction receipt (greg cognition "
+                                           "calibration lists them); with --occurred, the ask's request id (greg judgment)")
             values = q.add_mutually_exclusive_group(required=True)
             values.add_argument("--value", type=float, action="append",
                                 help="forecast: one observed value per horizon step, in order")
             values.add_argument("--objective-value", type=float,
                                 help="construction: one observed scalar value of the named objective")
+            q.add_argument("--record", help="with --occurred: content_sha256 of an outside record GREG holds")
+            q.add_argument("--quote", help="with --record: the words in it that show the outcome")
+            values.add_argument("--occurred", choices=["yes", "no"],
+                                help="an ask's forecast: whether every check it named passed by its deadline")
             values.add_argument("--resolves", action="append", metavar="EVENT",
                                 help="resolve a disputed construction outcome: a realization event it rules on "
                                      "(repeat; greg cognition calibration lists a prepared resolution)")
@@ -785,6 +790,9 @@ def main(argv=None) -> int:
                          "in that home (exit 0 shown down, 1 not shown down, 3 history does not verify)")
     bks.add_argument("--out", help="also write the notification for Alfonso here (outside the home; not sent)")
     sub.add_parser("status"); sub.add_parser("decisions"); sub.add_parser("vepmc"); sub.add_parser("routing")
+    sub.add_parser("judgment", help="read-only: the forecasts GREG stated with its asks, how they turned out, and how "
+                                    "many outside evidence graded")
+    sub.add_parser("coherence", help="read-only: the identity-coherence measures the ledger supports, and which it does not")
     sub.add_parser("setup", help="read-only: the eleven install-to-run steps, each from this body's state, and the "
                                  "command for the next one; signs and grants nothing").add_argument("--json",
                                                                                                   action="store_true")
@@ -1176,6 +1184,11 @@ def main(argv=None) -> int:
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                 data = metrics.vepmc(journal) if args.cmd == "vepmc" else routing.routing_knowledge(journal)
             print(json.dumps(data, indent=1))
+        elif args.cmd in ("judgment", "coherence"):
+            from greg import coherence, judgment
+            with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                module = judgment if args.cmd == "judgment" else coherence
+                print(json.dumps(module.report(journal, now=datetime.now(timezone.utc)), indent=1))
         elif args.cmd == "autonomy":
             from greg import autonomy
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
@@ -1375,6 +1388,12 @@ def main(argv=None) -> int:
         elif args.cmd == "realize":
             if args.accept:
                 raise BodyError("--accept is used with --resolves")
+            if args.occurred is not None:
+                print(_drop(home, "REALIZATION", {"judgment": args.receipt, "occurred": args.occurred == "yes",
+                                                  "source": args.source, "note": args.note,
+                                                  **({"record": args.record} if args.record else {}),
+                                                  **({"quote": args.quote} if args.quote else {})}, args))
+                return 0
             realized = args.value
             if args.objective_value is not None:
                 import math

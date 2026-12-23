@@ -419,6 +419,9 @@ def _ask_details(r: dict) -> str:
                      "verified stands behind.</b> GREG does not act on it; this ask waits for your answer."))
     if r.get("answer_effect"):
         parts.append("<br><b>What your answer does:</b> " + _e(r["answer_effect"]))
+    if r.get("forecast_sealed"):
+        from greg.judgment import SEALED
+        parts.append("<br><b>GREG's forecast:</b> " + _e(SEALED))
     if r.get("expected_effect"):
         parts.append("<br>Expected effect: " + _e(r["expected_effect"]))
     if r.get("options"):

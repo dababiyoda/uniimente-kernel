@@ -850,6 +850,10 @@ class Body:
             # construction answer, labelled by source; it scores the method's calibration or world competence and
             # changes no mission, capability or authority
             from greg.cognition.settlement import record_realization, record_resolution
+            if "judgment" in body:           # whether the forecast one ask carried came true (greg/judgment.py)
+                from greg import judgment
+                payload = judgment.record_report(self.journal, body, command_digest=digest, now=now or self.clock())
+                return {"judgment": payload["request_id"], "occurred": payload["occurred"]}
             if "resolves" in body:
                 # a correction of a disputed construction outcome: it accepts one independent observation already
                 # recorded, or invalidates the named reports; every fact stays on the record

@@ -1,0 +1,62 @@
+{
+  "protocol": "greg-judgment-protocol/1",
+  "frozen": "Before any real forecast existed. Each forecast seals this file's SHA-256. Any edit starts a new series; forecasts sealed under another version are listed and never pooled.",
+  "question": "If the founder gives this answer, will every signed success check the action advances be seen passing together by the sealed deadline?",
+  "not_the_question": [
+    "what the founder will decide: GREG makes no such forecast",
+    "whether the decision was wise: cost, harm and the option not taken are outside this score"
+  ],
+  "blind": "No founder surface shows a forecast before its ask is answered. It is on the ledger, so this prevents steering, not deliberate reading. Asks for one capability sealed together carry the same figures, so answering one reveals the others'.",
+  "arms": {
+    "forecast": "outcome_history: how often the proposition came true after the same answer for this capability, pulled toward the rate over all capabilities while its own outcomes are few. Both answers use this same quantity",
+    "constant": "always 0.5",
+    "base_rate": "the share of earlier forecasts for the same answer, over all capabilities, that came true (Laplace-smoothed)",
+    "capability_history": "how often the capability succeeded when it ran (Laplace-smoothed, with penalties); for a decline, the best other signed strategy's, else base_rate",
+    "single_model": "ABSENT: no model forecast is sealed with an ask. Adding one needs a signed budget and a new protocol version",
+    "institution": "ABSENT: nothing yet combines memory, organs and adversarial review into one forecast. The current forecaster is simple history and must not be called GREG's integrated judgment"
+  },
+  "position": {
+    "margin": 0.1,
+    "pull": 2,
+    "outcomes_per_answer": 5,
+    "rule": "GREG names the likelier answer only when both answers have at least this many earlier outcomes and differ by the margin"
+  },
+  "resolution": {
+    "final_share": 0.1,
+    "final_cadences": 1.25,
+    "RESOLVED": "true once every check is measured passing together after the answer and by the deadline; false when a check's last measurement, taken in the final window, was failing. The window is the larger of the final tenth of the period and 1.25 observation cadences, sealed in the forecast",
+    "UNRESOLVED": "the deadline passed with neither; a read that did not measure the world counts as no reading",
+    "CENSORED": "the founder ended the mission early, or the approval was revoked or withdrawn before it was used; never a miss, whatever is reported later",
+    "DISPUTED": "outside reports contradict each other; the outside pool does not score it",
+    "INVALID": "a sealed forecast this code cannot read; listed, never dropped",
+    "counterfactual": "the forecast for the answer not given is never scored",
+    "CONFOUNDED": "an action the founder approved in another ask of the same mission ran before this one resolved; the result is no longer this answer's, for a hit or a miss"
+  },
+  "scoring": {
+    "rule": "Brier, averaged within a mission, then over missions",
+    "comparison": "forecast minus baseline on the same rows; rows where both said the same number are left out and counted",
+    "interval": "95% percentile bootstrap over missions",
+    "resamples": 1000,
+    "seed": 20261223,
+    "evidence_pools": "internal and outside are scored separately and never added"
+  },
+  "decisions": {
+    "exploratory_missions": 20,
+    "confirmatory_missions": 200,
+    "smallest_effect": 0.01,
+    "why": "scripts/judgment_power.py, 80% base rate, 200 trials: a genuinely better forecaster is shown better than the base rate in 15% of trials at 20 missions and 77% at 200; one that knows only the base rate is shown better than a constant 50% in 27% of trials at 20; a forecaster only slightly noisier than the base rate is suspended in 7% at one look at 20",
+    "suspend": "from 20 missions, if worse than any baseline in either pool (interval wholly above zero and at least the smallest effect), GREG takes no position while forecasts are still sealed and scored",
+    "retain": "only at 200 missions, only on outside evidence, and only if better than every baseline (retain_eligible)",
+    "otherwise": "no demonstrated difference: diagnose, then correct, replace, keep testing within bounds, or retire",
+    "coverage_floor": 0.8,
+    "coverage": "misses go unseen more easily than hits (GREG stops observing a mission while another ask is open). Unless at least this share of due forecasts was resolved, for each answer given, GREG takes no position and no result counts as better"
+  },
+  "limits": [
+    "a score says how good the forecast was, not whether the answer was right: the other answer was never tried",
+    "unresolved forecasts are likelier to be misses, so scores and forecasts lean optimistic; read them beside coverage",
+    "the founder chooses which branch is observed and which outcomes to report from outside, so scores describe those, not all",
+    "an outside report is declared, or cites a record GREG holds; GREG verifies neither the record's authenticity nor its relevance",
+    "one event can resolve several asks about the same checks; when it came from another approved ask the result is CONFOUNDED, but not when GREG's own unasked action or an outside hand caused it",
+    "repeated looks at the interval raise the chance of a false suspension; a suspension is a prompt to diagnose, not a verdict"
+  ]
+}

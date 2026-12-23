@@ -2503,6 +2503,10 @@ class MissionEngine:
                 message["bound_params"] = params_view(params)
             if compensation:
                 message["compensation"] = True
+            else:
+                stated = self._forecast(m, action_id, requested.get("capability"), now)
+                if stated is not None:       # sealed with the ask, before any answer (greg/judgment.py)
+                    message["judgment"] = stated
         if evidence is not None:
             message["evidence"] = evidence
         if resource is not None:
@@ -2512,6 +2516,26 @@ class MissionEngine:
         asks.record(self.journal, message, quoted=asks.founder_text([m.spec, m.mission_id, founder_words,
                                                                      list(m.excluded.values()), list(quoted)]))
         return rid
+
+    def _forecast(self, m: MissionState, action_id: str | None, capability: str | None, now: datetime) -> dict | None:
+        """What GREG expects of the checks this action advances under each answer (greg/judgment.py). Advice only: a
+        fault costs the ask its forecast, on the record, and never the ask."""
+        strategy = next((s for s in m.spec["strategies"] if s["action_id"] == action_id), None)
+        if strategy is None or not capability:
+            return None
+        try:
+            from greg import judgment
+            checks = set(strategy.get("advances") or [])
+            others = [s["capability"] for s in m.spec["strategies"]
+                      if s["action_id"] != action_id and s.get("capability") and checks <= set(s.get("advances") or [])
+                      and s["action_id"] not in m.excluded and s["action_id"] not in m.failed]
+            return judgment.forecast(self.journal, capability=capability, checks=list(checks), others=others, now=now,
+                                     resolves_by=m.spec["light_cone"]["horizon"], book=self.book,
+                                     cadence_seconds=m.spec["closure"].get("cadence_seconds", 3600))
+        except Exception as exc:
+            self.journal.record("judgment.unavailable", {"mission_id": m.mission_id, "action_id": action_id,
+                                                         "why": f"{type(exc).__name__}: {exc}"[:300]})
+            return None
 
     def _generation(self, m: MissionState, kind: str) -> int:
         # Blocks and unblocks are facts per occurrence: the same blocker after an unblock is a new block,

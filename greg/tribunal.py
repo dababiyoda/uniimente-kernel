@@ -38,6 +38,23 @@ def _window(journal: Journal):
     return (events[ids.index(start) + 1:] if start in ids else events), start
 
 
+def _self_measures(journal, now) -> dict:
+    """Forecasts beside asks, and identity coherence. Each fails alone and says so: neither may cost the report."""
+    out, all_rows = {}, None
+    try:
+        from greg import judgment
+        all_rows = judgment.rows(journal, now=now)
+        out["judgment"] = {k: v for k, v in judgment.report(journal, now=now, all_rows=all_rows).items() if k != "rows"}
+    except Exception as exc:
+        out["judgment"] = {"status": "UNAVAILABLE", "why": f"{type(exc).__name__}: {exc}"[:300]}
+    try:
+        from greg import coherence
+        out["identity_coherence"] = coherence.report(journal, now=now, all_rows=all_rows)
+    except Exception as exc:
+        out["identity_coherence"] = {"status": "UNAVAILABLE", "why": f"{type(exc).__name__}: {exc}"[:300]}
+    return out
+
+
 def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict | None = None,
                    pending=()) -> dict:
     events, previous = _window(journal)
@@ -151,6 +168,7 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
     report["routing_knowledge"] = routing.routing_knowledge(journal)
     from greg import improvement
     report["learning"] = improvement.report(journal, journal.ledger)   # kept, rejected, reverted, expired
+    report.update(_self_measures(journal, now or utcnow()))
     from greg import goal_gravity          # persistent goals: what woke, what was asked, what is stopped
     report["goal_gravity"] = goal_gravity.morning_section(journal)
     from greg import blockers               # section 29: each open blocker, typed (what lifts it, who must act)

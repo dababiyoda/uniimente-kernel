@@ -411,6 +411,8 @@ def surface(request: dict) -> dict:
             "compensation", "evidence", "consequence_of_no_response", "deadline", "deadline_evidence",
             "wording_withheld", "answered", "unsigned_answer_recorded", "unsigned_answer_cause", "unsigned_answer_why")
     shown = {k: request[k] for k in keys if k in request}
+    if request.get("judgment") is not None:       # sealed: shown only after the answer (greg/judgment.py)
+        shown["forecast_sealed"] = True
     if "resource" in request:
         # Section 13: a resource ask is a consequential proposal. Its case is derived here and never recorded: the
         # journal refuses a retained ask re-recorded with other content, so storing it would stop an upgraded body.

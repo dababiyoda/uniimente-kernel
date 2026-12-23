@@ -203,6 +203,40 @@ suspending Chromebook; the heartbeat file is unsigned local evidence; nothing he
 | One command from a fresh clone to a designated, supervised Body 1 | `greg/chromebook/install.sh` composes doctor, init, keygen, enroll, service install and designate; idempotent; never sees the passphrase; ports #122's Python 3.11+ selection and durable `greg` command | `tests/unit/test_greg_chromebook_install.py` (container, no systemd; not run on ChromeOS) |
 | Verifier evidence names the tree it measured | `verifier/run_binding.py` (ported from #85) adds `head_commit` and `tracked_tree` to every run record | `tests/unit/test_run_record_head_binding.py` |
 
+## Whether GREG's forecasts hold up (2026-12-23)
+
+An APPROVAL ask carries one outcome forecast per answer: the chance that every success check the action advances is
+passing by the mission's horizon if you approve, and if you decline. It is sealed in the ask's own ledger record with
+its baselines and the hash of `judgment-protocol.json`. Only the branch you chose is scored; the other stays an
+unobserved counterfactual. **GREG does not forecast what you will decide.** The ask says a forecast is sealed and does
+not show it: you see it after you answer, so it cannot steer you, and agreement with it means something.
+
+    greg judgment      # forecasts, evidence classes, baselines, calibration, and what supports no verdict yet
+    greg coherence     # the six identity-coherence measures; for each missing one, the exact record it lacks
+    greg realize <request_id> --occurred yes --source external_record --note "carrier record 7" \
+         [--record <content_sha256> --quote "words in it"] --key founder.pem
+
+| Kept apart | Where it lives |
+|---|---|
+| What you tend to answer | `greg judgment`, `founder`: a count, never an input |
+| What you want | the signed mission and its checks |
+| What GREG recommends | the ask's recommendation and alternatives |
+| What GREG expects under each answer, and why | the sealed forecast and its `basis` |
+| What happened | later observations and signed outside reports, scored separately |
+| What should change | the frozen rule: suspend, diagnose, replace or retire |
+
+**The forecaster today is simple history: how often the checks came true after the same answer. It is not GREG's
+integrated judgment.** The single-model and institutional forecasts are declared ABSENT. Failures go unseen more easily than
+successes, so below 80% of due forecasts resolved nothing counts as good. Twenty missions are an exploratory
+checkpoint; retention needs 200 on outside evidence and an advantage over every baseline. If it is shown to be worse
+at 20 or more, GREG takes no position while it keeps being scored. `scripts/judgment_power.py` shows what each number
+of missions can tell. A fault in this code costs an ask its forecast, on the record, and never the ask.
+
+Outside evidence is `declared_outside`, or `record_held` when GREG retains the cited record and finds the quoted words
+in it. Neither proves the record is authentic or shows the outcome, so `independently_verified` is 0.
+`tests/integration/test_greg_model_replacement.py` covers what survives replacing the model. Its models are scripted,
+so it says nothing about how a real model reasons.
+
 ## Using it (developer mode today)
 
 **Alfonso's Chromebook first-body route: [`CHROMEBOOK_FIRST_MISSION.md`](CHROMEBOOK_FIRST_MISSION.md).**

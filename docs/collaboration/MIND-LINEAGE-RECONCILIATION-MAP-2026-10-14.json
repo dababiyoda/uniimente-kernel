@@ -2536,8 +2536,8 @@
    "path": "scripts/refresh_owned_source.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158)"
+   "disposition": "extended",
+   "note": "present in one lineage only (pr158); extended by PR #518 on 2026-12-23: --check, and it runs without PYTHONPATH"
   },
   {
    "path": "scripts/repair_hybrid_explore.py",

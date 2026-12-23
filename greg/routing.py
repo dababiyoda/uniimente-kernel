@@ -237,6 +237,25 @@ def observation_competence(journal) -> dict[str, dict]:
     return latest
 
 
+def observation_record(journal) -> dict[str, dict]:
+    """Every retained observation per capability: how many measured the world and how many did not.
+
+    The same fact ``observation_competence`` reads (``observation_method_failed``), counted over the whole journal
+    rather than the latest one in a window, so ``reliability`` can be read for a sensor as for an actor:
+    ``{"done": measured, "failed": failed}``. A predicate miss is a measurement. Read-only; no authority."""
+    if journal is None:
+        return {}
+    record: dict[str, dict] = {}
+    for event in journal.replay("mission.observed"):
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        capability = payload.get("capability")
+        if not capability:
+            continue
+        row = record.setdefault(capability, {"done": 0, "failed": 0})
+        row["failed" if observation_method_failed(payload) else "done"] += 1
+    return record
+
+
 def rank_observation_methods(items, competence: dict, capability_id):
     """Stable order: a method whose latest in-window observation failed sorts after the others.
 

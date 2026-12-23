@@ -13,6 +13,8 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from greg import retry
+
 
 def _horizon(days: float) -> str:
     return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat().replace("+00:00", "Z")
@@ -725,8 +727,8 @@ def _slug(text: str, limit: int = 40) -> str:
 
 def code_change(*, repo: str, objective: str, order: str | None = None, allowed_paths: list[str] | None = None,
                 tests: list[list[str]] | None = None, budget_usd: float = 3.0, provider: str = "claude-code",
-                timeout_seconds: int = 1200, horizon_days: float = 2, founder_expression: str | None = None,
-                workspace_root: Path | None = None, script: str | None = None) -> dict:
+                timeout_seconds: int = 600, horizon_days: float = 2, founder_expression: str | None = None,
+                workspace_root: Path | None = None, script: str | None = None, retries: int = 0) -> dict:
     """Software work through a temporary coding worker; GREG appraises it independently, then hands off.
 
     1. ``worker.commission`` (internal_write, spends at most ``budget_usd``): a real worker edits a private
@@ -740,8 +742,27 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
     model-backed worker; it runs in the same confined envelope with no network (``greg.workers.ScriptWorker``).
     3. The handoff note is written only after acceptance (``requires``): the parent mission continues on
        the appraised result. Push, PR and merge stay with the existing authorized path.
+    ``retries=1`` (founder Decision 1, 2026-12-15) offers the resilient option, disclosed before signing: one
+    bounded retry of the worker at ``budget_usd`` per attempt, so the mission budget (its maximum exposure) is
+    ``2 x budget_usd``. An interrupted attempt is reconciled first, by GREG only when its own evidence shows the attempt
+    collected and committed nothing, else by the founder; the retry runs under a fresh grant before the mission's
+    horizon (``greg/retry.py``). The default (``retries=0``) is the single-attempt mission, budget ``budget_usd``.
+    ``timeout_seconds`` (founder Decision 2, 2026-12-15) must fit inside the worker's lease: the single-action
+    grant's lifetime less GREG's collection margin. The default was 1200 s against a 900 s grant; it is 600 s now,
+    and a longer one is refused here rather than silently extended. Longer work is decomposed into smaller
+    orders, or needs a longer lease the founder authorizes separately (not available today).
     """
+    from greg.workers import LEASE_COMMIT_MARGIN
+    from policy.consequence_gate import GRANT_TTL
+    fits = int(GRANT_TTL.total_seconds()) - LEASE_COMMIT_MARGIN
+    if timeout_seconds > fits:
+        raise ValueError(f"timeout_seconds {timeout_seconds} does not fit the worker's lease: a single-action grant "
+                         f"lasts {int(GRANT_TTL.total_seconds())}s and GREG keeps {LEASE_COMMIT_MARGIN}s to collect, "
+                         f"test and commit, so at most {fits}s. Decompose the work into smaller orders; a longer "
+                         "lease needs a separate founder authorization")
     order = order or _slug(objective, 30)
+    horizon = _horizon(horizon_days)
+    resilience = retry.offer(per_attempt_usd=budget_usd, retries=retries, deadline=horizon) if retries else None
     repo_path = str(Path(repo).expanduser().resolve())
     allowed_paths = allowed_paths or ["greg/*", "tests/unit/*"]
     acceptance = {"run_changed_tests": True, "max_changed_files": 8}
@@ -773,7 +794,8 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
                         **({"context": script} if script else {})},
              "cost_usd": budget_usd, "advances": ["work_accepted"],
              "rationale": "software-development work: commission a temporary coding worker under a bounded lease",
-             "expected_outcome": "a committed change on a greg/ branch in a private clone, with evidence"},
+             "expected_outcome": "a committed change on a greg/ branch in a private clone, with evidence",
+             **({"retry": resilience} if resilience else {})},
             {"action_id": "write-handoff", "capability": "fs.write", "target": f"workspace:{handoff}",
              "params": {"relative_path": handoff,
                         "content": f"# Proposed change ready for review: greg/{order}\n\nIndependently appraised "
@@ -784,8 +806,9 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
              "rationale": "continue the parent mission only on an independently accepted result"}],
         "light_cone": {"capabilities": ["worker.commission", "worker.appraise", "fs.read", "fs.write"],
                        "targets": [f"work:{order}", f"fs:{handoff}", f"workspace:{handoff}"],
-                       "max_consequence_class": "internal_write", "budget_usd": budget_usd,
-                       "horizon": _horizon(horizon_days)},
+                       "max_consequence_class": "internal_write",
+                       "budget_usd": resilience["cumulative_usd"] if resilience else budget_usd,
+                       "horizon": horizon},
     }
 
 

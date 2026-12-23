@@ -1318,7 +1318,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                     "read_only", "fs:", {"path": "str", "amount": "number", "currency": "str",
                                                          "reference": "str", "columns": "dict?",
                                                          "minor_units": "bool?", "not_before": "str?",
-                                                         "claimed_rows": "list?"},
+                                                         "claimed_rows": "list?", "alone": "bool?"},
                                     {"matched": "bool", "matches": "int", "rows_read": "int", "row": "int?",
                                      "sha256": "str?", "detail": "str"},
                                     filesystem="read-scoped", retry_safe=True,

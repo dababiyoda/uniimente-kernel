@@ -94,7 +94,9 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
 
     ``not_before`` (YYYY-MM-DD): a posting dated earlier is not this case's; one whose date cannot be read is a near
     miss, never a match. ``claimed_rows``: rows (row_sha256) other cases of the reference already settled, each taken
-    out once, so two identical postings still settle two cases."""
+    out once, so two identical postings still settle two cases. ``alone``: the match must also be the only row that
+    could be this case's. A row for the reference with an amount, currency or date that cannot be read, or one of the
+    same amount that names no reference, leaves it open; and a file without a header row is not a statement."""
     path = _inside(Path(params["path"]), ctx.read_roots + (ctx.workspace,))
     expected = parse_amount(str(params["amount"]))
     if expected is None or expected <= 0:
@@ -119,16 +121,28 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
         return {"path": str(path), "exists": True, "sha256": hashlib.sha256(data).hexdigest(), "text_unreadable": how,
                 "detail": f"statement is not readable text ({how})", "complete": False,
                 "decided": ["exists", "path", "sha256", "text_unreadable"]}
-    rows = list(csv.DictReader(io.StringIO(text)))
-    missing = [c for c in columns.values() if rows and c not in rows[0]]
+    reader = csv.DictReader(io.StringIO(text))
+    rows = list(reader)
+    alone, open_rows = bool(params.get("alone")), []
+    header = rows[0] if rows else (reader.fieldnames or []) if alone else columns.values()
+    missing = [c for c in columns.values() if c not in header]
     if missing:
         return {"path": str(path), "exists": True, "matched": False, "matches": 0, "rows_read": len(rows),
                 "sha256": hashlib.sha256(data).hexdigest(), "missing_columns": missing,
-                "detail": f"statement lacks the signed columns {missing}; header is {sorted(rows[0])}"}
+                "detail": f"statement lacks the signed columns {missing}; header is {sorted(map(str, header))}"}
     minor = bool(params.get("minor_units"))
     hits, near = [], []
     wanted = canon(reference)          # one text, whichever normalization form either side is in
     for index, row in enumerate(rows):
+        if alone:
+            amount, held = parse_amount(row.get(columns["amount"]), minor_units=minor), row.get(columns["currency"]) or ""
+            when = _row_date(row.get(columns["date"])) if not_before else None
+            named = (row.get(columns["reference"]) or "").strip()
+            unread = amount is None or not held.strip() or (not_before and when is None) or not named
+            if unread and amount in (None, expected) and held.strip().upper() in ("", currency) \
+                    and not (when and when < not_before) and (not named or carries_reference(named, reference)):
+                open_rows.append(index + 2)
+                continue
         if wanted not in canon(row.get(columns["reference"]) or ""):
             continue
         if not carries_reference(row.get(columns["reference"]) or "", reference):
@@ -152,6 +166,9 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
     result = {"path": str(path), "exists": True, "rows_read": len(rows), "matches": len(hits),
               "sha256": hashlib.sha256(data).hexdigest(), "expected": {"amount": str(expected),
                                                                      "currency": currency, "reference": reference}}
+    if open_rows:
+        return {**result, "matched": False, "open_rows": open_rows[:5],
+                "detail": f"row {open_rows[0]} could be this case's posting and cannot be read as it or as another's"}
     if len(hits) == 1:
         index, row = hits[0]
         return {**result, "matched": True, "row": index + 2,

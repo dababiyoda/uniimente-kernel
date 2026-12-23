@@ -147,9 +147,7 @@ def test_a_decline_carries_the_computed_amounts_and_the_line_that_failed(tmp_pat
     assert {v["name"] for v in fir["values"] if v["state"] == "known"} >= {"gross", "retainage", "net"}
     elm = assess(params(CASES / "05-elm", RULEBOOK_2), context(tmp_path))
     [failed] = [r for r in elm["rules"] if r["state"] == "not_met"]
-    lines = {k for k in elm["values"] if k["name"] == "within_observed" and k["value"] is False}  \
-        if False else [v for v in elm["values"] if v["name"] == "within_observed"]
-    assert failed["id"] == "R4" and lines[0]["value"] is False
+    assert failed["id"] == "R4" and {v["name"]: v.get("value") for v in elm["values"]}["within_observed"] is False
 
 
 # -- three-valued reading ----------------------------------------------------------------------------------------------
@@ -261,7 +259,7 @@ def test_a_document_cannot_make_a_rulebook_run_away(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("condition, why", [
     ("missing == 1", "does not declare"), ("item['I-1'].colour == 'x'", "does not declare"),
-    ("total == 'eleven'", "compares a number"), ("status > 'a'", "orders a text"), ("status == 'opne'", "values it declares"),
+    ("total == 'eleven'", "compares a number"), ("status > item['I-1'].code", "orders a text"), ("status == 'opne'", "values it declares"),
     ("item[1].n == 2", "looks item up by"), ("1 in item", "looks in item for"), ("total and True", "combines with and/or"),
     ("sum(i.code for i in item) == 1", "sums"), ("sum(item) == 1", "whole table"), ("all(i for i in item)", "the item"),
     ("total", "not a truth value"), ("sum(i.n for i in item for j in item) == 1", "more than one list"),
@@ -319,7 +317,7 @@ def test_a_dispute_leaves_its_rule_open_and_a_second_failure_still_declines(tmp_
 
 def test_a_duplicate_is_decided_before_every_rule_and_an_undecided_one_waits(tmp_path):
     routing = [{"state": "duplicate", "route": "refer", "action": "refer"}] + ROUTING
-    twice = {"duplicate": {"description": "already on file", "condition": "status == 'closed'"}, "routing": routing}
+    twice = {"duplicate": {"hold_if_unknown": True, "description": "already on file", "condition": "status == 'closed'"}, "routing": routing}
     a = judged(tmp_path, "total == 3", order=ORDER.replace("status: open", "status: closed"), **twice)
     assert (a["eligibility"], a["route"]["route"], a["duplicate"]) == ("duplicate", "refer", True)
     assert [r["state"] for r in a["rules"]] == ["not_evaluated"] and a["unresolved"] == [] and a["disputes"] == []
@@ -360,7 +358,8 @@ def test_a_language_2_packet_shows_its_tables_and_computed_values_and_re_derives
 def test_a_posting_settles_one_case_and_none_dated_before_the_work(tmp_path):
     statement = tmp_path / "statement.csv"
     row = "2026-11-10,DRAW-REF-1,100.00,USD,pay\n"
-    ask = {"path": str(statement), "amount": "100.00", "currency": "USD", "reference": "DRAW-REF-1"}
+    ask = {"path": str(statement), "amount": "100.00", "currency": "USD", "reference": "DRAW-REF-1",
+           "columns": {"reference": "reference"}}
     ctx = context(tmp_path, "business.reconcile")
 
     def read(rows, **more):
@@ -426,7 +425,11 @@ def test_a_later_draw_under_the_same_contract_is_its_own_case_and_settles_on_its
 
         d.next_draw()
         d.open_draw(5)
-        d.to_first_packet()
+        d.send("MISSION", d.spec)                                       # the contract's request is on file already
+        d.tick()
+        [approval] = d.asks("APPROVAL")
+        d.send("DECISION", {"request_id": approval["request_id"], "answer": "approve"})
+        d.tick()
         assert d.latest()["duplicates"] == [] and d.latest()["route"]["state"] == "eligible"
         assert d.latest()["payment_observed"] is False                  # draw 4's posting is still on the statement
         d.accept()

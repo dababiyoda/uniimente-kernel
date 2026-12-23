@@ -17,6 +17,15 @@ combination of approvals (docs/evidence/operational-slice/2026-11-12/RESULT-case
   document stays unknown); ``unknown("what is missing")``: the rulebook's own word that nothing on file settles it.
 * **Named values.** ``"values": [{"name": "gross", "value": "sum(...)"}]``: computed once and shown in the packet.
 
+* **Lists.** A fact of type ``list`` is ids separated by commas (``none`` is an empty one): ``for t in trips`` reads
+  each, and ``trip[t].miles`` its row.
+* ``sum_known(...)`` is ``sum`` over what is known alone: a lower bound where no item can be negative, so a limit that
+  the known part already breaks is broken whatever is missing. It never stands in for the sum.
+* **Contests.** ``"contested": {"ids": "contests", "table": "contest", "fact": "about", "positions": ["provider",
+  "payer"], "settle": "payer"}``: a document that records which facts are contested, by their key as printed, and each
+  party's position. The printed value is set aside, every rule is read once for each combination of positions, and one
+  that is met on some and not on others is **disputed**. While the record itself cannot be read, no rule is decided.
+
 **Unknowns** follow strong three-valued logic: ``x and y`` is false once either is known false, whatever is unknown
 beside it, and is unknown (never true) while an unknown could still make it false. A condition therefore waits on
 exactly the facts its outcome depends on, and no rule lists its needs. What a condition read is kept with it; where one
@@ -31,13 +40,15 @@ import ast
 from datetime import date, timedelta
 import decimal
 from decimal import Decimal
+import itertools
 import re
 
 from greg.capabilities import CapabilityError
 
-FOLDS = ("all", "any", "sum", "count", "min", "max")     # read a list or an iteration
+FOLDS = ("all", "any", "sum", "count", "min", "max", "sum_known")     # read a list or an iteration
 FUNCTIONS = FOLDS + ("abs", "date", "round", "given", "unknown")
 MAX_CONDITION = 1200
+MAX_POSITIONS = 64           # combinations of contested positions read in one assessment
 MAX_STEPS = 400_000          # one assessment's evaluation steps: a document cannot make a rulebook run away
 ALLOWED = (ast.Expression, ast.BoolOp, ast.And, ast.Or, ast.UnaryOp, ast.Not, ast.USub, ast.BinOp, ast.Add, ast.Sub,
            ast.Mult, ast.Div, ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.In, ast.NotIn,
@@ -235,7 +246,7 @@ class _Checker:
                 return "truth value"
             if name == "count":
                 return "number"
-            if name == "sum":
+            if name in ("sum", "sum_known"):
                 self._same(kind, "number", "sums")
                 return "number"
             if kind in ("text", "truth value"):
@@ -260,6 +271,10 @@ class _Checker:
         self._same(a, b, "gives as a default")
         return a if a is not None else b
 
+    def _element(self, node):
+        spec = self.facts.get(node.id) if isinstance(node, ast.Name) else None
+        return None if spec is None else "text" if spec["type"] == "list" else self.kinds[spec["type"]]
+
     def _fold_kind(self, name, node, scope):
         if not isinstance(node, ast.GeneratorExp):
             if isinstance(node, ast.Name) and node.id in self.tables and node.id not in scope:
@@ -267,8 +282,7 @@ class _Checker:
                     self.refuse(f"gives {name}() a whole table; only count() takes one")
                 return None
             self._same(self.kind(node, scope), "list", f"gives {name}()")
-            spec = self.facts.get(node.id) if isinstance(node, ast.Name) else None
-            return self.kinds[spec["type"]] if spec else None
+            return self._element(node)
         if len(node.generators) != 1 or node.generators[0].is_async:
             self.refuse("iterates over more than one list at once; nest all, any, sum or count instead")
         loop = node.generators[0]
@@ -281,8 +295,7 @@ class _Checker:
             inner = {**scope, variable: "row " + loop.iter.id}
         else:
             self._same(self.kind(loop.iter, scope), "list", "iterates over")
-            spec = self.facts.get(loop.iter.id) if isinstance(loop.iter, ast.Name) else None
-            inner = {**scope, variable: self.kinds[spec["type"]] if spec else None}
+            inner = {**scope, variable: self._element(loop.iter)}
         for condition in loop.ifs:
             self._same(self.kind(condition, inner), "truth value", "keeps items by")
         if name == "count" and isinstance(node.elt, ast.Name) and node.elt.id == variable:
@@ -350,6 +363,16 @@ def check_book(book: dict) -> set[str]:
             if not isinstance(book[field], dict) or "needs" in book[field]:
                 raise CapabilityError(f"the rulebook's {field} is an object with a condition and no needs")
             checker.check(book[field].get("condition"), field, "truth value")
+    if "contested" in book:
+        spec = book["contested"]
+        columns = (tables.get((spec if isinstance(spec, dict) else {}).get("table")) or {}).get("columns") or {}
+        if not columns or book["facts"].get(spec.get("ids"), {}).get("type") != "list" or spec.get("fact") not in columns \
+                or not isinstance(spec.get("positions"), list) or len(spec["positions"]) < 2 \
+                or not set(spec["positions"]) <= set(columns) or spec.get("settle") not in spec["positions"] \
+                or any(columns[c]["type"] != "text" for c in [spec["fact"], *spec["positions"]]):
+            raise CapabilityError("contested names a list fact (ids), a table, its text columns for the fact and for at "
+                                  "least two positions, and the position a settlement reads (settle)")
+        checker.used.add(spec["ids"])
     return checker.used
 
 
@@ -425,8 +448,8 @@ def shown_tables(tables: dict) -> dict:
 class Reading:
     """One case read against one language-2 rulebook. Every evaluation returns (value or Unknown, what it read)."""
 
-    def __init__(self, book: dict, facts: dict, tables: dict):
-        self.book, self.facts, self.tables = book, facts, tables
+    def __init__(self, book: dict, facts: dict, tables: dict, fixed: dict | None = None):
+        self.book, self.facts, self.tables, self.fixed = book, facts, tables, fixed or {}
         self.named = {v["name"]: _parse(v["value"], v["name"]) for v in book.get("values") or []}
         self.cache: dict = {}
         self.steps = 0
@@ -464,6 +487,9 @@ class Reading:
 
     def _fact(self, name):
         from greg.cases import _shown
+        if name in self.fixed:
+            value = self.fixed[name]
+            return value, {} if isinstance(value, Unknown) else {name: _shown(value)}
         record = self.facts[name]
         if record["state"] == "conflict":
             return Unknown(conflicts=[name]), {}
@@ -508,6 +534,9 @@ class Reading:
                 (Unknown([{"fact": f"{row.table}[{_shown(row.shown)}]", "document": table["document"],
                            "reason": f"{table['file']} does not list it"}], silent=True), reads)
         label = f"{row.table}[{_shown(row.shown)}].{node.attr}"
+        if (at := (row.table, row.key, node.attr)) in self.fixed:
+            value = self.fixed[at]
+            return value, reads if isinstance(value, Unknown) else {**reads, label: _shown(value)}
         cell = row.cells.get(node.attr)
         if cell is None:
             key = self.book["tables"][row.table]["columns"][node.attr]["key"]
@@ -665,10 +694,17 @@ class Reading:
             source, loop, over = node, None, None
         if isinstance(source, ast.Name) and source.id in self.tables and source.id not in scope:
             items, reads = self._rows(source.id), {}
+        elif name == "sum_known" and isinstance(source, (ast.List, ast.Tuple)):
+            items, reads = [], {}
+            for element in source.elts:
+                value, why = self._ev(element, scope)
+                if not isinstance(value, Unknown):
+                    items.append(value)
+                    reads.update(why)
         else:
             items, reads = self._ev(source, scope)
         if isinstance(items, Unknown):
-            return items, reads
+            return (Decimal(0), {}) if name == "sum_known" else (items, reads)
         if not isinstance(items, list):
             return _undecidable(f"{name}() takes a list"), reads
         seen = []
@@ -693,6 +729,8 @@ class Reading:
                      for kept, why, body in seen]
             value, used = self._junction(pairs, dominant)
             return value, {**reads, **used}
+        if name == "sum_known":
+            seen = [s for s in seen if not isinstance(s[0], Unknown) and not isinstance(s[2][0], Unknown)]
         for _, why, (_, used) in seen:
             reads.update({**why, **used})
         unknown = [k for k, _, _ in seen if isinstance(k, Unknown)] + \
@@ -702,10 +740,109 @@ class Reading:
         if name == "count":
             return Decimal(len(seen)), reads
         values = [b for _, _, (b, _) in seen]
-        if name == "sum":
+        if name in ("sum", "sum_known"):
             return self._guard(lambda: sum((_number(v) for v in values), Decimal(0))), reads
         if not values:
             return _undecidable(f"{name}() of an empty list"), reads
         if not all(isinstance(v, date) for v in values):
             return self._guard(lambda: (min if name == "min" else max)([_number(v) for v in values])), reads
         return (min if name == "min" else max)(values), reads
+
+
+class Case:
+    """The case under every recorded position of its contested facts: one Reading per combination, one answer."""
+
+    def __init__(self, book: dict, facts: dict, tables: dict):
+        self.book, self.facts, self.tables = book, facts, tables
+        self.contested, self.blocked, sides = [], None, []
+        if "contested" in book:
+            sides = self._contests(Reading(book, facts, tables))
+        combinations = 1
+        for side in sides:
+            combinations *= len(side["values"])
+        if combinations > MAX_POSITIONS:
+            self.blocked, sides = _undecidable(f"{len(sides)} facts are contested at once, too many to read every "
+                                               "combination of their positions"), []
+        self.settled = {side["at"]: side["values"][side["settle"]] for side in sides}
+        self.readings = [Reading(book, facts, tables, dict(zip([s["at"] for s in sides], picked)))
+                         for picked in itertools.product(*[s["values"] for s in sides])]
+        self.final = Reading(book, facts, tables, self.settled)
+
+    def _contests(self, base: Reading) -> list:
+        """The contested facts with their positions, each parsed as the fact it is about. An entry that names nothing
+        the rulebook reads, or a list, is disregarded; one whose subject cannot be read blocks every rule."""
+        from greg.cases import _parse as parse_value, _shown
+        spec, sides = self.book["contested"], {}
+        ids, _ = base._fact(spec["ids"])
+        if isinstance(ids, Unknown):
+            self.blocked = ids
+            return []
+
+        def cell(identity, column):
+            return base._column(ast.parse(f"{spec['table']}[{identity!r}].{column}", mode="eval").body, {})[0]
+        for identity in ids or []:
+            about = cell(identity, spec["fact"])
+            if isinstance(about, Unknown):
+                self.blocked = about
+                return []
+            at, declared = self._named_by(about)
+            if at is None:
+                continue
+            values = []
+            for column in spec["positions"]:
+                value = cell(identity, column)
+                if not isinstance(value, Unknown):
+                    parsed, why = parse_value(declared, value)
+                    value = parsed if why is None else Unknown([{
+                        "fact": f"{spec['table']}[{identity}].{column}", "document": self.tables[spec["table"]]["document"],
+                        "reason": why}])
+                values.append(value)
+            sides[at] = {"at": at, "values": values, "settle": spec["positions"].index(spec["settle"])}
+            self.contested.append({"id": identity, "fact": about, "positions": {
+                c: "not known" if isinstance(v, Unknown) else _shown(v) for c, v in zip(spec["positions"], values)}})
+        return list(sides.values())
+
+    def _named_by(self, about: str):
+        """(where a Reading looks it up, its declaration) for a fact named by its key as its document prints it."""
+        from greg.cases import _key
+        wanted = _key(about)
+        for name, spec in self.book["facts"].items():
+            if spec["type"] != "list" and not spec.get("many") and wanted in {_key(k) for k in spec["from"].values()}:
+                return name, spec
+        for name, spec in self.book["tables"].items():
+            for key, row in self.tables[name]["rows"].items():
+                for column, declared in spec["columns"].items():
+                    if wanted == _key(f"{spec.get('prefix', '')} {row['id']} {declared['key']}"):
+                        return (name, key, column), declared
+        return None, None
+
+    def evaluate(self, condition: str) -> dict:
+        if self.blocked is not None:
+            b = self.blocked
+            return {"state": "unknown", "facts_used": {}, "missing": b.missing, "conflicts": b.conflicts,
+                    **({"reason": "; ".join(b.reasons)[:300]} if b.reasons else {})}
+        seen = [r.evaluate(condition) for r in self.readings]
+        by = {s["state"]: s for s in reversed(seen)}
+        if len(by) == 1 and "unknown" not in by:
+            return seen[0]
+        if "met" in by and "not_met" in by:
+            return {**by["not_met"], "state": "disputed"}
+        merged = _merge([Unknown(s["missing"], s["conflicts"], [s["reason"]] if "reason" in s else [])
+                         for s in seen if s["state"] == "unknown"])
+        return {**by["unknown"], "missing": merged.missing, "conflicts": merged.conflicts}
+
+    def values(self) -> list:
+        """Named values on the position a settlement reads."""
+        return self.final.values()
+
+    def settled_facts(self) -> dict:
+        """The facts with each contested one at the position a settlement reads."""
+        out = dict(self.facts)
+        for at, value in self.settled.items():
+            if isinstance(at, str):
+                kind = next(iter(self.facts[at]["sources"]))
+                source = {"state": "unknown", "reason": "the position a settlement reads is not known"} \
+                    if isinstance(value, Unknown) else {"state": "value", "values": [{"value": value, "document": kind}]}
+                out[at] = {**self.facts[at], "state": "unknown" if isinstance(value, Unknown) else "known",
+                           "sources": {k: source for k in self.facts[at]["sources"]}}
+        return out

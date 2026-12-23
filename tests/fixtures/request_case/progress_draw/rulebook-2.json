@@ -55,7 +55,7 @@
   {"name": "within_observed", "description": "R4 on the inspector's figures", "value": "all(b.pct <= (seen[b.id].pct if for_this_draw else unknown('an inspection sign-off for this draw')) + 2 for b in billed if b.pct > 0)"},
   {"name": "within_contested", "description": "R4 with the contested line at the other party's figure", "value": "all(b.pct <= (given(dsp_value, 0) if b.id == given(dsp_line, 'none') else seen[b.id].pct) + 2 for b in billed if b.pct > 0)"}
  ],
- "duplicate": {"description": "R9: the register already holds this draw of this contract, open or settled", "condition": "reg_ref == pay_ref and any(d.id == pay_draw and d.status in ['open', 'settled'] for d in draw)"},
+ "duplicate": {"hold_if_unknown": true, "description": "R9: the register already holds this draw of this contract, open or settled", "condition": "reg_ref == pay_ref and any(d.id == pay_draw and d.status in ['open', 'settled'] for d in draw)"},
  "rules": [
   {"id": "R1", "description": "R1 required documents are on file, and the inspection sign-off is for this draw and signed", "condition": "sov_ref != None and reg_ref != None and (pay_draw == 1 or lw_draw != None) and (insp_signed if for_this_draw else unknown('an inspection sign-off for this draw'))"},
   {"id": "R2", "description": "R2 every readable contract reference is the same", "condition": "pay_ref == sov_ref and pay_ref == insp_ref and pay_ref == reg_ref and sov_ref == insp_ref and sov_ref == reg_ref and insp_ref == reg_ref and (pay_draw == 1 or (pay_ref == lw_ref and sov_ref == lw_ref and insp_ref == lw_ref and reg_ref == lw_ref))"},

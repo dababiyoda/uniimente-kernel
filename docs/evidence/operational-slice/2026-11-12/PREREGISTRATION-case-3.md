@@ -38,3 +38,18 @@ separate, later number and never replaces the first one.
 
 **Not claimed:** that the specification describes any real payer, program or regulation; external validation; any
 payment. The three writers are model sessions of one family, so their mistakes may be correlated.
+
+## Seal (added with the rulebook; the text above is unchanged)
+
+| Sealed item | sha256 |
+| --- | --- |
+| SPEC.md | `0b53bbb392aa9bc3ad7b320e2568dbcb58ae6efb357f6354b757aae75cbb81f9` |
+| LABELS.json | `5dd9a4ae5b03059fac5e0daa760909222cfbfdb8e76171f66aa5eff931a3ede0` |
+| case folders (`find cases -type f \| LC_ALL=C sort \| xargs sha256sum \| sha256sum`) | `e682f6c991582817fa75ece042e71a8c1b2539eb0ae6d68c3372fa0368f5b5c2` |
+| rulebook.json | `9ad76aad3499a7d5a780e3c90707456fc9755761f55635132c614249888709d8` |
+| request_case_3_grading.py | `462d1e1e64e9ff187d08614e29285f675854bf4a4546954691dba49e3b127e95` |
+
+**Product code changed after the specification was read and before this seal** (0dce88cb to this commit):
+4 files changed, 211 insertions(+), 32 deletions(-). It added list facts, contests over any named fact,
+`sum_known`, one reading of a document that contradicts itself, and a statement match that must stand alone. The
+target of measure 1 starts at this seal, as registered; these lines are the cost the specification had before it.

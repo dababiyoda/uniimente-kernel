@@ -2,8 +2,8 @@
 (scratch copies; the working tree is never changed)."""
 from mutation_harness import run
 
-P, M, G, T, C, F, B = ("greg/people.py", "greg/missions.py", "greg/goal_gravity.py", "greg/templates.py", "greg/path.py",
-                       "greg/founder.py", "greg/body.py")
+P, M, G, T, C, F, B, W = ("greg/people.py", "greg/missions.py", "greg/goal_gravity.py", "greg/templates.py", "greg/path.py",
+                       "greg/founder.py", "greg/body.py", "greg/bottlenecks.py")
 MUTANTS = [
     # the signed acts
     (F, "a device key may sign no person record",
@@ -128,7 +128,7 @@ MUTANTS = [
     (M, "a contact step is still given to staff", "or function in people.CONTACT + people.REPLY)", ")"),
     (M, "the founder's own step is not passed to staff", 'able = [] if target == "person:alfonso" else [',
      "able = [] if False else ["),
-    ("greg/bottlenecks.py", "a follow-up is no second wait",
+    (W, "a follow-up is no second wait",
      'or (p.get("evidence") or {}).get("function") == "human.follow_up":', "or False:"),
 ]
 

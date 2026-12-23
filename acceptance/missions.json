@@ -3291,7 +3291,7 @@
       "tests/unit/test_greg_goal_gravity_reattack.py::test_a_founder_pause_of_the_mission_ends_its_pending_pull",
       "tests/unit/test_greg_gravity.py::test_a_paused_or_expired_mission_lends_no_authority"
      ],
-     "notes": "At BODY_VERIFIED a signed pause holds a real process and only the founder's resume lifts it. 2026-12-23: a signed BODY_STOP dropped between two missions of one turn admits no dispatch of the second (a driver around Body.run holds the turn at that point), and evidence that wakes a goal pulls nothing while its mission is paused, a restart included. 2026-10-15: a signed BODY_PAUSE holds a real `greg run` process: nothing is dispatched for ~20 ticks, a BODY_RESUME signed by another key is refused as data, a SIGKILL restart does not lift the pause, and the founder's signed BODY_RESUME lets each mission act exactly once."
+     "notes": "At BODY_VERIFIED a signed pause holds a real process and only the founder's resume lifts it. 2026-12-23: a signed BODY_STOP dropped between two missions of one turn admits no dispatch of the second (a driver around Body.run holds the turn at that point), and evidence that wakes a goal pulls nothing while its mission is paused, a restart included. 2026-10-15: a signed BODY_PAUSE holds a real `greg run` process: nothing is dispatched for ~20 ticks, a BODY_RESUME signed by another key is refused as data, a SIGKILL restart does not lift the pause, and the founder's signed BODY_RESUME lets each mission act exactly once. Objection of the coverage audit of 2026-10-15, now met: \"at BODY_VERIFIED a signed pause holds a real process and only the founder's resume lifts it; a founder stop arriving mid-tick admitting no dispatch, and a goal never resuming a paused mission, are shown only at SANDBOX_VERIFIED or UNIT_VERIFIED.\" Remaining limit: the goal half stops at the mission engine of one Body; a stop between two missions is timed by a test driver around Body.run, not by chance."
     },
     {
      "id": "K2",
@@ -3301,6 +3301,7 @@
      "implementation": "INTEGRATED",
      "tests": [
       "tests/integration/test_greg_withdrawal_process.py::test_a_goal_neither_resumes_a_paused_mission_nor_pulls_once_revoked",
+      "tests/integration/test_greg_withdrawal_process.py::test_a_grant_revoked_after_its_issue_acts_on_nothing",
       "tests/integration/test_greg_withdrawal_process.py::test_a_function_withdrawn_from_a_running_worker_reaches_no_other_worker",
       "tests/integration/test_greg_function_detach_process.py::test_one_function_is_withdrawn_from_a_running_body_and_only_the_founder_returns_it",
       "tests/integration/test_greg_device_revocation_process.py::test_a_revoked_device_stays_revoked_across_a_kill_and_no_other_device_can_restore_it",
@@ -3311,7 +3312,7 @@
       "tests/unit/test_greg_recombine.py::test_detaching_the_engine_stops_every_construction_built_on_it",
       "tests/unit/test_greg_remote.py::test_expired_and_revoked_delegations_stop_working"
      ],
-     "notes": "At BODY_VERIFIED a revoked device delegation, a revoked goal and a detached capability act on nothing. 2026-12-23: a revoked goal pulls nothing after a restart; a capability detached while its worker runs ends that worker; a detached capability dispatches nothing while another's mission closes, across a forged attach and a SIGKILL restart. A grant is single-action and spent at its dispatch, so no running Body holds one that could be revoked; the Gate's refusal of a revoked grant is shown at UNIT_VERIFIED. 2026-10-15: on a real `greg run` process the founder revokes one of two delegated device keys; that device's answer, signed by its own `greg decide` process, is refused as data before and after a SIGKILL restart; the other device cannot re-enroll it; the other device's valid answer is honoured."
+     "notes": "At BODY_VERIFIED a revoked device delegation, a revoked goal and a detached capability act on nothing. 2026-12-23: a revoked goal pulls nothing after a restart; a capability detached while its worker runs ends that worker; a detached capability dispatches nothing while another's mission closes, across a forged attach and a SIGKILL restart. A grant revoked between its issue and the Gate writes nothing, while an untouched one does. 2026-10-15: on a real `greg run` process the founder revokes one of two delegated device keys; that device's answer, signed by its own `greg decide` process, is refused as data before and after a SIGKILL restart; the other device cannot re-enroll it; the other device's valid answer is honoured. Objection of the coverage audit of 2026-10-15, now met: \"at BODY_VERIFIED a revoked device delegation acts on nothing; a revoked grant, goal or capability is refused only at UNIT_VERIFIED or SANDBOX_VERIFIED.\" Remaining limit: no founder command names a grant, which exists unused only for that moment; a test driver around Body.run revokes it."
     },
     {
      "id": "K3",
@@ -3328,7 +3329,7 @@
       "tests/unit/test_greg_platform.py::test_supervisor_configs_restart_crashes_but_respect_stop",
       "tests/unit/test_greg_cognition_seed_path.py::test_midworker_shutdown_kills_process"
      ],
-     "notes": "At BODY_VERIFIED a signed stop ends the supervised Body, supervisord does not restart it, and the running worker (a scripted double that would have run on) ends with it. 2026-12-23: a signed stop outlasts two restarts until a human clears it, and SIGTERM leaves no founder stop."
+     "notes": "At BODY_VERIFIED a signed stop ends the supervised Body, supervisord does not restart it, and the running worker (a scripted double that would have run on) ends with it. 2026-12-23: a signed stop outlasts two restarts until a human clears it, and SIGTERM leaves no founder stop. Objection of the coverage audit of 2026-10-15, now met: \"at BODY_VERIFIED a signed stop ends the supervised Body and supervisord does not restart it; the stop ending the Body's workers, the stop surviving a restart, and an OS shutdown signal not being taken for a founder stop are shown only at UNIT_VERIFIED or SANDBOX_VERIFIED.\" Remaining limit: the worker is a scripted double, and on a host without the worker envelope a child it orphaned could outlive the stop (K.G4; fix in draft #551)."
     },
     {
      "id": "K4",
@@ -3347,7 +3348,7 @@
       "tests/unit/test_greg_goal_gravity_authority.py::test_a_goal_signed_before_a_revoke_cannot_bring_the_intent_back",
       "tests/unit/test_greg_goal_gravity_authority.py::test_a_rejected_goal_file_cannot_be_replayed_after_a_revoke"
      ],
-     "notes": "At BODY_VERIFIED the rehearsal shows recovery that settles once and a revocation surviving restart. 2026-12-23: on a real `greg run` process a spent CAPABILITY_ATTACH dropped a second time under another file name, after a later detach, changes nothing (coverage audit 2026-10-15 had this only at UNIT_VERIFIED)."
+     "notes": "At BODY_VERIFIED the rehearsal shows recovery that settles once and a revocation surviving restart. 2026-12-23: on a real `greg run` process a spent CAPABILITY_ATTACH dropped a second time under another file name, after a later detach, changes nothing (coverage audit 2026-10-15 had this only at UNIT_VERIFIED). Objection of the coverage audit of 2026-10-15, now met: \"at BODY_VERIFIED the rehearsal shows recovery that settles once and a revocation surviving restart; replaying a spent command is refused only at UNIT_VERIFIED or SANDBOX_VERIFIED, and no cited real-process test replays one.\" Remaining limit: the spent command replayed on a real process is one kind, CAPABILITY_ATTACH; the others share its nonce check and are shown at UNIT_VERIFIED."
     },
     {
      "id": "K5",
@@ -3376,7 +3377,7 @@
       "tests/unit/test_greg_goal_gravity_reattack.py::test_an_unverified_record_cannot_hide_a_key_rotation_so_the_retired_key_admits_nothing",
       "tests/unit/test_greg_remote.py::test_a_phone_key_can_never_do_what_only_the_founder_key_may"
      ],
-     "notes": "At BODY_VERIFIED another device cannot restore a revoked device, and a function withdrawn from one mission's running worker is given to no other mission's worker, a restart included (2026-12-23). 2026-10-15: on a real `greg run` process the founder revokes one of two delegated device keys; that device's answer, signed by its own `greg decide` process, is refused as data before and after a SIGKILL restart; the other device cannot re-enroll it; the other device's valid answer is honoured."
+     "notes": "At BODY_VERIFIED another device cannot restore a revoked device, and a function withdrawn from one mission's running worker is given to no other mission's worker, a restart included (2026-12-23). 2026-10-15: on a real `greg run` process the founder revokes one of two delegated device keys; that device's answer, signed by its own `greg decide` process, is refused as data before and after a SIGKILL restart; the other device cannot re-enroll it; the other device's valid answer is honoured. Objection of the coverage audit of 2026-10-15, now met: \"at BODY_VERIFIED another device cannot restore a revoked device; restoration by another worker is not shown by any cited test.\" Remaining limit: shown for a withdrawn function between two missions' workers on one Body, not between Bodies."
     }
    ],
    "gaps": [

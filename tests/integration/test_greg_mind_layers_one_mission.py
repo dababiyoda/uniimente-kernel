@@ -151,3 +151,22 @@ def test_the_layers_answer_one_mission_once_the_founder_attaches_what_it_asked_f
         # the specialist plan used the sensed capacity, handed over by the signed binding, never retyped
         assert solution["day"] == 5 and solution["day"] + solution["night"] == agents, (agents, solution)
         assert plan["result"]["objective_value"] == 3 * 5 + 2 * (agents - 5)
+
+
+def test_a_step_that_still_falls_short_with_its_method_runs_again_once_not_for_ever(tmp_path):
+    split = {**QUORUM, "problem_id": "t:split", "data": {**QUORUM["data"], "threshold": 0.9}}   # 3 of 4 is not 90%
+    spec = mission("m:layers", checks=[OPENED], strategies=[_strategy("agree", split, "open")],
+                   capabilities=["cognition.solve", "pipeline.inspect"], targets=("cognition:*", "pipeline:*"),
+                   ceiling="internal_write")
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        drop(home, signed(key, body_id, "MISSION", spec), name="m.json")
+        _ticks(body, clock, 2)
+        _attach(home, key, body_id, "cognition.collective", 0)
+        _ticks(body, clock, 12)
+        runs = [e for e in body.journal.replay("mission.action") if e.payload["mission_id"] == "m:layers"]
+        retried = [e for e in body.journal.replay("mission.retry_attached")]
+        assert (len(runs), len(retried)) == (2, 1), "one run without the method, one with it"
+        assert body.engine.book.missions["m:layers"].status != "ACHIEVED"      # a split vote is not a yes

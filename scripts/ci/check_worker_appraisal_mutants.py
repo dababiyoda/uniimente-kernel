@@ -170,8 +170,17 @@ MUTANTS = [
      "if next_attempt > 0 and (deadline is None or now >= deadline):", "if False:",
      "tests/unit/test_greg_bounded_retry.py::test_a_deadline_that_passes_after_the_reconciliation_stops_the_retry"),
     ("retry reconciliation books nothing", "greg/missions.py",
-     "booked = reserved if manifest.capability_id in METERED_SPEND else 0.0", "booked = 0.0",
+     'booked = reconciled_booking(manifest.capability_id, "reconcile_not_executed", reserved,\n                                    self._interrupted_output(record))["cost_usd"]', 'booked = 0.0',
      "tests/unit/test_greg_bounded_retry.py::test_with_the_retry_an_interruption_with_no_result_is_reconciled_by_evidence_and_retried_under_a_new_grant"),
+    ("a reported overspend is hidden from the retry's signed ceiling", "greg/missions.py",
+     "spent_on_strategy_usd=spent + booked, now=now)", "spent_on_strategy_usd=spent + reserved, now=now)",
+     "tests/unit/test_greg_bounded_retry.py::"
+     "test_a_run_that_reported_more_than_its_cap_leaves_no_room_for_the_retry_and_the_founder_is_told"),
+    ("the appraiser takes a retry's booking at the cap whatever the run reported", "greg/appraisal.py",
+     'if (by_founder or action.get("route") == "retry_reconciliation") and manifest is not None:',
+     "if by_founder and manifest is not None:",
+     "tests/unit/test_greg_bounded_retry.py::"
+     "test_the_appraiser_refutes_a_retry_that_booked_the_cap_for_a_run_that_reported_more"),
     ("retry allowance ignored at signing", "greg/missions.py",
      "problems = retry.validate(strategy, cone.budget_usd, cone.horizon)", "problems = []",
      "tests/unit/test_greg_bounded_retry.py::test_an_inconsistent_retry_block_is_refused_at_signing"),

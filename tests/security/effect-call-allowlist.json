@@ -1309,7 +1309,6 @@
    "justification": "the git calls of _git, private_clone and appraise, run as subprocess.run ran them but in their own process group registered while they run, so a closing Body's shutdown kills them (#273 re-review B), and always on PATH=/usr/bin:/bin, set here over whatever env the caller hands in (#273 re-review 2, E)",
    "pin": "39441b8798f5281f3f6ce537a7203c4d9698dc4c07dd79838551100210db34d6"
   },
-  {},
   {
    "module": "greg/path.py",
    "qualname": "tracked_files",

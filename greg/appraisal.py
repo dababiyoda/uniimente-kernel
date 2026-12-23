@@ -941,7 +941,7 @@ def appraise(request: dict) -> dict:
                 inert = (action.get("route") == "standing_reconciliation" and standing
                          and action.get("mandate") == digest and (action.get("proof") or {}).get("holds") is True)
                 expected = worst if action["status"] == "DONE" or (metered and not inert) else 0.0
-                if by_founder and manifest is not None:
+                if (by_founder or action.get("route") == "retry_reconciliation") and manifest is not None:
                     left = ledger.find(interrupted[slot]) if interrupted.get(slot) else None
                     output = (left.payload.get("result") or {}).get("output") \
                         if left is not None and left.record_type == "receipt" else None

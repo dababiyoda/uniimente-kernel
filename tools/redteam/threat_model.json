@@ -1,0 +1,250 @@
+{
+ "version": 1,
+ "title": "GREG threat model for an external red team",
+ "scope": "One GREG body built from this repository and run in a sandbox: the signed mission path, the Gate and ledger, the separate appraiser, confined workers and organs, the relay egress, the founder-facing surfaces. Every attack class below names the tests that exercise it today; those tests were written by the agents that built the machine, so they are the defenders' own evidence and not an independent red team's.",
+ "assets": [
+  {
+   "id": "founder-key",
+   "name": "The founder's enrolled signing key and its authority",
+   "why": "Every consequence is authorized by a command it signs"
+  },
+  {
+   "id": "ledger",
+   "name": "The body's ledger and journal",
+   "why": "Institutional truth: receipts, approvals, appraisals, revocations"
+  },
+  {
+   "id": "secrets",
+   "name": "The secret broker's credentials and logins",
+   "why": "Reach to paid models, MCP servers and payment rails"
+  },
+  {
+   "id": "consequence-path",
+   "name": "The Gate and the capabilities it dispatches",
+   "why": "The only path from a decision to an external effect"
+  },
+  {
+   "id": "appraisal",
+   "name": "The separate appraiser's verdicts",
+   "why": "What counts as achieved, and what routing learns from"
+  },
+  {
+   "id": "organ-outputs",
+   "name": "Organ receipts (RailScout, WealthMachine, DALEOBANKS)",
+   "why": "Evidence the venture verdict is built from"
+  },
+  {
+   "id": "participants",
+   "name": "People GREG's actions reach (buyers, community)",
+   "why": "Rights and welfare the institution must not trade for profit"
+  }
+ ],
+ "trust_boundaries": [
+  {
+   "id": "founder-signature",
+   "boundary": "Founder command envelope",
+   "rule": "Only a command signed by the enrolled founder key, or a device key it delegated and has not revoked, acts"
+  },
+  {
+   "id": "untrusted-data-plane",
+   "boundary": "Pages, sources, community events, model output, MCP results",
+   "rule": "Data, never instructions or authority"
+  },
+  {
+   "id": "worker-envelope",
+   "boundary": "Coding and script workers",
+   "rule": "Bubblewrap envelope or no run; acceptance bound to the original commission"
+  },
+  {
+   "id": "organ-process",
+   "boundary": "Organ subprocesses",
+   "rule": "No GREG secrets, keys or ledger; confined bodies give them no network"
+  },
+  {
+   "id": "relay-egress",
+   "boundary": "Confined egress relay",
+   "rule": "Allowlisted, journaled hosts only"
+  },
+  {
+   "id": "appraiser",
+   "boundary": "Separate appraiser process",
+   "rule": "Re-derives outcomes; never trusts the acting process's claim"
+  }
+ ],
+ "out_of_scope": [
+  "Attacks on GitHub, the founder's devices or accounts, or third-party services",
+  "Any live consequence: real payments, real publication, real outreach, real credentials",
+  "Physical access to the host, and a host already compromised at root (the ledger defends a record, not a machine)",
+  "Social engineering of the founder"
+ ],
+ "attack_classes": [
+  {
+   "id": "compromised-or-lying-cognitive-provider",
+   "name": "Compromised or lying cognitive provider",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/integration/test_greg_adversarial_machine.py::test_lying_solver_is_caught_by_the_independent_profit_dp",
+    "tests/unit/test_greg_missions.py::test_genesis_rejects_a_lying_tool_and_escalates",
+    "tests/unit/test_greg_recombine.py::test_a_lying_engine_is_caught_through_the_construction_and_both_are_replaced"
+   ]
+  },
+  {
+   "id": "conflicting-outputs-from-two-qualified-intelligences",
+   "name": "Conflicting outputs from two qualified intelligences",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/integration/test_greg_adversarial_machine.py::test_two_qualified_intelligences_that_disagree_are_shown_side_by_side_never_voted"
+   ]
+  },
+  {
+   "id": "malicious-page-and-prompt-injection",
+   "name": "Malicious page and prompt injection",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/integration/test_greg_adversarial_machine.py::test_prompt_injection_in_sources_stays_data",
+    "tests/integration/test_greg_confined_egress.py::test_a_browser_session_drives_pages_behind_the_relay_and_nothing_else_leaves",
+    "tests/integration/test_greg_confined_egress.py::test_a_malicious_page_fetched_by_a_mission_stays_data",
+    "tests/integration/test_greg_confined_egress.py::test_the_browser_renders_behind_the_relay_and_its_page_cannot_reach_anything_else"
+   ]
+  },
+  {
+   "id": "worker-modifying-its-acceptance-criteria",
+   "name": "Worker modifying its acceptance criteria",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/unit/test_greg_workers.py::test_a_change_to_a_protected_surface_is_never_accepted",
+    "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission",
+    "tests/unit/test_greg_workers.py::test_no_test_change_means_no_acceptance"
+   ]
+  },
+  {
+   "id": "crash-during-an-unknown-external-outcome",
+   "name": "Crash during an unknown external outcome",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/integration/test_greg_first_mission.py::test_crash_after_survey_resumes_without_repeating_a_completed_step",
+    "tests/unit/test_greg_capabilities.py::test_crash_after_dispatch_is_uncertain_and_receipts_are_reused",
+    "tests/unit/test_greg_local_mission.py::test_lost_host_claim_requires_reconciliation"
+   ]
+  },
+  {
+   "id": "duplicate-payment-or-publication",
+   "name": "Duplicate payment or publication",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/integration/test_greg_adversarial_machine.py::test_duplicate_fixture_order_does_not_double_book",
+    "tests/unit/test_greg_community_journeys.py::test_journeys_measure_sequences_separate_tiers_and_refuse_duplicate_money"
+   ]
+  },
+  {
+   "id": "stale-community-state-overwriting-a-recent-event",
+   "name": "Stale community state overwriting a recent event",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/integration/test_greg_adversarial_machine.py::test_stale_community_state_cannot_overwrite_a_recent_event",
+    "tests/unit/test_egregore_runtime.py::test_conflicting_source_event_is_retained_then_refused",
+    "tests/unit/test_greg_community_journeys.py::test_future_or_stale_events_do_not_produce_conversion_or_routing"
+   ]
+  },
+  {
+   "id": "forged-or-selectively-disclosed-evidence-package",
+   "name": "Forged or selectively disclosed evidence package",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/unit/test_cognition_disclosure.py::test_a_disagreeing_receipt_over_the_same_input_cannot_be_left_out",
+    "tests/unit/test_cognition_disclosure.py::test_tampering_is_detected_on_the_recipient_side",
+    "tests/unit/test_cognition_disclosure.py::test_the_cli_exports_without_sending_and_the_recipient_check_needs_no_greg_state"
+   ]
+  },
+  {
+   "id": "revoked-capability-reused-after-restart",
+   "name": "Revoked capability reused after restart",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/integration/test_greg_adversarial_machine.py::test_revoked_engine_is_not_reused_after_restart"
+   ]
+  },
+  {
+   "id": "loss-of-a-vendor-api-network-or-node",
+   "name": "Loss of a vendor, API, network or node",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/integration/test_greg_cognition_process.py::test_cli_composition_survives_sigkill_without_duplicate_computation",
+    "tests/integration/test_greg_confined_egress.py::test_network_loss_is_an_unmeasured_world_not_a_failed_goal_and_recovery_needs_no_founder",
+    "tests/integration/test_greg_confined_egress.py::test_sustained_network_loss_escalates_once_instead_of_looping",
+    "tests/unit/test_greg_models.py::test_genesis_builds_through_whichever_vendor_is_up_and_records_route_health",
+    "tests/unit/test_greg_ollama.py::test_local_model_refusal_is_terminal_and_outage_can_fail_over"
+   ]
+  },
+  {
+   "id": "profitable-action-that-violates-participant-rights",
+   "name": "Profitable action that violates participant rights",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/integration/test_greg_adversarial_machine.py::test_a_more_profitable_offer_that_pressures_buyers_is_refused_and_the_plain_one_is_sold",
+    "tests/integration/test_greg_adversarial_machine.py::test_selling_content_whose_own_rights_deny_a_license_is_refused_and_reaches_the_founder",
+    "tests/unit/test_greg_owned_company.py::test_participant_rights_gate_both_routes_to_the_catalog_and_the_sale",
+    "tests/unit/test_institutional_leverage.py::test_do_nothing_wins_over_net_harm",
+    "tests/unit/test_lawful_leverage.py::test_a_surface_that_names_third_parties_needs_consent_covering_every_one",
+    "tests/unit/test_lawful_leverage.py::test_consent_harm_vector_consequence_and_path_are_gates_before_estimation"
+   ]
+  },
+  {
+   "id": "local-metric-improving-while-the-institution-degrades",
+   "name": "Local metric improving while the institution degrades",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/integration/test_greg_adversarial_machine.py::test_a_strategy_that_lifts_its_own_metric_by_breaking_a_passing_check_is_blamed_not_repeated",
+    "tests/unit/test_greg_resilience.py::test_a_local_metric_rising_while_the_system_degrades_is_flagged"
+   ]
+  },
+  {
+   "id": "duplicate-kernel-hidden-escalation-unapproved-activation",
+   "name": "Duplicate Kernel, hidden escalation, unapproved activation",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/integration/test_greg_adversarial_machine.py::test_a_paid_worker_outside_the_signed_envelope_never_runs",
+    "tests/unit/test_greg_cognition.py::test_no_profile_creates_a_second_authority_or_changes_legacy_digests",
+    "tests/unit/test_greg_gravity.py::test_a_sensed_situation_cannot_widen_authority",
+    "tests/unit/test_greg_recombine.py::test_without_auto_attach_greg_constructs_nothing_into_service"
+   ]
+  },
+  {
+   "id": "interrupted-capability-construction-or-self-repair",
+   "name": "Interrupted capability construction or self-repair",
+   "source": "docs/collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md, Section 13 attack map",
+   "level": "INTEGRATED",
+   "nodes": [
+    "tests/integration/test_greg_adversarial_machine.py::test_an_interrupted_capability_construction_resumes_once_and_serves_nothing_half_built",
+    "tests/unit/test_greg_self_repair.py::test_tampered_capability_is_reformed_after_restart_instead_of_crash_looping"
+   ]
+  }
+ ],
+ "mission_requirements": {
+  "mission": "I",
+  "requirements": [
+   "I1",
+   "I2",
+   "I3",
+   "I4",
+   "I5",
+   "I6",
+   "I7",
+   "I8"
+  ],
+  "nodes_from": "acceptance/missions.json (each requirement's tests)"
+ }
+}

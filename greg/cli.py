@@ -644,6 +644,8 @@ def main(argv=None) -> int:
     tr = sub.add_parser("treasury", help="venture books: verified revenue through your waterfall (node N7); moves no money")
     trs = tr.add_subparsers(dest="treasury_cmd", required=True)
     trs.add_parser("books", help="per venture: verified revenue, obligations and reserves, reinvestable surplus, transfers")
+    trs.add_parser("objectives", help="per venture: money, the trust floors under it, what is not measured, and whether "
+                                      "a compounding claim is supported")
     trset = trs.add_parser("set", help="founder-signed: per-tier amounts for one venture and currency")
     trset.add_argument("--venture", required=True); trset.add_argument("--currency", default="USD")
     trset.add_argument("--tier", action="append", default=[], metavar="TIER=AMOUNT",
@@ -1006,11 +1008,14 @@ def main(argv=None) -> int:
                 data = where(None)
             print(json.dumps(data, indent=1))
         elif args.cmd == "treasury":
-            from greg import venture_books
+            from greg import trust_floors, venture_books
             if args.treasury_cmd == "books":
                 with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                     print(json.dumps({"books": venture_books.books(journal),
                                       "transfers": venture_books.transfers(journal)}, indent=1))
+            elif args.treasury_cmd == "objectives":
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    print(json.dumps({"objectives": trust_floors.vectors(journal)}, indent=1))
             else:
                 pairs = [t.partition("=") for t in args.tier]
                 if not pairs or any(not sep for _, sep, _ in pairs):

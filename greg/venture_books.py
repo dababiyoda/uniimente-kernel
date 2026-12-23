@@ -8,7 +8,8 @@ Two measurements from the body ledger. GREG moves no money and allocates nothing
    (``capital/treasury.py`` over ``capital/allocation-policy.yaml``) against the per-tier amounts
    Alfonso signed with ``TREASURY_REQUIREMENTS``. Surplus for founder-authorized reinvestment
    exists only after every tier above reinvestment is fully funded; with no signed requirements
-   there is no surplus figure at all, not a zero.
+   there is no surplus figure at all, not a zero. A venture whose trust floor is broken
+   (``greg/trust_floors.py``) has no surplus figure either, whatever it earned.
 2. **Transfer.** A procedure ratified from one venture's verified cases (``greg/sop.py``) and run in
    a second venture is a capability transplant. It counts when at least two of its runs there
    closed N3 and they cost fewer founder interventions, less model spend or less time per verified
@@ -102,7 +103,7 @@ class _Sink:
         self.events.append(payload)
 
 
-def books(journal: Journal) -> list[dict]:
+def books(journal: Journal, now=None) -> list[dict]:
     """Per venture and currency: verified revenue, the waterfall, and any reinvestable surplus."""
     cases, signed = _closed_cases(journal), declared(journal)
     revenue = {}
@@ -147,7 +148,8 @@ def books(journal: Journal) -> list[dict]:
         if short:
             row["why"] = "obligations or reserves are not fully funded; nothing is available to reinvest"
         out.append(row)
-    return out
+    from greg import trust_floors
+    return trust_floors.hold(out, trust_floors.floors(journal, now))
 
 
 def _per_outcome(rows: list, field: str):

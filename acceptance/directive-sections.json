@@ -484,7 +484,8 @@
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 70 (unnamed there)",
    "depends_on": [
     "WU-01"
-   ]
+   ],
+   "closed_by": "branch claude/s70-capability-delta-20261121 (draft child of #196): `python -m acceptance delta --since <ref>` computes which directive asks became met through new or changed evidence since a commit, which came closer and which were lost (acceptance/directive.py capability_delta); tests/unit/test_capability_delta.py; scripts/ci/check_capability_delta_mutants.py"
   },
   {
    "id": "S73-A",
@@ -2983,7 +2984,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "I.I5 and C.R9 are partial: a worker can subvert the acceptance process at runtime and special-case visible frozen tests (I.G7, I.G8)"
+      "reason": "I.I5 and C.R9 are partial: provider workers' network is not confined and OS confinement needs kernel support (I.I5), and on the Genesis builder route the solution source sits in the test and the function-to-solution mapping is prewritten (C.R9). For worker orders, I.G8 is closed by founder-signed held-out cases the worker never sees (tests/unit/test_greg_held_out_acceptance.py); I.G7 is closed: frozen pytest commands are judged by a parent that never runs the worker's code (tests/unit/test_greg_evaluator_sovereignty.py); I.G10 remains: an order accepted only by tests the worker wrote is still ACCEPTED automatically; I.G11 remains: a few proxy questions (type(), callable(), path-versus-handle identity) are answered in the parent"
      }
     },
     {
@@ -3041,7 +3042,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "I.I3 is partial: the appraisal runs the worker's code inside the acceptance process and reads its exit code (I.G7)"
+      "reason": "I.I3 is partial: an order accepted only by tests the worker wrote is still ACCEPTED automatically (I.G10); frozen pytest commands (I.G7, closed: tests/unit/test_greg_evaluator_sovereignty.py) and founder-signed held-out cases (I.G8, closed: tests/unit/test_greg_held_out_acceptance.py) are judged by a parent that never runs the worker's code; I.G11: type(), callable() and identity between a module attribute and a returned object are still answered by the parent's proxy"
      }
     }
    ]
@@ -3233,7 +3234,7 @@
       "mission:D.R1b"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -3270,7 +3271,7 @@
       "mission:D.R1b"
      ],
      "required_tier": "AUTHORIZED_LIVE",
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "FOUNDER_ONLY",
@@ -3606,11 +3607,11 @@
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "SANDBOX_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "LOOP-BUSINESS rests on G requirements below their tiers; no Body run of the whole loop (G.G1)",
+      "reason": "LOOP-BUSINESS rests on G requirements that are all partial: the whole loop now runs in a real Body (G.G1 closed by tests/integration/test_mission_g_business_loop.py), but intake travels inside the founder's mission, the routed supplier does not make the delivered bytes, one case settles, and intake through the real organs is skipped (G.G6)",
       "unit": "WU-08"
      }
     },
@@ -5609,24 +5610,32 @@
   {
    "n": 70,
    "heading": "REQUIRED QUESTION AFTER EVERY SUBSTANTIAL CODING SESSION",
-   "status": "OPEN",
+   "status": "PARTIAL",
    "asks": [
     {
      "id": "S70.A1",
      "ask": "The required question is answered from evidence: what real GREG can do now that it could not before",
      "excerpt": "WHAT CAN REAL GREG NOW RELIABLY DO THAT IT COULD NOT DO BEFORE?",
      "owner_paths": [
-      "greg/cli.py"
+      "acceptance/directive.py",
+      "acceptance/__main__.py",
+      "tests/unit/test_capability_delta.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_capability_delta.py::test_a_newly_met_ask_with_new_evidence_is_gained",
+      "tests/unit/test_capability_delta.py::test_a_newly_met_ask_whose_evidence_did_not_change_is_not_counted",
+      "tests/unit/test_capability_delta.py::test_a_lost_ask_is_listed_and_not_netted",
+      "tests/unit/test_capability_delta.py::test_an_open_ask_that_came_closer_is_not_a_capability",
+      "tests/unit/test_capability_delta.py::test_a_recorded_run_replaces_the_ceiling",
+      "tests/unit/test_capability_delta.py::test_no_change_is_no_delta",
+      "tests/unit/test_capability_delta.py::test_the_command_compares_with_a_git_ref",
+      "tests/unit/test_capability_delta.py::test_a_test_that_failed_at_base_and_passes_at_head_is_a_gain",
+      "tests/unit/test_capability_delta.py::test_a_recorded_run_at_base_replaces_its_ceiling"
+     ],
      "required_tier": "UNIT_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Answered in prose only; no capability delta between two commits",
-      "unit": "S70-A"
-     }
+     "tier": "UNIT_VERIFIED",
+     "coverage": "covered",
+     "tests_tier": "UNIT_VERIFIED"
     }
    ]
   },

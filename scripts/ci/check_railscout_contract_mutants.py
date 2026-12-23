@@ -1,4 +1,4 @@
-"""Each clause of GREG's consumer contract with RailScout must fail its unit tests when removed (gaps G.G6, L.G2).
+"""Each clause of GREG's consumer contract with RailScout and WealthMachine must fail its unit tests when removed (gaps G.G6, L.G2).
 
     python scripts/ci/check_railscout_contract_mutants.py
 
@@ -43,6 +43,30 @@ MUTANTS = [
      '                != digest:\n            problems.append', '                == "never":\n            problems.append'),
     (VENTURES, "a malformed digest passes",
      '    if not (isinstance(digest, str) and len(digest) == 64', '    if not (True or isinstance(digest, str)'),
+    (VENTURES, "a market field may be of another type",
+     '                     if f in market and not isinstance(market[f], k)]', '                     if False]'),
+    (VENTURES, "a missing-evidence name may be of another type",
+     'if isinstance(appraisal.get("missing"), list) and not isinstance(item, str)]', 'if False]'),
+    (VENTURES, "a counterexample may lack its excerpt",
+     '    if counter and not (isinstance(counter, dict)', '    if False and not (isinstance(counter, dict)'),
+    (VENTURES, "the engine's answer is taken without the contract",
+     '    problems = wealthmachine_assessment_problems(assessment, packet)\n    if problems:',
+     '    problems = []\n    if problems:'),
+    (VENTURES, "the appraiser takes a stored assessment without the contract",
+     '        problems = wealthmachine_assessment_problems(inputs["assessment"], inputs["packet"])\n        if problems:',
+     '        problems = []\n        if problems:'),
+    (VENTURES, "an assessment field may be missing",
+     """            problems.append(f"{field} is missing or not a {getattr(kind, '__name__', 'number')}")""", '            pass'),
+    (VENTURES, "a bool counts as a score",
+     '        if not isinstance(value, kind) or (isinstance(value, bool) and kind is not bool):',
+     '        if not isinstance(value, kind):'),
+    (VENTURES, "an adversarial case may lack a field",
+     '                     if not isinstance(case, dict) or not isinstance(case.get(f), str)]',
+     '                     if False]'),
+    (VENTURES, "an assessment of another packet passes",
+     '            and assessment["opportunity_packet_id"] != packet.get("id"):', '            and False:'),
+    (VENTURES, "a stored receipt the memo cannot be rendered from raises",
+     '    except (KeyError, TypeError, ValueError, AttributeError) as exc:', '    except ZeroDivisionError as exc:'),
 ]
 
 if __name__ == "__main__":

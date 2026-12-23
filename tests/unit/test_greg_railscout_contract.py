@@ -1,11 +1,12 @@
-"""GREG's consumer contract with the RailScout evidence organ (gaps G.G6 and L.G2).
+"""GREG's consumer contract with the RailScout evidence organ and WealthMachine's venture engine (gaps G.G6, L.G2).
 
 ``venture.assess`` reads a dozen fields of the receipt RailScout's appraiser returns: it maps them into the wire packet,
 renders the memo from them and caps the verdict by their status. Before this contract a receipt missing one of them
 (an organ upgrade that renamed ``failure``, say) failed as a bare KeyError deep in the mapping, and a receipt for
 another signal, or an appraisal edited after hashing, was accepted. Now ``railscout_receipt_problems`` names every
 field GREG reads, and a receipt that declares ``railscout.appraisal/1`` must carry the manifest GREG sent and a digest
-that covers it.
+that covers it. ``wealthmachine_assessment_problems`` does the same for WealthMachine's assessment, whose score, risk,
+reasons, cases and plan the wire schema leaves optional, and refuses an assessment of a packet GREG did not send.
 
 The real-organ test runs RailScout's own appraiser (RAILSCOUT PR #9 at 232f7242, an open draft) when
 GREG_TEST_RAILSCOUT points at its checkout. Unset, it skips; with GREG_REQUIRE_RAILSCOUT=1 it fails instead, so the
@@ -150,6 +151,86 @@ def test_the_appraiser_refuses_a_stored_receipt_edited_after_hashing(tmp_path):
     edited["inputs_digest"] = ventures.inputs_digest(edited["inputs"])
     ok, detail = ventures.verify_delivery(edited, ctx.deliver_root)
     assert not ok and "breaks the consumer contract" in detail, detail
+
+
+def test_a_field_of_another_type_is_refused_by_name():
+    """Values the mapping or the memo would fail on (``.strip()`` of a list, ``", ".join`` of a number)."""
+    receipt, _ = _receipt()
+    receipt["appraisal"].pop("version")
+    for change, named in (({"market": {"buyer": ["brokers"], "evidence": {"buyer": ["C1"]}}}, "market.buyer"),
+                          ({"market": {"budget_owner": 7}}, "market.budget_owner"),
+                          ({"market": {"buyer": "brokers", "evidence": None}}, "market.evidence"),
+                          ({"missing": ["buyer", 3]}, "missing[1]"),
+                          ({"strongest_counterexample": {"assertion": "a"}}, "strongest_counterexample"),
+                          ({"sources": [dict(receipt["appraisal"]["sources"][0], id=["s1"])]}, "sources[0].id")):
+        broken = {**receipt, "appraisal": {**receipt["appraisal"], **change}}
+        assert any(named in p for p in ventures.railscout_receipt_problems(broken)), named
+    assert ventures.railscout_receipt_problems(
+        {**receipt, "appraisal": {**receipt["appraisal"], "strongest_counterexample": None}}) == []
+
+
+ASSESSMENT_FIELDS = ("opportunity_packet_id", "go_no_go", "opportunity_score", "market_alignment", "risk_level",
+                     "reasons", "cases", "validation_plan", "recommended_next_action", "requires_human_approval")
+
+
+def _engine(params, old, new):
+    stub = Path(params["wmi_root"]) / "src" / "services" / "opportunity_intake.py"
+    text = stub.read_text()
+    assert text.count(old) == 1, old
+    stub.write_text(text.replace(old, new))
+
+
+@pytest.mark.parametrize("old, new, named", [
+    ('"opportunity_score": 0.72, ', "", "opportunity_score is missing or not a number"),
+    ('"opportunity_score": 0.72, ', '"opportunity_score": True, ', "opportunity_score is missing or not a number"),
+    ('"risk_level": "low",', "", "risk_level is missing or not a str"),
+    ('"recommended_next_action": "validate", ', "", "recommended_next_action is missing"),
+    ('"opportunity_packet_id": packet["id"]', '"opportunity_packet_id": "another-packet"',
+     "assesses packet 'another-packet', not the one GREG sent"),
+])
+def test_an_assessment_greg_cannot_read_or_did_not_ask_for_is_refused_by_name(tmp_path, old, new, named):
+    """Without the field the wire schema still admits the assessment, and the memo's render raised a KeyError."""
+    params, ctx = _organs(tmp_path, RAILSCOUT_STUB)
+    _engine(params, old, new)
+    with pytest.raises(CapabilityError, match="WealthMachine assessment breaks GREG's consumer contract: .*" + named):
+        ventures.assess(params, ctx)
+    assert not list((tmp_path / "out").rglob("*.md")), "no memo is delivered from a broken assessment"
+
+
+def test_every_assessment_field_greg_reads_is_in_the_contract(tmp_path):
+    params, ctx = _organs(tmp_path, RAILSCOUT_STUB)
+    inputs = ventures.assess(params, ctx)["inputs"]
+    assessment, packet = inputs["assessment"], inputs["packet"]
+    assert ventures.wealthmachine_assessment_problems(assessment, packet) == []
+    assert set(ventures.STABLE_ASSESSMENT) <= set(ASSESSMENT_FIELDS), "the appraiser compares only contracted fields"
+    for field in ASSESSMENT_FIELDS:
+        broken = {k: v for k, v in assessment.items() if k != field}
+        assert any(p.startswith(field) for p in ventures.wealthmachine_assessment_problems(broken, packet)), field
+    for field in ("case", "stance", "severity", "argument"):
+        broken = copy.deepcopy(assessment)
+        del broken["cases"][1][field]
+        assert ventures.wealthmachine_assessment_problems(broken, packet) == [
+            f"cases[1].{field} is missing or not a str"], field
+    assert ventures.wealthmachine_assessment_problems(["go"], packet) == ["the assessment is not an object"]
+
+
+@pytest.mark.parametrize("organ, drop, named", [
+    ("railscout", ("appraisal", "failure"), "RailScout receipt: appraisal.failure is missing"),
+    ("railscout", (), "RailScout receipt: the receipt is not an object"),
+    ("assessment", ("risk_level",), "WealthMachine assessment: risk_level is missing"),
+    ("assessment", ("requires_human_approval",), "requires_human_approval is missing"),
+])
+def test_the_appraiser_refutes_a_stored_receipt_that_lacks_a_field_instead_of_raising(tmp_path, organ, drop, named):
+    params, ctx = _organs(tmp_path, RAILSCOUT_STUB)
+    edited = copy.deepcopy(ventures.assess(params, ctx))
+    target = edited["inputs"]
+    path = (organ, *drop)
+    for key in path[:-1]:
+        target = target[key]
+    del target[path[-1]]
+    edited["inputs_digest"] = ventures.inputs_digest(edited["inputs"])
+    ok, detail = ventures.verify_delivery(edited, ctx.deliver_root)
+    assert not ok and "consumer contract" in detail and named in detail, detail
 
 
 def _railscout_checkout() -> Path:

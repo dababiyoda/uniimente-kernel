@@ -16,8 +16,8 @@ FOUNDER = "greg/founder.py"
 TESTS = "tests/unit/test_autonomy_signed_issuance.py"
 MUTANTS = [
     (LEVELS, "a name alone issues A1+ again (the signature is never required)",
-     "            signed = self._verified_grant(subject, tuple_, level, authorization)\n",
-     "            signed = self._verified_grant(subject, tuple_, level, authorization) if authorization else None\n"),
+     "            signed = self._verified_grant(subject, tuple_, level, authorization, bounds)\n",
+     "            signed = self._verified_grant(subject, tuple_, level, authorization, bounds) if authorization else None\n"),
     (LEVELS, "no verifier means no check",
      "        if self.verifier is None:\n            raise ValueError(",
      "        if self.verifier is None:\n            return {}\n            raise ValueError("),
@@ -31,8 +31,8 @@ MUTANTS = [
     (LEVELS, "a grant may be used twice",
      '        if self._spent(env["nonce"]):\n', '        if False:\n'),
     (LEVELS, "the ledger does not keep the signature",
-     '                                **({"authorization": signed} if signed else {})})',
-     '                                })'),
+     '                                **({"authorization": signed} if signed else {}),\n',
+     '\n'),
     (FOUNDER, "a delegated device may sign the grant",
      'DEVICE_KINDS = ("DECISION", "CRITIQUE", "LIFECYCLE", "BODY_PAUSE", "BODY_RESUME", "BODY_STOP", "GOAL_CONTROL")',
      'DEVICE_KINDS = ("DECISION", "CRITIQUE", "LIFECYCLE", "BODY_PAUSE", "BODY_RESUME", "BODY_STOP", "GOAL_CONTROL",'

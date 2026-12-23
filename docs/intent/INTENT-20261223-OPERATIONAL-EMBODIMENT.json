@@ -1,0 +1,49 @@
+{
+ "intent_id": "INTENT-20261223-OPERATIONAL-EMBODIMENT",
+ "title": "Operational embodiment, institutional resilience and the realization of the artificial egregore",
+ "statement": "Finish #499 with real evidence, turn the /tmp wipe into tested safeguards, keep unfinished work without reviving authority, prepare the founder-device run and each founder decision, and reconcile the completion counts.",
+ "exact_source_excerpt": "Do not merely build software that survives a process failure. Build an institution whose legitimate knowledge, identity, and capabilities can survive the failure of its individual components without escaping human control.",
+ "source_refs": [
+  "docs/intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md"
+ ],
+ "source_sha256": "4eb4dc007d1cbb23deaaf2eac29aae351326d09c8e53728fbc1cdb50b35a9414",
+ "owner": "Alfonso Lopez",
+ "state": "active",
+ "changed_axis": "immediate priority and evidence discipline; the final effect, completion boundary and authority envelope are unchanged",
+ "binding_scope": "Reversible implementation, tests, decision packages and draft review on the integration line. No merge of a default branch, deployment, spending, credential, signature or outside contact.",
+ "constitutional_constraints": [
+  "Recovering knowledge never recovers authority",
+  "A stop, revocation or expiry is not a failure to overcome",
+  "The founder's private key is never requested or transmitted",
+  "A device run does not authorize graduation"
+ ],
+ "success_evidence": [
+  "H.G7 closed on a real launchd and systemd run",
+  "tests/integration/test_disposable_host.py, real wipe included, passing in CI",
+  "tests/unit/test_checkpoint_work.py",
+  "a founder-tier closure on Alfonso's own device"
+ ],
+ "failure_evidence": [
+  "a destructive experiment run outside proved containment",
+  "a completion count quoted without its commit",
+  "an agent review presented as independent"
+ ],
+ "dependencies": [
+  "#499",
+  "#502",
+  "#503"
+ ],
+ "conflicts": [
+  "none found with INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM; its D2 already settles the worker-lease question this message lists as open"
+ ],
+ "next_review_trigger": "the founder-device run, or the first use of the launcher that damages a sentinel",
+ "supersedes": [],
+ "superseded_by": null,
+ "implementation_refs": [
+  "docs/incidents/2026-12-23-shared-tmp-wipe.md",
+  "docs/collaboration/FOUNDER-PACKAGE-2026-12-23.md",
+  "scripts/disposable_host.py",
+  "scripts/checkpoint_work.py"
+ ],
+ "authority_delta": "none"
+}

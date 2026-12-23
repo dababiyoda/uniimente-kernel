@@ -527,3 +527,21 @@ No runtime effect was blocked, nothing ran on a founder device or a Mac, and no 
 changed. Every known_unmediated entry is a recorded finding, not an approval.
 
 Rollback: revert the commits. The three files have no dependents.
+
+## Update, 2026-12-23: the dpkg-query findings are closed
+
+The text above describes the tree it was measured on. Since then `greg/licensing.py` reads which package owns a file
+from dpkg's own lists (`/var/lib/dpkg/info/*.list`), as it already read the installed version from dpkg's status file.
+No program runs, so these left the inventory: the `system_binary` spawn, its two wrapper findings (`_binary_license`,
+`requalify_binary`) and the ambient `dpkg-query` lookup.
+
+- Before: a `dpkg-query` planted first on the body's PATH ran and chose the licence. After: it is never run
+  (`tests/unit/test_greg_binary_package_provenance.py`).
+- Same answers: on 1,241 real paths of one Ubuntu container, 1,209 gave the same owner as the old reader. The new
+  one says undecided for the other 32: 25 are paths several packages own (such as `/etc/default`) and 7 are diverted
+  paths. The old reader's next check refused 31 of those 32 as well. For the last, `/etc/ld.so.conf.d`, it named
+  only the first of several owners.
+- Cost: about 10 ms for each lookup there (837 lists, under 6 MiB).
+- Undecided on purpose: a diverted path, and any path when a list cannot be read in full.
+
+Three `known_unmediated` findings remain: `Body.appraise`, `memory_bytes` (macOS) and `install_filter`.

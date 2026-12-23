@@ -1,0 +1,20 @@
+{
+ "generators": {
+  "greg.cognition.genomes.search:mcts_instance": {
+   "code": "sha256:4e4fc455d634693d458022dc5bfbc1069590db40154119a6f6c702edf5e30479",
+   "digests": {
+    "0": "2adbe69310d5b3a63cdcf7b87cd87c40aca0a3abeec6bbd3a05bbde608083e95",
+    "1": "250e3693dbcbca984c7ea1acbf38aefd57a2e10a3ae06fbe2577a1989535f6ca",
+    "2": "17dd6a25851c97d116a8a564402509c09d9138ce72bc8ec315fd546d9dff9e89",
+    "3": "132c132a9e2e405a8af6bcaa02ad830f4c768cd17dde03f865c45cef3834f42e",
+    "4": "e07466a109c40b1300f50dfc107496a683f19dc3b0071b3dfffb77d148894f0c",
+    "5": "71ee0d6d2ec2b0089338dd006af846911fd1917077e5caff0046e9e8a22ab20d",
+    "6": "3d960da06d65b43b0b35e7ffb67f9d3d5550c20b9d18f1593d47c03be916327a",
+    "7": "9a39f6a4664da7f66cea69f2449f35c4e7aecbebd8c0d3a63f84009652d0b241",
+    "8": "d0760afee9b237644cf2104f41624ad45e1fc10cf3937fe6c24ac0eb2b9e5113",
+    "9": "658a328b473f3c88ed4659f2768d8ee2afe467e7ef20458e49bbbbe60695496c"
+   }
+  }
+ },
+ "schema": "greg-data-exposure-samples/1"
+}

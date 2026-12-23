@@ -2532,9 +2532,12 @@ class CapabilityRegistry:
 
 
 def installed_binary(name: str) -> str | None:
-    """Locate an installed executable on the standard system path only."""
+    """Locate an installed executable on the standard system path only.
+
+    The name is kept even when it is a link: a multi-call binary (busybox, uutils) decides what to do from the name
+    it is called by. Whoever hashes, licenses or grants the path follows the link to the real file."""
     found = shutil.which(name, path="/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin")
-    return str(Path(found).resolve()) if found else None
+    return str(Path(found).parent.resolve() / name) if found else None
 
 # Seed-path cognition (#142 lineage): the static smallest-sufficient router over cortex.seed methods.
 # Converged 2026-10-02: the canonical ``cognition.solve`` is the cortex 0.2.1 bridge registered by

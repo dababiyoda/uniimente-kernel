@@ -461,6 +461,11 @@ UNDECIDED_ENTRIES = {
                 "qualnames": ["LEVELS"],
                 "why": "forecast quantile levels",
             },
+            {
+                "module": "greg.cognition.genomes.forecasting_robust",
+                "qualnames": ["LEVELS"],
+                "why": "forecast quantile levels",
+            },
         ],
     },
 }

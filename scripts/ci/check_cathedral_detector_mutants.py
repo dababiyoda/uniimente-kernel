@@ -18,6 +18,15 @@ C, G, CLI = "greg/cathedral.py", "acceptance/claims.py", "greg/cli.py"
 TC, TG = "tests/unit/test_cathedral_detector.py", "tests/unit/test_reality_claims.py"
 # (name, file, old, new, test file that must fail)
 MUTANTS = [
+    # the claim guard: a major status claim names its level
+    ("a COMPLETE system without a level passes", G,
+     'if record.get("state") == "COMPLETE" and record.get("evidence_tier") not in LADDER:', "if False:", TG),
+    ("a COMPLETE alternate is not read", G, 'enumerate(row.get("alternates") or [])', "enumerate([])", TG),
+    ("a path status without a rung passes", G, 'if node.get("evidence_status") not in PATH_CROSSWALK:', "if False:", TG),
+    ("a horizon whose reality names no level passes", G, 'if not names_level(horizon.get("current_reality")):',
+     "if False:", TG),
+    ("a missing level is reported and not failed", G, '"failing": ladder + failing + unnamed + stale',
+     '"failing": ladder + failing + stale', TG),
     # cathedral: activity from git objects
     ("a shallow clone is counted as complete", C,
      'if _git(repo, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":', 'if False:', TC),

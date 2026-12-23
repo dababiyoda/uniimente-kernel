@@ -15,6 +15,7 @@ statuses, the same vocabulary as ``foundry.completion.EVIDENCE_TIERS``). Every o
 * ``METRICS_CROSSWALK``: the closure evidence levels of ``greg.metrics`` (NONE, STRUCTURAL_CANDIDATE, FOUNDER_TIER);
 * ``OUTCOME_CROSSWALK``: the Outcome contract's ``validation_status``, read from contracts/outcome.schema.json
   (``outcome_levels``);
+* ``PATH_CROSSWALK``: the evidence_status of a node on the founder's path (``greg.path.EVIDENCE_STATUS``);
 * ``SOP_CROSSWALK``: the reality labels of docs/PROJECT_COGNITION_SOP.md section 3 (``sop_levels``), which the PR
   and Discussion templates offer, MAC-VERIFIED among them;
 * ``LABEL_CROSSWALK`` and ``DEVICE_CROSSWALK``: labels in use outside those vocabularies (LIVE, FOUNDER-DEVICE, and
@@ -47,7 +48,10 @@ What fails (``scan``):
    establish it. When its claim or its statement of evidence (``EVIDENCE_FIELDS``) names a unit test, an integration
    test, a container or a rehearsal, it also claims no more than that kind's ceiling (``implied_kind``: "LOCAL-REAL"
    from unit tests fails, and so does "REBOOT-VERIFIED in a container");
-3. a scanned file that cannot be read, nested too deep included: what cannot be read cannot be shown to stay within
+3. a major status claim that names no level (``unlevelled``): a Foundry system or alternate that says COMPLETE without
+   an ``evidence_tier`` on the ladder, a path node whose ``evidence_status`` has no rung, or a path horizon whose
+   ``current_reality`` names no level. "Every major status claim must identify its strongest truthful evidence level";
+4. a scanned file that cannot be read, nested too deep included: what cannot be read cannot be shown to stay within
    its evidence.
 
 A declared kind is the record's own declaration. The guard cannot verify it: it checks only that the claim stays
@@ -78,6 +82,7 @@ import yaml
 from acceptance import BEYOND_TESTS, LADDER, TEST_TIERS, rank
 from greg import metrics
 from greg.mission_control import REALITY
+from greg.path import EVIDENCE_STATUS
 
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTIVE = ROOT / "docs" / "intent" / "sources" / "OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md"
@@ -153,6 +158,11 @@ SOP_CROSSWALK = {
     "PRODUCTION-AUTHORIZED": "COMMERCIAL_OUTCOME_VERIFIED", "PROPOSED": "INTENDED", "ASPIRATIONAL": "INTENDED",
 }
 NOT_RUNGS = ("BLOCKED",)
+# greg.path.EVIDENCE_STATUS, weakest first. A node's evidence_status names the weakest rung its rule guarantees: an
+# executed test shows at least UNIT_VERIFIED, a reading of the code IMPLEMENTED; an assertion shows nothing.
+PATH_ORDER = tuple(reversed(EVIDENCE_STATUS))
+PATH_CROSSWALK = {"unresolved": "INTENDED", "asserted": "INTENDED", "verified_by_inspection": "IMPLEMENTED",
+                  "verified_by_execution": "UNIT_VERIFIED"}
 LABEL_CROSSWALK = {"LIVE": "AUTHORIZED_LIVE", "FOUNDER-DEVICE": "FOUNDER_ACCEPTED"}
 # Verified on a named device: the founder's device, which no container or test is (read in any case, and as one label
 # when devices are listed with '/': "not MAC/Chromebook-verified").
@@ -230,6 +240,7 @@ def crosswalk_problems(levels: tuple | None = None, crosswalks: dict | None = No
     crosswalks = {"directive section 56": (levels, DIRECTIVE_CROSSWALK), "greg.mission_control.REALITY":
                   (REALITY, REALITY_CROSSWALK), "greg.metrics": (METRICS_ORDER, METRICS_CROSSWALK),
                   "contracts/outcome.schema.json validation_status": (outcome_levels(), OUTCOME_CROSSWALK),
+                  "greg.path.EVIDENCE_STATUS": (PATH_ORDER, PATH_CROSSWALK),
                   "docs/PROJECT_COGNITION_SOP.md reality labels": (
                       tuple(label for label in sop_levels() if label not in NOT_RUNGS), SOP_CROSSWALK, False)} \
         if crosswalks is None else crosswalks
@@ -281,7 +292,7 @@ def _label_pattern(label: str) -> re.Pattern:
 def _labels() -> dict:
     out = {}
     for crosswalk in (dict(zip(LADDER, LADDER)), DIRECTIVE_CROSSWALK, REALITY_CROSSWALK, METRICS_CROSSWALK,
-                      OUTCOME_CROSSWALK, SOP_CROSSWALK, LABEL_CROSSWALK, DEVICE_CROSSWALK):
+                      OUTCOME_CROSSWALK, SOP_CROSSWALK, PATH_CROSSWALK, LABEL_CROSSWALK, DEVICE_CROSSWALK):
         for label, rung in crosswalk.items():
             out.setdefault(label.replace("_", "-").upper(), rung)      # one pattern per label, whatever its case
     out.pop("NONE")                                 # "none" in a claim claims nothing
@@ -685,6 +696,43 @@ def _files(root: Path) -> list[Path]:
     return sorted(files)
 
 
+def _rows(data, *keys) -> list[tuple[str, dict]]:
+    """(pointer, record) for each record of the register at ``keys`` (a list, or records by name); [] when it is not
+    one."""
+    for key in keys:
+        data = data.get(key) if isinstance(data, dict) else None
+    items = data.items() if isinstance(data, dict) else enumerate(data) if isinstance(data, list) else ()
+    return [(_pointer((*keys, k)), row) for k, row in items if isinstance(row, dict)]
+
+
+def names_level(text) -> bool:
+    """Whether a status text names any level of the ladder, denied or not ("not REBOOT-VERIFIED" places the claim)."""
+    text = normalise(text) if isinstance(text, str) else ""
+    return any(pattern.search(text) for _label, _rung, pattern in PATTERNS)
+
+
+def unlevelled(relative: str, data) -> list[dict]:
+    """The major status claims of one register that name no level (rule 3); [] for any other file."""
+    missing = []
+    if relative == "foundry/completion.yaml":
+        for pointer, row in _rows(data, *(("systems",) if isinstance(data, dict) and "systems" in data else ())):
+            for at, record in [(pointer, row), *((f"{pointer}/alternates/{i}", a) for i, a in
+                                                 enumerate(row.get("alternates") or []) if isinstance(a, dict))]:
+                if record.get("state") == "COMPLETE" and record.get("evidence_tier") not in LADDER:
+                    missing.append((f"{at}/state", "COMPLETE", "names no evidence_tier on acceptance.LADDER"))
+    elif relative == "greg/path.json":
+        for pointer, node in _rows(data, "nodes"):
+            if node.get("evidence_status") not in PATH_CROSSWALK:
+                missing.append((f"{pointer}/evidence_status", str(node.get("evidence_status")),
+                                "has no rung in PATH_CROSSWALK"))
+        for pointer, horizon in _rows(data, "horizons"):
+            if not names_level(horizon.get("current_reality")):
+                missing.append((f"{pointer}/current_reality", str(horizon.get("current_reality"))[:120],
+                                "names no evidence level"))
+    return [{"file": relative, "pointer": pointer, "claimed": claimed, "why": f"a major status claim that {why} "
+             "(directive section 56)"} for pointer, claimed, why in missing]
+
+
 def _load(path: Path):
     """One parsed document; a YAML file of several documents is their list, a JSON Lines file its lines (a blank line
     is None, so a pointer's first index is the line number less one). A byte-order mark is read past."""
@@ -705,15 +753,17 @@ def scan(root: Path | str = ROOT, *, allowlist: dict | None = None) -> dict:
     root = Path(root)
     if allowlist is None:
         allowlist = ALLOWLIST if root.resolve() == ROOT else {}
-    files, unreadable, claims, violations = _files(root), [], 0, []
+    files, unreadable, claims, violations, unnamed = _files(root), [], 0, [], []
     for path in files:
         relative = path.relative_to(root).as_posix()
         try:                    # nesting past the interpreter's recursion limit is unreadable, never a traceback
-            found = claims_in(_load(path), root=root, relative=relative)
+            data = _load(path)
+            found = claims_in(data, root=root, relative=relative)
         except (OSError, ValueError, yaml.YAMLError, RecursionError, MemoryError) as exc:
             unreadable.append({"file": relative, "why": f"unreadable, so no claim in it can be checked: "
                                                         f"{type(exc).__name__}: {str(exc)[:160]}"})
             continue
+        unnamed += unlevelled(relative, data)
         for claim in found:
             claims += 1
             violations += [{"file": relative, "pointer": claim["pointer"], **v} for v in claim["violations"]]
@@ -728,8 +778,8 @@ def scan(root: Path | str = ROOT, *, allowlist: dict | None = None) -> dict:
             failing.append(v)
     stale = [{"entry": list(key), "why": "matches no violation: remove it"} for key in allowlist if key not in matched]
     ladder = [{"crosswalk": problem} for problem in crosswalk_problems()]
-    return {"files": len(files), "claims": claims, "failing": ladder + failing + stale + unreadable,
-            "violations": failing,
+    return {"files": len(files), "claims": claims, "failing": ladder + failing + unnamed + stale + unreadable,
+            "violations": failing, "unlevelled": unnamed,
             "crosswalk_problems": ladder,
             "allowlisted": allowed, "stale_allowlist": stale, "unreadable": unreadable,
             "ceilings": CEILINGS, "test_ceiling": TEST_CEILING,
@@ -746,7 +796,8 @@ def main(argv=None) -> int:
     print(json.dumps(report, indent=1, default=str))
     print(f"{'FAIL' if report['failing'] else 'PASS'}: {report['claims']} claims in {report['files']} files; "
           f"{len(report['crosswalk_problems'])} crosswalk problem(s), "
-          f"{len(report['violations'])} violation(s), {len(report['allowlisted'])} allowlisted, "
+          f"{len(report['violations'])} violation(s), {len(report['unlevelled'])} without a level, "
+          f"{len(report['allowlisted'])} allowlisted, "
           f"{len(report['stale_allowlist'])} stale allowlist entr(ies), {len(report['unreadable'])} unreadable",
           file=sys.stderr)
     return 1 if report["failing"] else 0

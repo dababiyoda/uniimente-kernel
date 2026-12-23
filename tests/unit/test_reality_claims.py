@@ -49,7 +49,8 @@ def test_the_crosswalk_is_total_and_monotone_and_removing_a_mapping_fails():
     assert rc.OUTCOME_CROSSWALK["externally_verified"] == "EXTERNALLY_VERIFIED"
     for name, crosswalk, order in (("directive", rc.DIRECTIVE_CROSSWALK, levels), ("reality", rc.REALITY_CROSSWALK,
                                    REALITY), ("metrics", rc.METRICS_CROSSWALK, rc.METRICS_ORDER),
-                                   ("outcome", rc.OUTCOME_CROSSWALK, rc.outcome_levels())):
+                                   ("outcome", rc.OUTCOME_CROSSWALK, rc.outcome_levels()),
+                                   ("path", rc.PATH_CROSSWALK, rc.PATH_ORDER)):
         for label in order:
             partial = {k: v for k, v in crosswalk.items() if k != label}
             [problem] = rc.crosswalk_problems(crosswalks={name: (order, partial)})
@@ -501,6 +502,34 @@ def test_a_broken_crosswalk_fails_the_scan(tmp_path, monkeypatch, crosswalk, lab
     report = rc.scan(tmp_path)
     assert report["violations"] == [] and report["failing"] == report["crosswalk_problems"]
     assert f"unmapped ['{label}']" in report["failing"][0]["crosswalk"] and rc.main(["--root", str(tmp_path)]) == 1
+
+
+@pytest.mark.parametrize("relative, data, pointer", [
+    ("foundry/completion.yaml", {1: {"state": "COMPLETE"}}, "/1/state"),
+    ("foundry/completion.yaml", {1: {"state": "COMPLETE", "evidence_tier": "DONE"}}, "/1/state"),
+    ("foundry/completion.yaml", {1: {"state": "PARTIAL", "alternates": [{"state": "COMPLETE"}]}},
+     "/1/alternates/0/state"),
+    ("greg/path.json", {"nodes": [{"id": "N1", "evidence_status": "proven"}]}, "/nodes/0/evidence_status"),
+    ("greg/path.json", {"horizons": [{"id": "h", "current_reality": "exists and works"}]},
+     "/horizons/0/current_reality"),
+    ("greg/path.json", {"horizons": [{"id": "h"}]}, "/horizons/0/current_reality")])
+def test_a_major_status_claim_that_names_no_level_fails(tmp_path, relative, data, pointer):
+    """Section 56: every major status claim must identify its strongest truthful evidence level."""
+    import yaml
+    write(tmp_path, relative, data if relative.endswith(".json") else yaml.safe_dump(data))
+    report = rc.scan(tmp_path)
+    assert [(u["file"], u["pointer"]) for u in report["unlevelled"]] == [(relative, pointer)]
+    assert report["failing"] == report["unlevelled"] and rc.main(["--root", str(tmp_path)]) == 1
+
+
+def test_a_major_status_claim_that_names_its_level_passes(tmp_path):
+    write(tmp_path, "foundry/completion.yaml", "1:\n  state: COMPLETE\n  evidence_tier: UNIT_VERIFIED\n2:\n  state: PARTIAL\n")
+    write(tmp_path, "greg/path.json", {
+        "nodes": [{"id": "N1", "evidence_status": "verified_by_execution"}],
+        "horizons": [{"id": "h", "current_reality": "INTEGRATION-TESTED for process death; not REBOOT-VERIFIED"},
+                     {"id": "i", "current_reality": "ASPIRATIONAL"}]})
+    write(tmp_path, "docs/a.json", {"state": "COMPLETE"})                    # not one of the two registers
+    assert rc.scan(tmp_path)["failing"] == []
 
 
 def test_the_repository_claims_stay_within_their_evidence():

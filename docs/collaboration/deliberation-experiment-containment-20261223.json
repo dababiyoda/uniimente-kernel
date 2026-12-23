@@ -131,7 +131,7 @@
    "claim": "The launcher survives a real rm -rf",
    "tier": "sandbox_execution",
    "reference": "tests/integration/test_disposable_host.py",
-   "finding": "not shown: that test runs only on a CI runner and has not run yet"
+   "finding": "shown once, on a GitHub Ubuntu runner (job 158726268778, head a334271c, 17 passed); not shown on other hosts"
   }
  ],
  "pass_1": {

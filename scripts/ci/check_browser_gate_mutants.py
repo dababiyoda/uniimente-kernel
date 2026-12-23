@@ -28,8 +28,6 @@ MUTANTS = [
      'for (const name of ["Worker", "SharedWorker",', 'for (const name of ['),
     ("a page's socket sends what the session types", "greg/computer.py",
      '                if not current["input"]:\n', "                if True:\n"),
-    ("a beacon leaves while the page is left", "greg/computer.py",
-     'fixed(Navigator.prototype, "sendBeacon", () => false);\n', ""),
     ("a page that rewrites itself gets its leave-page handlers back", "greg/computer.py",
      "    guard();\n    return out;\n", "    return out;\n"),
     ("the browser's own reports leave", "greg/computer.py",

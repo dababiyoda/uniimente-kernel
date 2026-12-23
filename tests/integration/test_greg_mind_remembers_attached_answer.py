@@ -41,10 +41,10 @@ def _ticks(body, clock, n):
         clock.advance(31)
 
 
-def _run(tmp_path, realized=None, then=None):
+def _run(tmp_path, realized=None, then=None, community=None, body_home=None):
     """The item-3 mission, then (optionally) one signed REALIZATION of its answer and a further step ``then(apply,
     row)``. Returns what memory holds."""
-    home, key, body_id, _ = make_body(tmp_path)
+    home, key, body_id = body_home or make_body(tmp_path)[:3]
     drop(home, signed(key, body_id, "MISSION", plan_in_words(text=PLAN, auto_attach=True)), name="a-plan.json")
     params = {"problem_id": "t:remember", "compile": {"geometry": GEOMETRY, "data": PROGRAMME}}
     spec = mission("m:remember", checks=[{
@@ -65,6 +65,8 @@ def _run(tmp_path, realized=None, then=None):
         before = {"awaiting": settlement.awaiting_realization(journal),
                   "outcomes": settlement.measured_outcomes(journal)}
         reply = None
+        if community is not None:
+            community(body, clock, next(r for r in before["awaiting"] if r.get("kind") == "objective")["receipt"])
         if realized is not None:
             row = next(r for r in before["awaiting"] if r.get("kind") == "objective")
             reply = body.apply(signed(key, body_id, "REALIZATION",
@@ -123,3 +125,25 @@ def test_conflicting_reports_score_nothing_until_a_signed_resolution_accepts_one
     [outcome] = memory["after"]
     assert outcome["world"]["state"] == "adjudicated" and outcome["correct"] is True
     assert memory["counts"]["acquired.lp.optimize.scipy"] == (1, 1)
+
+
+def test_a_community_challenge_to_the_attached_engines_answer_is_bound_to_it_and_teaches_nothing(tmp_path):
+    """Found when this branch met the community outcome claims (the line at 321f3aac): the answer is listed under its
+    claim identity, but only constructed answers' receipts were mapped to one, so a claim citing this answer was
+    dropped as unbound."""
+    from greg.body import drop_intake
+    home, key, body_id, _ = make_body(tmp_path)
+    seen = {}
+
+    def say(body, clock, receipt):
+        for who in ("ana", "ben"):
+            drop_intake(home, source=f"forum:{who}", channel="community",
+                        content=f"{who} here. On {receipt}, objective was 4.")
+        _ticks(body, clock, 3)
+        seen["claims"] = settlement.community_outcome_claims(body.journal)
+
+    memory = _run(tmp_path, body_home=(home, key, body_id), community=say)
+    assert seen["claims"]["unbound_items"] == 0
+    [row] = seen["claims"]["claims"]
+    assert row["claimed_met"] is False and row["support_sources"] == 2 and "challenge" in row
+    assert memory["after"] == [] and memory["competence"] == {}     # talk is not a realization

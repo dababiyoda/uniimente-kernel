@@ -781,6 +781,9 @@ def black_start(scenario: dict, tmp_path: Path) -> None:
         "kind": "DEVICE_REVOKE", "body": {"device_key_id": phone_kid, "suspected_compromise": True}}
     assert [n["node_id"] for n in creds["nodes"]] == ["node-a"]
     assert creds["founder_keys"] == [key_id(public_bytes(key.public_key()).hex())]
+    # what is still owed (S47.A4): the one mission closed, so nothing is
+    owed = report["obligations"]
+    assert (owed["missions"], owed["questions"], owed["unknown_outcomes"], owed["settled"]) == ([], [], [], False)
     # notify Alfonso: written outside the copy, and not sent
     sent = json.loads(out.read_text())
     assert sent["reality_status"].startswith("NOT_SENT") and sent["report"]["outcome"] == "shown_down"

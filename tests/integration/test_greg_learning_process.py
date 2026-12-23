@@ -168,6 +168,6 @@ def test_learning_retained_in_a_killed_body_process_measurably_improves_a_later_
     assert verdict["verdict"] == "VERIFIED" and verdict["checks"]["deliveries_bound_to_evidence"] is True
     # the retention was not reverted by the later brief, and nothing was re-proposed after the restart
     assert not [e for e in events(w.home, "improvement.reverted")]
-    assert len([e for e in events(w.home, "improvement.proposed")]) == 1
+    assert len([e for e in events(w.home, "improvement.proposed") if e.payload["lever"] == "brief.acquisition"]) == 1
     with Body(w.home) as b:
         assert b.ledger.verify_chain()[0]

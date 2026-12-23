@@ -63,6 +63,18 @@ MODULES = (
     "greg.cognition.genomes.micro_associative",  # L4 Hebbian association with decay (associative microcircuit)
     "greg.cognition.genomes.forecasting_short_cycle",  # L3 short-cycle seasonal forecasting (periods 2-17)
     "greg.cognition.genomes.workspace_arbitration",  # L5 workspace arbitration among the admitted forecasters
+    "greg.cognition.genomes.competitors_b",   # L3/L2 promoted: assignment by cost scaling, capacitated allocation by a central planner
+    "greg.cognition.genomes.competitors_c",   # L1/L3 promoted: exact nearest-pattern recall, Platt recalibration
+    "greg.cognition.genomes.competitors_d",   # L3 promoted: SMT counterexample or proof, Nash bargaining by SLSQP
+    "greg.cognition.genomes.competitors_e",   # L2/L5 promoted: prioritized fleet planning, two-step diagnosis lookahead
+    "greg.cognition.genomes.inventory",       # L3 multi-period stock ordering by stochastic dynamic programming
+    "greg.cognition.genomes.stress",          # L3 exact worst case and break-even between designs
+    "greg.cognition.genomes.evolution_strategy",   # L3 covariance-adapting evolution strategy for noisy objectives
+    "greg.cognition.genomes.evolutionary_linkage",   # L3 gene-pool optimal mixing over declared factors
+    "greg.cognition.genomes.resampling",      # L3 stationary block bootstrap for dependent series
+    "greg.cognition.genomes.offpolicy",       # L3 doubly robust value of a policy that was not used
+    "greg.cognition.genomes.diffusion_local",   # L4 local cluster by graph diffusion from a seed
+    "greg.cognition.genomes.mixed_integer",   # L3 mixed continuous and whole-number programs
 )
 PROOF_CLASS = "genome_certificate"
 PROOF_FIELDS = ("intelligence_id", "version", "evidence_type", "inputs_digest", "certificate", "limits")

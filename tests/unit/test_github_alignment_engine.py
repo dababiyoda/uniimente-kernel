@@ -57,6 +57,10 @@ def test_locked_paths_match_from_the_root_only(path, locked):
     assert engine.touches_protected_paths([path], LOCKED) is locked
 
 
+def test_a_path_without_an_owner_is_not_locked():
+    assert engine.founder_paths("# /note/ @x\n/law/ @x  # why\n\n/free/\n") == ("law/",)
+
+
 @pytest.mark.parametrize("given, bucket", [
     (pr(), "green-ready"),
     (pr(gated=True), "founder-gate"),
@@ -278,6 +282,7 @@ def test_the_workflow_never_runs_a_pull_requests_own_code_and_names_a_real_comma
                                    "checks": "read"}
     job = flow["jobs"]["triage"]
     assert job["if"] == "github.ref == 'refs/heads/main'"
+    assert job["timeout-minutes"] == 15 and flow["concurrency"]["cancel-in-progress"] is False     # never cut off half way
     assert "scripts/github_alignment_engine.py --apply-labels --board-issue 554" in text
 
 
@@ -293,11 +298,13 @@ def test_the_workflow_keeps_the_other_repositories_token_in_an_environment_and_a
 # A small GitHub: real git history behind it, every request kept, and trouble where a test asks for it.
 
 def history(path, commits):
-    """A bare repository from (branch, the branch it starts from or None, {file: text, or None to delete it})."""
+    """A bare repository from (branch, the branch it starts from or None, {file: text, or None to delete it}).
+    Two branches to start from make a merge: the files of the first, and those named. Each commit is a second newer."""
     marks, out = {}, []
     for number, (branch, start, files) in enumerate(commits, 1):
         out += [f"commit refs/heads/{branch}", f"mark :{number}", f"committer t <t@example.invalid> {number} +0000", "data 0"]
-        out += [f"from :{marks[start]}"] if start else []
+        parents = [start] if isinstance(start, str) else start or []
+        out += [f"{word} :{marks[parent]}" for word, parent in zip(("from", "merge"), parents)]
         for name, text in files.items():
             out += [f"D {name}"] if text is None else [f"M 100644 inline {name}", f"data {len(text.encode())}", text]
         out.append("")
@@ -496,6 +503,104 @@ def test_a_locked_file_with_an_unusual_name_is_still_locked(tmp_path, name):
         one = engine.PR(KERNEL, 1, "", base, False, heads[branch])
         engine.read_git(folder, one, "", "main", None, LOCKED)
         assert one.gated and name in one.files, branch
+
+
+LAW = "constitution/c.ucl"
+
+
+def listed(github):
+    """The board's list for the integrator, and what it says was left out of it (None: it says nothing)."""
+    part = re.search(r"### uniimente-kernel: green, no locked path.*?(?=\n### )", github.board, re.S)[0]
+    out = re.search(r"Left out[^:]*: (.*)", part)
+    return re.findall(r"^- \[#(\d+)\]", part, re.M), out and out[1]
+
+
+def test_the_line_list_leaves_out_a_merge_that_brings_a_locked_change_from_the_branch_below(github):
+    """Pull request 1 changes one plain file. It stands on a branch that changes the constitution."""
+    github.add(KERNEL, [("main", None, {"a.txt": "a\n", LAW: "one\n"}), (LINE, "main", {"greg.py": "1\n"}),
+                        ("law", LINE, {LAW: "two\n"}), ("onto-law", "law", {"b.py": "1\n"}),
+                        ("plain", LINE, {"c.py": "1\n"}), ("onto-plain", "plain", {"d.py": "1\n"}),
+                        ("moves", LINE, {LAW: None, "elsewhere.ucl": "one\n"}), ("onto-moves", "moves", {"e.py": "1\n"}),
+                        ("odd", LINE, {'authority/é"q.py': "1\n"}), ("onto-odd", "odd", {"f.py": "1\n"})])
+    github.pr(KERNEL, 1, "onto-law", base="law")
+    github.pr(KERNEL, 2, "onto-plain", base="plain")
+    github.pr(KERNEL, 3, "onto-moves", base="moves")
+    github.pr(KERNEL, 4, "law", base=LINE)
+    github.pr(KERNEL, 5, "onto-odd", base="odd")
+    assert go(*WRITE) == 0
+    assert listed(github) == (["2"], "#5, #4, #3, #1")
+    assert "no locked path, merges cleanly into the line (1)" in github.board
+    # The label speaks of the merge into the pull request's own base, and that one changes no locked path.
+    assert github.labels(KERNEL) == {4: ["founder-gate"], **{n: ["stack-blocked"] for n in (1, 2, 3, 5)}}
+
+
+def test_a_conflict_counts_with_the_branch_that_the_merge_goes_into_and_no_other(github):
+    """The line changed a.txt and main changed b.txt. The label asks about the pull request's own base, the list about
+    the line."""
+    github.add(KERNEL, [("old", None, {"a.txt": "a\n", "b.txt": "b\n"}), (LINE, "old", {"a.txt": "line\n"}), ("main", "old", {"b.txt": "main\n"}),
+                        ("a", "old", {"a.txt": "mine\n"}), ("b", LINE, {"b.txt": "mine\n"})])
+    github.pr(KERNEL, 1, "a", base=LINE)
+    github.pr(KERNEL, 2, "b", base=LINE)
+    github.pr(KERNEL, 3, "a", base="main")
+    assert go(*WRITE) == 0
+    assert github.labels(KERNEL) == {1: ["ci-fix-needed"], 2: ["green-ready"], 3: ["green-ready"]}
+    assert listed(github) == (["2"], None)
+    assert "pull/1): conflicts with its own base in 1 file\n" in github.board
+
+
+def test_a_pull_request_that_has_not_passed_is_neither_on_the_line_list_nor_said_to_be_left_out(github):
+    small_kernel(github, (LINE, "main", {"greg.py": "1\n"}), ("z", "main", {"z.py": "1\n"}), ("law", "main", {LAW: "1\n"}))
+    github.run(KERNEL, github.repos[KERNEL]["heads"]["y"], "canonical-ci.yml", "failure")
+    github.pr(KERNEL, 3, "z", ci=None)
+    github.pr(KERNEL, 4, "law", ci="failure")
+    assert go(*WRITE) == 0
+    assert listed(github) == (["1"], None)
+
+
+def test_nothing_is_said_to_be_left_out_when_nothing_was(github):
+    small_kernel(github, (LINE, "main", {"greg.py": "1\n"}))
+    assert go(*WRITE) == 0
+    assert listed(github) == (["2", "1"], None)
+
+
+@pytest.mark.parametrize("base", ["main", LINE])
+@pytest.mark.parametrize("newest", ["law", "part"])
+def test_a_merge_that_would_put_an_old_locked_text_back_waits_for_the_founder(github, newest, base):
+    """Base and branch each merged an older commit of the other, and the branch kept the old text. Git then has two
+    merge bases. It shows a pull request against one of them, the newest, and only one of the two shows the old text
+    as a change. The merge itself has no conflict and brings the old text back, whichever is newest."""
+    old, two = ("old", None, {"a.txt": "a\n", LAW: "old\n"}), [("law", "old", {LAW: "new\n"}), ("part", "old", {"x.py": "1\n"})]
+    github.add(KERNEL, [old, *(two if newest == "part" else two[::-1]), (base, ("law", "part"), {"x.py": "1\n"}),
+                        ("x", ("part", "law"), {"y.py": "1\n"}), *([("main", "old", {})] if base != "main" else [])])
+    github.pr(KERNEL, 1, "x", base=base, labels=["alignment:green-ready"])
+    folder, heads = github.folder / KERNEL, github.repos[KERNEL]["heads"]
+    bases = engine.git(folder, "merge-base", "--all", heads[base], heads["x"]).split()
+    assert sorted(bases) == sorted([heads["law"], heads["part"]])
+    seen = engine.git(folder, "diff", "--name-only", f"{heads[base]}...{heads['x']}").split()
+    assert (LAW in seen) == (newest == "law")                              # what the pull request itself shows
+    assert engine.conflicts(folder, heads[base], heads["x"]) == []
+    assert go(*WRITE) == 0
+    assert github.labels(KERNEL) == {1: ["founder-gate"]}
+    if base == LINE:
+        assert listed(github) == ([], "#1")
+
+
+def test_a_locked_change_that_the_base_has_already_still_waits_for_the_founder(github):
+    """The merge would change nothing locked, but the pull request says it does: the founder reads it."""
+    github.add(KERNEL, [("main", None, {LAW: "one\n"}), ("x", "main", {LAW: "two\n", "x.py": "1\n"}), ("main", "main", {LAW: "two\n"}),
+                        (LINE, "main", {"greg.py": "1\n"})])
+    github.pr(KERNEL, 1, "x")
+    assert go(*WRITE) == 0
+    assert github.labels(KERNEL) == {1: ["founder-gate"]} and listed(github) == ([], "#1")
+
+
+def test_a_locked_path_shows_beside_a_conflict_elsewhere(github):
+    """Two merge bases again, and a conflict in a plain file: the merge would still put the old locked text back."""
+    github.add(KERNEL, [("old", None, {"a.txt": "a\n", LAW: "old\n"}), ("law", "old", {LAW: "new\n"}), ("part", "old", {"x.py": "1\n"}),
+                        ("main", ("law", "part"), {"x.py": "1\n", "a.txt": "ours\n"}), ("x", ("part", "law"), {"a.txt": "theirs\n"})])
+    github.pr(KERNEL, 1, "x")
+    assert go(*WRITE) == 0
+    assert github.labels(KERNEL) == {1: ["ci-fix-needed", "founder-gate"]}
 
 
 def test_a_conflict_in_a_file_with_an_unusual_name_is_named_as_it_is(tmp_path):
@@ -878,6 +983,26 @@ def test_a_list_that_moves_while_it_is_read_gives_each_pull_request_once(github)
     assert found == list(range(151, 0, -1)) and pages == ["1", "2", "1", "2"]
 
 
+def test_a_pull_request_closed_between_the_two_readings_is_left_out(github):
+    small_kernel(github)
+    pages = []
+
+    def step(method, path, query):
+        if path == f"{KERNEL}/pulls":
+            pages.append(1)
+            if len(pages) == 2:
+                github.repos[KERNEL]["prs"][1]["state"] = "closed"
+    github.before.append(step)
+    assert [p["number"] for p in engine.open_prs(engine.GitHub("o", "t"), KERNEL)] == [2]
+
+
+def test_the_board_says_how_far_main_is_behind_the_line(github):
+    """Two commits that main lacks, one that the line lacks, and one file that both changed."""
+    small_kernel(github, (LINE, "main", {"greg.py": "1\n"}), (LINE, LINE, {"a.txt": "line\n"}), ("main", "main", {"a.txt": "main\n"}))
+    assert go("--board-issue", "554") == 0
+    assert "is **2 commits** ahead of `main`, with 1 conflicting file" in github.board
+
+
 def test_a_forks_branch_with_the_lines_name_does_not_carry_the_line(github):
     small_kernel(github, (LINE, "main", {"greg.py": "1\n"}))
     github.pr(KERNEL, 3, LINE, base="x", fork=True, sha=github.repos[KERNEL]["heads"]["y"])
@@ -1056,6 +1181,7 @@ def test_the_founder_script_does_it_all_once(founder):
     assert all(r["enforcement"] == "active" and r["target"] == "branch" for r in rules)
     assert [rule["parameters"]["required_approving_review_count"] for r in rules for rule in r["rules"] if "parameters" in rule] == [0] * 3
     assert [row["method"] for row in founder.writes].count("PUT") == 5 and "DELETE" not in str(founder.writes)
+    assert [row["sent"] for row in founder.writes if row["path"].endswith("branch-policies")] == [{"name": "main", "type": "branch"}]
     post = founder.state["discussions"][-1]["body"]
     assert post.startswith("For every person and coding agent") and "Before your first edit" in post
     links = re.findall(r"\]\(([^)]*)\)", post)

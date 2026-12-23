@@ -11,8 +11,9 @@ contains. GitHub's API gives the open PRs, their checks and their labels. Each P
   counts only for a PR based on main;
 * ``stack-blocked``: a draft, or its base is neither main nor the integration line, or it contains another open PR;
 * no label: its checks have not finished, or no tests ran;
-* ``founder-gate``: its tests passed and it touches a path that .github/CODEOWNERS gives to the founder;
-* ``green-ready``: its tests passed and it touches none.
+* ``founder-gate``: its tests passed and it touches a path that .github/CODEOWNERS gives to the founder, or merging it
+  into its base would change one;
+* ``green-ready``: its tests passed and neither is so.
 
 ``founder-gate`` is also added beside another label, or alone, so a locked path always shows. ``green-ready`` never
 stands beside it. Only these four labels are ever added or removed. Nothing here merges, closes, approves, rebases or
@@ -101,7 +102,8 @@ class PR:
     in_line: bool = False
     carries_line: bool = False                       # one of the PRs that bring the line to main
     contains: list[int] = field(default_factory=list)
-    gated: bool = False
+    gated: bool = False                              # it changes a locked path, or merging it into its base would
+    line_gated: bool = False                         # merging it into the line would
     bucket: str = ""                                 # empty: no label says how it stands yet
     unread: str = ""                                 # why it could not be read
     main: str = "main"                               # what the repository calls its default branch
@@ -259,15 +261,19 @@ def fetch(url: str, clone: Path) -> Path:
     return clone
 
 
-def conflicts(clone: Path, ours: str, theirs: str) -> list[str]:
+def merge(clone: Path, ours: str, theirs: str) -> tuple[list[str], list[str]]:
+    """What merging theirs into ours would do: the files that conflict, and every file of ours that would change."""
     code, out, err = try_git(clone, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours, theirs)
-    if code == 0:
-        return []
-    if code == 1 and out:       # git also exits 1, with nothing on stdout, when a commit is missing
-        return out.split("\0")[1:-1]
+    if code in (0, 1) and out:  # git also exits 1, with nothing on stdout, when a commit is missing
+        tree, *clash = out.split("\0")[:-1]
+        return clash, git(clone, "diff", "--name-only", "--no-renames", "-z", ours, tree).split("\0")[:-1]
     if "unrelated histories" in err:
-        return ["(no shared history)"]
+        return ["(no shared history)"], []
     raise EngineError(f"merge-tree {ours} {theirs}: {err.strip()[-200:]}")
+
+
+def conflicts(clone: Path, ours: str, theirs: str) -> list[str]:
+    return merge(clone, ours, theirs)[0]
 
 
 def exists(clone: Path, ref: str) -> bool:
@@ -286,12 +292,16 @@ def read_git(clone: Path, pr: PR, base_sha: str, default: str, line: str | None,
         names = [next(fields) for _ in range(2 if status[0] in "RC" else 1)]
         pr.files += names
         pr.added += names if status == "A" else []
-    pr.gated = touches_protected_paths(pr.files, locked)
-    pr.conflicts = conflicts(clone, f"refs/heads/{default}", pr.head)
-    pr.base_conflicts = [] if pr.base == default else conflicts(clone, base, pr.head)
+    # Its own changes are not all that a merge does. When both sides merged each other before, git compares with only one
+    # of the places where they parted, and the merge can put an old text back that the comparison does not show.
+    clash, changed = merge(clone, base, pr.head)
+    pr.gated = touches_protected_paths(pr.files + changed, locked)
+    pr.conflicts = clash if pr.base == default else conflicts(clone, f"refs/heads/{default}", pr.head)
+    pr.base_conflicts = [] if pr.base == default else clash
     if line:
         pr.in_line = not git(clone, "rev-list", "-n", "1", pr.head, "--not", line).strip()
-        pr.line_conflicts = conflicts(clone, line, pr.head)
+        pr.line_conflicts, changed = merge(clone, line, pr.head)    # with what the branch it stands on brings along
+        pr.line_gated = touches_protected_paths(changed, locked)
     return pr
 
 
@@ -468,12 +478,16 @@ def page(owner: str, found: dict[str, tuple[list[PR], list[PR], dict]], notes: d
             out += ["", f"### {repo}: how far `main` is behind", "",
                     f"The integration line `{LINES[repo]}` is **{facts['ahead']:,} commits** ahead of `main`, with "
                     f"{clash}. Path to `main`: {path}."]
-            ready = [p for p in prs if p.ci == "passing" and not p.gated and not p.in_line and p.line_conflicts == []]
+            clean = [p for p in prs if p.ci == "passing" and not p.in_line and p.line_conflicts == []]
+            ready = [p for p in clean if not p.gated and not p.line_gated]
+            held = [p.number for p in clean if p.gated or p.line_gated]
             inside = {n for p in ready for n in p.contains}
             top = [p for p in ready if p.number not in inside]
             out += ["", f"### {repo}: green, no locked path, merges cleanly into the line ({len(ready)})", "",
                     "Drafts are listed too; a draft has no green-ready label. A PR carried by another one listed is "
                     "shown with it."]
+            out += ["", f"Left out, because they touch a locked path or the merge would change one: {refs(repo, held)}"
+                    ] if held else []
             out += capped([f"- {seen(p)}" + (f" (carries {refs(repo, p.contains)})" if p.contains else "")
                            for p in top], most)
             done = [link(owner, p) for p in prs if p.absorbed]

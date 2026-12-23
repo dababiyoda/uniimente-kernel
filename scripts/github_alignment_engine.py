@@ -230,8 +230,10 @@ def read_ci(hub: GitHub, repo: str, sha: str) -> tuple[str, list[str]]:
         return state, failing
     runs = hub.pages(f"{repo}/actions/runs?head_sha={sha}", "workflow_runs")
     listed = {run["id"] for run in runs} | {0}
-    # A pull request from a fork can stand on the same commit. Its runs wait for approval and say nothing about ours.
-    runs = [run for run in runs if (run["head_repository"] or {}).get("full_name") == f"{hub.owner}/{repo}"] or runs
+    # A pull request from a fork can stand on the same commit. Its runs and their checks say nothing about ours.
+    ours = [run for run in runs if (run["head_repository"] or {}).get("full_name") == f"{hub.owner}/{repo}"] or runs
+    others = {run["id"] for run in runs} - {run["id"] for run in ours}
+    checks, runs = [check for check in checks if run_id(check) not in others], ours
     runs += [hub.call("GET", f"{repo}/actions/runs/{n}")            # GitHub's list of runs can lag behind its checks
              for n in sorted({run_id(check) for check in checks} - listed)]
     files = {run["id"]: run["path"].split("@")[0].split("/")[-1] for run in runs}
@@ -435,8 +437,8 @@ def capped(rows: list[str], most: int) -> list[str]:
 def trouble(pr: PR) -> str:
     parts = [f"failed: {quoted(', '.join(pr.failing[:3]), 110)}"] if pr.failing else []
     if pr.clash:
-        parts.append(f"conflicts with {'`main`' if pr.base == pr.main else 'its own base'} in "
-                     f"{len(pr.clash)} file{'s' * (len(pr.clash) > 1)}")
+        many = "" if pr.clash[0].startswith("(") else f" in {len(pr.clash)} file{'s' * (len(pr.clash) > 1)}"
+        parts.append(f"conflicts with {'`main`' if pr.base == pr.main else 'its own base'}{many}")
     return "; ".join(parts) + (" (already inside the line)" if pr.absorbed else "")
 
 

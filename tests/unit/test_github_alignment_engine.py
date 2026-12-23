@@ -543,7 +543,7 @@ def test_a_merge_that_git_refuses_without_naming_a_file_is_a_conflict(github):
                         ("main", "start", {**{f"d/f{n}": None for n in text}, **{f"{'e' if n < 2 else 'f'}/f{n}": text[n] for n in text}})])
     github.pr(KERNEL, 1, "x")
     assert go(*WRITE) == 0
-    assert github.labels(KERNEL)[1] == ["ci-fix-needed"]
+    assert github.labels(KERNEL)[1] == ["ci-fix-needed"] and "conflicts with `main`" in github.board and "`main` in" not in github.board
 
 
 def test_a_conflict_counts_with_the_branch_that_the_merge_goes_into_and_no_other(github):
@@ -673,6 +673,16 @@ def test_a_run_of_a_fork_on_the_same_commit_says_nothing_about_ours(github):
     github.run(KERNEL, sha, "canonical-ci.yml", "action_required", jobs=(), owner="someone")
     assert engine.read_ci(engine.GitHub("o", "t"), KERNEL, sha) == ("passing", [])
     github.repos[KERNEL]["runs"][-1]["head_repository"] = None              # a fork that was deleted
+    assert engine.read_ci(engine.GitHub("o", "t"), KERNEL, sha) == ("passing", [])
+
+
+@pytest.mark.parametrize("theirs", ["failure", "cancelled", None], ids=["failed", "cancelled", "still queued"])
+def test_a_forks_older_result_does_not_outlive_our_newer_one(github, theirs):
+    """The fork ran first, then the same commit was put on a branch of ours and passed."""
+    github.add(KERNEL, [*BASE, ("x", "main", {"x.py": "1\n"})])
+    sha = github.repos[KERNEL]["heads"]["x"]
+    github.run(KERNEL, sha, "canonical-ci.yml", theirs, owner="someone")
+    github.run(KERNEL, sha, "canonical-ci.yml")
     assert engine.read_ci(engine.GitHub("o", "t"), KERNEL, sha) == ("passing", [])
 
 
@@ -1312,6 +1322,17 @@ def test_a_board_that_cannot_be_pinned_is_not_a_failure(founder):
     assert complete(founder.state)
 
 
+@pytest.mark.parametrize("left", ["ruleset", "gate", "labels"])
+def test_one_thing_left_for_the_founder_is_enough_to_say_so_at_the_end(founder, left):
+    mine = {"deployment_branch_policy": None, "protection_rules": [{"type": "wait_timer"}], "branches": []}
+    if left == "ruleset":
+        founder.state["rulesets"]["DALEOBANKS"] = [{"name": "Protect main", "enforcement": "disabled"}]
+    else:
+        founder.state["environments"] = {KERNEL: {{"gate": "production-founder-gate", "labels": "alignment-labels"}[left]: mine}}
+    founder.run("--apply")
+    assert founder.said.count("LOOK BY HAND: ") == 1 and "Everything is done, except what says LOOK BY HAND above." in founder.said
+
+
 def test_settings_the_founder_already_made_are_left_as_they_are(founder):
     mine = {"deployment_branch_policy": None, "protection_rules": [{"type": "wait_timer"}], "branches": []}
     founder.state["environments"] = {KERNEL: {"production-founder-gate": mine, "alignment-labels": mine}}
@@ -1319,7 +1340,9 @@ def test_settings_the_founder_already_made_are_left_as_they_are(founder):
     founder.run("--apply")
     assert founder.code == 0 and founder.state["environments"][KERNEL] == {"production-founder-gate": mine, "alignment-labels": mine}
     assert founder.state["rulesets"]["DALEOBANKS"] == [{"name": "Protect main", "enforcement": "disabled"}]
-    for told in ("LOOK BY HAND", "without a reviewer", "Limit it by hand"):
+    assert founder.said.count("LOOK BY HAND: ") == 3 and "Everything is done, except what says LOOK BY HAND above." in founder.said
+    assert "Everything is in place, except what says LOOK BY HAND above. Nothing was changed." in founder.run().said
+    for told in ("exists without them", "without a reviewer", "limit it in Settings"):
         assert told in founder.said, told
 
 
@@ -1384,10 +1407,13 @@ def test_rules_that_are_in_force_under_another_name_are_not_added_again(founder)
 
 
 def test_a_rule_that_is_missing_from_the_ones_in_force_is_named_and_added(founder):
-    founder.state["rulesets"]["RAILSCOUT"] = [in_force("Half", "~DEFAULT_BRANCH", "deletion", "pull_request")]
+    founder.state["rulesets"]["RAILSCOUT"] = [in_force("Protect main trunk", "~DEFAULT_BRANCH", "deletion")]
+    founder.state["rulesets"][KERNEL].append(in_force("Half", f"refs/heads/{LINE}", "deletion"))
     founder.run("--apply")
-    assert founder.code == 0 and "RAILSCOUT: missing on main: non_fast_forward" in founder.said
-    assert [r["name"] for r in founder.state["rulesets"]["RAILSCOUT"]] == ["Half", "Protect main"]
+    assert founder.code == 0 and "RAILSCOUT: missing on main: non_fast_forward pull_request\n" in founder.said
+    assert f"{KERNEL}: missing on {LINE}: non_fast_forward\n" in founder.said
+    assert [r["name"] for r in founder.state["rulesets"]["RAILSCOUT"]] == ["Protect main trunk", "Protect main"]
+    assert founder.state["rulesets"][KERNEL][-1]["name"] == "Protect the integration line"
 
 
 def test_a_branch_whose_name_only_holds_the_word_main_is_named_too(founder):

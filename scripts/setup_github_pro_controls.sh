@@ -50,6 +50,7 @@ environment() { # repository, name: "missing", or which branches may use it ("al
 }
 
 n=0
+hand=       # set when something is left that only the founder can put right
 plan() { # what it does, method, path, JSON
   what[n]=$1 method[n]=$2 path[n]=$3 json[n]=$4
   n=$((n + 1))
@@ -69,7 +70,9 @@ ruleset() { # repository, name, branch, what GitHub calls that branch in a rules
   echo "   - $1: missing on $3:$missing"
   have=$(read_all "$1/rulesets?per_page=100" '.[] | .name + " is " + .enforcement')
   case "$nl$have$nl" in
-    *"$nl$2 is "*) echo "   - $1: LOOK BY HAND: \"$2\" exists without them. See Settings > Rules > Rulesets." ;;
+    *"$nl$2 is "*)
+      hand=1
+      echo "   - $1: LOOK BY HAND: \"$2\" exists without them. See Settings > Rules > Rulesets." ;;
     *) plan "$1: add the ruleset \"$2\"" POST "$1/rulesets" "{\"name\":\"$2\",\"target\":\"branch\",
       \"enforcement\":\"active\",\"conditions\":{\"ref_name\":{\"include\":[\"$4\"],\"exclude\":[]}},\"rules\":[$6]}" ;;
   esac
@@ -122,7 +125,9 @@ for repo in "$kernel" DALEOBANKS WealthMachineIntelligence RAILSCOUT; do
     missing) plan "$repo: add production-founder-gate, approved by $owner" PUT \
       "$repo/environments/production-founder-gate" "{\"reviewers\":[{\"type\":\"User\",\"id\":${me#* }}]}" ;;
     *required_reviewers*) echo "   - $repo: already there" ;;
-    *) echo "   - $repo: already there but without a reviewer. Add yourself in Settings > Environments." ;;
+    *)
+      hand=1
+      echo "   - $repo: LOOK BY HAND: already there but without a reviewer. Add yourself in Settings > Environments." ;;
   esac
 done
 
@@ -145,7 +150,8 @@ case $found in
 esac
 case $found/$nl$branches$nl in
   "all "[a-z]* | protected*)
-    echo "   - already there with rules of its own. Limit it by hand: Settings > Environments > alignment-labels >"
+    hand=1
+    echo "   - already there with rules of its own. LOOK BY HAND: limit it in Settings > Environments > alignment-labels >"
     echo "     Deployment branches > Selected branches > main." ;;
   *"$nl"main"$nl"*) echo "   - $kernel: already there" ;;
   *) plan "$kernel: list main for alignment-labels" POST "$labels/deployment-branch-policies" \
@@ -178,7 +184,7 @@ if [[ $pinned == true ]]; then echo "   - already pinned"; else echo "   - $kern
 
 echo
 if [[ $n == 0 && -z $post && $pinned == true ]]; then
-  echo "Everything is in place. Nothing was changed."
+  echo "Everything is in place${hand:+, except what says LOOK BY HAND above}. Nothing was changed."
   [[ -z $others ]] || echo "$open"
   exit 0
 elif [[ -z $apply ]]; then
@@ -210,5 +216,5 @@ if [[ $pinned != true ]] && ! gh issue pin 554 --repo "$owner/$kernel"; then
   echo "pinned issues at most. To pin it by hand: open #554 > Pin issue."
   exit 0
 fi
-echo "Everything is done."
+echo "Everything is done${hand:+, except what says LOOK BY HAND above}."
 [[ -z $others ]] || echo "$open"

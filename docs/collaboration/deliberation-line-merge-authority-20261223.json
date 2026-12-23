@@ -266,7 +266,7 @@
     "final_design": "Main: the founder. The line, for .github/: the integrator, after a clean merge, passing tests on the merged result, a review by someone who did not write it, and a linked deliberation record. The founder decides on every change that removes or weakens a check, gives a workflow more permissions or a secret, or lets pull-request code run with a token that can write, and on every other locked path. The line, for everything else: the integrator, on the first three conditions. That the integrator merges there is existing practice; the outside review is now required. No founder record grants it in general, and the founder has not been asked for one yet. The egregore's account contributes and proposes; it does not approve or merge its own work.",
     "residual_risks": [
       {
-        "risk": "None of this is enforced by GitHub",
+        "risk": "GitHub does not enforce who merges",
         "mitigation": "Said in the SOP. The enforced version is offered as the next step",
         "owner": "Alfonso Lopez",
         "review_trigger": "Any breach, or the RAILSCOUT trial"

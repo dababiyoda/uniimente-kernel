@@ -37,6 +37,7 @@ import socket
 import sys
 import threading
 import time
+from urllib.parse import unquote
 
 # Runs inside the namespace as ``python -I -c DOOR <control fd> -- <argv...>``; standard library only.
 DOOR = r'''
@@ -180,6 +181,23 @@ def private_roots(extra=()) -> list[str]:
     return sorted(str(p) for p in roots if p.is_dir() and _hideable(p))
 
 
+def service_sockets() -> tuple[list[str], list[str]]:
+    """Where this host's services listen: directories to empty and socket files to cover.
+
+    A socket that is a file ignores ``--unshare-net``: a program that can see it can connect to it. Behind these are
+    the unlocked keyring, the SSH and GPG agents, the system bus and, where one runs, a container engine. ``/run`` holds
+    them on Linux; the environment names the ones kept elsewhere."""
+    directories = {str(Path(p).resolve()) for p in ("/run", "/var/run") if Path(p).is_dir()}
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+    if runtime and _hideable(Path(runtime).resolve()) and Path(runtime).is_dir():
+        directories.add(str(Path(runtime).resolve()))
+    named = [os.environ.get("SSH_AUTH_SOCK", ""), os.environ.get("DOCKER_HOST", "").removeprefix("unix://")]
+    for address in os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").split(";"):
+        named += [unquote(part[5:]) for part in address.partition(":")[2].split(",") if part.startswith("path=")]
+    files = {str(Path(n).resolve()) for n in named if n.startswith("/") and Path(n).is_socket()}
+    return sorted(directories), sorted(f for f in files if not any(_inside(f, d) for d in directories))
+
+
 def runtime_paths() -> list[str]:
     """What any door program needs to run GREG's Python: the interpreter's prefixes and GREG's code."""
     executable = Path(sys.executable).resolve()
@@ -196,7 +214,8 @@ def namespace_argv(*, writable=(), readonly=(), chdir: str, tmp_roots=None, hidd
     and network namespaces, the read-only root, private /dev/shm and scratch roots.
 
     The founder's home and every registered body home are hidden behind empty private mounts, so no door program
-    can read the founder's signing key or the body's secrets, keys and ledger. Then GREG's runtime and the paths the
+    can read the founder's signing key or the body's secrets, keys and ledger, and so are the places where the host's
+    services listen (``service_sockets``): the keyring, the agents, the system bus. Then GREG's runtime and the paths the
     caller names are shown again (writable or read-only, as named). A named directory that contains a hidden root
     does not reveal it: the hidden root is masked again, then the named paths inside it restored. Callers check that
     bubblewrap namespaces work first and refuse without them (fail closed)."""
@@ -205,7 +224,8 @@ def namespace_argv(*, writable=(), readonly=(), chdir: str, tmp_roots=None, hidd
     if not bwrap:
         raise FileNotFoundError("bubblewrap (bwrap) is not installed")
     scratch = sorted({str(r) for r in (SCRATCH_ROOTS if tmp_roots is None else tmp_roots)})
-    hidden = [h for h in (private_roots() if hidden is None else hidden)
+    services, sockets = service_sockets()
+    hidden = [h for h in [*services, *(private_roots() if hidden is None else hidden)]
               if not any(_inside(h, s) for s in scratch)]               # already private under a scratch root
     masked = scratch + hidden
     binds = [("--ro-bind", p) for p in runtime_paths() if Path(p).exists() and any(_inside(p, m) for m in masked)]
@@ -218,7 +238,9 @@ def namespace_argv(*, writable=(), readonly=(), chdir: str, tmp_roots=None, hidd
     return [bwrap, "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-net",
             "--die-with-parent", "--new-session", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev",
             "--tmpfs", "/dev/shm", *[a for r in masked for a in ("--tmpfs", r)], *mounts,
-            *[a for h in again for a in ("--tmpfs", h)], *restore, "--chdir", str(chdir), "--"]
+            *[a for h in again for a in ("--tmpfs", h)], *restore,
+            *[a for f in sockets if not any(_inside(f, m) for m in masked) for a in ("--ro-bind", "/dev/null", f)],
+            "--chdir", str(chdir), "--"]
 
 
 def door_argv(python: str, control, argv: list[str], *, keep_fds=()) -> list[str]:

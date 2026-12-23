@@ -248,6 +248,7 @@ DEFAULT_RULE_KEPT = {
     "foundry/pipeline.py::_outcome_hash": (1, D1),
     "foundry/systems/compiler.py::compile_source": (1, NO_PIN + " (inline 'hash' of the compiled object)"),
     "greg/briefs.py::inputs_digest": (1, D1),
+    "greg/cognition/genomes/membranes.py::_digest": (1, PINNED),
     "greg/cognition/genomes/search.py::_digest": (1, PINNED),
     "greg/cognition/genomes/solvers_d.py::_digest": (1, PINNED),
     "greg/organ_exchange.py::inputs_digest": (1, D1),
@@ -667,8 +668,9 @@ def test_the_default_rule_scan_reads_the_expression_not_the_name():
     assert _default_rule_sites_in(OTHER_RULES, "m.py") == {}
     # not vacuous on the tree: the 17 sites of 2026-12-01 (16 before cortex/evaluation/ was read), one sha256 object
     # each, two of them already in KEPT by name
+    # and the v11 genome pinned by its freeze (2026-12-18)
     assert dict(_default_rule_sites()) == {site: n for site, (n, _) in DEFAULT_RULE_KEPT.items()}
-    assert len(DEFAULT_RULE_KEPT) == 17 and {n for n, _ in DEFAULT_RULE_KEPT.values()} == {1}
+    assert len(DEFAULT_RULE_KEPT) == 18 and {n for n, _ in DEFAULT_RULE_KEPT.values()} == {1}
     assert {"greg/cognition/genomes/search.py::_digest", "greg/cognition/genomes/solvers_d.py::_digest"} <= set(KEPT)
 
 

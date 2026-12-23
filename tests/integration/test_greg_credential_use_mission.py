@@ -1,0 +1,92 @@
+"""A credential goes only where it belongs, and every use of one is on the ledger (directive section 33, ask S33.A2).
+
+A login or registered token carries the server it was made for. An approved ``mcp.act`` that names it as ``bearer``
+for another host must not send it there: the founder approved a call, and the handle on it reads like any other, so
+nothing on the ask says that the token belongs to somebody else.
+
+Real Body, real founder signatures, the real confined client; loopback only (the service and proxy of the remote MCP
+tests, which record every Authorization header that arrives).
+"""
+from __future__ import annotations
+
+import json
+import time
+
+import pytest
+
+from greg import mcp_login
+from greg.body import Body
+from greg.capabilities import SecretBroker
+from tests.greg_fixtures import drop, signed
+from tests.integration.test_greg_confined_egress import body_with_confined_egress
+from tests.integration.test_greg_mcp_remote_mission import remote, remote_mission, tick_until  # noqa: F401 (fixture)
+from tests.unit.test_greg_mcp_planner import needs_namespaces
+
+pytest.importorskip("uvicorn")
+TOKEN = "TOKEN-VALUE-FIXTURE-bound-51ce"
+
+
+def stored(server, kind=mcp_login.TOKEN_KIND):
+    login = {"kind": kind, "server": server, "tokens": {"access_token": TOKEN}, "listed_at": time.time(), "tools": []}
+    if kind == mcp_login.KIND:
+        login.update(token_endpoint=server.replace("/mcp", "/token"), client={"client_id": "greg"},
+                     expires_at=time.time() + 3600)
+    return json.dumps(login)
+
+
+def approve_and_run(home, key, body_id, mission_id, ticks=4):
+    drop(home, signed(key, body_id, "MISSION", remote_mission(mission_id)))
+    with Body(home) as body:
+        body.boot()
+        tick_until(body, "WAITING")
+        [ask] = [e.payload for e in body.journal.replay("decision.requested")]
+    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+    with Body(home) as body:
+        body.boot()
+        for _ in range(ticks):
+            out = body.tick()["missions"][0]
+            if out["state"] == "ACHIEVED":
+                break
+        uses = [e.payload for e in body.journal.replay("credential.used")]
+        assert body.ledger.verify_chain()[0]
+    return out, uses
+
+
+@needs_namespaces
+@pytest.mark.parametrize("kind", [mcp_login.TOKEN_KIND, mcp_login.KIND])
+def test_a_login_for_one_server_is_never_sent_to_another_even_in_an_approved_call(tmp_path, remote, kind):  # noqa: F811
+    home, key, body_id = body_with_confined_egress(tmp_path)
+    SecretBroker(home / "secrets.json").put("mcp:notes-token", stored("https://issuer.test/mcp", kind))
+    out, uses = approve_and_run(home, key, body_id, "m:wrong-server")
+    assert f"Bearer {TOKEN}" not in remote["seen"]                     # the other server never saw the token
+    assert remote["notes"] == [] and out["state"] != "ACHIEVED"
+    assert uses and {u["outcome"] for u in uses} == {"refused"}
+    assert "issuer.test" in uses[0]["why"] and TOKEN not in json.dumps(uses)
+
+
+@needs_namespaces
+def test_an_approved_use_at_its_own_server_is_recorded_without_the_value(tmp_path, remote):  # noqa: F811
+    home, key, body_id = body_with_confined_egress(tmp_path)
+    SecretBroker(home / "secrets.json").put("mcp:notes-token", stored("https://service.test/mcp"))
+    out, uses = approve_and_run(home, key, body_id, "m:own-server")
+    assert out["state"] == "ACHIEVED" and f"Bearer {TOKEN}" in remote["seen"]
+    [use] = uses                                                         # one call, one release
+    assert {k: use[k] for k in ("handle", "capability", "mission_id", "target", "hosts", "outcome")} == {
+        "handle": "mcp:notes-token", "capability": "mcp.act", "mission_id": "m:own-server", "target": "mcp:notes",
+        "hosts": ["service.test"], "outcome": "released"}
+    leaked = [p for p in home.rglob("*") if p.is_file() and p.name != "secrets.json" and TOKEN.encode() in p.read_bytes()]
+    assert not leaked, leaked
+
+
+@needs_namespaces
+def test_an_expired_or_elsewhere_bound_plain_handle_is_refused_and_the_refusal_is_recorded(tmp_path, remote):  # noqa: F811
+    for n, bounds in enumerate(({"hosts": ["issuer.test"]}, {"expires_at": "2020-01-01T00:00:00Z"})):
+        where = tmp_path / str(n)
+        where.mkdir()
+        home, key, body_id = body_with_confined_egress(where)
+        SecretBroker(home / "secrets.json").put("mcp:notes-token", TOKEN, **bounds)
+        out, uses = approve_and_run(home, key, body_id, "m:bounded")
+        assert out["state"] != "ACHIEVED" and remote["notes"] == []
+        assert f"Bearer {TOKEN}" not in remote["seen"]
+        assert uses and {u["outcome"] for u in uses} == {"refused"}
+        assert ("issuer.test" if n == 0 else "expired") in uses[0]["why"]

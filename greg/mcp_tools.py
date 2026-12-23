@@ -325,7 +325,7 @@ def act(params: dict, ctx: InvocationContext) -> dict:
             if not ENV_NAME.fullmatch(str(name)) or not HANDLE.fullmatch(str(handle)):
                 raise CapabilityError("each secret maps an UPPER_CASE environment name to an mcp:<name> credential "
                                       "handle")
-            into[name] = ctx.secrets.resolve(str(handle), declared=(str(handle),))
+            into[name] = _local_secret(ctx, str(handle), hosts)
     if not writable and not hosts:
         raise CapabilityError("nothing to act on: name writable paths or hosts, or use mcp.call for a read-only call")
     out = _invoke(c, ctx, writable=writable, hosts=hosts, env=env, files=files)
@@ -333,6 +333,17 @@ def act(params: dict, ctx: InvocationContext) -> dict:
                           "writable": writable, "shown": [str(c["root"]), *c["readable"]],
                           "secrets": sorted(secrets), "secret_files": sorted(secret_files)}
     return out
+
+
+def _local_secret(ctx: InvocationContext, handle: str, hosts: list) -> str:
+    """The value a local server is given. A login GREG holds is not one: it names another server, and the record
+    carries that server's refresh token, so it is only ever GREG's own bearer there (``_remote_act``)."""
+    from greg import mcp_login
+    login = mcp_login.record(ctx.secrets, handle)
+    if login:
+        ctx.secrets.refuse(handle, f"{handle} is a login for {login['server']}: name it as bearer in a call to that "
+                                   "server; a local server is never given it", hosts=hosts, use=ctx.credential_use())
+    return ctx.secrets.resolve(handle, declared=(handle,), hosts=hosts, use=ctx.credential_use())
 
 
 def remote_url(url) -> str:
@@ -371,6 +382,9 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
         raise CapabilityError("bearer names an mcp:<name> credential handle")
     from greg import mcp_login
     login = mcp_login.record(ctx.secrets, str(bearer)) if bearer else None     # reading the broker contacts nobody
+    if login and remote_url(login["server"]) != host:      # before anything runs: its token belongs to its own server
+        ctx.secrets.refuse(str(bearer), f"{bearer} is a login for {login['server']}; it is never sent to {host}",
+                           hosts=[host], use=ctx.credential_use())
     renew_at = mcp_login.public(login)["renews_at"] if login else None
     if host not in named or any(h not in (host, renew_at) for h in named):
         raise CapabilityError(f"a remote server reaches exactly its own host ({host})"
@@ -391,8 +405,12 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
                        "client_id": login["client"]["client_id"],
                        **({"client_secret": login["client"]["client_secret"]}
                           if login["client"].get("client_secret") else {})}
+    allowed = sorted({host, *([renew_at] if renewal else [])})
+    if bearer:        # the release is recorded before the value leaves the broker; a login's token is inside its record
+        released = ctx.secrets.resolve(str(bearer), declared=(str(bearer),), hosts=allowed, use=ctx.credential_use())
+        token = token if login else released
     else:
-        token = ctx.secrets.resolve(str(bearer), declared=(str(bearer),)) if bearer else ""
+        token = ""
     try:
         _backend(require_bubblewrap=True)
     except WorkerIsolationError as exc:
@@ -402,7 +420,6 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
     scratch = Path(tempfile.mkdtemp(prefix=f"mcp-{server}-", dir=ctx.workspace))
     sockets = Path(tempfile.mkdtemp(prefix="greg-door-"))
     cafile = os.environ.get("GREG_EGRESS_CAFILE")
-    allowed = sorted({host, *([renew_at] if renewal else [])})
     scoped = Relay({"mcp.act": {"allow": [[h, 443] for h in allowed], "external": True}}, ctx.egress.journal,
                    connect=ctx.egress.connect, proxy=ctx.egress.proxy)
     try:

@@ -168,6 +168,27 @@ def _secret_value(name: str) -> str:
     return value
 
 
+def _secret_bounds(args) -> dict:
+    """The hosts and expiry given with ``greg secret set``, checked before the value is asked for."""
+    from greg.capabilities import CapabilityError, _expiry
+    from greg.mcp_tools import HOST
+    hosts = [h.lower() for h in args.host] if args.host else None
+    if hosts and not mcp_handle(args.name):
+        raise BodyError(f"--host is for mcp:<name> credentials; GREG sends {args.name} only to its own service")
+    if hosts == ["any"]:
+        hosts = []
+    elif hosts and not all(HOST.fullmatch(h) for h in hosts):
+        raise BodyError("--host must be an exact host name (no scheme, port or wildcard), or 'any' alone to unbind")
+    if args.expires:
+        try:
+            when = _expiry(args.expires)
+        except CapabilityError as exc:
+            raise BodyError(f"--expires: {exc}") from None
+        if when <= datetime.now(timezone.utc):
+            raise BodyError(f"--expires {args.expires} is already past; nothing stored")
+    return {"hosts": hosts, "expires_at": args.expires}
+
+
 def _secret_file(path: str) -> str:
     """A whole credential file (64 KiB at most, text); its contents never reach the command line or the output."""
     try:
@@ -731,7 +752,11 @@ def main(argv=None) -> int:
     sset.add_argument("name")
     sset.add_argument("--from-file", help="an mcp: credential kept as a whole file (a service-account key, a "
                                           "kubeconfig); a mission hands it to a server as a file (secret_files)")
+    sset.add_argument("--host", action="append", help="bind an mcp: credential to this exact host (repeatable): GREG "
+                      "refuses any use that can reach another. Kept when you store a new value; 'any' unbinds it")
+    sset.add_argument("--expires", help="ISO date or time after which GREG refuses to use this value")
     ses.add_parser("remove").add_argument("name")
+    ses.add_parser("uses", help="read-only: every use and refusal of a credential this body recorded; never a value")
     ses.add_parser("list", help="handle names only; values are never printed")
     it = sub.add_parser("intake", help="hand the body one untrusted observation (stdin or --file); it reads it on "
                                        "its next tick as data, never as a command")
@@ -1484,21 +1509,27 @@ def main(argv=None) -> int:
             from greg.capabilities import SecretBroker
             broker, known = SecretBroker(Layout(home).secrets), _known_handles()
             if args.secret_cmd == "list":
-                print(json.dumps({"stored": broker.names(), "known_handles": sorted(known)}, indent=1))
+                print(json.dumps({"stored": broker.names(), "known_handles": sorted(known),
+                                  "bounds": {n: b for n in broker.names() if (b := broker.bounds(n))}}, indent=1))
+            elif args.secret_cmd == "uses":
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli") as journal:
+                    print(json.dumps([e.payload for e in journal.replay("credential.used")], indent=1))
             elif args.name not in known and not mcp_handle(args.name):
                 raise BodyError(f"unknown credential handle {args.name!r}; known: {', '.join(sorted(known))}, "
                                 "or mcp:<name> for an MCP server you installed")
             elif args.secret_cmd == "set" and getattr(args, "from_file", None):
                 if not mcp_handle(args.name):
                     raise BodyError("--from-file is for mcp:<name> credentials a server reads as a file")
-                broker.put(args.name, _secret_file(args.from_file))
-                print(json.dumps({"stored": args.name, "where": "this body's secret broker (mode 0600); never the "
+                bounds = _secret_bounds(args)
+                broker.put(args.name, _secret_file(args.from_file), **bounds)
+                print(json.dumps({"stored": args.name, "bounds": broker.bounds(args.name), "where": "this body's secret broker (mode 0600); never the "
                                   "ledger", "read_by": "only a mission that names it in secret_files or secrets, after "
                                   "your approval", "original": f"{args.from_file} is unchanged; delete it if this "
                                   "should be the only copy"}, indent=1))
             elif args.secret_cmd == "set":
-                broker.put(args.name, _secret_value(args.name))
-                print(json.dumps({"stored": args.name, "where": "this body's secret broker (mode 0600); "
+                bounds = _secret_bounds(args)
+                broker.put(args.name, _secret_value(args.name), **bounds)
+                print(json.dumps({"stored": args.name, "bounds": broker.bounds(args.name), "where": "this body's secret broker (mode 0600); "
                                   "never the ledger", "read_by": "only capabilities that declare this handle"}, indent=1))
             else:
                 print(json.dumps({"removed": args.name if broker.remove(args.name) else None}, indent=1))

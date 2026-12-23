@@ -577,7 +577,7 @@ class Body:
         for manifest, adapter in BUILTINS.values():
             self.registry.register(manifest, adapter, state=initial_state(manifest.capability_id))
         self._apply_capability_states()
-        self.secrets = SecretBroker(self.layout.secrets)
+        self.secrets = SecretBroker(self.layout.secrets, audit=self._credential_used)
         self.egress = self._egress_relay()      # before the builder: paid model routes reach providers through it
         if self._builder_factory is None and self.egress is not None and hasattr(self.builder, "egress"):
             self.builder.egress = self.egress   # a ready builder that reaches a provider (Claude Code) gets it too
@@ -619,6 +619,14 @@ class Body:
             self.journal.record("gravity.ranked", selection, key=["ranked", len(recorded), sha256_json(selection)])
         return [row["mission_id"] for row in selection["ranking"]]
 
+    def _credential_used(self, use: dict) -> None:
+        """One fact per credential release or refusal: which handle, for whom, toward which hosts; never the value.
+
+        Called on the turn: every capability that is given a credential runs inline (greg.background moves only
+        workers and builders off it, and neither gets one), and model routes take their key when they are built."""
+        fact = {**use, "at": iso(self.clock())}
+        self.journal.record("credential.used", fact, key=["used", len(self.journal.replay("credential.used"))])
+
     def _egress_relay(self):
         return egress_relay(self.layout.home, self.config)
 
@@ -659,8 +667,19 @@ class Body:
                         "writes nothing; restore the ledger that contains that head, or, if this history is the "
                         "one to keep, remove heartbeat.json on this machine")
 
+    def _usable_model_keys(self) -> dict:
+        from greg.model_keys import KEY_HANDLES
+        return {handle: self.secrets.usable(handle) for handle in KEY_HANDLES.values()}
+
+    def _drop_withdrawn_model_keys(self) -> None:
+        """A model route keeps the key it was built with, so a key the founder removed or replaced, or that expired,
+        while the body runs would stay in use until a restart. The routes are rebuilt when that happens."""
+        if self._builder_factory is not None and self._usable_model_keys() != self._model_keys:
+            self._refresh_builder()
+
     def _refresh_builder(self):
         """Replace the model adapter, never the mission engine, ledger or authority office."""
+        self._model_keys = self._usable_model_keys()
         if self._builder_factory is not None:
             try:
                 config = {**self.config, "models": models.effective_route_config(self.config.get("models"), self.journal)}
@@ -1292,6 +1311,7 @@ class Body:
             hold = crash_loop_hold(self.journal)
             self._heartbeat("HELD" if hold else "PAUSED", [])
             return {"commands": commands, "paused": True, **({"held": hold["why"]} if hold else {})}
+        self._drop_withdrawn_model_keys()
         # untrusted observations dropped while the body runs, read before Goal Gravity so a goal they wake is
         # served this tick; reading them is data only and changes what a mission may do in no way
         self.ingest_intake()

@@ -2844,21 +2844,19 @@
      "excerpt": "* scoped; * auditable; * revocable; * target-limited; * expiry-aware.",
      "owner_paths": [
       "greg/capabilities.py",
-      "greg/mcp_login.py"
+      "greg/mcp_login.py",
+      "greg/mcp_tools.py"
      ],
      "evidence": [
       "tests/integration/test_greg_mcp_oauth.py",
-      "tests/integration/test_greg_credentials_view.py"
+      "tests/integration/test_greg_credentials_view.py",
+      "tests/integration/test_greg_credential_use_mission.py",
+      "tests/unit/test_greg_credential_use.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "OAuth tokens carry expiry and host; a resolve leaves no ledger trace and plain handles are neither target-bound nor expiring",
-      "unit": "MU-C"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S33.A3",
@@ -3957,15 +3955,19 @@
      "ask": "A black-start core inventories obligations and shuts down safely when GREG's runtime cannot start",
      "excerpt": "* recoverable state.",
      "owner_paths": [
-      "greg/recovery.py"
+      "greg/recovery.py",
+      "greg/black_start.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/integration/test_greg_recovery_scenarios_process.py::test_black_start_environment"
+     ],
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No read-only recovery core (H.G13)",
+      "reason": "greg/black_start.py is the read-only core over a copied home (H.G13 closed): it verifies the chain, shows whether the body is down and lists the revocations a founder would sign. Still open: it does not inventory open missions, uncertain dispatches or unanswered decisions, and it reports a shutdown state but performs none",
       "unit": "S47-B"
      }
     },

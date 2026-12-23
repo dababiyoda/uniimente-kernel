@@ -114,12 +114,16 @@ def _credentials(home, handles) -> list[dict]:
     may renew. Values are never read into the page."""
     from greg import mcp_login
     from greg.body import Layout
-    from greg.capabilities import SecretBroker
+    from greg.capabilities import SecretBroker, _expiry
     broker = SecretBroker(Layout(home).secrets)
     rows = []
     for handle in handles:
         login = mcp_login.record(broker, handle) if handle.startswith("mcp:") else None
-        rows.append({"handle": handle, "kind": "token or key", **(mcp_login.public(login) if login else {})})
+        bound = broker.bounds(handle)
+        rows.append({"handle": handle, "kind": "token or key",
+                     **({"server": "only " + ", ".join(bound["hosts"])} if bound.get("hosts") else {}),
+                     **({"expires_at": _expiry(bound["expires_at"]).timestamp()} if bound.get("expires_at") else {}),
+                     **(mcp_login.public(login) if login else {})})
     return rows
 
 

@@ -495,6 +495,19 @@
   },
   {
    "module": "greg/capabilities.py",
+   "qualname": "SecretBroker.inspect",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "capability:github.pulls",
+    "capability:browser.session",
+    "model-route:anthropic, openai"
+   ],
+   "justification": "macOS only: a read-only Keychain lookup (`/usr/bin/security find-generic-password -w`) for one credential name. A value released for use passes resolve() first, which refuses a handle the caller did not declare (InvocationContext.secret passes manifest.credentials); GREG's own views (mcp_login.record, model_keys.summary) read a value in place to show its server or compare a fingerprint, and send it nowhere",
+   "pin": "548f42820059c3bfff5b898687813d900d184822f6661d54397a948938fd4b5b"
+  },
+  {
+   "module": "greg/capabilities.py",
    "qualname": "SecretBroker.resolve",
    "callee": "subprocess.run",
    "count": 1,

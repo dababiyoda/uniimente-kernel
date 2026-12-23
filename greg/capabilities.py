@@ -17,6 +17,7 @@ Computer-use route preference (structured before visual):
 from __future__ import annotations
 
 from dataclasses import dataclass, field, asdict
+from datetime import datetime, timedelta, timezone
 import codecs
 import errno
 import glob
@@ -25,6 +26,7 @@ from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -222,10 +224,17 @@ class SecretBroker:
     wins where both hold a handle, and ``greg secret list`` names the file's handles only. A store that is missing,
     locked, silent or has no such item is the credential being unavailable. A worker never receives the vault, only
     a handle it declared.
+
+    ``resolve`` is the one way a value is released to be used. It refuses a handle the caller did not declare, one
+    past its expiry, and one bound to hosts the use does not stay inside. ``audit`` (the running body's) receives each
+    release and each refusal, without the value, before the value is returned: a use that cannot be recorded is not
+    made. ``inspect`` reads a value in place for GREG's own views; it is not a use, and nothing it returns is sent.
     """
 
-    def __init__(self, path: Path, *, keychain_service: str = "uniimente.greg"):
-        self.path, self.keychain_service = Path(path), keychain_service
+    BOUNDS = "_bounds"      # a reserved entry, handle -> {"hosts": [...], "expires_at": iso}; never a handle
+
+    def __init__(self, path: Path, *, keychain_service: str = "uniimente.greg", audit=None):
+        self.path, self.keychain_service, self.audit = Path(path), keychain_service, audit
 
     def _file(self) -> dict:
         if not self.path.exists():
@@ -235,31 +244,56 @@ class SecretBroker:
             raise CapabilityError("secret file must be mode 0600")
         return json.loads(self.path.read_text())
 
-    def put(self, name: str, value: str) -> None:
-        data = self._file()
-        data[name] = value
+    def _write(self, data: dict) -> None:
         fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as fh:
             json.dump(data, fh)
+
+    def put(self, name: str, value: str, *, hosts=None, expires_at: str | None = None) -> None:
+        """Store a value. ``hosts`` None keeps the hosts the handle is already bound to (a new key for the same
+        service stays bound), an empty list unbinds it. The expiry is the new value's own: none given, none kept."""
+        if name == self.BOUNDS:
+            raise CapabilityError(f"{name!r} is reserved")
+        if expires_at is not None:
+            _expiry(expires_at)                         # an unreadable expiry is refused here, not at the first use
+        data = self._file()
+        bounds = data.pop(self.BOUNDS, {})
+        prior = bounds.pop(name, {})                    # what was bound before never outlives this call by accident
+        kept = prior.get("hosts") if hosts is None else sorted({str(h).lower() for h in hosts})
+        bound = {**({"hosts": kept} if kept else {}), **({"expires_at": expires_at} if expires_at else {})}
+        if bound:
+            bounds[name] = bound
+        self._write({**data, name: value, **({self.BOUNDS: bounds} if bounds else {})})
 
     def remove(self, name: str) -> bool:
         data = self._file()
-        if name not in data:
+        if name not in data or name == self.BOUNDS:
             return False
         del data[name]
-        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as fh:
-            json.dump(data, fh)
+        bounds = data.pop(self.BOUNDS, {})
+        bounds.pop(name, None)
+        self._write({**data, **({self.BOUNDS: bounds} if bounds else {})})
         return True
 
     def names(self) -> list[str]:
-        return sorted(self._file())
+        return sorted(set(self._file()) - {self.BOUNDS})
 
-    def resolve(self, name: str, *, declared: tuple) -> str:
-        if name not in declared:
-            raise CapabilityError(f"credential {name!r} not declared by this capability")
+    def bounds(self, name: str) -> dict:
+        """The hosts a handle is bound to and when it expires, as the founder stored them; empty when unbounded."""
+        return dict(self._file().get(self.BOUNDS, {}).get(name, {}))
+
+    def usable(self, name: str) -> str | None:
+        """A digest of the stored value while it may be used, None once it is removed or has expired. A process that
+        keeps a value (a model route keeps its key) compares this to see that it must stop using it. The file only: a
+        Keychain item is not watched."""
+        value, expires = self._file().get(name), self.bounds(name).get("expires_at")
+        if value is None or name == self.BOUNDS or (expires and _expiry(expires) <= datetime.now(timezone.utc)):
+            return None
+        return hashlib.sha256(value.encode()).hexdigest()
+
+    def inspect(self, name: str) -> str:
         data = self._file()
-        if name in data:
+        if name in data and name != self.BOUNDS:
             return data[name]
         lookup = host_store_lookup(self.keychain_service, name)
         if lookup is not None:
@@ -271,6 +305,45 @@ class SecretBroker:
             if proc is not None and proc.returncode == 0 and proc.stdout.rstrip("\n"):
                 return proc.stdout.rstrip("\n")
         raise CapabilityError(f"credential {name!r} unavailable")
+
+    def _record(self, outcome: str, name: str, hosts, use: dict | None, why: str | None = None) -> None:
+        if self.audit is not None:
+            self.audit({"handle": name, "outcome": outcome, "hosts": sorted(hosts) if hosts is not None else None,
+                        **{k: v for k, v in (use or {}).items() if v}, **({"why": why} if why else {})})
+
+    def refuse(self, name: str, why: str, *, hosts=None, use: dict | None = None):
+        """Refuse a use for a reason the caller knows (a login named for another server), recorded like any other."""
+        self._record("refused", name, hosts, use, why)
+        raise CapabilityError(why)
+
+    def resolve(self, name: str, *, declared: tuple, hosts=None, use: dict | None = None) -> str:
+        """Release a value. ``hosts``: every host this use can reach (empty: none), or None when the caller cannot
+        say, which a host-bound handle refuses. ``use``: who asks (capability, mission_id, target), for the record."""
+        if name not in declared:
+            self.refuse(name, f"credential {name!r} not declared by this capability", hosts=hosts, use=use)
+        value = self.inspect(name)                      # nothing stored: nothing was used, so nothing is recorded
+        bound = self.bounds(name)
+        if bound.get("expires_at") and _expiry(bound["expires_at"]) <= datetime.now(timezone.utc):
+            self.refuse(name, f"credential {name!r} expired at {bound['expires_at']}; store a new one with "
+                              f"greg secret set {name}", hosts=hosts, use=use)
+        if bound.get("hosts"):
+            outside = None if hosts is None else sorted({str(h).lower() for h in hosts} - set(bound["hosts"]))
+            if outside is None or outside:
+                self.refuse(name, f"credential {name!r} is bound to {', '.join(bound['hosts'])}; this use reaches "
+                                  f"{', '.join(outside) if outside else 'hosts it does not name'}", hosts=hosts, use=use)
+        self._record("released", name, hosts, use)
+        return value
+
+
+def _expiry(value: str) -> datetime:
+    """An ISO date or time as an instant in UTC. A date alone lasts to the end of that day."""
+    try:
+        when = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        raise CapabilityError(f"{value!r} is not an ISO date or time (2027-03-31, 2027-03-31T12:00:00Z)") from None
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        when += timedelta(days=1)
+    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
 
 
 # -- invocation context and adapters ---------------------------------------------
@@ -317,7 +390,12 @@ class InvocationContext:
     worker_confinement: str = "required"      # founder's body setting for unconfinable workers; never widened here
 
     def secret(self, name: str) -> str:
-        return self.secrets.resolve(name, declared=self.manifest.credentials)
+        """A credential this capability declares, for the hosts its manifest lets it reach."""
+        return self.secrets.resolve(name, declared=self.manifest.credentials,
+                                    hosts=self.manifest.egress_allowlist or None, use=self.credential_use())
+
+    def credential_use(self) -> dict:
+        return {"capability": self.manifest.capability_id, "mission_id": self.mission_id, "target": self.target}
 
 
 def _inside(path: Path, roots) -> Path:

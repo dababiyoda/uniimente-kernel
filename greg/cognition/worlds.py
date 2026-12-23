@@ -170,6 +170,8 @@ P6_FAMILIES = {
                     "planning problem"),
     "F8": (NATURAL, "real NYC 2015 pickups and real outcomes (TLC records via FOIL); the staffing decision layer and the "
                     "Erlang C requirement are declared"),
+    "F9": (NATURAL, "real durations of GREG's own Canonical CI jobs; the runner counts and the no-overhead packing model "
+                    "are declared"),
 }
 
 ORGANS: dict[str, tuple[str, str]] = {}

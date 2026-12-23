@@ -22,6 +22,7 @@ from greg.body import Body, Layout
 from greg.capabilities import BUILTINS, CapabilityError, InvocationContext, SecretBroker
 from greg.templates import venture_assessment
 from tests.greg_fixtures import Clock, drop, make_body, signed
+from tests.organ_requirement import require_organs
 
 RAILSCOUT_STUB = '''
 import hashlib, json, os
@@ -244,10 +245,8 @@ def test_signed_mission_asks_first_delivers_one_memo_and_is_independently_verifi
     assert verdict["verdict"] == "REFUTED" and any("differs from the render" in f for f in verdict["findings"])
 
 
-@pytest.mark.skipif(not (os.environ.get("GREG_TEST_RAILSCOUT") and os.environ.get("GREG_TEST_WMI")),
-                    reason="set GREG_TEST_RAILSCOUT and GREG_TEST_WMI to real organ checkouts")
 def test_real_organs(tmp_path):
-    rs, wmi = Path(os.environ["GREG_TEST_RAILSCOUT"]), Path(os.environ["GREG_TEST_WMI"])
+    rs, wmi = require_organs("GREG_TEST_RAILSCOUT", "GREG_TEST_WMI")
     signal = rs / "examples" / "project-source-packet"
     params = {"railscout_root": str(rs), "wmi_root": str(wmi), "manifest": str(signal / "manifest.json"),
               "source_root": str(signal)}
@@ -410,13 +409,11 @@ def test_a_confined_body_assesses_and_its_appraiser_re_derives_inside_the_same_c
     assert assessed["inputs"]["railscout"]["interfaces"] == ["lo"]          # the organ ran with no network
 
 
-@pytest.mark.skipif(not (os.environ.get("GREG_TEST_RAILSCOUT") and os.environ.get("GREG_TEST_WMI")),
-                    reason="set GREG_TEST_RAILSCOUT and GREG_TEST_WMI to real organ checkouts")
 def test_real_organs_assess_unchanged_with_no_network(tmp_path):
     """The real RailScout appraiser and WealthMachine intake run in a namespace with no network and give the same
     assessment; the appraiser's confined re-run reproduces it."""
+    rs, wmi = require_organs("GREG_TEST_RAILSCOUT", "GREG_TEST_WMI")
     _namespaces_or_skip()
-    rs, wmi = Path(os.environ["GREG_TEST_RAILSCOUT"]), Path(os.environ["GREG_TEST_WMI"])
     signal = rs / "examples" / "project-source-packet"
     params = {"railscout_root": str(rs), "wmi_root": str(wmi), "manifest": str(signal / "manifest.json"),
               "source_root": str(signal)}
@@ -476,7 +473,7 @@ def test_without_economics_the_memo_states_no_revenue_figure_and_the_mission_is_
 def _minimal_inputs():
     appraisal = {"question": "q", "status": "NEEDS_EVIDENCE", "next_action": "n", "transaction": "t",
                  "failure": {"layer": "proof", "description": "d"}, "claims": [], "missing": [], "sources": []}
-    return {"renderer": ventures.RENDERER, "manifest_sha256": "0" * 64,
+    return {"renderer": ventures.RENDERER_BEFORE_CASE, "manifest_sha256": "0" * 64,
             "railscout": {"appraisal": appraisal, "receipt_sha256": "ab" * 32},
             "packet": {"id": "p"}, "assessment": {"go_no_go": "go", "opportunity_score": 0.5, "market_alignment": 0.5,
                                                   "risk_level": "low", "reasons": [], "cases": [], "validation_plan": []},
@@ -584,12 +581,10 @@ def test_the_organ_bridge_reads_receipts_through_a_handle_with_no_write_method(t
         assert cognition.journal is body.journal            # other grants are unchanged
 
 
-@pytest.mark.skipif(not (os.environ.get("GREG_TEST_RAILSCOUT") and os.environ.get("GREG_TEST_WMI")),
-                    reason="set GREG_TEST_RAILSCOUT and GREG_TEST_WMI to real organ checkouts")
 def test_real_organs_consume_the_minds_receipts_on_a_signed_mission(tmp_path):
     # Directive section 16 on the real organs: the RailScout and WealthMachine checkouts, one signed body mission,
     # and GREG's own revenue and causal receipts. Observational support yields an estimate and no revenue conclusion.
-    rs, wmi = Path(os.environ["GREG_TEST_RAILSCOUT"]), Path(os.environ["GREG_TEST_WMI"])
+    rs, wmi = require_organs("GREG_TEST_RAILSCOUT", "GREG_TEST_WMI")
     signal = rs / "examples" / "project-source-packet"
     home, key, body_id, _ = make_body(tmp_path, read_roots=[rs, wmi])
     spec = venture_assessment(railscout_root=str(rs), wmi_root=str(wmi), manifest=str(signal / "manifest.json"),

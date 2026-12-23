@@ -2733,7 +2733,7 @@
    "lineage": "pr158",
    "classification": "complementary",
    "disposition": "modified",
-   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test); modified 2026-12-15 (#361, 59cc829a): test_prover_honours_the_request_latency_budget checks the stop reason and bounds CPU time instead of wall time (it failed on a stalled runner and could not catch a prover without a deadline); the prover is unchanged"
+   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test); then modified on #278 (a639add7): the prover latency budget is judged by CPU time, not a host pause"
   },
   {
    "path": "tests/unit/test_genomes_graph_or.py",
@@ -2809,8 +2809,8 @@
    "path": "tests/unit/test_genomes_strategic_b.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test)"
+   "disposition": "modified",
+   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test); then modified on #502 (aec4286b): the Nash reference in the Stackelberg test no longer depends on the host's clock"
   },
   {
    "path": "tests/unit/test_graph_node_cut_genome.py",

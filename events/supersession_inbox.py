@@ -29,11 +29,11 @@ possession; a verifier holding a sender's key could forge it (see bridge_transpo
 """
 from __future__ import annotations
 
-import hashlib
 import json
 
 from adapters import bridge_transport as bt
 from events.spine import Event, EventSpine
+from provenance.digests import sha256_json as digest
 from provenance.ledger import EvidenceLedger
 
 SCHEMA = "uniimente-decision-supersession/1"
@@ -48,10 +48,6 @@ ACK_STATUSES = ("applied", "duplicate", "stale_ignored")
 
 class SupersessionError(ValueError):
     """A message this inbox refuses: malformed, conflicting, or claiming authority."""
-
-
-def digest(obj) -> str:
-    return "sha256:" + hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def supersession_id(lineage: str, revision: int, recipient: str) -> str:

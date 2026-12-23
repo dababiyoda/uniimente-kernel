@@ -16,7 +16,7 @@ from foundry.systems import seed
 from greg import pilots
 from greg.body import Body, Layout
 from greg.capabilities import CapabilityError
-from greg.missions import OUTAGE_LIMIT, outage_delay
+from greg.missions import transient_delay
 from greg.pilot_underwriting import underwrite
 from greg.recovery import restore_body
 from greg.templates import pilot_decision
@@ -347,7 +347,7 @@ def test_an_independent_brief_completes_while_the_pilot_dependency_is_down(tmp_p
     assert json.loads(walk.read_text())["decision"]["verdict"] == "WALK_AWAY"
 
 
-def test_a_pilot_dependency_that_stays_down_stops_being_retried_and_the_founder_is_asked(tmp_path, monkeypatch):
+def test_a_pilot_dependency_that_stays_down_is_retried_with_a_growing_delay_and_nobody_is_asked(tmp_path, monkeypatch):
     home, key, body_id, data = make_body(tmp_path)
     packets = data / "pilot"
     packets.mkdir()
@@ -368,9 +368,9 @@ def test_a_pilot_dependency_that_stays_down_stops_being_retried_and_the_founder_
             body.tick()
         acts = [e.payload for e in body.journal.replay("mission.action")]
         asked = [e.payload["kind"] for e in body.journal.replay("decision.requested")]
-    assert len(calls) == OUTAGE_LIMIT and [a["failure_class"] for a in acts] == ["transient"] * OUTAGE_LIMIT
-    assert [a["retry"]["retry_in_seconds"] for a in acts] == [outage_delay(n) for n in range(1, OUTAGE_LIMIT)] + [None]
-    assert asked == ["NO_STRATEGY"] and _decisions(home) == []
+    assert len(calls) == len(acts) > 5 and {a["failure_class"] for a in acts} == {"transient"}
+    assert [a["retry"]["retry_in_seconds"] for a in acts] == [transient_delay(n) for n in range(1, len(acts) + 1)]
+    assert asked == [] and _decisions(home) == []
 
 
 # -- transfer to a second, materially different case: warranty claims (section 13) -----------------------------------

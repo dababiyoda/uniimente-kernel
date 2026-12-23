@@ -391,7 +391,10 @@ def reproduce_market(recomputed: dict, stored: dict) -> dict:
     if "market" not in (stored or {}):
         return recomputed
     kept = stored["market"]
-    view = read_market(Path(kept["path"]), Path(kept["source_root"]), today=day(kept["as_of"], "as_of"))
+    try:
+        view = read_market(Path(kept["path"]), Path(kept["source_root"]), today=day(kept["as_of"], "as_of"))
+    except (KeyError, TypeError) as exc:
+        raise CapabilityError(f"the receipted market view is malformed ({type(exc).__name__}: {exc})") from None
     if view != kept:
         raise CapabilityError("the market evidence does not reproduce the receipted view")
     return {**recomputed, "market": view, "packet_unresolved": [*recomputed["packet_unresolved"], *view["gaps"]]}

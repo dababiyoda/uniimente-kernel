@@ -211,13 +211,13 @@ rows:
 
   - id: business
     class: CANONICAL
-    modules: [business, business.genome]
+    modules: [business, business.genome, business.market]
     record: foundry/completion.yaml
     quote: "- business/genome.py"
     overrides: >-
       2026-09-25 bucket F "HISTORICAL design until a real business loop exists"; the completion contract of
       INTENT-2026-09-27-FOUNDRY-55 names this file as part of system 47
-    why: the Business Genome the Foundry's business compiler emits
+    why: the Business Genome the Foundry's business compiler emits, and the market-evidence rules it validates with
 
   - id: business.commercial_loop
     class: ALTERNATE

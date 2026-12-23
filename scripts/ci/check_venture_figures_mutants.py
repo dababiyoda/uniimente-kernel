@@ -100,6 +100,7 @@ MUTANTS=[
     ('a won dispute gives money back',FIGURES,F,'            elif p["disputed"] and p["currency"] == currency:','            elif False:'),
     ('no more comes back than was taken',FIGURES,F,'back = min(p["amount"], charged)','back = p["amount"]'),
     ('money won back needs its date',FIGURES,F,'                if back and (p["date"] is None or p["date"] > today):','                if False:'),
+    ('a malformed market receipt is refuted, not raised',FIGURES,F,'    except (KeyError, TypeError) as exc:','    except ZeroDivisionError as exc:'),
     ('dated obligations are disclosed',FIGURES,'greg/reinvestment.py',' if due else ""',' if False else ""'),
     ('exactly one posting is the payment',FIGURES,F,'        if len(matched) != 1:','        if not matched:'),
     ('the statement dates the payment',FIGURES,F,'        if matched[0]["date"] is not None and','        if False and'),

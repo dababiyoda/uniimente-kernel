@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -478,3 +479,16 @@ def test_a_won_dispute_never_gives_back_more_than_was_taken(facts):
                + paid("CASE-ALPHA chargeback", "2026-05-20", "-100.00") + paid("CASE-ALPHA chargeback won", "2026-05-25", "900.00"))
     facts.declare({"on": "2026-05-01", "amount": "10.00"}, ("rent", "2026-07-01", "300.00"))
     assert usd(facts)["lowest_projected_balance"] == {"amount": "-40.00", "date": "2026-07-01"}    # 10 +250 -100 +100 -300
+
+
+@pytest.mark.parametrize("change", [lambda m: m.pop("source_root"), lambda m: m.pop("as_of"), lambda m: m.update(path=None)])
+def test_a_receipted_market_view_that_lacks_a_field_is_refuted_not_raised(ready, tmp_path, change):
+    market_evidence(Path(ready["source_root"]))
+    out, *_ = assess(ready, tmp_path)
+    change(out["inputs"]["canonical"]["market"])
+    out["inputs_digest"] = ventures.inputs_digest(out["inputs"])
+    memo = ventures.render(out["inputs"]).encode()
+    Path(out["path"]).write_bytes(memo)
+    out["sha256"] = hashlib.sha256(memo).hexdigest()
+    ok, why = ventures.verify_delivery(out, tmp_path)
+    assert ok is False and "market" in why

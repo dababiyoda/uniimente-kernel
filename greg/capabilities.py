@@ -2426,7 +2426,7 @@ def readiness_evidence(journal) -> dict:
         cone = spec.get("light_cone") or {}
         mid = e.payload.get("mission_id") or spec.get("mission_id")
         cones.append({"mission_id": mid,
-                      "capabilities": [str(c) for c in cone.get("capabilities") or []],
+                      "capabilities": [str(pat) for pat in cone.get("capabilities") or []],
                       "ceiling": cone.get("max_consequence_class"), "horizon": cone.get("horizon"),
                       "ended": ended.get(mid)})
     exercised: dict = {}
@@ -2474,16 +2474,16 @@ def capability_readiness(manifest: CapabilityManifest, *, state: str, health: st
     health = _health(manifest, health)
     held = set(held_handles)
     missing = [h for h in manifest.credentials if h not in held]
-    cones = [c for c in evidence.get("cones", []) if any(fnmatchcase(cid, pat) for pat in c["capabilities"])
-             and _within(manifest.consequence_class, c["ceiling"])]
+    cones = [cone for cone in evidence.get("cones", []) if any(fnmatchcase(cid, pat) for pat in cone["capabilities"])
+             and _within(manifest.consequence_class, cone["ceiling"])]
     from provenance.digests import utc_now
     live = []
-    for c in cones:
-        if c.get("ended"):                     # abandoned or superseded by the founder: the grant is withdrawn
+    for cone in cones:
+        if cone.get("ended"):                     # abandoned or superseded by the founder: the grant is withdrawn
             continue
         try:
-            if _instant(c["horizon"]) > utc_now():
-                live.append(c["mission_id"])
+            if _instant(cone["horizon"]) > utc_now():
+                live.append(cone["mission_id"])
         except Exception:                      # an unreadable horizon is not a live grant
             pass
     exercises = list(evidence.get("exercised", {}).get(cid, []))
@@ -2497,7 +2497,7 @@ def capability_readiness(manifest: CapabilityManifest, *, state: str, health: st
                           else "handles not held: " + ", ".join(missing)),
         "GRANTED": (state == "ATTACHED" and bool(cones),
                     (f"state {state}; " if state != "ATTACHED" else "ATTACHED; ")
-                    + (f"named by {len(cones)} signed light cone(s) ({', '.join(sorted({str(c['mission_id']) for c in cones})[:3])}), "
+                    + (f"named by {len(cones)} signed light cone(s) ({', '.join(sorted({str(cone['mission_id']) for cone in cones})[:3])}), "
                        f"{len(live)} live (unexpired, not ended)" if cones else "no signed light cone names it")),
         "EXERCISED": (bool(exercises), f"{len(exercises)} receipt(s) in {len(used_in)} mission(s); latest "
                                        f"{exercises[-1][1]}" if exercises else "no retained receipt"),

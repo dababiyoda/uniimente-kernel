@@ -1376,6 +1376,7 @@ SIGNAL_SCOPE_MUTANTS = [
      '            shutil.rmtree(env["TMPDIR"], ignore_errors=True)', "            pass"),
     ("a host's 'no Landlock' record is read as Landlock", "greg/workers.py",
      'return confinement if (confinement or {}).get("filesystem") == "landlock" else None', "return confinement"),
+]
 # 2026-12-15: port of #184 7f75f6ed onto the line. #173's interruption guards (appraiser retry bound, Genesis build
 # reservation) pinned by the review of the PR #184 port branch (f63f218). The guards are present on the line and the
 # tests pass; before this group none of these mutants was run, so each guard could be removed unnoticed.
@@ -1442,7 +1443,7 @@ GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("binary package provenance", BINARY_PACKAGE_TESTS, BINARY_PACKAGE_MUTANTS),
           ("founder key errors", FOUNDER_KEY_TESTS, FOUNDER_KEY_MUTANTS),
           ("proof acceptance", PROOF_ACCEPTANCE_TESTS, PROOF_ACCEPTANCE_MUTANTS),
-          ("signal scoping", SIGNAL_SCOPE_TESTS, SIGNAL_SCOPE_MUTANTS)]
+          ("signal scoping", SIGNAL_SCOPE_TESTS, SIGNAL_SCOPE_MUTANTS),
           ("interruption", INTERRUPTION_TESTS, INTERRUPTION_MUTANTS)]
 
 

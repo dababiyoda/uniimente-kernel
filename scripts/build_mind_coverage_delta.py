@@ -136,11 +136,13 @@ NOT_EXERCISED = {
     "L3.semantic": "needs a language model; none is configured and none was called",
     "L3.adv.red_team": "the rule-based verifier ran, but nothing searched for abuse cases or exploit paths; the "
                        "Foundry half is not reachable from a mission",
+    "L3.human_adjudication": "the question reached the human route, but a test key signed the answer; no person judged",
     "L4.organ_formation": "Genesis formed one function, not an organ; the item stays a precursor",
     "L5.loop.observe_outcome_credit": "methods were credited from an independent re-derivation; no real-world outcome "
                                       "was observed",
     "L5.leverage_compiler": _FOUNDRY, "L5.asymmetric_objective": _FOUNDRY, "L5.interp.meniscus": _FOUNDRY,
     "L5.asymmetry_production_line": _FOUNDRY,
+    "L5.new_intelligence": "Genesis acquired an installed algorithm; it generated no new intelligence",
     "L5.goal_gravity": "missions were ordered and a deficit asked for its attach, but the goal loop itself "
                        "(`greg.gravity.step`) runs only from the read-only CLI and no persistent goal was signed",
     "L5.antifragility": "routing credits a failure only after measured learning from it; nothing failed in the run",

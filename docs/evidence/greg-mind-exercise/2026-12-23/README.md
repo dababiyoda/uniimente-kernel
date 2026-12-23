@@ -2,8 +2,8 @@
 
 `trace.json` records three missions run through the canonical `Body`. They asked one real question: how can GREG
 relieve its Canonical CI bottleneck? The coverage record built from it is
-[`MIND-COVERAGE-2026-12-23.md`](../../../collaboration/MIND-COVERAGE-2026-12-23.md): 51 of the 66 items that stood at
-INTEGRATED are now EXERCISED, and 15 are not.
+[`MIND-COVERAGE-2026-12-23.md`](../../../collaboration/MIND-COVERAGE-2026-12-23.md): 49 of the 66 items that stood at
+INTEGRATED are now EXERCISED, and 17 are not.
 
 ## What this is not
 
@@ -56,10 +56,10 @@ capability is founder-attached.
   `sensitivity_analysis` counts by its recorded re-runs.
 
 `anti_ruin` counts for its tail-bound requirement only; the composition it prefers was not a candidate.
-`L3.human_adjudication` shows the route and the binding of a signed answer; no person judged anything.
-`L5.new_intelligence` shows Genesis acquiring an installed algorithm, not inventing one.
+Two items do not count although their route ran: `L3.human_adjudication` (a test key signed the answer; no person judged)
+and `L5.new_intelligence` (Genesis acquired an installed algorithm and invented nothing).
 
-The 15 items that did not move are listed with reasons in the coverage record.
+The 17 items that did not move are listed with reasons in the coverage record.
 
 ## Limits of GREG seen on the way (not fixed here)
 

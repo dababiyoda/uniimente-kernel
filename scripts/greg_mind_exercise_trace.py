@@ -453,8 +453,6 @@ ITEMS = {
                                   if (r.get("operator_analyses") or {}).get("steelmanning") else None),
     "L3.adv.assumption_attacks": ("demand-model", _attack),
     "L3.fc.reference_class": ("verifier-rate", lambda r: operator_path("reference_class", r, {})),
-    "L3.human_adjudication": ("policy", lambda r: "result.decision" if r["state"] == "HUMAN_JUDGMENT_RECORDED"
-                              else None),
     "L5.loop.observe_to_geometry": ("paid-runners", lambda r: "geometry" if r["derived_geometry"]["agrees"]
                                     and r["geometry"].get("uncertainty_structure") else None),
     "L5.loop.inhibit_weak_routes": ("gate-inspection", _rejected),
@@ -477,7 +475,6 @@ ITEMS = {
                                      if r["state"] == "ANSWERED" and r["selection_level"]
                                      == "formed_by_capability_genesis" else None),
 }
-ITEMS["L5.new_intelligence"] = ITEMS["L5.loop.residual_gap_genesis"]
 
 
 def resolve(value, path: str):

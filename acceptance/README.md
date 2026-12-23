@@ -69,6 +69,13 @@ python -m acceptance directive --against origin/main  # ... and no pinned ask dr
   contract function that cites a Mission L requirement. Requirement L3 says one run passes through all
   nine links; it does not lift any link's own tier.
 - Every founder key used in this evidence is a per-test key. None of it is Alfonso's.
+- An open gap marked `buildable_now: false` carries a `dependency_analysis` (founder directive 2026-12-15,
+  section XII): the line revision it was reconciled against, its reconciliation with open work, and its
+  components, each in one of eleven classes and marked buildable now or not. `check` refuses an engineering
+  class (implementation, integration, test infrastructure) as a blocker, a blocked label with no blocking
+  component, a buildable label with one, and a declared `dependency` no blocking component justifies. The
+  analysis records what was found; it closes nothing and raises no tier. Human-readable form:
+  `docs/collaboration/BLOCKED-GAP-INVENTORY-2026-12-15.md`.
 - `run` exits 0 only when every tested requirement and every trace link attains its declared tier and
   no cited test fails, errors or collects nothing, whether or not its requirement declares a tier.
 - The harness reads code and runs tests. It does not grant, attach or activate anything.

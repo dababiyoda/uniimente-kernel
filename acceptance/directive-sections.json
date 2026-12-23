@@ -2984,7 +2984,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "I.I5 and C.R9 are partial: a worker can subvert the acceptance process at runtime and special-case visible frozen tests (I.G7, I.G8)"
+      "reason": "I.I5 and C.R9 are partial: provider workers' network is not confined and OS confinement needs kernel support (I.I5), and on the Genesis builder route the solution source sits in the test and the function-to-solution mapping is prewritten (C.R9). For worker orders, I.G8 is closed by founder-signed held-out cases the worker never sees (tests/unit/test_greg_held_out_acceptance.py); I.G7 is closed: frozen pytest commands are judged by a parent that never runs the worker's code (tests/unit/test_greg_evaluator_sovereignty.py); I.G10 remains: an order accepted only by tests the worker wrote is still ACCEPTED automatically; I.G11 remains: a few proxy questions (type(), callable(), path-versus-handle identity) are answered in the parent"
      }
     },
     {
@@ -3042,7 +3042,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "I.I3 is partial: the appraisal runs the worker's code inside the acceptance process and reads its exit code (I.G7)"
+      "reason": "I.I3 is partial: an order accepted only by tests the worker wrote is still ACCEPTED automatically (I.G10); frozen pytest commands (I.G7, closed: tests/unit/test_greg_evaluator_sovereignty.py) and founder-signed held-out cases (I.G8, closed: tests/unit/test_greg_held_out_acceptance.py) are judged by a parent that never runs the worker's code; I.G11: type(), callable() and identity between a module attribute and a returned object are still answered by the parent's proxy"
      }
     }
    ]
@@ -3234,7 +3234,7 @@
       "mission:D.R1b"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -3271,7 +3271,7 @@
       "mission:D.R1b"
      ],
      "required_tier": "AUTHORIZED_LIVE",
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "FOUNDER_ONLY",
@@ -3607,11 +3607,11 @@
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "SANDBOX_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "LOOP-BUSINESS rests on G requirements below their tiers; no Body run of the whole loop (G.G1)",
+      "reason": "LOOP-BUSINESS rests on G requirements that are all partial: the whole loop now runs in a real Body (G.G1 closed by tests/integration/test_mission_g_business_loop.py), but intake travels inside the founder's mission, the routed supplier does not make the delivered bytes, one case settles, and intake through the real organs is skipped (G.G6)",
       "unit": "WU-08"
      }
     },

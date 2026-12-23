@@ -19,9 +19,6 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-# Python reuses bytecode when a source has the same size and whole-second time: one mutant could run as the last one.
-os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
-
 ROOT = Path(__file__).resolve().parents[2]
 # A copy is reused, and Python trusts cached bytecode whose source has the same size and whole-second mtime: without
 # this a mutant can be judged on the mutant before it (seen in CI: "a look-alike exception counted", -33 bytes twice).

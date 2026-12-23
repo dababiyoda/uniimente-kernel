@@ -233,7 +233,9 @@ def business_loop_closed(journal: Journal) -> dict:
             missing.append(f"greg_external_action:{','.join(map(str, external))}")
         missing += [f"greg_wrote_human_evidence:{aid}" for aid in _greg_wrote_human_evidence(journal, mid, spec)]
         human = [e.payload for e in journal.replay("decision.requested")
-                 if e.payload["mission_id"] == mid and e.payload["kind"] == "HUMAN_WORK"]
+                 if e.payload["mission_id"] == mid and e.payload["kind"] == "HUMAN_WORK"
+                 # a follow-up is a reminder, not a stage of the case: a reply withdraws it with no deliverable
+                 and (e.payload.get("evidence") or {}).get("function") != "human.follow_up"]
         if not human:
             missing.append("no_person_did_the_outward_work")
         # N6's rule: only an ask withdrawn because its evidence was observed counts as the work done.
@@ -356,8 +358,8 @@ def human_work_shared(journal: Journal) -> dict:
     cases, incomplete = [], []
     for mid, spec in specs.items():
         person = [s for s in spec.get("strategies", []) if "declined_if" in s]
-        if not person:
-            continue
+        if not person or any(c["sensor"].get("capability") == "business.reconcile" for c in spec["success_checks"]):
+            continue                         # a customer who may decline an offer (N3) is not a person sharing work
         missing = [c for c in N3_CONDITIONS if not rows.get(mid, {}).get(c)]
         if rows.get(mid, {}).get("fixture_evidence"):  # simulated evidence never moves the path
             missing.append("no_fixture_evidence")

@@ -477,11 +477,12 @@ def human_work(*, function: str, purpose: str, workspace_root: Path, deliverable
     }
 
 
-RELATIONSHIPS = ("contract", "employment")
+RELATIONSHIPS = ("contract", "employment", "partnership")
 
 
 def shared_work(*, task: str, person: str, relationship: str, function: str, deliverable: str, acceptance: str,
-                workspace_root: Path, horizon_days: float = 30) -> dict:
+                workspace_root: Path, horizon_days: float = 30, expertise: str | None = None, role: str | None = None,
+                terms_sha256: str | None = None) -> dict:
     """One piece of work done by Alfonso, GREG and a named person together (developmental node N6).
 
     GREG writes the handoff; the person agrees to the terms and does the work; Alfonso reviews
@@ -492,12 +493,21 @@ def shared_work(*, task: str, person: str, relationship: str, function: str, del
     carrying the reference is honored as legitimate, so GREG withdraws its ask, never asks that
     step again in this mission and asks Alfonso how to proceed. That the person is real and the
     relationship lawful is attested by Alfonso's acceptance of the closure, not provable here.
+
+    ``expertise`` names a field the person must have declared with evidence (a ``professional.<field>`` step always
+    does). A ``partnership`` names the partner's ``role`` (creator, institution, distribution_partner) and the digest of
+    the terms Alfonso declared for them: nobody contacts the partner before their consent is on record and Alfonso
+    approves the contact (greg/people.py).
     """
+    from greg.people import PARTNER_ROLES, person_id
     if not asks_human_work(function) or function == "human.founder_review" \
             or not re.fullmatch(r"[a-z0-9_.-]{3,80}", function):
         raise ValueError("function is the person's work: professional.<field> or human.<task> (lowercase)")
     if relationship not in RELATIONSHIPS:
         raise ValueError(f"relationship is one of {RELATIONSHIPS}: a lawful engagement Alfonso makes himself")
+    partner = relationship == "partnership"
+    if partner != (role in PARTNER_ROLES) or partner != bool(terms_sha256):
+        raise ValueError(f"a partnership, and only a partnership, names a role of {PARTNER_ROLES} and its terms")
     task, person, acceptance = (" ".join(str(v).split()) for v in (task, person, acceptance))
     for name, value, limit in (("task", task, 300), ("person", person, 200), ("acceptance", acceptance, 1000)):
         if not value or len(value) > limit:
@@ -519,11 +529,13 @@ def shared_work(*, task: str, person: str, relationship: str, function: str, del
                            "target": "fs:declined.txt"},
                 "predicate": {"op": "contains", "field": "text", "value": ref}}
     handoff = (f"# Work handoff {ref}\n\nTask: {task}\nFor: {person}, under a {relationship} that Alfonso Lopez "
-               f"arranges and pays directly\nDeliverable: {name}, placed in the case folder\nAcceptance: "
+               + (f"arranges directly, on the terms with sha256 {terms_sha256}" if partner else
+                  "arranges and pays directly") + f"\nDeliverable: {name}, placed in the case folder\nAcceptance: "
                f"{acceptance}\n\nYour written agreement to these terms, carrying {ref}, is kept as consent.txt.\n"
                "You may decline at any time before delivering. If you do, nothing more is asked of you for "
                "this work.\nGREG, Alfonso's software, wrote this handoff; it contacts and pays no one.\n")
-    target = "person:" + (re.sub(r"[^a-z0-9]+", "-", person.lower()).strip("-")[:60] or "named")
+    who = person_id(person)
+    target = f"person:{who}"
     return {
         "mission_id": mission_id,
         "founder_expression": f"Do {task} with {person} under a {relationship}; {name} is accepted when: {acceptance}",
@@ -550,6 +562,7 @@ def shared_work(*, task: str, person: str, relationship: str, function: str, del
              "rationale": f"Alfonso sends the handoff to {person} and saves their written agreement"},
             {"action_id": "do-the-work", "function": function, "target": target,
              "advances": ["deliverable_received"], "requires": ["consent_recorded"], "declined_if": declined,
+             **({"expertise": expertise} if expertise else {}),
              "rationale": f"{person} does {task} and the deliverable is saved to the case folder"},
             {"action_id": "review", "function": "human.founder_review", "target": "person:alfonso",
              "advances": ["founder_review"], "requires": ["deliverable_received"],
@@ -564,6 +577,7 @@ def shared_work(*, task: str, person: str, relationship: str, function: str, del
              "rationale": "the agreed, delivered and reviewed work is recorded"}],
         "light_cone": {"capabilities": ["fs.read", "fs.write"], "targets": ["fs:*", "workspace:*", "person:*"],
                        "max_consequence_class": "internal_write", "budget_usd": 0, "horizon": _horizon(horizon_days)},
+        **({"person": {"id": who, "role": role, "terms_sha256": terms_sha256}} if partner else {}),
     }
 
 
@@ -578,7 +592,7 @@ def asks_human_work(function) -> bool:
 def business_case(*, case: str, buyer: str, offer: str, price: str, currency: str, acceptance: str,
                   workspace_root: Path, statement: str = "statement.csv", columns: dict | None = None,
                   minor_units: bool = False, horizon_days: float = 45, venture: str | None = None,
-                  approve_writes: bool = False) -> dict:
+                  approve_writes: bool = False, follow_up_days: int | None = None) -> dict:
     """One customer case through the Kernel's commercial order, as a founder-signed mission (node N3).
 
     problem -> buyer -> offer -> payment -> delivery -> customer outcome (business/commercial_loop.py).
@@ -592,7 +606,11 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
     ``venture`` names the business the case serves (books and transfer are measured per venture).
     ``approve_writes`` keeps GREG's cone read-only, so drafting the offer and writing the settlement
     each stop for Alfonso's approval; a procedure he later ratifies may pre-approve them.
+    ``follow_up_days`` splits sending the offer from hearing back: once ``sent.txt`` is observed, that many days with
+    no acceptance and no ``declined.txt`` raise one follow-up for Alfonso to send (greg/people.py).
     """
+    if follow_up_days is not None and (type(follow_up_days) is not int or not 1 <= follow_up_days <= 365):
+        raise ValueError("follow_up_days is a whole number of days from 1 to 365")
     amount = business_loop_amount(price)
     if venture is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", venture):
         raise ValueError("venture is a short lowercase name (letters, digits, hyphens)")
@@ -621,7 +639,7 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
                   f"Accepted when: {acceptance}\nPay with the reference {ref} so the payment can be reconciled.\n")
     settlement = (f"{ref} settled: {amount} {currency} from {buyer}, reconciled against {statement}; "
                   "delivered and confirmed by the buyer\n")
-    return {
+    spec = {
         "mission_id": mission_id,
         "founder_expression": (f"Run case {ref}: offer {offer} to {buyer} at {amount} {currency}; "
                                f"accepted when {acceptance}."),
@@ -674,6 +692,74 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
                                   "price": str(amount), "currency": currency,
                                   "acceptance": " ".join(acceptance.split())}},
     }
+    if follow_up_days is not None:
+        spec["success_checks"].insert(1, evidence("offer_sent", "sent.txt", f"your note that {ref} was sent"))
+        send = next(s for s in spec["strategies"] if s["action_id"] == "send-offer")
+        send.update(advances=["offer_sent"], rationale=f"you send offer.md to {buyer} and note it, with {ref}, in sent.txt")
+        declined = evidence("declined", "declined.txt", "")
+        spec["strategies"].insert(2, {
+            "action_id": "await-reply", "function": "human.await_reply", "target": "person:human.await_reply",
+            "requires": ["offer_sent"], "advances": ["buyer_accepted"], "follow_up": {"after_days": follow_up_days},
+            "declined_if": {"sensor": declined["sensor"], "predicate": declined["predicate"]},
+            "rationale": f"save {buyer}'s written acceptance as acceptance.txt, or their refusal as declined.txt; each "
+                         f"carries {ref}"})
+    return spec
+
+
+def customer_question(*, question: Path, case: dict, workspace_root: Path, horizon_days: float = 30) -> dict:
+    """A customer's question about one signed case (``case``: that mission's signed spec).
+
+    The question stays in the file Alfonso holds; the mission carries its sha256. When its words ask only for signed
+    terms, GREG writes an answer that quotes them; otherwise Alfonso writes it. Either way Alfonso sends it, and the
+    mission closes only when the customer's confirmation is observed. The two files are searched for the reference
+    (``fs.search``), so their text never enters the ledger.
+    """
+    from greg import people
+    if not people.case_terms(case):
+        raise ValueError("a question is about a signed business case")
+    path = Path(question)
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > people.MAX_QUESTION_BYTES:
+        raise ValueError(f"question is a text file of at most {people.MAX_QUESTION_BYTES} bytes")
+    text = path.read_bytes()
+    if not text.strip():
+        raise ValueError("the question file is empty")
+    asked = {"case": case["mission_id"], "sha256": hashlib.sha256(text).hexdigest(),
+             "terms": people.answering_terms(text, case)}
+    ref, reference = people.question_ref(asked), people.case_terms(case)["reference"]
+    mission_id = "m:question-" + asked["sha256"][:12]
+    folder = Path(workspace_root) / mission_id.replace(":", "_")
+
+    def says(check_id, name, phrase, description):
+        return {"check_id": check_id, "description": description,
+                "sensor": {"capability": "fs.search", "params": {"path": str(folder / name), "phrases": [phrase]},
+                           "target": f"fs:{name}"},
+                "predicate": {"op": "equals", "field": "queries.0.found", "value": True}}
+    answer = {"action_id": "quote-terms", "capability": "fs.write", "target": "workspace:answer.md",
+              "params": {"relative_path": "answer.md", "content": people.answer_text(case, asked)},
+              "rationale": "the question asks only for signed terms, so the answer quotes them"} if asked["terms"] else \
+        {"action_id": "founder-answer", "function": "human.founder_answer", "target": "person:alfonso",
+         "rationale": f"the signed terms of {reference} do not answer the question with sha256 {asked['sha256']}; write "
+                      f"your answer, carrying {ref}, as answer.md"}
+    return {
+        "mission_id": mission_id,
+        "founder_expression": f"Answer the customer's question {ref} about {reference}.",
+        "intended_effect": "the customer has an answer from the signed terms or from Alfonso, and says it answers them",
+        "priority": 75, "closure": {"kind": "bounded", "cadence_seconds": 3600},
+        "success_checks": [
+            says("answer_written", "answer.md", ref, f"an answer to {ref}"),
+            says("customer_confirmed", "confirmed.txt", f"CONFIRMED {ref}", "the customer says the answer answers them")],
+        "strategies": [
+            {**answer, "advances": ["answer_written"]},
+            {"action_id": "send-answer", "function": "human.send_answer", "target": "person:human.send_answer",
+             "requires": ["answer_written"], "advances": ["customer_confirmed"],
+             "rationale": f"you send answer.md and save the customer's reply, when it says CONFIRMED {ref}, as "
+                          "confirmed.txt"}],
+        "light_cone": {"capabilities": ["fs.search", "fs.write"], "targets": ["fs:*", "workspace:*", "person:*"],
+                       "max_consequence_class": "internal_write", "budget_usd": 0, "horizon": _horizon(horizon_days)},
+        "question": asked,
+        "provenance": {"origin": "template:customer-question", "planner": "greg.templates/1",
+                       "inputs": {"buyer": case["provenance"]["inputs"]["buyer"]}},
+    }
 
 
 def business_loop_amount(price) -> str:
@@ -691,7 +777,7 @@ def business_loop_amount(price) -> str:
 TEMPLATES = {"repo-guardian": repo_guardian, "integration-watch": integration_watch, "workspace-note": workspace_note,
              "engineering-brief": engineering_brief, "venture-assessment": venture_assessment,
              "verify-download": verify_download, "word-limit": word_limit, "human-work": human_work,
-             "business-case": business_case, "shared-work": shared_work}
+             "business-case": business_case, "shared-work": shared_work, "customer-question": customer_question}
 
 
 def cognitive_problem(problem: dict, *, horizon_days=2) -> dict:

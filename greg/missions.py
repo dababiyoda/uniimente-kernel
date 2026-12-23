@@ -38,7 +38,7 @@ from greg.authority import RECEIPT_LIST_LIMIT, ActionOutcome, AuthorityOffice, t
 from greg.background import BACKGROUND_CAPABILITIES, BuildHandedOff
 from greg.capabilities import CapabilityError, InvocationContext, ROUTES
 from greg.genesis import is_capability_fault
-from greg import asks, improvement, routing
+from greg import asks, improvement, people, routing
 from greg.founder import instant
 from greg.journal import Journal, fact_id, iso
 from greg.lightcone import LightCone
@@ -47,6 +47,7 @@ from provenance.ledger import sha256_json
 
 ROOT = Path(__file__).resolve().parents[1]
 MISSION_SCHEMA = json.loads((ROOT / "contracts/greg-mission.schema.json").read_text())
+PERSON_HELD = "person: "      # a strategy held by the record of the person it names (greg/people.py)
 TERMINAL = {"ACHIEVED", "ABANDONED", "SUPERSEDED"}
 LIFECYCLE_STATES = {"ACTIVE", "PAUSED", "ABANDONED", "SUPERSEDED"}
 DECISION_ANSWERS = {"approve", "reject", "reconcile_executed", "reconcile_not_executed"}
@@ -104,6 +105,14 @@ def validate_mission(spec: dict) -> dict:
         if "declined_if" in strategy and not asks.human_work(strategy.get("function")):
             raise MissionError(f"strategy {strategy['action_id']}: declined_if applies only to a person's step "
                                "(human.* or professional.*)")
+        if "expertise" in strategy and (not asks.human_work(strategy.get("function"))
+                                        or people.target_person(strategy["target"]) is None):
+            raise MissionError(f"strategy {strategy['action_id']}: expertise is asked of a person the step names "
+                               "(target person:<id>)")
+        if "follow_up" in strategy and not (asks.human_work(strategy.get("function")) and strategy.get("requires")
+                                            and "declined_if" in strategy):
+            raise MissionError(f"strategy {strategy['action_id']}: follow_up needs a person's step with requires (when "
+                               "the silence starts) and declined_if (when it must not be raised)")
         _validate_bindings(strategy, set(actions))
         outside = compensation_outside(cone, strategy["compensate"]) if "compensate" in strategy else []
         if "compensate" in strategy and strategy["compensate"]["capability"] in METERED_SPEND:
@@ -1787,7 +1796,7 @@ class MissionEngine:
         self.builds = None
 
     # -- founder inputs (already signature-verified by the body) ---------------
-    def register(self, spec: dict, command_digest: str) -> str:
+    def register(self, spec: dict, command_digest: str, *, now: datetime | None = None) -> str:
         spec = validate_mission(spec)
         mid = spec["mission_id"]
         existing = self.book.missions.get(mid)
@@ -1802,6 +1811,10 @@ class MissionEngine:
                 else ["its capability is not registered, so its consequence class is unknown"]
             if outside:
                 raise MissionError(f"strategy {s['action_id']} compensation: " + "; ".join(outside))
+        try:
+            people.check_mission(self.journal, self.book, spec, now or datetime.now(timezone.utc))
+        except people.PeopleError as exc:
+            raise MissionError(str(exc)) from None
         self.journal.record("mission.registered", {"mission_id": mid, "spec": spec,
                                                    "command_digest": command_digest}, key=mid)
         self.book.rebuild()
@@ -3010,6 +3023,15 @@ class MissionEngine:
         failing, evidence = self._observe(m, now)
         if failing is None:
             return {"state": "BLOCKED", "blocker": m.blocker}
+        if m.blocker["type"] == "human_work" and failing & set(m.blocker["failing_checks"]):
+            held = self._person_hold(m, self._blocked_step(m), now)
+            if held is not None:      # consent withdrawn, or the evidence expired, while the ask was open
+                why = f"{held}; GREG asks nothing more for this step while that stands"
+                self._withdraw_person_asks(m, now, why, evidence)
+                self._unblock(m, why)
+                self.book.rebuild()
+                self._schedule(self.book.missions[m.mission_id], now, 0)
+                return {"state": "PERSON_HELD", "why": held}
         if m.blocker.get("sensing"):
             # A sensing block waits only while its checks stay unread. Once they read again the question is moot,
             # whatever the reading says: the mission resumes and decides on the measured world (a failing check is
@@ -3037,13 +3059,14 @@ class MissionEngine:
         # said failed is moot once observation says such a precondition passes: that strategy may run now. Without
         # this, a mission whose work waits on the world (a request arriving) stayed blocked for good, since its other
         # checks, which only that strategy advances, still fail.
-        unheld = [] if human or not failing else self._unheld(m, failing)
+        unheld = [] if human or not failing else self._unheld(m, failing, now)
         if unheld:
             waiting_on = set()
         if waiting_on and human:
             declined = self._declined(m, now)
             if declined is not None:
                 return self._honor_refusal(m, now, *declined)
+            self._follow_up(m, now)
         if waiting_on:
             self._schedule(m, now, m.spec["closure"].get("cadence_seconds", 3600))
             return {"state": "WAITING", "blocker": m.blocker, "still_failing": sorted(failing)}
@@ -3053,6 +3076,8 @@ class MissionEngine:
                (f"world re-observed: the precondition that held {', '.join(unheld)} now passes, so it may run; GREG "
                 "took no action for that precondition") if unheld else
                "world re-observed: every failing check now passes without any GREG action")
+        if human:
+            self._withdraw_person_asks(m, now, why, evidence, only_follow_up=True)
         if not m.blocker.get("shared_ask"):      # an ask this mission only shares stays open for its other uses
             self.journal.record("decision.withdrawn", {"request_id": rid, "mission_id": m.mission_id, "why": why,
                                                        "evidence": evidence, "at": iso(now)}, key=[rid, "withdrawn"])
@@ -3065,7 +3090,53 @@ class MissionEngine:
             return {"state": "RESUMED", "still_failing": sorted(failing)}
         return self._setpoint_reached(self.book.missions[m.mission_id], now, evidence)
 
-    def _unheld(self, m: MissionState, failing: set) -> list:
+    def _blocked_step(self, m: MissionState) -> dict:
+        return next((s for s in m.spec["strategies"] if s["action_id"] == m.blocker.get("action_id")), {})
+
+    def _person_hold(self, m: MissionState, s: dict, now: datetime) -> str | None:
+        """Why this step waits on the record of the person it names (greg/people.py), else None. A contact Alfonso
+        rejected in this mission is held too."""
+        manifest = self._manifest_for(s) if s.get("capability") else None
+        klass = manifest.consequence_class if manifest is not None else None
+        held = people.hold(self.journal, m.spec, s, now, klass)
+        if held is None and self._contact_scope(m, s, klass) in m.rejected_scopes:
+            return f"you rejected contacting {m.spec['person']['id']} in this mission"
+        return held
+
+    def _contact_scope(self, m: MissionState, s: dict, consequence_class: str | None = None) -> str | None:
+        """What Alfonso approves before a mission that names its person reaches them, once per mission."""
+        if not m.spec.get("person") or not people.contacts(m.spec, s, consequence_class):
+            return None
+        return sha256_json({"mission_id": m.mission_id, "contact": m.spec["person"], "command": m.command_digest})
+
+    def _withdraw_person_asks(self, m: MissionState, now: datetime, why: str, evidence: list, *,
+                              only_follow_up: bool = False):
+        """Withdraw the ask of the step the mission waits on and its follow-up, or only the follow-up."""
+        for r in self.book.open_requests():
+            follow_up = (r.get("evidence") or {}).get("function") == people.FOLLOW_UP
+            if r.get("mission_id") == m.mission_id and r.get("kind") == "HUMAN_WORK" \
+                    and (follow_up or not only_follow_up and r["request_id"] == m.blocker["request_id"]):
+                self.journal.record("decision.withdrawn", {"request_id": r["request_id"], "mission_id": m.mission_id,
+                                                           "why": why, "evidence": evidence, "at": iso(now)},
+                                    key=[r["request_id"], "withdrawn"])
+
+    def _follow_up(self, m: MissionState, now: datetime):
+        """One follow-up, as a step for Alfonso, once the signed silence has passed; GREG contacts no one. A reply
+        recorded while it is open withdraws it."""
+        s = self._blocked_step(m)
+        if "follow_up" not in s:
+            return
+        if people.replied(self.journal, self.book, m):
+            self._withdraw_person_asks(m, now, "they replied, so no follow-up is asked", [], only_follow_up=True)
+        elif people.follow_up_due(self.journal, self.book, m, s, now):
+            days = s["follow_up"]["after_days"]
+            self._escalate_human(m, {"action_id": s["action_id"], "advances": s["advances"],
+                                     "rationale": f"no reply was observed {days} day(s) after the message was sent"},
+                                 people.FOLLOW_UP, "human_worker", f"one follow-up for strategy {s['action_id']}", now,
+                                 block=False)
+        self.book.rebuild()
+
+    def _unheld(self, m: MissionState, failing: set, now: datetime) -> list:
         """Strategies the blocker's NO_STRATEGY ask recorded as held by a failing precondition, whose every such
         precondition (a check of this mission) observation now says passes, and that are neither failed nor
         excluded. Read from the ask's own retained evidence; an input-held strategy is not reconsidered here."""
@@ -3074,9 +3145,12 @@ class MissionEngine:
                     if e.payload.get("request_id") == rid and e.payload.get("kind") == "NO_STRATEGY"), None)
         held = ((ask or {}).get("evidence") or {}).get("held_by_precondition") or {}
         checks = {c["check_id"] for c in m.spec["success_checks"]}
+        steps = {s["action_id"]: s for s in m.spec["strategies"]}
+        # A step held by a person's record moves again when that record does (a consent signed since).
         return sorted(a for a, needs in held.items()
-                      if isinstance(needs, list) and needs and set(needs) <= checks and not set(needs) & failing
-                      and a not in m.failed and a not in m.excluded)
+                      if isinstance(needs, list) and needs and a not in m.failed and a not in m.excluded
+                      and (set(needs) <= checks and not set(needs) & failing
+                           or a in steps and needs[0].startswith(PERSON_HELD) and self._person_hold(m, steps[a], now) is None))
 
     def _deliverable_arrived(self, m: MissionState) -> bool:
         """A person's work landed since GREG last looked: observe now, not at the next cadence slot.
@@ -3469,7 +3543,7 @@ class MissionEngine:
         return None
 
     def _escalate_human(self, m: MissionState, spec: dict, function: str, resource: str, purpose: str,
-                        now: datetime):
+                        now: datetime, *, block: bool = True):
         """Section 60, "I need a licensed professional for this decision": work only a person
         may do. GREG contacts, hires and pays no one; it asks once, with what the work is for,
         what each route costs and what it cannot know, then keeps observing the mission's own
@@ -3479,6 +3553,8 @@ class MissionEngine:
         checks = [{"check_id": c["check_id"], "description": c["description"],
                    "observed_by": c["sensor"].get("capability") or c["sensor"].get("function"),
                    "params": c["sensor"].get("params", {})} for c in m.spec["success_checks"] if c["check_id"] in watched]
+        known = people.earlier(self.journal, self.book, m, now) if people.contacts(m.spec, {**spec, "function": function}) \
+            else []                          # who Alfonso is about to approach, as this body already knows them
         rid = self._request(
             m, kind="HUMAN_WORK", scope_digest=sha256_json({"function": function, "purpose": purpose}),
             action_id=spec.get("action_id"),
@@ -3490,6 +3566,7 @@ class MissionEngine:
             now=now, resource={
                 "resource": resource,
                 "evidence": {"function": function, "required_by": purpose, "rationale": spec.get("rationale", ""),
+                             **({"same_person": known} if known else {}),
                              "deliverable_observed_by": checks,
                              "not_attempted": "no software search, build or attachment: this function is reserved "
                                               "for a person (greg/asks.py HUMAN_WORK)"},
@@ -3508,6 +3585,8 @@ class MissionEngine:
                     {"option": "revise the mission so this step is not needed", "cost": "none",
                      "expected_effect": "a new signed MISSION replaces this one; nothing runs for this step"},
                     self._abandon_option(m)]})
+        if not block:
+            return None
         self._block(m, {"type": "human_work", "request_id": rid, "function": function, "resource": resource,
                         "action_id": spec.get("action_id"),
                         "why": f"{function} is work only {who} may do",
@@ -3926,6 +4005,10 @@ class MissionEngine:
             if set(s.get("requires", [])) & unproven:
                 held[s["action_id"]] = sorted(set(s["requires"]) & unproven)
                 continue
+            person_held = self._person_hold(m, s, now)
+            if person_held is not None:
+                held[s["action_id"]] = [PERSON_HELD + person_held]
+                continue
             try:      # inputs that cannot resolve (or be consumed) yet hold the strategy: an alternative runs,
                 bound[s["action_id"]], inline_out = self._inputs(m, s)   # or the founder is asked
             except (Unbound, BindingError) as why:
@@ -3952,7 +4035,9 @@ class MissionEngine:
             key = sha256_json({"failing": sorted(failing), "failed": sorted(m.failed), "excluded": sorted(m.excluded)})
             split = {c: v for c, v in sorted(getattr(self, "disagreements", {}).items()) if c in failing}
             declined = sorted(a for a, r in m.excluded.items() if r.startswith("declined by the person"))
-            why = ((f"the person declined {', '.join(declined)}; that refusal stands, and GREG asks nothing more of "
+            by_person = sorted({c.removeprefix(PERSON_HELD) for cs in held.values() for c in cs if c.startswith(PERSON_HELD)})
+            why = ("a step waits on the record of the person it names: " + "; ".join(by_person)) if by_person else \
+                  ((f"the person declined {', '.join(declined)}; that refusal stands, and GREG asks nothing more of "
                     "them") if declined else
                    ("the remaining strategies wait on checks that observation says fail: "
                     + ", ".join(sorted({c for cs in held.values() for c in cs})))
@@ -4023,6 +4108,23 @@ class MissionEngine:
                             "alternatives": [{"action_id": c[3]["action_id"], "expected_value": round(-c[0], 4),
                                               "reliability": round(c[4], 4)} for c in candidates[1:6]]}
         manifest, adapter, _ = self._resolve(s)
+        contact = self._contact_scope(m, s, manifest.consequence_class if manifest is not None else None)
+        if contact is not None and contact not in m.approved_scopes:
+            if prepare_for is not None:
+                return {"state": "NOTHING_TO_PREPARE"}
+            person = m.spec["person"]
+            rid = self._request(m, kind="APPROVAL", scope_digest=contact, action_id=s["action_id"],
+                                why=f"{s['action_id']} contacts {person['id']}, a {person['role'].replace('_', ' ')}; "
+                                    "their consent is on record",
+                                recommendation=f"approve contacting {person['id']} in this mission, or reject it",
+                                alternatives=["reject: nobody is contacted for this mission"],
+                                requested={"contact": person["id"], "role": person["role"], "target": s["target"],
+                                           "consequence_class": "external_contact", "cost_usd": 0.0},
+                                now=now, params={"mission_id": m.mission_id, "contact": person})
+            self._block(m, {"type": "decision", "request_id": rid, "action_id": s["action_id"],
+                            "why": [f"contacting {person['id']} needs your approval"],
+                            "reconsider": "founder approves or rejects this contact"})
+            return {"state": "WAITING", "blocker": m.blocker}
         if manifest is None and prepare_for is not None:
             return {"state": "NOTHING_TO_PREPARE"}
         if manifest is None:

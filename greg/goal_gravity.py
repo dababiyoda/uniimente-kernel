@@ -71,7 +71,8 @@ KEY_KINDS = ("ROTATE_FOUNDER_KEY", "DEVICE_ENROLL", "DEVICE_REVOKE")
 # Evidence commands verified like founder facts (envelope, fresh nonce, signed validity) so settlement can bind a
 # REALIZATION fact or resolution to the body the founder signed (review of #210, S1/S9). They set no goal, mission
 # or key state, and VERIFIED_KINDS consumers never see them.
-EVIDENCE_KINDS = ("REALIZATION",)
+# PERSON_RECORD is verified here too: greg/people.py reads what the founder signed about a person from these facts.
+EVIDENCE_KINDS = ("REALIZATION", "PERSON_RECORD")
 STOP_KINDS = ("stop_pushing", "change_goal")
 # Signed narrowing controls and the goal-state preference list each one appends to.
 NARROWING = {"never_use_tactic": "never_use_tactic", "do_not_monitor": "do_not_monitor", "ask_before": "ask_before",

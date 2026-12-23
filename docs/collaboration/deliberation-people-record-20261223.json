@@ -1,0 +1,347 @@
+{
+ "decision_id": "PEOPLE-RECORD-L5-20261223",
+ "title": "One record per person or partner, computed from signed missions and founder-signed acts",
+ "problem": "Directive lines 43:26, 43:37, 43:38, 43:40, 43:66-68 and 41:3 had no mechanism. Each business case was a separate mission, so a second case did not find the first; no consent, withdrawal, partner terms or expertise was recorded anywhere; nothing raised a follow-up; a customer's question had no path.",
+ "founder_intent_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md sections 41 and 43",
+  "docs/FOUNDER_EFFECT_COMPILER.md: extend what exists, build only the residual"
+ ],
+ "baseline": "4227a8ac: business_case and shared_work missions, HUMAN_WORK asks, declined_if; no greg/people.py",
+ "alternatives": [
+  {
+   "name": "A CRM table beside the ledger",
+   "description": "Store customers, partners and consent in a separate file or database.",
+   "advantages": [
+    "Simple queries",
+    "Real deletion is possible"
+   ],
+   "disadvantages": [
+    "A second store of truth that can disagree with the signed missions",
+    "Its own backup, restore and verification"
+   ],
+   "revival_evidence": "A legal duty to delete that a tombstone cannot meet"
+  },
+  {
+   "name": "A projection plus one founder-signed command kind (selected)",
+   "description": "greg/people.py joins signed missions with PERSON_RECORD acts re-verified at their ledger position; the engine reads it before it asks for a contact.",
+   "advantages": [
+    "No second store",
+    "A record nobody signed counts for nothing",
+    "Holds, asks and withdrawals use the engine's own paths"
+   ],
+   "disadvantages": [
+    "An erasure is a tombstone, not deletion",
+    "The founder signs each consent by hand"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Consent and expertise as files in each case folder",
+   "description": "Let every mission check for its own consent file, as shared_work already does.",
+   "advantages": [
+    "No new command kind"
+   ],
+   "disadvantages": [
+    "Nothing joins two missions",
+    "A withdrawal in one folder does not reach another mission"
+   ],
+   "revival_evidence": "None: joining missions is the requirement"
+  },
+  {
+   "name": "An external CRM through a connector",
+   "description": "Use a hosted CRM as the record.",
+   "advantages": [
+    "Mature product"
+   ],
+   "disadvantages": [
+    "Sends personal data to a third party",
+    "Network, account and cost, all excluded here"
+   ],
+   "revival_evidence": "A founder decision to use one"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The eight lines stay not built; a person who asked not to be contacted can be put to Alfonso again by the next case.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "No consent, follow-up or support path"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Each line gets something that refuses, computes or asks, reachable from the command line.",
+   "material_concerns": [
+    "Real partners and customers are external; none is claimed"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_people.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "The accepted command is the record. greg/people.py writes nothing; the engine keeps the only ask and withdrawal paths.",
+   "material_concerns": [
+    "EVIDENCE_KINDS in greg/goal_gravity.py now also verifies PERSON_RECORD; no goal or mission fact changes"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_people.py::test_a_person_record_changes_no_goal_or_mission_fact",
+    "tests/unit/test_goal_gravity_evidence_kinds.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked with late-delivered consents, unsigned records, renamed steps, edited answers, prompt-like questions, unreadable refusals and expiry mid-mission.",
+   "material_concerns": [
+    "A mission that names nobody, with a buyer nobody declared, still asks Alfonso to send the offer without a consent record"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_people.py::test_a_consent_signed_before_a_withdrawal_does_not_undo_it",
+    "tests/unit/test_greg_people.py::test_an_answer_that_is_not_the_signed_terms_is_refused"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "greg people declare, consent, withdraw, replied, erase, list and show; existing missions keep their specs unless a new option is used.",
+   "material_concerns": [
+    "The founder must sign a consent before each new partner can be approached"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_people.py::test_the_command_line_reaches_every_act"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Commands hold identifiers, dates and digests. A withdrawal or erasure stops contact and withdraws an open ask.",
+   "material_concerns": [
+    "The ledger is append-only, so names already in signed missions stay in it"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_people.py::test_an_erased_person_shows_nothing_from_before_and_is_not_contacted"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A second case finds the first",
+   "finding": "The record lists both missions under one identifier, and the second case's offer ask names the first",
+   "reference": "tests/unit/test_greg_people.py::test_a_second_case_finds_the_first",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "No partner is approached without consent and approval",
+   "finding": "For each of three roles: refused undeclared, held without consent, asked for one APPROVAL with it, and only then a contact step",
+   "reference": "tests/unit/test_greg_people.py::test_no_partner_is_approached_without_recorded_consent_and_approval",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A follow-up is raised once after the signed silence",
+   "finding": "None at 2.8 days of 3, one after 3, still one after 15 more days",
+   "reference": "tests/unit/test_greg_people.py::test_one_follow_up_is_raised_after_the_signed_silence",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Never after a refusal, reply, withdrawal, question or unreadable refusal",
+   "finding": "No human.follow_up ask in 12 days",
+   "reference": "tests/unit/test_greg_people.py::test_no_follow_up_after_a_refusal_a_reply_or_a_withdrawal",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A question is answered only with signed terms and closes only on confirmation",
+   "finding": "The answer lists price and currency; a reply that is not a confirmation leaves the mission open; the message texts are not in the ledger",
+   "reference": "tests/unit/test_greg_people.py::test_a_question_about_the_terms_is_answered_with_the_signed_terms_and_closes_on_confirmation",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Work in a field the person lacks is refused, and held once the evidence expires",
+   "finding": "MissionError at registration; NO_STRATEGY ask after expiry",
+   "reference": "tests/unit/test_greg_people.py::test_work_that_needs_a_field_the_named_person_lacks_is_refused",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Fail before",
+   "finding": "On an export of 4227a8ac with only the new test file added, collection fails: greg has no people module",
+   "reference": "tests/unit/test_greg_people.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Each guard is load-bearing",
+   "finding": "57 of 57 mutants caught, run in parts with one worker",
+   "reference": "scripts/ci/check_people_mutants.py",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The first mutation run had three survivors",
+   "finding": "One found a field named may_contact that disagreed with what the engine does for an undeclared buyer (renamed contact_consented); one found a guard that repeated another (removed); one found a missing test (added)",
+   "reference": "scripts/ci/check_people_mutants.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The question match is deliberately narrow",
+   "finding": "Words outside a short English list send the question to Alfonso, including most real questions and any other language",
+   "reference": "tests/unit/test_greg_people.py::test_a_question_the_terms_do_not_answer_goes_to_alfonso",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Alfonso sees one record per person, and no mission reaches someone who has not agreed or has said no.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Consent and withdrawal apply across missions",
+    "amplified_value": "One withdrawal withdraws open asks and holds later cases"
+   },
+   {
+    "id": "A2",
+    "statement": "The record is recomputed from signed facts",
+    "amplified_value": "Backup, restore and verification are the ledger's own"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "An erasure does not remove names from the append-only ledger",
+    "severity": "high",
+    "response_type": "governance",
+    "redesigned_response": "The record hides everything earlier and contact stops; the limit is stated in the module and README, and the case folders are the founder's to delete"
+   },
+   {
+    "id": "D2",
+    "statement": "Identity is the name the founder types",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Accents fold, other scripts and long names use a digest; two people with one name share a record until given different identifiers"
+   },
+   {
+    "id": "D3",
+    "statement": "An undeclared buyer needs no consent record",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "Declaring the buyer turns the rule on; a withdrawal or erasure always applies"
+   }
+  ],
+  "selected_design": "greg/people.py projection, PERSON_RECORD command, optional mission fields person, question, expertise and follow_up, holds in MissionEngine._pursue and _watch_while_blocked",
+  "comparisons": {
+   "baseline": "Separate missions, no consent",
+   "do_nothing": "Eight lines stay open",
+   "simplest_viable_alternative": "Consent files per case folder",
+   "strongest_competing_architecture": "A CRM table beside the ledger",
+   "reversible_experiment": "No existing mission changes unless a person record or a new option is used; revert removes the code"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "CRM table",
+    "rejection_reason": "A second store of truth",
+    "revival_evidence": "A deletion duty a tombstone cannot meet"
+   },
+   {
+    "name": "Per-folder files",
+    "rejection_reason": "Does not join missions",
+    "revival_evidence": "None"
+   },
+   {
+    "name": "External CRM",
+    "rejection_reason": "Personal data leaves the machine",
+    "revival_evidence": "A founder decision"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for revived consent, repeated follow-ups, contact under another function name, and path predicates that miscount the new steps.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A consent signed before a withdrawal but delivered after it would revive contact",
+    "strengthening_response": "Refused at the command and ignored in the projection, by signing time"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "An erasure forgets a recorded reply, so a second follow-up could be raised",
+    "strengthening_response": "Any earlier follow-up ask in the mission blocks another"
+   },
+   {
+    "id": "W3",
+    "category": "dependency",
+    "statement": "N3 would count a withdrawn follow-up as missing work, and N6 would count a case with declined_if as shared work",
+    "strengthening_response": "greg/path.py excludes both, each with a test and a mutant"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "A mission the founder signs without naming a person can still ask him to contact someone undeclared",
+    "mitigation": "GREG contacts no one itself; the ask goes to the founder",
+    "owner": "greg maintainers",
+    "review_trigger": "The first real customer who never consented"
+   },
+   {
+    "risk": "Free text of other evidence files (acceptance, delivery) is still read by fs.read and kept in receipts, as before",
+    "mitigation": "Question missions use fs.search, which keeps no text",
+    "owner": "greg maintainers",
+    "review_trigger": "A case that holds sensitive personal text"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "Alfonso Lopez, on review",
+    "rationale": "Rewriting the ledger would break every other proof",
+    "review_trigger": "A legal erasure request"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "greg maintainers",
+    "rationale": "A stronger identity needs evidence the body does not have",
+    "review_trigger": "Two real people with one name"
+   },
+   {
+    "disadvantage_id": "D3",
+    "outcome": "accepted",
+    "owner": "greg maintainers",
+    "rationale": "Existing signed cases keep working",
+    "review_trigger": "The founder asks for consent before every offer"
+   }
+  ],
+  "final_design": "As in pass 1, with the signing-time rule, the one-follow-up rule and the two path predicate corrections.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: the mission contract gains optional fields. A signed mission whose professional.<field> step names a person is held until that expertise is declared.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; accepted PERSON_RECORD commands stay on the ledger and are ignored; end missions that use the new fields first"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A contact step put to the founder for a person whose latest signed act is a withdrawal or erasure",
+  "A second follow-up in one mission"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the integrator of this branch, on this evidence; merge remains the founder's",
+ "review_trigger": "The first real partner or customer recorded"
+}

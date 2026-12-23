@@ -32,6 +32,8 @@
     greg gravity authorize --from-mission M --print-only > g.json; greg gravity authorize g.json --key K
     greg gravity authorize g.json --supersedes GOAL --key K   replace an admitted goal (the old one is kept)
     greg gravity goals | greg gravity evidence GOAL   read-only; greg gravity control GOAL --kind stop_pushing --value true --key K
+    greg people list | greg people show NAME      read-only: one record per person, joined across missions
+    greg people declare|consent|withdraw|replied|erase NAME ... --key K   one signed act about them; contacts no one
     greg cathedral [--days N | --since T] [--body [HOME]]   read-only: git activity against founder-tier outcomes
     greg --home COPY black-start [--out N.json]   read-only recovery core over a copied home; signs nothing
     greg compute status                       read-only: pressure, the sustained bottleneck, COMPUTE asks, step time
@@ -202,6 +204,55 @@ def _key_file(args, kind: str | None) -> str:
 def _drop(home: str, kind: str, body: dict, args) -> Path:
     key = _load_key(_key_file(args, kind), _passphrase(args))
     return send_signed(home, key, kind, body, ttl=timedelta(hours=getattr(args, "ttl_hours", 24)))
+
+
+def _sha256_of(path: str) -> str:
+    import hashlib
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _known_person(home: str, spec: dict) -> None:
+    """Say, before a new mission is signed, what this body already holds about the person it names."""
+    from greg import people
+    person = people.person_of(spec)
+    if person is None or not Layout(home).ledger.exists():
+        return
+    with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+        known = people.record(journal, person, datetime.now(timezone.utc))
+    if known is not None:
+        print("already on record: " + json.dumps(known), file=sys.stderr)
+
+
+def _people(home: str, args) -> str:
+    from greg import people
+    now = datetime.now(timezone.utc)
+    if args.people_cmd in ("list", "show"):
+        with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+            data = {"people": people.records(journal, now)} if args.people_cmd == "list" else \
+                people.record(journal, people.person_id(args.person), now)
+        if data is None:
+            raise BodyError(f"nothing is on record for {people.person_id(args.person)}")
+        return json.dumps(data, indent=1)
+    body = {"person": people.person_id(args.person), "act": args.people_cmd}
+    if args.people_cmd == "declare":
+        body["roles"] = args.role
+        if args.terms:
+            body["terms_sha256"] = _sha256_of(args.terms)
+        for item in args.expertise:
+            field, *rest = item.split("=", 1)
+            path, _, until = (rest[0] if rest else "").rpartition("@")
+            if not (field and path and until):
+                raise BodyError("name each expertise as --expertise FIELD=EVIDENCE_FILE@UNTIL")
+            body.setdefault("expertise", []).append({"field": field, "evidence_sha256": _sha256_of(path), "until": until})
+    elif args.people_cmd == "consent":
+        body.update(evidence_sha256=_sha256_of(args.evidence), until=args.until)
+    elif args.people_cmd == "replied":
+        body["mission_id"] = args.mission
+    try:
+        people.validate(body, now)
+    except people.PeopleError as exc:
+        raise BodyError(str(exc)) from None
+    return str(_drop(home, "PERSON_RECORD", body, args))
 
 
 def _json_or_text(value):
@@ -523,10 +574,17 @@ def main(argv=None) -> int:
             q.add_argument("--venture", help="business-case: the venture this case serves (short lowercase name)")
             q.add_argument("--approve-writes", action="store_true",
                            help="business-case: ask before GREG drafts the offer or writes the settlement")
+            q.add_argument("--follow-up-days", type=int,
+                           help="business-case: raise one follow-up for you to send after this many days of silence")
+            q.add_argument("--question", help="customer-question: the file holding the customer's question; with --case")
             q.add_argument("--task", help="shared-work: the work, in your words")
             q.add_argument("--person", help="shared-work: the named person who will do it")
-            q.add_argument("--relationship", choices=["contract", "employment"],
+            q.add_argument("--relationship", choices=["contract", "employment", "partnership"],
                            help="shared-work: the engagement you arrange and pay yourself")
+            q.add_argument("--expertise", help="shared-work: a field the person must have declared (greg people declare)")
+            q.add_argument("--role", choices=["creator", "institution", "distribution_partner"],
+                           help="shared-work partnership: the partner's declared role")
+            q.add_argument("--terms", help="shared-work partnership: the file of the terms declared for the partner")
             q.add_argument("--statement", default="statement.csv",
                            help="business-case: file name of the payment statement you export into the case folder")
             q.add_argument("--print-only", action="store_true", help="show the mission without signing")
@@ -641,6 +699,30 @@ def main(argv=None) -> int:
     pq.add_argument("--build", action="store_true",
                     help="the build frontier beside the acceptance frontier: per node STRUCTURALLY_BUILT, BUILD_OPEN "
                          "or NO_PREDICATE; structural evidence moves only the build frontier, never the founder's path")
+    pe = sub.add_parser("people", help="one record per person or partner, joined across missions; contacts no one")
+    pes = pe.add_subparsers(dest="people_cmd", required=True)
+    pes.add_parser("list", help="everyone your missions and signed records name")
+    pes.add_parser("show", help="one person: roles, terms, consent, and every case, promise and outcome").add_argument("person")
+    for act, what in (("declare", "their roles, terms and expertise; replaces the last declaration"),
+                      ("consent", "they agreed to be contacted, until a date"),
+                      ("withdraw", "they asked not to be contacted"),
+                      ("replied", "they answered in one mission, so it raises no follow-up"),
+                      ("erase", "hide everything before now from their record and stop contact")):
+        a = pes.add_parser(act, help="founder-signed: " + what)
+        a.add_argument("person", help="their name, or the identifier `greg people list` shows")
+        if act == "declare":
+            a.add_argument("--role", action="append", required=True,
+                           choices=["customer", "creator", "institution", "distribution_partner", "worker"])
+            a.add_argument("--terms", help="the file of the terms agreed with them; only its sha256 is recorded")
+            a.add_argument("--expertise", action="append", default=[], metavar="FIELD=EVIDENCE_FILE@UNTIL",
+                           help="a field, the evidence you keep (only its sha256 is recorded) and when it expires")
+        if act == "consent":
+            a.add_argument("--evidence", required=True, help="the file showing it; only its sha256 is recorded")
+            a.add_argument("--until", required=True, help="when the consent ends, e.g. 2027-06-30T00:00:00Z")
+        if act == "replied":
+            a.add_argument("--mission", required=True)
+        a.add_argument("--key", required=True); a.add_argument("--no-passphrase", action="store_true")
+        a.add_argument("--ttl-hours", type=int, default=24)
     tr = sub.add_parser("treasury", help="venture books: verified revenue through your waterfall (node N7); moves no money")
     trs = tr.add_subparsers(dest="treasury_cmd", required=True)
     trs.add_parser("books", help="per venture: verified revenue, obligations and reserves, reinvestable surplus, transfers")
@@ -825,7 +907,18 @@ def main(argv=None) -> int:
                                                    price=args.price, currency=args.currency,
                                                    acceptance=args.acceptance, statement=args.statement,
                                                    workspace_root=Layout(home).workspace, venture=args.venture,
-                                                   approve_writes=args.approve_writes)
+                                                   approve_writes=args.approve_writes,
+                                                   follow_up_days=args.follow_up_days)
+                elif args.target == "customer-question":
+                    if not (args.case and args.question):
+                        raise BodyError("customer-question needs --case and --question")
+                    with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                        signed = {e.payload["mission_id"]: e.payload["spec"] for e in journal.replay("mission.registered")}
+                    case = signed.get(args.case) or signed.get("m:case-" + args.case)
+                    if case is None:
+                        raise BodyError(f"{args.case} is not a signed case on this body")
+                    spec = templates.customer_question(question=Path(args.question), case=case,
+                                                       workspace_root=Layout(home).workspace)
                 elif args.target == "cognition":
                     if not args.problem:
                         raise BodyError('cognition needs --problem')
@@ -837,7 +930,9 @@ def main(argv=None) -> int:
                         raise BodyError("shared-work needs " + ", ".join("--" + f for f in missing))
                     spec = templates.shared_work(task=args.task, person=args.person, relationship=args.relationship,
                                                  function=args.function, deliverable=args.deliverable,
-                                                 acceptance=args.acceptance, workspace_root=Layout(home).workspace)
+                                                 acceptance=args.acceptance, workspace_root=Layout(home).workspace,
+                                                 expertise=args.expertise, role=args.role,
+                                                 terms_sha256=_sha256_of(args.terms) if args.terms else None)
                 elif args.target == "human-work":
                     if not (args.function and args.purpose):
                         raise BodyError("human-work needs --function and --purpose")
@@ -867,6 +962,7 @@ def main(argv=None) -> int:
                     raise BodyError(f"unknown template {args.target}; known: {sorted(templates.TEMPLATES)}")
             from greg.missions import validate_mission
             validate_mission(spec)
+            _known_person(home, spec)
             if getattr(args, "print_only", False):
                 print(json.dumps(spec, indent=1))
             else:
@@ -1005,6 +1101,8 @@ def main(argv=None) -> int:
             else:
                 data = where(None)
             print(json.dumps(data, indent=1))
+        elif args.cmd == "people":
+            print(_people(home, args))
         elif args.cmd == "treasury":
             from greg import venture_books
             if args.treasury_cmd == "books":

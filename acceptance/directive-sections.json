@@ -4578,8 +4578,12 @@
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "covered",
-     "note": "`python -m acceptance claims` prints every machine-readable status claim with its strongest truthful level; `check` refuses one above what it cites. 16 findings that stood on 2026-12-23 are listed with reasons in acceptance/status-exceptions.json (shrink-only): 6 levels above their evidence, 5 unmapped values, 5 sentences that name no level"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "`python -m acceptance claims` prints every machine-readable status claim with its strongest truthful level and `check` refuses a new one above what it cites, but 16 findings still stand (acceptance/status-exceptions.json, shrink-only): 6 levels above their evidence, 5 unmapped values and 5 sentences that name no level",
+      "unit": "WU-13"
+     }
     },
     {
      "id": "S56.A2",

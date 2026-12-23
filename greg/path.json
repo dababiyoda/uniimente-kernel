@@ -542,7 +542,7 @@
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "Body 1 today: filesystem, CLI and headless browser capabilities INTEGRATION-TESTED; visual desktop control needs a body whose screen GREG may observe",
       "evidence_refs": [
-        "tests/integration/test_greg_acceptance.py"
+        "tests/integration/test_greg_research_post_chain.py"
       ],
       "nearest_precursor": [
         "greg/capabilities.py"

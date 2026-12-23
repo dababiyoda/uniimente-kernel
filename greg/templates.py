@@ -1343,7 +1343,7 @@ PLAN_NUMBER = r"-?\d+(?:\.\d+)?"
 PLAN_TERM = re.compile(rf"\s*(?P<sign>[+-])?\s*(?P<coef>\d+(?:\.\d+)?)?\s*\*?\s*(?P<name>{PLAN_NAME})\s*")
 PLAN_OBJECTIVE = re.compile(r"^(?P<sense>maximi[sz]e|minimi[sz]e)\s+(?P<expr>.+)$", re.I)
 PLAN_CONSTRAINT = re.compile(rf"^(?P<expr>.+?)\s*(?P<op><=|>=|=|≤|≥|\bat most\b|\bat least\b|\bequals\b)\s*"
-                             rf"(?P<rhs>{PLAN_NUMBER})$", re.I)
+                             rf"(?P<rhs>{PLAN_NUMBER}|{PLAN_NAME})$", re.I)
 PLAN_BETWEEN = re.compile(rf"^(?P<name>{PLAN_NAME})\s+between\s+(?P<lo>{PLAN_NUMBER})\s+and\s+(?P<hi>{PLAN_NUMBER})$",
                           re.I)
 PLAN_KEYWORDS = {"maximize", "maximise", "minimize", "minimise", "between", "and", "at", "most", "least", "equals"}
@@ -1366,12 +1366,14 @@ def _plan_expr(text: str) -> dict:
     return coefficients
 
 
-def read_plan_words(text: str) -> dict:
+def read_plan_words(text: str, inputs=frozenset()) -> dict:
     """The controlled planning language, read without a model. Unread sentences stop the plan.
 
     ``Maximize 40 chairs + 30 tables.`` one objective; ``2 chairs + 3 tables <= 120.`` (also >=, =,
     at most, at least); ``chairs between 0 and 50.`` A quantity is taken as nonnegative unless a
-    sentence gives it a lower bound."""
+    sentence gives it a lower bound. A limit may be a name the founder declared in ``inputs``
+    (``day + night <= agents.``): it is left as ``{"$input": name}`` for the mission to bind from the
+    step that produces it; any other name on the right is unread."""
     sentences = [s.strip() for s in re.split(r"\.(?=\s|$)|[!?;\n]+", text) if s.strip()]
     objectives, constraints, bounds, unread = [], [], {}, []
     for sentence in sentences:
@@ -1384,8 +1386,15 @@ def read_plan_words(text: str) -> dict:
             elif con := PLAN_CONSTRAINT.match(sentence):
                 op = {"<=": "<=", "≤": "<=", "at most": "<=", ">=": ">=", "≥": ">=", "at least": ">=", "=": "==",
                       "equals": "=="}[con["op"].lower()]
+                rhs = con["rhs"]
+                if re.fullmatch(PLAN_NUMBER, rhs):
+                    rhs = _plan_number(rhs)
+                elif rhs in inputs:
+                    rhs = {"$input": rhs}
+                else:
+                    raise ValueError(f"{rhs!r} is neither a number nor a declared input")
                 constraints.append({"name": sentence[:40], "coefficients": _plan_expr(con["expr"]), "op": op,
-                                    "rhs": _plan_number(con["rhs"])})
+                                    "rhs": rhs})
             else:
                 unread.append(sentence)
         except ValueError:
@@ -1396,12 +1405,44 @@ def read_plan_words(text: str) -> dict:
     if len(objectives) != 1 or not constraints:
         raise ValueError("state exactly one objective ('Maximize ...' or 'Minimize ...') and at least one constraint")
     names = sorted({n for part in objectives + constraints for n in part["coefficients"]} | set(bounds))
+    if clash := sorted(set(names) & set(inputs)):
+        raise ValueError(f"{', '.join(clash)} cannot be both a quantity to plan and a declared input")
     variables = [{"name": n, "lower": bounds.get(n, (0, None))[0], "upper": bounds.get(n, (0, None))[1]}
                  for n in names]
     return {"variables": variables, "objective": objectives[0], "constraints": constraints}
 
 
-def plan_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = False) -> dict:
+PLAN_INPUT_TYPES = {"integer", "number", "string"}
+
+
+def _plan_inputs(inputs: dict) -> dict:
+    """Validate the founder's declared plan inputs: each names one read-only step that produces it (a
+    ``cognition.*`` capability on a ``cognition:`` target), the field read from that step's output, its type,
+    and for a ``string`` value the founder's table of what each value means (greg/pipeline.py ``$cases``)."""
+    if not isinstance(inputs, dict) or len(inputs) > 8:
+        raise ValueError("inputs: at most 8 named inputs")
+    out = {}
+    for name, spec in inputs.items():
+        if not re.fullmatch(PLAN_NAME, name) or name.lower() in PLAN_KEYWORDS:
+            raise ValueError(f"input {name!r}: a plain name is required")
+        step = (spec or {}).get("step") or {}
+        if not str(step.get("capability", "")).startswith("cognition.") \
+                or not str(step.get("target", "")).startswith("cognition:") or not isinstance(step.get("params"), dict):
+            raise ValueError(f"input {name!r}: its step must be a cognition capability on a cognition: target")
+        kind, field, cases = spec.get("type"), spec.get("field"), spec.get("cases")
+        if kind not in PLAN_INPUT_TYPES or not isinstance(field, str) or not field:
+            raise ValueError(f"input {name!r}: a field and a type ({', '.join(sorted(PLAN_INPUT_TYPES))}) are required")
+        if (kind == "string") != (cases is not None):
+            raise ValueError(f"input {name!r}: a string input needs the founder's cases, and only a string input has them")
+        if cases is not None and (not isinstance(cases, dict) or not cases or not all(
+                isinstance(v, (int, float)) and not isinstance(v, bool) for v in cases.values())):
+            raise ValueError(f"input {name!r}: its cases map each value to a number")
+        out[name] = {"step": {k: step[k] for k in ("capability", "target", "params")}, "field": field, "type": kind,
+                     **({"cases": dict(cases)} if cases is not None else {})}
+    return out
+
+
+def plan_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = False, inputs: dict | None = None) -> dict:
     """A linear plan in plain controlled words, solved by an open-source engine and certified by GREG.
 
     The first such mission opens a CapabilityDeficit: genesis looks for an installed open-source
@@ -1411,11 +1452,26 @@ def plan_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = Fal
     plan meets every limit, GREG proves that too (a certified elastic program) and names the
     limits in conflict and the least total violation; if the objective has no limit, GREG shows a
     plan and a direction that improves it forever. Read-only: nothing is bought, made or moved.
+
+    ``inputs`` lets a limit in the words name a number the same mission produces: a sensed count, or
+    a collective's choice read through the founder's table of what each choice means. Each input's
+    step runs first; the plan is solved only once every input is available, and the plan never
+    reads a value the founder's table does not name.
     """
     if not text.strip() or len(text) > 4000:
         raise ValueError("a plan of 1-4000 characters is required")
-    params = read_plan_words(text)
-    digest = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:10]
+    declared = _plan_inputs(inputs or {})
+    params = read_plan_words(text, inputs=frozenset(declared))
+    used = {c["rhs"]["$input"] for c in params["constraints"] if isinstance(c["rhs"], dict)}
+    if unused := sorted(set(declared) - used):
+        raise ValueError(f"declared inputs no limit names: {', '.join(unused)}")
+    for c in params["constraints"]:
+        if isinstance(c["rhs"], dict):
+            name = c["rhs"]["$input"]
+            source = {"action_id": f"in-{name}", "field": declared[name]["field"], "type": declared[name]["type"]}
+            c["rhs"] = {"$from_action": source, **({"$cases": declared[name]["cases"]} if "cases" in declared[name]
+                                                  else {})}
+    digest = hashlib.sha256(json.dumps([params, declared], sort_keys=True).encode()).hexdigest()[:10]
     step = {"function": "lp.optimize", "params": params, "target": f"cognition:plan-{digest}"}
     spec = {
         "mission_id": f"m:plan-{digest}",
@@ -1432,6 +1488,21 @@ def plan_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = Fal
         "light_cone": {"capabilities": ["acquired.lp.optimize.*"], "targets": ["cognition:*"],
                        "max_consequence_class": "read_only", "budget_usd": 0, "horizon": _horizon(horizon_days)},
     }
+    for name, spec_in in declared.items():
+        aid = f"in-{name}"
+        spec["success_checks"].insert(len(spec["success_checks"]) - 1, {
+            "check_id": f"input-{name}", "description": f"the plan's input {name} is available from step {aid}",
+            "sensor": {"capability": "pipeline.inspect", "target": f"pipeline:{aid}",
+                       "params": {"action_id": aid, "field": spec_in["field"], "type": spec_in["type"]}},
+            "predicate": {"op": "equals", "field": "available", "value": True}})
+        spec["strategies"].insert(len(spec["strategies"]) - 1, {
+            "action_id": aid, **spec_in["step"], "advances": [f"input-{name}"],
+            "rationale": f"produce the plan's input {name} (read-only)"})
+        cone = spec["light_cone"]
+        for cap in (spec_in["step"]["capability"], "pipeline.inspect"):
+            if cap not in cone["capabilities"]:
+                cone["capabilities"].append(cap)
+        cone["targets"].append(f"pipeline:{aid}")
     if auto_attach:
         spec["auto_attach"] = {"max_consequence_class": "read_only"}
     return spec

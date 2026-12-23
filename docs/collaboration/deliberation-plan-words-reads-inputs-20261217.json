@@ -1,0 +1,233 @@
+{
+ "decision_id": "DELIB-20261217-PLAN-WORDS-READS-INPUTS",
+ "title": "Mind item 3: a plan in plain words reads sensed and collective inputs on the same mission",
+ "problem": "On #493's head a plan in words took only numbers as limits. A plan whose limits come from sensing or a collective needed a second, hand-structured mission; the plain-words goal and the layers ran as two missions joined only by the engine the first one acquired.",
+ "founder_intent_refs": [
+  "founder directive 2026-11-22, Mind item 3: \"Build cheap sensing and control, collective intelligence, specialist reasoning, capability formation and repair, and the intelligence that coordinates them all. Make those layers useful on the same mission.\"",
+  "founder directive 2026-11-22, item 1: \"Ask me when my judgment, authority, or information is actually needed. Ask one precise question, then continue the parts that can move independently.\"",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION",
+  "INTENT-0030"
+ ],
+ "baseline": "plan_in_words with numeric limits; sensing and collective inputs only in a hand-written mission.",
+ "alternatives": [
+  {
+   "name": "Let a model read free text and choose the inputs",
+   "description": "An LLM maps the goal's words to sensing and collective steps.",
+   "advantages": [
+    "No declaration beside the words"
+   ],
+   "disadvantages": [
+    "The model would choose which steps run and what a choice means; the founder signs a guess"
+   ],
+   "revival_evidence": "a model proposal that the founder confirms before signing"
+  },
+  {
+   "name": "Name inputs inside the words",
+   "description": "Sentences such as 'agents is the sensed agents for block 20'.",
+   "advantages": [
+    "Everything in one text"
+   ],
+   "disadvantages": [
+    "A second controlled language for steps and tables, with no gain in what the founder signs"
+   ],
+   "revival_evidence": "founders who cannot supply a structured input"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Plain-words goals plan only on fixed numbers.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Item 3's 'plain-English goal into a plan' stays apart from the layers"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "The founder writes the goal in words and names, beside them, where each live number comes from and what each collective choice means; one signed mission senses, votes, acquires the engine and plans.",
+   "material_concerns": [
+    "the input declaration is structured, not words"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_plan_words_reads_inputs.py",
+    "greg/templates.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "Reuses the existing $from_action / $cases handoff and pipeline.inspect checks; plan_in_words adds one step and one check per input; without inputs the mission is unchanged.",
+   "material_concerns": [
+    "greg/templates.py is shared with other templates"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_plan_words_reads_inputs.py",
+    "greg/templates.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Undeclared names stay unread; a name cannot be both a quantity and an input; a string input needs the founder's table of numbers; only cognition steps on cognition targets may produce an input; unused inputs are refused; a vote with no quorum leaves the plan unsolved and asks the founder.",
+   "material_concerns": [
+    "a declared step's own answer is trusted as that step's receipt"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_plan_words_reads_inputs.py",
+    "greg/templates.py",
+    "scripts/ci/check_plan_words_inputs_mutants.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "One CI step; 6 of 6 mutants caught; the tests run in about 10 seconds.",
+   "material_concerns": [
+    "one more CI step"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_plan_words_reads_inputs.py",
+    "greg/templates.py",
+    "scripts/ci/check_plan_words_inputs_mutants.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "No authority created; the mission stays read-only; every value that reaches the plan is a step's receipt or the founder's own table entry.",
+   "material_concerns": [
+    "synthetic votes and counts"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_plan_words_reads_inputs.py",
+    "greg/templates.py"
+   ],
+   "recommendation": "RETAIN"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "One signed words mission senses, votes, acquires the LP engine and returns a certified plan from the bound inputs (open vote: day 4.2; closed: 0)",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_plan_words_reads_inputs.py",
+   "finding": "11 of 12 tests fail on 1ef73970 (the 12th is the unchanged-plan guard); all pass after"
+  },
+  {
+   "claim": "A 2-2 vote leaves the plan unsolved and blocks for the founder, naming input-site",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_plan_words_reads_inputs.py",
+   "finding": "passes"
+  },
+  {
+   "claim": "Six mutants are caught",
+   "tier": "unit_test",
+   "reference": "scripts/ci/check_plan_words_inputs_mutants.py",
+   "finding": "6/6"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The words do not name the steps themselves",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_plan_words_reads_inputs.py",
+   "finding": "the founder declares each input's step, field and table beside the words"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A plain-words goal becomes one mission that uses sensing, the collective, capability formation and specialist planning together.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "The words mission is the single entry point for a plan whose limits are live",
+    "amplified_value": "no hand-structured second mission"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D-1",
+    "statement": "Inputs are declared as structure beside the words",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "every name in the words is checked against the declaration before signing"
+   }
+  ],
+  "comparisons": {
+   "baseline": "numeric limits only",
+   "do_nothing": "numeric limits only",
+   "simplest_viable_alternative": "declared inputs bound through the existing handoff (chosen)",
+   "strongest_competing_architecture": "a model maps free text to steps",
+   "reversible_experiment": "git revert"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "A model chooses the inputs",
+    "rejection_reason": "the founder would sign a model's choice of steps and meanings",
+    "revival_evidence": "founder-confirmed proposals"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attacked undeclared names, quantity/input clashes, raw collective values, missing producer steps, non-cognition producers and unused declarations.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A declared cognition step could be chosen to produce a convenient number",
+    "strengthening_response": "accepted: the founder signs the step and its params; it runs read-only and its receipt is retained"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D-1",
+    "outcome": "accepted",
+    "rationale": "what each live number means is the founder's statement",
+    "owner": "GREG maintainers",
+    "review_trigger": "a founder asks for inputs in words"
+   }
+  ],
+  "final_design": "plan_in_words(inputs=...): a limit may name a declared input; each input adds its read-only cognition step and a pipeline.inspect check; the limit binds through $from_action, with the founder's $cases table for a string choice.",
+  "residual_risks": [
+   {
+    "risk": "Inputs bind limits only, not objective coefficients or bounds",
+    "owner": "GREG maintainers",
+    "mitigation": "recorded",
+    "review_trigger": "a plan whose prices are sensed"
+   },
+   {
+    "risk": "The planner's words route (template_route) takes no inputs",
+    "owner": "GREG maintainers",
+    "mitigation": "recorded",
+    "review_trigger": "a console or CLI form for inputs"
+   }
+  ],
+  "recommendation": "RETAIN"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "Additive. Merging is the founder's decision.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "git revert the branch"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A producer value reaching a consumer that the founder's table did not state",
+  "A case table setting a protected key"
+ ],
+ "decision": "RETAIN",
+ "decision_owner": "Alfonso Lopez",
+ "review_trigger": "Founder review of the draft PR"
+}

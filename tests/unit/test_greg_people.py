@@ -716,3 +716,10 @@ def test_a_follow_up_is_not_counted_as_a_second_wait(world):
     [follow_up] = [a["request_id"] for a in asked if a["evidence"].get("function") == "human.follow_up"]
     waits = [w["request_id"] for w in bottlenecks.waits(world.body.journal, world.clock.now)]
     assert follow_up not in waits and len(waits) == len(asked) - 1
+
+
+def test_a_contact_step_goes_to_staff_since_its_target_is_the_one_approached(world):
+    _staff(world, ("bob", "Bob Smith", ["human.*"]))
+    world.work()                                          # Dana is asked to agree to the terms; Bob is who asks her
+    world.tick()
+    assert _queue(world) == [("bob", "human.agree_terms", "READY")]

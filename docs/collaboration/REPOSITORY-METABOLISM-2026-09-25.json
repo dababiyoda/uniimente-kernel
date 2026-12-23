@@ -725,5 +725,868 @@
    "reality": "TESTED"
   }
  ],
- "revised": "2026-09-26: reconciliation of PRs #112, #70 and DALEOBANKS #79; phone and browser capabilities"
+ "revised": "2026-09-26: reconciliation of PRs #112, #70 and DALEOBANKS #79; phone and browser capabilities",
+ "section5_index": {
+  "directive": "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md section 5: 'Every material artifact must be accounted for.'",
+  "unit": "S5-A",
+  "vocabulary": [
+   "PRODUCTIZE",
+   "EXTRACT",
+   "RECOMBINE",
+   "ADAPT",
+   "RETAIN_AS_ALTERNATIVE",
+   "EVIDENCE",
+   "ARCHIVE",
+   "KILL_ACTIVE_COMPLEXITY"
+  ],
+  "rule": "each material path has exactly one current section-5 disposition: a tracked file of the kernel takes the row naming it, else the one glob row matching it, else the row of its longest directory prefix; a path the metabolism names takes its last naming entry's disposition, translated; a path an inheritance placement archived is ARCHIVE (it left the tree; its lineage did not); every other row says why. No blanket row covers the whole tree.",
+  "checked_by": "greg/path.py disposition_index; tests/unit/test_section5_disposition_index.py",
+  "status": "an index of current dispositions; it deletes, archives, attaches and activates nothing",
+  "rows": [
+   {
+    "repo": "uniimente-kernel",
+    "path": "provenance/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "events/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "policy/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "identity/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "capabilities/genome.py",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "compiler/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "constitution/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "authority/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "closure/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "verifier/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "adapters/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "contracts/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "linker/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "organs/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/repository_audit.py",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL (now a GREG capability)"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "greg/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "memory/causal.py",
+    "disposition": "EXTRACT",
+    "source": "metabolism",
+    "from": "EXTRACTED into greg/routing.py (appraiser refutation of the effect lowers capability reliability)"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "evolution/repair/",
+    "disposition": "EXTRACT",
+    "source": "metabolism",
+    "from": "EXTRACT_NEXT: feed its blind detector into greg Genesis restore so a lost capability is found by contract, not by name"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "autonomy/levels.py",
+    "disposition": "EXTRACT",
+    "source": "metabolism",
+    "from": "EXTRACT_NEXT: propose light-cone widening only from retained closures (founder-signed, never self-granted)"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "loom/",
+    "disposition": "EXTRACT",
+    "source": "metabolism",
+    "from": "EXTRACT_NEXT: ratified SOP -> mission template"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/drift.py",
+    "disposition": "EXTRACT",
+    "source": "metabolism",
+    "from": "HOLD as mechanism source; greg enforces budgets via light cones",
+    "reason": "held as a mechanism source: its budget mechanism is what greg's light cones already enforce, so the mechanism moves, the module does not"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/resources.py",
+    "disposition": "EXTRACT",
+    "source": "metabolism",
+    "from": "HOLD as mechanism source; greg enforces budgets via light cones",
+    "reason": "held as a mechanism source: its budget mechanism is what greg's light cones already enforce, so the mechanism moves, the module does not"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "evolution/strategy_tree.py",
+    "disposition": "EXTRACT",
+    "source": "metabolism",
+    "from": "CANDIDATE planner mechanism once a real mission lacks strategies",
+    "reason": "a planner mechanism to move into greg missions when a real mission lacks strategies"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/local_mission.py",
+    "disposition": "RETAIN_AS_ALTERNATIVE",
+    "source": "metabolism",
+    "from": "BENCHMARK / REGRESSION ORACLE for greg missions + tribunal; not the active path"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/morning_review.py",
+    "disposition": "RETAIN_AS_ALTERNATIVE",
+    "source": "metabolism",
+    "from": "BENCHMARK / REGRESSION ORACLE for greg missions + tribunal; not the active path"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/runtime.py",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL (security fix converged)"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/leverage.py",
+    "disposition": "RETAIN_AS_ALTERNATIVE",
+    "source": "metabolism",
+    "from": "BENCHMARK; greg body is the hosted loop"
+   },
+   {
+    "repo": "DALEOBANKS",
+    "path": "services/bandit.py",
+    "disposition": "RETAIN_AS_ALTERNATIVE",
+    "source": "metabolism",
+    "from": "COMPARE against greg/routing.py (posterior mean, ledger-replayable). Recombination proposal: Thompson draw seeded by mission_id+attempt so exploration stays replayable"
+   },
+   {
+    "repo": "DALEOBANKS",
+    "path": "services/ledger.py",
+    "disposition": "ADAPT",
+    "source": "metabolism",
+    "from": "ADAPT to Kernel owners (already shimmed: kernel_contracts.py); never a second authority"
+   },
+   {
+    "repo": "DALEOBANKS",
+    "path": "services/capability.py",
+    "disposition": "ADAPT",
+    "source": "metabolism",
+    "from": "ADAPT to Kernel owners (already shimmed: kernel_contracts.py); never a second authority"
+   },
+   {
+    "repo": "DALEOBANKS",
+    "path": "services/heartbeat.py",
+    "disposition": "RETAIN_AS_ALTERNATIVE",
+    "source": "metabolism",
+    "from": "BENCHMARK vs greg body + OS supervisor"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "evolution/spider_web.py",
+    "disposition": "RETAIN_AS_ALTERNATIVE",
+    "source": "metabolism",
+    "from": "RETAIN; judges strategies while greg rule judges capabilities",
+    "reason": "a complementary judge kept beside greg's capability rule (bucket D), not on the active path"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "foundry/tribunal.py",
+    "disposition": "RETAIN_AS_ALTERNATIVE",
+    "source": "metabolism",
+    "from": "RETAIN; judges strategies while greg rule judges capabilities",
+    "reason": "a complementary judge kept beside greg's capability rule (bucket D), not on the active path"
+   },
+   {
+    "repo": "DALEOBANKS",
+    "path": "services/prompt_firewall.py",
+    "disposition": "RECOMBINE",
+    "source": "metabolism",
+    "from": "RECOMBINE into greg/dataplane.py when a model reads untrusted content"
+   },
+   {
+    "repo": "DALEOBANKS",
+    "path": "services/operator_notifications.py",
+    "disposition": "ADAPT",
+    "source": "metabolism",
+    "from": "CANDIDATE phone channel for decision requests (needs founder credential + consent)",
+    "reason": "an existing organ channel to retain behind a governed interface once the founder credential and consent exist"
+   },
+   {
+    "repo": "WealthMachineIntelligence",
+    "path": "src/services/",
+    "disposition": "ADAPT",
+    "source": "metabolism",
+    "from": "FIRST BUSINESS LOOP candidate after VEPMC=1",
+    "reason": "an existing organ implementation retained behind the organs bridge as the first business-loop candidate"
+   },
+   {
+    "repo": "RESEARCH-IN",
+    "path": "services/ingest",
+    "disposition": "ADAPT",
+    "source": "metabolism",
+    "from": "CANDIDATE evidence source via untrusted data plane",
+    "reason": "an existing organ retained behind the untrusted data plane as an evidence source"
+   },
+   {
+    "repo": "RESEARCH-IN",
+    "path": "apps/",
+    "disposition": "ADAPT",
+    "source": "metabolism",
+    "from": "CANDIDATE evidence source via untrusted data plane",
+    "reason": "an existing organ retained behind the untrusted data plane as an evidence source"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/goal_chase*.py",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "LAB; its setpoint-ladder idea lives in greg missions"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "developmental/",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "LAB (INTENT-0030 counterevidence and mechanism source)"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "omnimorph/",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "LAB until organization design is the bottleneck"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "foundry/",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "LAB; method, not product (Alchemy section 3)"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "evolution/",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "LAB; migration harness reusable when the greg mission schema changes"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "twins/",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "LAB"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "memory/affect.py",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "LAB"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "affect/",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "LAB"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "morphogenesis/",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "HISTORICAL; canonical morphogenesis = greg/genesis.py"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "business/",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "HISTORICAL design until a real business loop exists"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "capital/",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "HISTORICAL design until a real business loop exists"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "embassy/",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "HISTORICAL design until a real business loop exists"
+   },
+   {
+    "repo": "WealthMachineIntelligence",
+    "path": "historical/",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "HISTORICAL"
+   },
+   {
+    "repo": "PumpStation",
+    "path": "server/index.js",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "FOUNDER_DECISION: financial/crypto effects are never delegable to GREG; keep as historical organ",
+    "reason": "kept as a historical organ by founder decision; never on the active path"
+   },
+   {
+    "repo": "PumpStation",
+    "path": "client/",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "FOUNDER_DECISION: financial/crypto effects are never delegable to GREG; keep as historical organ",
+    "reason": "kept as a historical organ by founder decision; never on the active path"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "sandbox/",
+    "disposition": "KILL_ACTIVE_COMPLEXITY",
+    "source": "metabolism",
+    "from": "KEEP README as intent; no executable work until a mission needs it",
+    "reason": "bucket G: no executable work is maintained; the README keeps its intent"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "observability/",
+    "disposition": "KILL_ACTIVE_COMPLEXITY",
+    "source": "metabolism",
+    "from": "KEEP README as intent; no executable work until a mission needs it",
+    "reason": "bucket G: no executable work is maintained; the README keeps its intent"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "sdk-python/",
+    "disposition": "KILL_ACTIVE_COMPLEXITY",
+    "source": "metabolism",
+    "from": "KEEP README as intent; no executable work until a mission needs it",
+    "reason": "bucket G: no executable work is maintained; the README keeps its intent"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "sdk-typescript/",
+    "disposition": "KILL_ACTIVE_COMPLEXITY",
+    "source": "metabolism",
+    "from": "KEEP README as intent; no executable work until a mission needs it",
+    "reason": "bucket G: no executable work is maintained; the README keeps its intent"
+   },
+   {
+    "repo": "RAILSCOUT",
+    "path": ".",
+    "disposition": "KILL_ACTIVE_COMPLEXITY",
+    "source": "metabolism",
+    "from": "KEEP as named organ slot; no executable work until a mission needs it",
+    "reason": "bucket G: no executable work is maintained; the organ slot keeps its name and intent"
+   },
+   {
+    "repo": "build-your-own-x",
+    "path": ".",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "REFERENCE ONLY; never rebuilt as product",
+    "reason": "a reference atlas preserved as mechanism evidence; never rebuilt as product"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "greg/remote.py",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "greg/phone/",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "greg/capabilities.py",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel (PR #112)",
+    "path": "egregore/local_console.py",
+    "disposition": "ARCHIVE",
+    "source": "metabolism",
+    "from": "SUPERSEDED by #113 and closed; mechanism ledger in PR112-SUPERSESSION.md; branch preserved"
+   },
+   {
+    "repo": "uniimente-kernel (PR #112)",
+    "path": "egregore/repository_audit.py",
+    "disposition": "ARCHIVE",
+    "source": "metabolism",
+    "from": "SUPERSEDED by #113 and closed; mechanism ledger in PR112-SUPERSESSION.md; branch preserved"
+   },
+   {
+    "repo": "uniimente-kernel (PR #112)",
+    "path": "egregore/runtime.py",
+    "disposition": "ARCHIVE",
+    "source": "metabolism",
+    "from": "SUPERSEDED by #113 and closed; mechanism ledger in PR112-SUPERSESSION.md; branch preserved"
+   },
+   {
+    "repo": "uniimente-kernel (PR #70)",
+    "path": "capabilities/deficit.py",
+    "disposition": "EXTRACT",
+    "source": "metabolism",
+    "from": "EXTRACTED into greg/genesis.py deficit.opened.verification"
+   },
+   {
+    "repo": "DALEOBANKS (PR #79)",
+    "path": "services/feedback.py",
+    "disposition": "EXTRACT",
+    "source": "metabolism",
+    "from": "CANDIDATE rule for greg/dataplane.py when community items start moving mission priorities",
+    "reason": "a rule to move into greg/dataplane.py when community items start moving mission priorities"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/local_console.py",
+    "disposition": "ARCHIVE",
+    "source": "placement:kernel.local_console",
+    "from": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/development_session.py",
+    "disposition": "ARCHIVE",
+    "source": "placement:kernel.local_console",
+    "from": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/brief_learning.py",
+    "disposition": "EVIDENCE",
+    "source": "metabolism",
+    "from": "RETAIN_LABORATORY; same held-out principle now guards Capability Genesis (greg/builders.py)"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "greg/briefs.py",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "greg/builders.py",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "greg/planner.py",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "greg/console.py",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "RETAIN_CANONICAL"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "greg/models.py",
+    "disposition": "RECOMBINE",
+    "source": "metabolism",
+    "from": "RECOMBINE"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "greg/genesis.py",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "PRODUCTIZE"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "greg/missions.py",
+    "disposition": "PRODUCTIZE",
+    "source": "metabolism",
+    "from": "PRODUCTIZE"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "tests/unit/test_greg_console.py",
+    "disposition": "ARCHIVE",
+    "source": "placement:kernel.local_console",
+    "from": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "tests/greg_acceptance_driver.py",
+    "disposition": "ARCHIVE",
+    "source": "placement:kernel.local_console",
+    "from": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "tests/fixtures/greg_held_out.json",
+    "disposition": "ARCHIVE",
+    "source": "placement:kernel.local_console",
+    "from": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": ".github/",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "the canonical path's CI workflows, PR template and receipt check"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": ".env.local-ai.example",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "configuration example for the canonical local model route"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": ".gitignore",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "repository configuration of the canonical tree"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "AGENTS.md",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "the canonical agent entry contract"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "CLAUDE.md",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "entry file pointing at the canonical reading order"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "CONTRIBUTING.md",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "entry file pointing at the canonical reading order"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "GEMINI.md",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "entry file pointing at the canonical reading order"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "README.md",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "the repository's front page for the canonical path"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "LICENSE",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "the license the canonical code ships under"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "pyproject.toml",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "packaging of the published boundary distribution"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "conftest.py",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "pytest configuration the canonical suite runs under"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "requirements-dev.txt",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "dependencies of the canonical test suite"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "requirements-cognition.txt",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "dependencies of greg/cognition, which CI installs"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "requirements-cortex.txt",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "dependencies of cortex/, converged onto the GREG mission path (placement pr141_polyintelligence_cortex)"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "requirements-research-line.txt",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "dependencies of the foundry research line, a laboratory (foundry/ is LAB)"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "acceptance/",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "the whole-machine acceptance harness CI runs (directive-completion.yml)"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "autonomy/",
+    "disposition": "EXTRACT",
+    "source": "index",
+    "reason": "package shell of autonomy/levels.py and takes its disposition"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "capabilities/",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "package of capabilities/genome.py (RETAIN_CANONICAL); specs.py builds genomes for the boundary packages"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "capabilities/router.py",
+    "disposition": "RETAIN_AS_ALTERNATIVE",
+    "source": "index",
+    "reason": "its own docstring: a NON-CANONICAL alternative router that nothing calls, kept as tested invariants"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "cortex/",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "converged onto GREG's registry and mission path through greg/cognition/bridge.py (placement pr141_polyintelligence_cortex)"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/",
+    "disposition": "ADAPT",
+    "source": "index",
+    "reason": "ADE-1 standing cognition modules greg imports (contracts, goals, gps, relevance, attention, experience) behind its own interfaces"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/gravity.py",
+    "disposition": "RETAIN_AS_ALTERNATIVE",
+    "source": "index",
+    "reason": "one of two Goal Gravity runtimes; which is canonical is an open founder decision (docs/ARCHITECTURE.md), both kept"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "egregore/local_model.py",
+    "disposition": "ADAPT",
+    "source": "index",
+    "reason": "placement kernel.local_model_adapter: REQUIRES_ADAPTATION onto greg.models.OllamaRoute"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "governance/",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "the live constitutional-integrity tripwire and protected-file manifest"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "integration/",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "an integration program manifest that activates nothing"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "memory/",
+    "disposition": "EXTRACT",
+    "source": "index",
+    "reason": "package shell of memory/causal.py (extracted into greg/routing.py)"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "scripts/",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "CI gates and repository tooling of the canonical path"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "tools/",
+    "disposition": "ADAPT",
+    "source": "index",
+    "reason": "standalone operator tools and the founder's deliberation validator, vendored unchanged and run by CI"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "workflows/",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "declarative workflow specifications the verifier parses; executable workflows run on events/, loom/ and greg missions"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "deploy/",
+    "disposition": "ADAPT",
+    "source": "index",
+    "reason": "local recipes that run open-source services for the research line; they authorize nothing"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "examples/",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "synthetic fixtures whose output is preview evidence"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "docs/",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "records, intent sources and evidence; nothing in docs/ is executable authority"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "tests/",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "executable evidence of the code each test imports: successful, negative and adversarial"
+   },
+   {
+    "repo": "DALEOBANKS",
+    "path": ".",
+    "disposition": "ADAPT",
+    "source": "index",
+    "reason": "organ repository retained behind the organs bridge and its manifest (placement organ.daleobanks); paths named above take their own rows"
+   },
+   {
+    "repo": "WealthMachineIntelligence",
+    "path": ".",
+    "disposition": "ADAPT",
+    "source": "index",
+    "reason": "organ repository retained behind the organs bridge and its manifest (placement organ.wealthmachine); paths named above take their own rows"
+   },
+   {
+    "repo": "RESEARCH-IN",
+    "path": ".",
+    "disposition": "ADAPT",
+    "source": "index",
+    "reason": "organ repository retained behind the untrusted data plane (placement organ.research_in)"
+   },
+   {
+    "repo": "PumpStation",
+    "path": ".",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "kept as a historical organ by founder decision (placement organ.pumpstation); financial effects are never delegable to GREG"
+   },
+   {
+    "repo": "gods-eye-view-EGGREGORE-TOOL",
+    "path": ".",
+    "disposition": "ADAPT",
+    "source": "index",
+    "reason": "organ repository placed at N9 (placement organ.gods_eye_view); retained behind the organs bridge, nothing attached"
+   }
+  ]
+ }
 }

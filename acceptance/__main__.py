@@ -10,6 +10,9 @@
              (--collect also runs pytest's collection over every node the map cites; --outcomes recomputes
              the tiers from a recorded run; --against <git ref> refuses a pinned ask that disappeared or whose
              pinned blocker class left BUILDABLE_NOT_BUILT since that ref)
+  final-report  directive section 73's forty items, each computed from evidence or marked NOT_RECORDED / PROSE_ONLY
+             (--since <ref> adds the change and the capability delta since it; --outcomes a recorded run; --ci a
+             recorded check-run list for this commit)
   delta      what GREG can do now that it could not do at --since <git ref> (directive section 70): the asks met
              here that were not met there through new or changed evidence, the asks that came closer, and the asks
              lost. Static ceilings unless --outcomes / --base-outcomes give runs recorded at each commit
@@ -126,6 +129,11 @@ def main(argv=None) -> int:
     held = sub.add_parser("claims")
     held.add_argument("--file", help="only the claims of files whose path contains this")
     held.add_argument("--crosswalk", action="store_true", help="print every status word under its rung instead")
+    final = sub.add_parser("final-report")
+    final.add_argument("--since", metavar="REF", help="list the change and the capability delta since this git ref")
+    final.add_argument("--outcomes", help="a run recorded at this tree (otherwise no test ran for the report)")
+    final.add_argument("--ci", help="a recorded check-run list for this commit (gh api .../commits/SHA/check-runs)")
+    final.add_argument("--out")
     args = parser.parse_args(argv)
 
     if args.cmd == "claims":
@@ -143,6 +151,28 @@ def main(argv=None) -> int:
     if found:
         print("acceptance manifest or contract is unsound:", *found, sep="\n  ")
         return 2
+    if args.cmd == "final-report":
+        from acceptance import final_report
+        head = directive.defaults()
+        unsound = directive.directive_problems(*head)
+        if unsound:
+            print("directive map is unsound:", *unsound, sep="\n  ")
+            return 2
+        read = {k: json.loads(Path(v).read_text()) if v else None
+                for k, v in (("outcomes", args.outcomes), ("ci", args.ci))}
+        try:
+            frep = final_report.final_report(*head, outcomes=read["outcomes"], since=args.since, ci=read["ci"])
+        except final_report.ReportError as exc:
+            print(exc)
+            return 2
+        bad = final_report.report_problems(frep)
+        if bad:
+            print("the final report would inflate completeness:", *bad, sep="\n  ")
+            return 2
+        if args.out:
+            Path(args.out).write_text(json.dumps(frep, indent=1, sort_keys=True, default=str) + "\n")
+        final_report.print_report(frep)
+        return 0
     if args.cmd == "delta":
         if directive.pin_at(args.since)[1]:
             print(f"cannot read git ref {args.since}")

@@ -99,7 +99,8 @@ VOCABULARIES = {
                                  "VERIFIED_IN_TESTED_ENVIRONMENT": "SANDBOX_VERIFIED"}, prose=True),
     # An intent record may say only that its work is under way: that states no level, and no level is read into it.
     "intent reality": Vocabulary({"active": None, "in_progress_not_complete": None, "partial": "IMPLEMENTED",
-                                  "SANDBOX": "SANDBOX_VERIFIED", "LABORATORY-VERIFIED": "SANDBOX_VERIFIED"},
+                                  "SANDBOX": "SANDBOX_VERIFIED", "LABORATORY-VERIFIED": "SANDBOX_VERIFIED",
+                                  "INTEGRATION": "INTEGRATED", "SANDBOX-WHOLE-MACHINE": "SANDBOX_VERIFIED"},
                                  prose=True),
     "seed requirement": Vocabulary({"VERIFIED_IN_TESTED_ENVIRONMENT": "SANDBOX_VERIFIED", "INTEGRATED": "INTEGRATED",
                                     "IMPLEMENTED": "IMPLEMENTED", "PARTIAL": "IMPLEMENTED",
@@ -116,6 +117,9 @@ VOCABULARIES = {
                                  "ADMITTED": "SANDBOX_VERIFIED", "ATTACHED": "INTEGRATED",
                                  "EXERCISED": "SANDBOX_VERIFIED"},
                                 "docs/collaboration/MIND-COVERAGE-2026-10-21.json#/status_ladder"),
+    # A step asserted on the ledger of the connected mission: its cited test sets how far that reaches.
+    "connected mission": Vocabulary({"shown_in_connected_mission": "SANDBOX_VERIFIED", "partial": "IMPLEMENTED",
+                                     "open": "INTENDED"}, "acceptance/section11.json#/statuses"),
     "coverage verdict": Vocabulary({"MET": "IMPLEMENTED", "PARTLY_MET": "IMPLEMENTED", "UNMET": "INTENDED"}),
     "prompt traceability": Vocabulary({"met": "IMPLEMENTED", "met_reported_negative": "SANDBOX_VERIFIED",
                                        "partial": "IMPLEMENTED", "blocked_external": None, "process": "DESIGNED",
@@ -167,6 +171,7 @@ class Register(NamedTuple):
     enclosing: bool = False         # an item without those fields rests on its enclosing record's
 
 
+_MIND_DELTA = "docs/collaboration/MIND-COVERAGE-2026-12-15.json"
 _DELIBERATIONS = "docs/**/deliberation*.json"
 REGISTERS = (
     # The harness's own records. acceptance.problems and directive.directive_problems enforce their tiers per node.
@@ -215,20 +220,27 @@ REGISTERS = (
     Register("docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml", "/**/status", "alternate status"),
     Register("docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml", "/**/mission_state", NOTE),
     # Requirement and coverage records.
+    Register("acceptance/section11.json", "/behaviours/*/status", "connected mission", ("connected_test",)),
+    Register("acceptance/section11.json", "/behaviours/*/evidence_tier", NOTE),
     Register("docs/collaboration/requirements-greg-seed-genome-20261001.json", "/requirements/*/implementation_state",
              "seed requirement", ("implementation_refs", "tests", "evidence_refs")),
     Register("docs/collaboration/requirements-greg-seed-genome-20261001.json", "/requirements/*/lifecycle_state",
              "intent", ("implementation_refs", "tests", "evidence_refs")),
-    Register("docs/collaboration/MIND-COVERAGE-2026-10-21.json", "/seed_requirement_crosswalk/*/status",
+    # scripts/build_mind_coverage_delta.py writes this one from the evidence index it names once, for the whole file. A
+    # verdict ranks a method against its competitors; it states no level.
+    *(Register(_MIND_DELTA, path, NOTE) for path in ("/**/mechanisms_since/*/verdict", "/**/executors/*/verdict")),
+    Register(_MIND_DELTA, "/section_31_carried/*/verdict", "coverage verdict", ("evidence_index",), enclosing=True),
+    Register(_MIND_DELTA, "/**/status", "mind coverage", ("evidence_index",), enclosing=True),
+    Register("docs/collaboration/MIND-COVERAGE-*.json", "/seed_requirement_crosswalk/*/status",
              "mind coverage"),
-    Register("docs/collaboration/MIND-COVERAGE-2026-10-21.json", "/frontier/*/status", "mind coverage",
+    Register("docs/collaboration/MIND-COVERAGE-*.json", "/frontier/*/status", "mind coverage",
              ("evidence",)),
-    Register("docs/collaboration/MIND-COVERAGE-2026-10-21.json", "/section_31/*/verdict", "coverage verdict",
+    Register("docs/collaboration/MIND-COVERAGE-*.json", "/section_31/*/verdict", "coverage verdict",
              ("evidence",)),
-    Register("docs/collaboration/MIND-COVERAGE-2026-10-21.json", "/**/buildability_status", "buildability"),
-    Register("docs/collaboration/MIND-COVERAGE-2026-10-21.json", "/mechanisms/*/status", "mind coverage",
+    Register("docs/collaboration/MIND-COVERAGE-*.json", "/**/buildability_status", "buildability"),
+    Register("docs/collaboration/MIND-COVERAGE-*.json", "/mechanisms/*/status", "mind coverage",
              ("evidence",)),
-    Register("docs/collaboration/MIND-COVERAGE-2026-10-21.json", "/**/status", "mind coverage",
+    Register("docs/collaboration/MIND-COVERAGE-*.json", "/**/status", "mind coverage",
              ("evidence", "mechanisms")),
     Register("docs/cortex/BUILD_PROMPT_TRACEABILITY.json", "/requirements/*/status", "prompt traceability",
              ("evidence",)),

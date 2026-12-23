@@ -60,11 +60,18 @@ from provenance.ledger import EvidenceLedger, sha256_json
 REOBSERVABLE = {"fs.read", "fs.search", "fs.list", "git.inspect", "repo.pin_audit", "repo.integration_audit",
                 "brief.freshness", "memory.precedents", "artifact.inspect", "cognition.status", "foundry.query",
                 "pipeline.inspect", "worker.appraise", "browser.trace", "daleobanks.outcome", "organs.exchange_status",
-                "institution.appraise", "organ.status", "market.view", "market.settlement"}
+                "institution.appraise", "organ.status", "market.view", "market.settlement",
+                "brief.intake_status"}
 REOBSERVABLE.update(cid for cid in BUILTINS if cid.startswith("cognition.") and
                     cid not in ("cognition.semantic", "cognition.compose", "cognition.knowledge"))
 DELIVERING = {"brief.engineering": "greg.briefs", "venture.assess": "greg.ventures",
-              "organs.exchange": "greg.organ_exchange"}  # re-rendered from receipts
+              "organs.exchange": "greg.organ_exchange", "brief.intake": "greg.intake"}  # re-rendered from receipts
+
+
+def _ledger_view(journal: Journal):
+    """The canonical ledger, readable by record type only (``greg.ventures.LedgerReader``)."""
+    from greg.ventures import LedgerReader
+    return LedgerReader(journal)
 
 
 def _founder_keys(journal: Journal, before_seq: int, ledger) -> dict:
@@ -726,7 +733,9 @@ def appraise(request: dict) -> dict:
                                         if request.get("deliver_root") else None,
                                         journal=journal if cap in ("memory.precedents", "artifact.inspect", "worker.appraise", "daleobanks.outcome")
                                         or cap.startswith(("cognition.", "pipeline.", "institution.", "organ.", "foundry.",
-                                                           "market.")) else None,
+                                                           "market."))
+                                        # the intake sensor counts only a delivery receipted on this ledger, read-only
+                                        else _ledger_view(journal) if cap == "brief.intake_status" else None,
                                         mission_id=mid,
                                         artifact_root=Path(request["artifact_root"])
                                         if request.get("artifact_root") else None,

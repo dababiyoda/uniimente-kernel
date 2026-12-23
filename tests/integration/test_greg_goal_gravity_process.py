@@ -89,6 +89,35 @@ def wait_for(predicate, *, timeout=90, what="condition"):
     raise AssertionError(f"timed out waiting for {what}")
 
 
+def settled(home: Path, body: subprocess.Popen, turns: int, *, timeout=180, what="a settled body") -> None:
+    """Wait until this Body process has finished ``turns`` consecutive turns that recorded nothing.
+
+    ``Body.run`` rewrites heartbeat.json once per turn with its pid and the ledger head. A run of heartbeats from
+    this pid whose ledger head does not move is a run of turns in which nothing was recorded: whatever the previous
+    turns left pending (a goal tick reading an approved move, a restart re-deriving its asks) has been processed.
+    This counts turns, not seconds, so a loaded machine makes the wait longer and never makes it pass early. A poll
+    that misses a heartbeat only slows the count down. Keep ``turns`` under 20: a Body with work open records
+    compute telemetry every 20 active turns (greg/body.py ``telemetry_every``), so no longer quiet run exists.
+    """
+    deadline, seen, head = time.time() + timeout, set(), None
+    while time.time() < deadline:
+        if body.poll() is not None:
+            raise AssertionError(f"the body exited ({body.returncode}) while waiting for {what}")
+        try:
+            beat = json.loads((home / "heartbeat.json").read_text())
+        except (FileNotFoundError, json.JSONDecodeError):
+            beat = {}
+        if beat.get("pid") == body.pid and beat.get("state") == "RUNNING":
+            if beat.get("ledger_head") != head:
+                head, seen = beat.get("ledger_head"), {beat.get("at")}
+            else:
+                seen.add(beat.get("at"))
+            if len(seen) > turns:
+                return
+        time.sleep(0.02)
+    raise AssertionError(f"timed out waiting for {what} ({len(seen) - 1} quiet turns of {turns})")
+
+
 def pulls(home: Path) -> int:
     return len([e for e in events(home, "mission.schedule") if e.get("mission_id") == MID and "cause" in e])
 
@@ -116,7 +145,7 @@ def test_a_goal_on_a_real_body_process_wakes_on_meaning_not_noise_and_asks_once_
     body = start(home, log)
     try:
         wait_for(lambda: len(events(home, "body.recovered")) >= 1, what="the restart")
-        time.sleep(2.0)                                  # ~20 ticks after the kill with the ask still open
+        settled(home, body, 10, what="10 quiet turns after the kill with the ask still open")
         assert w2_asks(home) == [rid], "the restart asks nothing new"
         assert not (ws / "d.txt").exists(), "the awaited move never runs before the signed approve"
         decide = subprocess.run([sys.executable, "-m", "greg", "--home", str(home), "decide", rid, "approve",
@@ -124,7 +153,9 @@ def test_a_goal_on_a_real_body_process_wakes_on_meaning_not_noise_and_asks_once_
                                 cwd=ROOT, env=ENV, capture_output=True, text=True, timeout=60)
         assert decide.returncode == 0, decide.stderr[-2000:]
         wait_for(lambda: (ws / "d.txt").read_text() == "shipped", what="the approved move")
-        time.sleep(1.0)
+        # Every consequence of the approved move, the goal's own reading of it included, is recorded before this
+        # Body stops; otherwise the next boot records it and the noise check below would count it as noise's pull.
+        settled(home, body, 10, what="the approved move fully processed")
     finally:
         stop(body)
 
@@ -135,7 +166,7 @@ def test_a_goal_on_a_real_body_process_wakes_on_meaning_not_noise_and_asks_once_
     body = start(home, log)
     try:
         wait_for(lambda: len(events(home, "body.booted")) >= 3, what="the second restart")
-        time.sleep(2.0)
+        settled(home, body, 10, what="10 quiet turns after the noise was ingested")
         assert pulls(home) == before and (ws / "c.txt").read_text() == "damaged", "noise wakes nothing"
     finally:
         stop(body)

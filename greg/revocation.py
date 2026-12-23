@@ -33,7 +33,7 @@ from __future__ import annotations
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from greg import asks
+from greg import asks, routing
 from greg.authority import AuthorityOffice
 from greg.founder import signing_bytes
 from greg.journal import Journal
@@ -284,7 +284,7 @@ def build_review(journal: Journal, revoked) -> dict:
                 for e in actions:
                     p = e.payload
                     if (rested(e) and p.get("scope_digest") == scope
-                            and p.get("route") not in ("founder_reconciliation", "standing_reconciliation")
+                            and p.get("route") not in routing.RECONCILIATION_ROUTES
                             and (p.get("receipt") or p.get("status") == "UNCERTAIN")):
                         effects.append(_action_row(e, "an action dispatched under its approval", basis))
                 for r in under:

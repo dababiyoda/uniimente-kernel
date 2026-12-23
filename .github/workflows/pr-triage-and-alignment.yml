@@ -1,0 +1,53 @@
+name: PR triage and alignment board
+
+# Once a day: labels every open pull request in the four core repositories and refreshes the counts and lists on the
+# Control Board. The queue above them is kept by hand.
+#
+# It has no pull_request trigger on purpose. That would run the pull request's own copy of the script with a token
+# that can write, and spend one of the scarce runners on every push. A new or updated PR is labelled at the next
+# daily run, or at once with Actions -> Run workflow, once an hour at most: one run makes about 600 requests, and
+# GitHub allows the built-in token 1,000 an hour. It never merges, closes, approves or deletes, and
+# canonical-ci.yml is untouched.
+#
+# The built-in token reads all four repositories and writes to this one only. ORG_ALIGNMENT_TOKEN is optional. It covers
+# only the other three: a fine-grained token for those repositories with "Issues" and "Pull requests" write access.
+# Without it their labels stay as they are, and the board is still computed for all four. It is saved as a secret of the
+# environment alignment-labels, not of the repository: scripts/setup_github_pro_controls.sh limits that environment to
+# main, so a workflow on another branch cannot read it.
+
+on:
+  schedule:
+    - cron: "17 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  actions: read
+  checks: read
+
+concurrency:
+  group: pr-triage-and-alignment
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: alignment-labels
+      deployment: false       # it only guards the secret; nothing is deployed
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Label the open pull requests and refresh the board
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ORG_ALIGNMENT_TOKEN: ${{ secrets.ORG_ALIGNMENT_TOKEN }}
+        run: python scripts/github_alignment_engine.py --apply-labels --board-issue 554 --report-md "$GITHUB_STEP_SUMMARY"

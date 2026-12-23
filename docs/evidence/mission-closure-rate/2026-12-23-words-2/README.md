@@ -1,0 +1,32 @@
+# Ordinary words, second set: the rule was not met
+
+Scored once on 2026-12-23. The rule was written in [`PROTOCOL.md`](../../../../acceptance/closure_trial/PROTOCOL.md) and pushed
+with the code (`7a85301d`) before the set was opened. The set's hash matches the one declared there.
+
+| 72 requests, one author who had read nothing | Understood, of 48 | Asked or no route | Misread |
+| --- | --- | --- | --- |
+| The line at `7342c18f`, no model | 8 | 61 | 3 |
+| The line, with the free local model `qwen3.5:4b` | 8 | 61 | 3 |
+| `greg/restate.py`, with the same model | **20** | 49 | 3 |
+
+| Rule | Needed | Got | |
+| --- | --- | --- | --- |
+| Understands enough | 24 of 48 | 20 | **not met** |
+| Better than the line with the same model | 12 more | 12 more | met |
+| Rarely misreads | at most 3 of 72 | 3 | met |
+
+All three had to hold. **This version is not good enough by its own rule**, and no later result changes that.
+
+## Why, read afterwards
+
+- **The checks refused right rewritings, about nine times.** "750 words ... lost half an hour", "should not have X or Y",
+  "no rules about what goes first", "either one": each met a rule written for a different sentence. Those rules came from
+  reviewers looking for misreadings; nothing measured what they cost on ordinary requests.
+- **Right content in the wrong form, about five times**: "<= 80 hours", "spend at most", "against DIGEST".
+- **The model was wrong or gave up** in the rest.
+- **Misreadings.** `ask-8`: he did not say whether the phrase should be there, and GREG chose. `ask-20`: three jobs that each
+  wait for the next in a circle, proposed instead of questioned. `ask-22`: a "brief thank you note" that mentions the
+  storefront became an engineering brief; the line does the same.
+
+The folders the requests pointed at were named after the arm (`new-with-model/phrasings-source`), and once the model took
+those names for repositories. A later run should use a neutral folder.

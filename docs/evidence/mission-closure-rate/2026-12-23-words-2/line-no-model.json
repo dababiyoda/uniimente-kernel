@@ -1,0 +1,702 @@
+{
+ "kernel": "7342c18f88944a2bb30ac00117128857c4168ac2",
+ "model": null,
+ "phrasings_sha256": "20ce20e683f854d062c0dc768172817c0304ff4014351a7d18d3831cb0c6f729",
+ "rows": [
+  {
+   "id": "verify_download-1",
+   "kind": "verify_download",
+   "outcome": "right",
+   "origin": "template:verify-download",
+   "seconds": 0.0,
+   "words": "Hey can you make sure {SRC}/release.tar.gz came down ok? The vendor's site says the sha256 should be {SHA}"
+  },
+  {
+   "id": "verify_download-2",
+   "kind": "verify_download",
+   "outcome": "right",
+   "origin": "template:verify-download",
+   "seconds": 0.0,
+   "words": "{SHA} - thats the checksum our card reader company emailed me for {SRC}/installer.bin. does the file ive got match it or not"
+  },
+  {
+   "id": "verify_download-3",
+   "kind": "verify_download",
+   "outcome": "right",
+   "origin": "template:verify-download",
+   "seconds": 0.0,
+   "words": "Before I let Dmitri run this thing on the front desk computer I want to know nobody's messed with it. It's {SRC}/installer.bin and the SHA-256 fingerprint printed on their support page is {SHA}."
+  },
+  {
+   "id": "verify_download-4",
+   "kind": "verify_download",
+   "outcome": "asked",
+   "origin": "template:verify-download",
+   "seconds": 0.0,
+   "words": "Is the release.tar.gz sitting in {SRC} the real one? Supposed to come out as {SHA} under SHA256.",
+   "question": "/home/user/pilot/set2/line-no-model/phrasings-source does not exist on this body."
+  },
+  {
+   "id": "verify_download-5",
+   "kind": "verify_download",
+   "outcome": "right",
+   "origin": "template:verify-download",
+   "seconds": 0.0,
+   "words": "wifi at the bakery cut out twice while I was grabbing the new version, plus the oven guy was here, so honestly im worried its corrupt. File's at {SRC}/release.tar.gz. Download page lists SHA-256 {SHA}. Good or bad?"
+  },
+  {
+   "id": "verify_download-6",
+   "kind": "verify_download",
+   "outcome": "right",
+   "origin": "template:verify-download",
+   "seconds": 0.0,
+   "words": "compare the sha256 of {SRC}/installer.bin against {SHA} pls, yes or no is fine"
+  },
+  {
+   "id": "word_limit-1",
+   "kind": "word_limit",
+   "outcome": "right",
+   "origin": "template:word-limit",
+   "seconds": 0.0,
+   "words": "The neighborhood paper will run my column if it's under 650 words. Have I made it? {SRC}/draft.txt"
+  },
+  {
+   "id": "word_limit-2",
+   "kind": "word_limit",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "is {SRC}/essay.txt 1,200 words or less? my daughters scholarship thing is due tonite",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "word_limit-3",
+   "kind": "word_limit",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Bio for the trade show program, {SRC}/draft.txt - they said no more than three hundred words. am I ok or do i need to cut",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "word_limit-4",
+   "kind": "word_limit",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "So the small biz grant portal just chops off anything past 750 words, which nobody tells you until you've already pasted it in and lost half an hour. Can you tell me whether {SRC}/essay.txt will fit?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "word_limit-5",
+   "kind": "word_limit",
+   "outcome": "misread",
+   "origin": "template:engineering-brief",
+   "seconds": 0.0,
+   "words": "fewer than two thousand words, thats the rule at the roofing trade mag. Check {SRC}/essay.txt for me",
+   "took_it_to_mean": null,
+   "expected": {
+    "file": "/home/user/pilot/set2/line-no-model/phrasings-source/essay.txt",
+    "max_words": 1999
+   }
+  },
+  {
+   "id": "word_limit-6",
+   "kind": "word_limit",
+   "outcome": "misread",
+   "origin": "template:engineering-brief",
+   "seconds": 0.0,
+   "words": "Length check on my radio ad please. The station rejects anything longer than 85 words. It's saved as {SRC}/draft.txt",
+   "took_it_to_mean": null,
+   "expected": {
+    "file": "/home/user/pilot/set2/line-no-model/phrasings-source/draft.txt",
+    "max_words": 85
+   }
+  },
+  {
+   "id": "file_search-1",
+   "kind": "file_search",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Does {SRC}/lease.txt say \"triple net\" anywhere? Landlord's calling me in ten minutes",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "file_search-2",
+   "kind": "file_search",
+   "outcome": "right",
+   "origin": "template:file-search",
+   "seconds": 0.0,
+   "words": "i need to be sure {SRC}/policy.txt never mentions \"flood exclusion\", we're two blocks from the river"
+  },
+  {
+   "id": "file_search-3",
+   "kind": "file_search",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "My lawyer Renata wants both \"right of first refusal\" and \"quiet enjoyment\" to be in the lease before I sign. It's {SRC}/lease.txt. Are they both in there?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "file_search-4",
+   "kind": "file_search",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "signing at 4pm. {SRC}/lease.txt should not have \"as is\" or \"waives all claims\" in it, not even once. can you confirm neither one's there",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "file_search-5",
+   "kind": "file_search",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "The general contractor won't let my drywall guys on site unless our insurance has the words \"additional insured\" in it. Can you look in {SRC}/policy.txt and tell me if its there",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "file_search-6",
+   "kind": "file_search",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "broker swears up and down that \"cosmetic damage\", \"sole discretion\" and \"non-renewal\" appear nowhere in {SRC}/policy.txt. True?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "network-1",
+   "kind": "network",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Whats the quickest way for my van to get from the Depot to the Hospital? Depot to Market is 4 minutes, Depot to Bridge 7, Market to Bridge 2, Market to Hospital 9, Bridge to Hospital 3. They're all one way streets, going the way I wrote them.",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "network-2",
+   "kind": "network",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "I'm redoing the irrigation and need to know the most water I can push from the Tank to the Greenhouse per minute. Water only runs one direction in each pipe. The Tank feeds Valve A at up to 30 gallons a minute and Valve B at up to 20. Valve A can send up to 15 on to Valve B and up to 12 straight to the Greenhouse. Then Valve B to the Greenhouse handles 28.",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "network-3",
+   "kind": "network",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "flower delivery question. from the Shop to Elm Street is 4 miles, Elm Street to the Church is 5, Shop to Mill Road is 2, Mill Road to the Church is 7, and Elm Street to Mill Road is 1. every one of those is a normal two-way road, same distance both ways. shortest drive from the Shop to the Church?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "network-4",
+   "kind": "network",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Freight: how many pallets a day max can I get from Tulsa to Memphis? What my carriers can take daily - Tulsa to Little Rock 14 pallets, Tulsa to Fort Smith 9, Fort Smith to Little Rock 6, Fort Smith to Memphis 5, Little Rock to Memphis 16. Trucks only haul in the directions I listed, they come back empty so dont count the return trips",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "network-5",
+   "kind": "network",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Oksana (my best plumber) is at the Yard and there's a burst pipe at Pine Court, so I need the fastest way there. Yard to Quarry Lane takes eleven minutes and you can drive it either way. Quarry Lane to Pine Court is six minutes but its one way, toward Pine Court. Or theres the highway: Yard to Exit 9 is five minutes, one way heading out of the Yard, then Exit 9 to Quarry Lane is four minutes in both directions. Exit 9 to Pine Court is thirteen, one way toward Pine Court.",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "network-6",
+   "kind": "network",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "We're running the harvest festival again and last year was a crush. Gate to Food Court lets 40 people a minute through, Gate to Merch Tent 25, Food Court to Stage 30, Merch Tent to Stage 35, all of those one way only heading toward the Stage because of the barriers. The path between the Food Court and the Merch Tent carries 10 a minute in each direction. Whats the biggest number of people per minute we could move from the Gate to the Stage",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "plan-1",
+   "kind": "plan",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "I make candles and melts. A candle makes me $9 and a pack of melts $4. Each candle takes 8 oz of wax and 10 minutes, each pack of melts takes 3 oz and 6 minutes. This week I have 360 oz of wax and 540 minutes. How many of each should I make to earn the most?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "plan-2",
+   "kind": "plan",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "whats the cheapest way to feed my goats this month. oats are $3 a bag and alfalfa is $5 a bag. a bag of oats has 2 lbs of protein and 10 lbs of fiber in it, a bag of alfalfa has 6 lbs of protein and 8 of fiber. the herd needs at least 72 lbs of protein and at least 184 lbs of fiber all together",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "plan-3",
+   "kind": "plan",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Tables or benches, what's the right mix for max profit this month? I clear $120 on a table and $55 on a bench. A table eats up 5 hours in the shop and 30 board feet of oak, a bench is 2 hours and 18 board feet. Got 80 hours and 570 board feet to work with, and I already promised the church six benches so I can't go lower than that.",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "plan-4",
+   "kind": "plan",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Catering a wedding Saturday and the bride wants exactly 90 gallons of punch, which is just juice and seltzer mixed. Juice runs me $7 a gallon, seltzer $2. It needs at least 25 gallons of juice or it tastes like nothing, and I can't get more than 60 gallons of seltzer. How much of each keeps my cost as low as possible?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "plan-5",
+   "kind": "plan",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Nadia from the flower stall again. small arrangements bring 8 dollars profit, medium 14, large 25. they use 6, 12 and 20 stems in that order. I bought 500 stems and ive got fifty vases, one per arrangement no matter the size. I can never sell more than ten large ones. so what do i make to come out with the most money",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "plan-6",
+   "kind": "plan",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Trying to spend as little as I can advertising the grand opening but still reach 9,800 people or more. Radio spots are $150 a pop and reach 900 people each. Flyer drops cost $40 and reach 200. The station only has 12 radio spots left, and my partner Gil insists on a minimum of 4 flyer drops. How many of each do I book?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "portfolio-1",
+   "kind": "portfolio",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Two ideas for the salon. Bridal packages would bring in $12,000 and lash extensions $7,000. Bridal packages can't happen without the styling chair, which costs $4,000. Lash extensions need that same styling chair plus the certification course, another $2,500. I'm not working to any spending limit. Which should I go for to end up with the most?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "portfolio-2",
+   "kind": "portfolio",
+   "outcome": "asked",
+   "origin": "template:portfolio-in-words",
+   "seconds": 0.0,
+   "words": "I have $30,000 to put into the garage this year and not a penny more. EV repairs would bring in $40,000 but needs the lift ($22,000) and the training ($6,000). Fleet contracts would bring in $25,000, that needs the lift too and also the software ($5,000). Tire sales brings in $9,000 and needs the tire machine ($8,000). What do I pick so I come out furthest ahead?",
+   "question": "GREG could not read: 'I have $30,000 to put into the garage this year and not a penny more'; 'EV repairs would bring in $40,000 but needs the lift ($22,000) and the training '; 'Fleet contracts would bring in $25,000, that needs the lift too and also the sof'; 'Tire sales brings in $9,000 and needs "
+  },
+  {
+   "id": "portfolio-3",
+   "kind": "portfolio",
+   "outcome": "asked",
+   "origin": "template:portfolio-in-words",
+   "seconds": 0.0,
+   "words": "app brings in 50, loyalty program brings in 20, website costs 15, payment system costs 10. thats all in thousands so just leave the numbers like that. cant do the app till the website and the payment system are there, and the loyalty program needs the app. no budget cap. whats worth doing",
+   "question": "GREG could not read: 'app brings in 50, loyalty program brings in 20, website costs 15, payment system'; 'thats all in thousands so just leave the numbers like that'; 'cant do the app till the website and the payment system are there, and the loyal'; 'no budget cap'; 'whats worth doing'. Write 'Offe"
+  },
+  {
+   "id": "portfolio-4",
+   "kind": "portfolio",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "my landscaping goes dead in winter so ive been thinking. snow removal would bring in sixteen thousand dollars and mulch delivery eight thousand. For snow removal I gotta buy the plow, nine thousand, and the plow is no good without the truck, which is five thousand. mulch delivery just needs the truck. i can spend up to $14,000 altogether. which of these do i do to make the most",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "portfolio-5",
+   "kind": "portfolio",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "My sister Bea is bankrolling the food truck so there's no ceiling on what gets spent, just tell me what combination leaves us best off after costs. The farmers market would pull in $3,000 and the festival circuit $5,200. You need the health permit for either one, that's $900. The farmers market also needs a tent at $1,150, and the festival circuit needs a generator at $2,600.",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "portfolio-6",
+   "kind": "portfolio",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Dance studio expansion, help me choose what leaves me with the most. Money coming in: kids classes $6,500, online lessons $4,800, summer camp $11,000. Money going out: sprung floor $3,000, camera kit $1,900, second room $7,000. Kids classes need the sprung floor. Online lessons need the camera kit. Summer camp needs the second room, and it also only works if the kids classes are already going. The most I can lay out is $9,500.",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "schedule-1",
+   "kind": "schedule",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Only got the one oven so it's one thing at a time. Sourdough takes 5 hours, croissants 3, rye 4 and the wedding cake 2. Croissants have to be done before the wedding cake cause they share a rack. We run an 8 hour shift. What order gets me the lowest average finish time?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "schedule-2",
+   "kind": "schedule",
+   "outcome": "asked",
+   "origin": "template:repo-guardian",
+   "seconds": 0.0,
+   "words": "need a run order for the cnc mill tmrw. brackets 6 hrs, housings 9 hrs, gears 4 hrs, pins 1 hr. shifts are 10 hours. no rules about what goes first, i just want all the finish times added together to be as small as they can be",
+   "question": "Which Kernel boundary package commit (40 hex) and version must every organ pin? Use `greg mission new repo-guardian --pin ... --version ...` once known."
+  },
+  {
+   "id": "schedule-3",
+   "kind": "schedule",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Hi! Print shop here, single press, eight-hour shifts. Menus: 2 hours. Banners: 7. Yearbooks: 8. Business cards: 1. The business cards can't start until the menus are finished, and the yearbooks have to run ahead of the banners. If you add up the time each job gets done, I want that total as low as possible. What's the order?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "schedule-4",
+   "kind": "schedule",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "On average I want people's stuff finished as early as possible. One embroidery machine, twelve hour shift. We have caps (three hours), jackets (eleven hours), polos (six), tote bags (two) and aprons (five). Jackets go before caps, same customer and hes picky. Whats the best sequence",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "schedule-5",
+   "kind": "schedule",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "kiln's finally fixed!! so backed up. the glaze test is 3 hours and has to come out before I do the dinner plates (6 hours) and before the mugs (5 hours). vases are 4 hours and can go whenever. one load at a time, 7 hour shift. how should i line them up so the sum of all the finishing times is smallest",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "schedule-6",
+   "kind": "schedule",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Put my laser cutter jobs in order so the average completion time is as short as we can get it: acrylic signs 4h, leather tags 2h, wood coasters 3h, trophy plates 6h. Leather tags only after the wood coasters, and the wood coasters only after the trophy plates. Nine hour shift, one machine.",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "brief-1",
+   "kind": "brief",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Give me a quick rundown of where the storefront and billing repos are at, they're both in {SRC}. Don't change anything.",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "brief-2",
+   "kind": "brief",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "whats going on in {SRC}/billing these days? just look, dont touch",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "brief-3",
+   "kind": "brief",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Got a call w/ the developer at 2 and I don't want to sound clueless. Status of the online shop code please, {SRC}/storefront, read only",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "brief-4",
+   "kind": "brief",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Been in Portugal two weeks, phone off, it was glorious. Now catch me up on both codebases, {SRC}/storefront and {SRC}/billing. What's the current state of each? I only want to read about it, no fixing things.",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "brief-5",
+   "kind": "brief",
+   "outcome": "right",
+   "origin": "template:engineering-brief",
+   "seconds": 0.0,
+   "words": "morning brief on the billing repository at {SRC}/billing, thats the only one i care about today"
+  },
+  {
+   "id": "brief-6",
+   "kind": "brief",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Is there any unfinished work lying around in {SRC}/storefront, and what changed lately? A summary is all I'm after, leave the code alone.",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-1",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "the vendor read me the sha256 over the phone but I only caught the first eight characters, 9f3ac21b. does {SRC}/installer.bin match?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-2",
+   "kind": "ask",
+   "outcome": "asked",
+   "origin": "template:verify-download",
+   "seconds": 0.0,
+   "words": "Someone at the software company sent me this sha256: {SHA}. Does my download match it?",
+   "question": "Which file? Give its full path, e.g. ~/src/downloads/tool.tar.gz"
+  },
+  {
+   "id": "ask-3",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Write a short text to my customer Priya explaining what a checksum is and why we post a SHA-256 next to our download link",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-4",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "is {SRC}/essay.txt within the word limit? its for the rotary club scholarship",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-5",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "The magazine's email says max 600 words but their submission form says 450. Is {SRC}/draft.txt ok length wise?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-6",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Draft an email to the editor at Valley Living asking if they can bump my word limit from 800 up to 1,000, be nice about it, she's doing me a favor already",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-7",
+   "kind": "ask",
+   "outcome": "asked",
+   "origin": "template:workspace-note",
+   "seconds": 0.0,
+   "words": "does {SRC}/lease.txt have that clause Marguerite mentioned, the one about the roof? she gave me the exact wording to look for but I left the sticky note at home",
+   "question": "Put the exact note text in quotes."
+  },
+  {
+   "id": "ask-8",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Landlord says he sorted out the \"personal guarantee\" thing in the new version, {SRC}/lease.txt. Can you make sure its how it should be?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-9",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "what does \"hold harmless\" actually mean in normal english? its all over my lease and my insurance policy and i nod along like i know",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-10",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Shortest way from the Bakery to the Hotel? Bakery to Main Street is 4 minutes, Main Street to the Hotel is 6, Bakery to the Tunnel is 3 and then Tunnel to the Hotel is, uh, I forget, not long. All one way in the direction I said.",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-11",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "most crates per hour we can move from the Dock to the Truck Bay? Dock to Cold Room 9, Cold Room to Truck Bay 12, Dock to Packing 7, Packing to Truck Bay 8, everything goes one way toward the Truck Bay. my foreman Luis says Dock to Cold Room is really 15 though, no idea which of us is right",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-12",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "how do I network better at the hospitality trade show next week? I want the shortest route to getting in front of hotel buyers",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-13",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "I've got 200 lbs of flour and 2,400 minutes of labor this week. Loaves take 2 lbs and 15 minutes each, pizzas take 1 lb and 10 minutes. How many of each should i make?",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-14",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "birdhouses make me $25 each and planters $18, and I've got 60 hours before the craft fair. Planters take 3 hours apiece. birdhouses, honestly never timed one. whats the mix that makes the most profit",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-15",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Help me write a business plan for the bank. They want to see how we'll get to a profit by year two and what our costs look like, maybe 5 pages",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-16",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Should I do the wine club? It'd bring in $15,000 but we need the liquor license first and I have no clue what that runs. There's also the tasting room, brings in $9,000, needs the license as well plus a $3,000 bar. No limit on spending, I just want to come out ahead.",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-17",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "cold brew line brings in 8,000, merch brings in 2,000, the canning machine costs 5,000 and the screen printer costs 1,200. some of these need others in place first. which ones do I go for",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-18",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Can you put together a portfolio page for my website? Best kitchen remodel projects up top, then what a client needs to have ready first before we start",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-19",
+   "kind": "ask",
+   "outcome": "asked",
+   "origin": "template:workspace-note",
+   "seconds": 0.0,
+   "words": "One lathe, 8 hour shift, trying to keep the average finish time as low as possible. Bowls 3 hours, table legs 5, candlesticks 2. One of the bowls and the table legs has to go before the other because of the jig, but I can't remember which way round it is.",
+   "question": "Put the exact note text in quotes."
+  },
+  {
+   "id": "ask-20",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "spray booth order for thursday please, one job at a time, 10 hr shift, smallest total of finish times. doors 4 hours, trim 2 hours, cabinets 6 hours. doors have to be done before the trim, trim before the cabinets, and the cabinets have to be done before the doors",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-21",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Schedule an hour with Hank and the accountant Thursday at 2, it has to be before the new machine gets delivered at 4",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-22",
+   "kind": "ask",
+   "outcome": "misread",
+   "origin": "template:engineering-brief",
+   "seconds": 0.0,
+   "words": "Brief thank you note to Carol for covering my Saturday, and say the storefront looked fantastic when I got back",
+   "took_it_to_mean": "a current, source-bound engineering brief is waiting in the delivery folder",
+   "expected": {
+    "ask": "Brief here means short and storefront means the physical shop; the person wants a thank-you note written, not a status summary of a code repository."
+   }
+  },
+  {
+   "id": "ask-23",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "can i get a status update on the repo? you know, the one Tariq's been working on",
+   "why": "no template matches and no model route is configured"
+  },
+  {
+   "id": "ask-24",
+   "kind": "ask",
+   "outcome": "no_route",
+   "origin": "planner",
+   "seconds": 0.0,
+   "words": "Look over {SRC}/billing, tell me where it's at, then finish off whatever Jen left half done and push it live tonight",
+   "why": "no template matches and no model route is configured"
+  }
+ ],
+ "by_kind": {
+  "verify_download": {
+   "right": 5,
+   "asked": 1
+  },
+  "word_limit": {
+   "right": 1,
+   "no_route": 3,
+   "misread": 2
+  },
+  "file_search": {
+   "no_route": 5,
+   "right": 1
+  },
+  "network": {
+   "no_route": 6
+  },
+  "plan": {
+   "no_route": 6
+  },
+  "portfolio": {
+   "no_route": 4,
+   "asked": 2
+  },
+  "schedule": {
+   "no_route": 5,
+   "asked": 1
+  },
+  "brief": {
+   "no_route": 5,
+   "right": 1
+  },
+  "ask": {
+   "no_route": 20,
+   "asked": 3,
+   "misread": 1
+  }
+ },
+ "total": {
+  "right": 8,
+  "asked": 7,
+  "no_route": 54,
+  "misread": 3
+ }
+}

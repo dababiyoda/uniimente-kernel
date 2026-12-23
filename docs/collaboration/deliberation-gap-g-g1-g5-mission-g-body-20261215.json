@@ -1,0 +1,254 @@
+{
+ "decision_id": "GAP-G-G1-G5-MISSION-G-BODY-20261215",
+ "title": "Mission G runs through a real greg run Body, with founder-approved synthetic settlement and #37 standing-exclusion learning",
+ "problem": "Mission G gaps G1 and G5: no founder-signed mission drove intake, eligibility, routing, fulfillment, proof, QC, settlement and learning through a real Body process; settlement (a financial consequence) could not be reached from the Body; routing and learning were never exercised inside the Body. Running such a mission also exposed a crash: a mission with several strategies advancing one check stopped the Body with 'fact identity greg.routing.outcome reused with different content'.",
+ "founder_intent_refs": [
+  "acceptance/missions.json Mission G gaps G1 and G5 (gap and next fields)",
+  "docs/intent/INTENT-20261001-FULL-MACHINE-COMPLETION.json",
+  "Lane brief lane 8: synthetic or sandbox only, no real money, no Stripe, no external contact"
+ ],
+ "baseline": "6cc647ac8f8162ec55dd30ec8087128ed5891594: #37 marketplace and #38 payments run only in the sandbox; marketplace.settle and Rail.charge cannot be reached from the Body; no market sensor; the routing outcome recorder re-records a blamed strategy with new failure wording and crashes the Body",
+ "alternatives": [
+  {
+   "name": "Gate-executed market.settle capability bound to the approved dispatch (selected)",
+   "description": "A financial capability whose adapter charges the loopback emulator rail only for an independently verified #37 match at its approved price, and only when the Gate holds exactly one unreceipted grant_dispatch for this action, founder-approved, whose effect digest matches the payload; read-only market.view and market.settlement sensors check every step.",
+   "advantages": [
+    "One Gate governs the charge; no second ledger or authority",
+    "Financial class keeps requires_human, so the founder's DECISION approve is the only way to settle"
+   ],
+   "disadvantages": [
+    "A new module, greg/market_settlement.py"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Settle through foundry.apply with a new APPLY_OP",
+   "description": "Expose marketplace.settle as an APPLY_OP run by the foundry worker.",
+   "advantages": [
+    "No new capability"
+   ],
+   "disadvantages": [
+    "foundry.apply is internal_write; a financial effect would ride under a lower consequence class"
+   ],
+   "revival_evidence": "A foundry worker that carries the action's consequence class"
+  },
+  {
+   "name": "Gate-executed #49 CompanyLoop cycle (G5 alternative)",
+   "description": "Expose a #49 cycle and assert the next plan equals plan_from_memory.",
+   "advantages": [
+    "Covers #49's own learning"
+   ],
+   "disadvantages": [
+    "Not needed for G5's first alternative; adds a second business engine to the Body path in one change"
+   ],
+   "revival_evidence": "A founder or integrator asks for #49 on the Body path"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Mission G stays sandbox-only; settlement stays unreachable from the Body; any multi-strategy mission still crashes the Body.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "G1 and G5 open; a real Body defect stays"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The G1 next field is the acceptance list: founder ask before money, settlement only after approve, refuted match never charged, refuted supplier excluded later, synthetic labels, books tampering refutes.",
+   "material_concerns": [
+    "Nothing above BODY_VERIFIED is claimed; the money is an emulator on loopback with a test key"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_mission_g_business_loop.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "The Rail gets a dispatch mode instead of a second Gate; the claim is read from the mission's own canonical ledger. missions.py and appraisal.py only learn the market.* prefix and the routing-once fix.",
+   "material_concerns": [
+    "appraisal.py's journal prefix line is also edited by open PRs #305 and #314: a textual conflict to resolve at integration"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/market_settlement.py",
+    "foundry/systems/payments.py",
+    "foundry/systems/kernel_stack.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: charging with no claim, two claims, a different effect, a dispatch not founder-approved, an already receipted dispatch, a mismatched case or amount, a gate and a dispatch together, a non-loopback base, an unverified or refuted match, a price other than the award.",
+   "material_concerns": [
+    "Each refusal has a unit test"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_market_settlement.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "The routing outcome fix is a defect any multi-strategy mission hits; a regression test reproduces the crash on the base.",
+   "material_concerns": [
+    "Existing routing outcomes keep their identity; only a repeat for the same action and receipt is skipped"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_routing_outcome_once.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Every settlement result says synthetic and livemode False; the emulator refuses sk_live keys and the base must be 127.0.0.1.",
+   "material_concerns": [
+    "Real Stripe test mode and live money remain G7, blocked on founder credentials"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_market_settlement.py"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A founder-signed mission runs Mission G end to end in a real greg run process",
+   "finding": "Founder ask recorded and no money moved before approve; after approve one settlement; appraisal VERIFIED; refuted match uncharged; refuted supplier excluded below the buyer's minimum; editing the rail books refutes the appraisal",
+   "reference": "tests/integration/test_mission_g_business_loop.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "A mission with several strategies advancing one check no longer crashes the Body",
+   "finding": "EventError on the base; VERIFIED with one routing outcome per action after the fix",
+   "reference": "tests/unit/test_greg_routing_outcome_once.py",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Mission G is commercially verified",
+   "finding": "No: emulator money, fixture customers, test keys; G6 and G7 remain open",
+   "reference": "acceptance/missions.json Mission G gaps G6, G7",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "The Body can run a labelled synthetic business loop to a settled, reconciled, appraised case, with the founder deciding the money.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Settlement is reachable from the Body only through the founder's approval",
+    "amplified_value": "The same path serves G7 once a founder test key is authorized"
+   },
+   {
+    "id": "A2",
+    "statement": "Learning shows up as a later exclusion on the Body path",
+    "amplified_value": "Reputation from verified outcomes changes routing"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Edits to hot files greg/missions.py and greg/appraisal.py",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "Kept to the prefix tuple, REOBSERVABLE and the routing-once guard; named in the PR"
+   },
+   {
+    "id": "D2",
+    "statement": "The integration test is slow (many foundry worker calls)",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "In-process read-only market.view sensors instead of foundry.query"
+   }
+  ],
+  "selected_design": "market.settle (financial, requires_human) + market.view/market.settlement sensors + Rail dispatch mode + ClaimedDispatch + routing-once guard",
+  "comparisons": {
+   "baseline": "Sandbox-only marketplace and rail",
+   "do_nothing": "G1, G5 open; multi-strategy missions crash",
+   "simplest_viable_alternative": "foundry.apply APPLY_OP for settle",
+   "strongest_competing_architecture": "#49 CompanyLoop on the Body path",
+   "reversible_experiment": "Revert removes the capabilities; nothing else reads them"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Settle via foundry.apply",
+    "rejection_reason": "Financial effect under internal_write",
+    "revival_evidence": "Class-carrying foundry worker"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for double charges, charges outside the approved scope, settlement of unverified work and authority taken from a lookalike grant.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A rail with its own gate plus a dispatch could be governed twice",
+    "strengthening_response": "Rail.charge refuses a gate or grant together with a dispatch"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "A market read against a store written outside foundry.apply",
+    "strengthening_response": "The store fingerprint must be one the mission's ledger receipted"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "#49 CompanyLoop still has no APPLY_OPS",
+    "mitigation": "Recorded in G5 closed_by as not built; first alternative used",
+    "owner": "a later Mission G lane",
+    "review_trigger": "A request for #49 on the Body path"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the integration owner",
+    "rationale": "Small, declared edits",
+    "review_trigger": "Composition with #305 and #314"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "owner": "this session",
+    "rationale": "Sensors run in process",
+    "review_trigger": "CI time budget"
+   }
+  ],
+  "final_design": "A founder-signed mission drives #37 through foundry.apply, checks each step with market.view, and settles the verified award through market.settle only after the founder's DECISION; market.settlement re-reads the rail and processor for the reconciled check.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: new capabilities and an optional dispatch argument; existing Rail callers unchanged.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commits"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A charge without a founder-approved dispatch",
+  "A charge for a match not independently verified",
+  "Any livemode or non-loopback charge"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the integration owner, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "Founder authorization of a Stripe test key (G7)"
+}

@@ -621,6 +621,7 @@
     "greg/revocation.py",
     "greg/routing.py",
     "greg/service.py",
+    "greg/setup_journey.py",
     "greg/sop.py",
     "greg/teams.py",
     "greg/templates.py",

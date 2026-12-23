@@ -1,7 +1,7 @@
 # Model-gated evaluations (acceptance B.G1 and B.G7)
 
-Status 2026-12-23: **pre-registered and frozen, NOT RUN.** No model was reachable where they were built, so there is
-no result here, and neither gap is closed.
+Status 2026-12-23: **pre-registered and frozen, NOT RUN.** This commit fixes the rules before any run; there is no
+result here yet, and neither gap is closed.
 
 | Evaluation | Question | Pre-registration | Still needed |
 |---|---|---|---|

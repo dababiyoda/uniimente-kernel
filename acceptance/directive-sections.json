@@ -611,7 +611,7 @@
       "mission:L.L3"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -668,7 +668,7 @@
       "mission:L.L3"
      ],
      "required_tier": "FOUNDER_ACCEPTED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "FOUNDER_ONLY",
@@ -2301,7 +2301,7 @@
       "mission:L.L3"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -3141,7 +3141,7 @@
       "mission:L.L1"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -3169,7 +3169,7 @@
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "SANDBOX_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -3825,7 +3825,7 @@
       "mission:B.B5"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -3996,19 +3996,15 @@
      "ask": "A black-start core inventories obligations and shuts down safely when GREG's runtime cannot start",
      "excerpt": "* recoverable state.",
      "owner_paths": [
-      "greg/black_start.py"
+      "greg/recovery.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_black_start.py::test_the_core_lists_what_is_still_owed_and_an_unknown_outcome_first",
-      "tests/integration/test_greg_recovery_scenarios_process.py::test_black_start_environment"
-     ],
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "tests_tier": "SANDBOX_VERIFIED",
+     "tier": "INTENDED",
+     "coverage": "gap",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The inventory is built (greg/black_start.py). The safe shutdown is not: with a ledger that does not verify, `greg run` exits 1 even when a STOP file is present, so a supervisor restarts it for ever (#535 fixes it)",
+      "reason": "No read-only recovery core (H.G13)",
       "unit": "S47-B"
      }
     },
@@ -5660,7 +5656,7 @@
       "mission:L.L3"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",

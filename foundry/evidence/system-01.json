@@ -6,7 +6,7 @@
   "compiled_workflow_ran": "completed",
   "deterministic": true,
   "hashes": {
-   "business.yaml": "sha256:6ccd6b57b13ace71",
+   "business.yaml": "sha256:db599f0f7454d4a4",
    "charter.yaml": "sha256:5894882e0f76e615",
    "experiment.yaml": "sha256:b484e4058107423b",
    "policy.yaml": "sha256:76642c30c5bb3aa6",
@@ -43,6 +43,6 @@
   },
   "workflow_verified": true
  },
- "result_sha256": "sha256:61693c9365bacc570347993146f74660bdf64d71abef4ebb0719e5ac3dbe7c9c",
+ "result_sha256": "sha256:e29e0b3e803e7b7559f88cf2edd58bdad623b61259c93db61aec798a71145dfa",
  "system": 1
 }

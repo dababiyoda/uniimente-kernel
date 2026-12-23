@@ -1,0 +1,356 @@
+{
+ "decision_id": "CONTENT-DERIVATIVES-20261223",
+ "title": "greg content: formats derived from one approved item, an owned page with search metadata, and citations counted in recorded answers",
+ "problem": "Section 43 asks for scripts, newsletters, localization, repurposing, SEO and GEO. The tree had a post route, a media engine without a script, a page server without search metadata, no consent or unsubscribe rule, and no way to count citations of an owned page. The risk in any derived format is a claim that loses its citation or its hedge on the way.",
+ "founder_intent_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md, section 43 (items 12, 15, 18, 22, 23, 24)",
+  "docs/intent/INTENT-0030-effect-not-metaphor.md"
+ ],
+ "baseline": "4227a8ac: DALEOBANKS posts, media_engine video from free lines, webserver pages without description, canonical link or sitemap",
+ "alternatives": [
+  {
+   "name": "A template per format, each with its own worker prompt",
+   "description": "Extend greg/templates.py so a worker writes each format and an appraiser reads it.",
+   "advantages": [
+    "Fluent text"
+   ],
+   "disadvantages": [
+    "A model call per format",
+    "Each format can lose a hedge in its own way"
+   ],
+   "revival_evidence": "Supplied wording is too slow to write by hand"
+  },
+  {
+   "name": "foundry.apply operations in a new Foundry system",
+   "description": "Register the derivatives as a Foundry alternate and reach them from missions.",
+   "advantages": [
+    "A mission can sign them"
+   ],
+   "disadvantages": [
+    "The worker cannot start ffmpeg",
+    "The approval lives on the body's ledger, which the worker does not read"
+   ],
+   "revival_evidence": "A mission that needs a derivative as an action"
+  },
+  {
+   "name": "An approval file beside the item",
+   "description": "The caller supplies a JSON approval with a digest.",
+   "advantages": [
+    "Simple"
+   ],
+   "disadvantages": [
+    "Anyone can write one"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "One module and one read-only command (selected)",
+   "description": "greg/derivatives.py reads the approval from the ledger, derives each format, and calls the existing media engine and owned site.",
+   "advantages": [
+    "One rule for what must survive",
+    "No new authority, ledger or gate"
+   ],
+   "disadvantages": [
+    "An item must first go through a publish request",
+    "Word lists are strict and small"
+   ],
+   "revival_evidence": "Selected"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The six lines stay unbuilt; formats are written by hand without a check.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "An uncited or unhedged claim can enter a script, issue or translation unseen"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Each line's named test exists and refuses the named fault.",
+   "material_concerns": [
+    "Ranking and index state cannot be read without the network, so line 23 is built only up to the served page"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_derivatives.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "The media engine, the owned site, the ledger reader and the Mind's distortion check are reused; the new module holds only the rules between them.",
+   "material_concerns": [
+    "The renderer gains a scene path; its existing path must not change"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "foundry/systems/media_engine.py",
+    "foundry/systems/webserver.py",
+    "greg/cognition/evidence.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "A forged receipt, an edited item, a look-alike domain and a glossary that renames a hedge are refused.",
+   "material_concerns": [
+    "Word lists do not see meaning: a false sentence with the right markers passes"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "scripts/ci/check_content_derivatives_mutants.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "One command, plain files in, JSON out; a result never replaces a file.",
+   "material_concerns": [
+    "Consent records are a supplied file; keeping it complete is the operator's work"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/cli.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "An unsubscribe always wins and one unreadable record stops the list.",
+   "material_concerns": [
+    "A recipient list holds personal addresses: it is written readable by its owner only"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_derivatives.py"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Only an item GREG read before the founder was asked, whose publish request he signed, is approved",
+   "finding": "A real body with a signed mission and DECISION approves; an edited byte, a declined request, a receipt with no decision behind it, another submitted text, a broken organ chain and a corrected mission are refused. The founder signs the draft's path, not its bytes; the last daleobanks.verify reading before the ask must name the digest",
+   "reference": "tests/unit/test_greg_derivatives.py::test_an_item_is_approved_by_the_founders_decision_on_exactly_its_bytes",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The media engine renders the script",
+   "finding": "A real H.264 file; each scene's claim and sources are drawn for that scene's whole length",
+   "reference": "tests/unit/test_greg_derivatives.py::test_the_media_engine_renders_the_script_scene_by_scene",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A dropped hedge is refused",
+   "finding": "Dropped may, about, citation, name, negation, figure, scale or month is refused, each by name",
+   "reference": "tests/unit/test_greg_derivatives.py::test_wording_that_changes_a_claim_is_refused",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "An unsubscribed address is never in an issue",
+   "finding": "In either record order, at the same instant, by any capitals or spaces in the address or the list's name, from all lists, and dated later than now",
+   "reference": "tests/unit/test_greg_derivatives.py::test_an_unsubscribed_address_is_never_in_an_issue",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A supplied translation must keep what can be checked",
+   "finding": "Ten single losses in Spanish are refused; French, German and Portuguese scales and markers are read; a hedge said twice must stay twice",
+   "reference": "tests/unit/test_greg_derivatives.py::test_a_translation_that_loses_something_is_refused",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The served page has title, description, canonical link and a sitemap entry",
+   "finding": "Read over loopback HTTP; text is escaped; a customer's portal page is not listed",
+   "reference": "tests/unit/test_greg_derivatives.py::test_the_served_page_has_its_metadata_and_is_in_the_sitemap",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Citations are counted with denominators and dates",
+   "finding": "Two of three answers; eleven look-alike or other addresses count zero; no answers gives no rate",
+   "reference": "tests/unit/test_greg_derivatives.py::test_citations_of_an_owned_page_are_counted_over_dated_answers",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A draft swapped after the ask is not approved",
+   "finding": "A real body: the file changed between the ask and the decision, or never read by daleobanks.verify, is refused",
+   "reference": "tests/unit/test_greg_derivatives.py::test_a_draft_that_was_not_read_with_these_bytes_before_the_ask_is_not_approved",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Each guard is needed",
+   "finding": "83 of 83 one-guard mutants fail a test; twelve were added by the review",
+   "reference": "scripts/ci/check_content_derivatives_mutants.py",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Surviving markers do not show equal meaning",
+   "finding": "The checks compare words; a sentence with the right markers and a wrong verb passes. Every translation says semantic_proof false and names the words it did not check",
+   "reference": "greg/derivatives.py TRANSLATION_LIMITS",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "No live organ took part",
+   "finding": "DALEOBANKS is replaced in-process in these tests; no real founder approval exists",
+   "reference": "tests/unit/test_greg_derivatives.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "An independent review reached both kill criteria",
+   "finding": "On 95ac7e87 a hedge said twice could be dropped once, at least, can and half could be dropped or changed, 3 months could become 3 years, and an unsubscribe recorded for Weekly did not stop the list weekly. Fixed in the second commit",
+   "reference": "tests/unit/test_greg_derivatives.py::test_every_hedge_bound_and_unit_is_counted_not_only_seen_once",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The first commit said the founder signed the item's exact bytes",
+   "finding": "He signs a path. On 95ac7e87 a text put at that path after he was asked was approved. Fixed in the second commit; an item published by a mission without a daleobanks.verify check is now refused",
+   "reference": "tests/unit/test_greg_derivatives.py::test_a_draft_that_was_not_read_with_these_bytes_before_the_ask_is_not_approved",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Two figures or names that change places, a negation that moves, and added words pass",
+   "finding": "Counts cannot see position: 12% in 2024 and 30% in 2025 may be exchanged. The result lists each changed line beside the approved one for a reader",
+   "reference": "tests/unit/test_greg_derivatives.py::test_a_reworded_line_is_listed_beside_the_approved_one",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A script video covers only what Pillow's default font draws",
+   "finding": "It lacks many characters, the euro sign and accented Latin letters among them; the first commit drew empty boxes, the second refuses",
+   "reference": "tests/unit/test_greg_derivatives.py::test_the_renderer_refuses_a_script_it_would_cut",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "One approved item becomes several formats without losing a citation or a hedge, and without anyone being contacted.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "One digest covers claims, hedges and sources",
+    "amplified_value": "Every format is checked against the same approved bytes"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Strict word lists refuse some honest rewordings",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "The refusal names the word; the approved wording always passes"
+   },
+   {
+    "id": "D2",
+    "statement": "A translation can be fluent and wrong",
+    "severity": "high",
+    "response_type": "evidence",
+    "redesigned_response": "The result says it is not semantic proof and asks for a bilingual reader"
+   }
+  ],
+  "selected_design": "greg/derivatives.py over founder_facts, corrections, media_engine scenes and webserver pages",
+  "comparisons": {
+   "baseline": "Posts only",
+   "do_nothing": "Formats written by hand, unchecked",
+   "simplest_viable_alternative": "An approval file beside the item",
+   "strongest_competing_architecture": "A model-written template per format",
+   "reversible_experiment": "Nothing calls the command unless the operator does; revert removes it"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "An approval file beside the item",
+    "rejection_reason": "It would be an approval nobody signed",
+    "revival_evidence": "None"
+   },
+   {
+    "name": "foundry.apply operations",
+    "rejection_reason": "The worker can read neither the ledger nor start the renderer",
+    "revival_evidence": "A mission that needs a derivative as an action"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for forged approval, stale approval, text cut at the frame edge, a month that hides a hedge, lost scale words, and wrong recipients.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "The month of May could stand in for the hedge may",
+    "strengthening_response": "May beside a preposition or a number is read as the month and never as the hedge"
+   },
+   {
+    "id": "W2",
+    "category": "other",
+    "statement": "The renderer drew long lines past the edge, so a citation could vanish on screen",
+    "strengthening_response": "The engine measures each scene line and refuses what it would cut"
+   },
+   {
+    "id": "W3",
+    "category": "gaming",
+    "statement": "A glossary entry could rename a hedge or a month",
+    "strengthening_response": "An entry must be a capitalised name without figures, hedges, negations, scales or months"
+   },
+   {
+    "id": "W4",
+    "category": "gaming",
+    "statement": "Markers were compared as sets, so one hedge stood for every other of its kind",
+    "strengthening_response": "Every hedge, limit, bound and unit is counted, in wording and in translation"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "The approval signs the draft's path, and the ask does not show its text",
+    "mitigation": "The verify reading before the ask and the organ's record of what was sent must both name the item's digest; the scope rule itself is unchanged",
+    "owner": "the integrator",
+    "review_trigger": "A publish scope that binds the draft's digest"
+   },
+   {
+    "risk": "The title is not a cited claim",
+    "mitigation": "It is under the approved digest and is never reworded except by a checked translation",
+    "owner": "the integrator",
+    "review_trigger": "A title that states a figure"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the integrator",
+    "rationale": "A false refusal costs a rewrite; a false pass costs a claim",
+    "review_trigger": "An honest wording refused in real use"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "the integrator",
+    "rationale": "No local check shows equal meaning; a person must read it",
+    "review_trigger": "The first published translation"
+   }
+  ],
+  "final_design": "greg content approved|script|thread|page|newsletter|translation|citations, read-only on the body; each result is an unpublished draft that needs its own approval.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: a new command. Existing video briefs and pages are unchanged; a site gains a sitemap only when a page with a canonical address is stored.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; no stored format depends on it"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A derivative published with a claim whose citation or hedge was lost",
+  "An unsubscribed address in an issue"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "The first item with a real founder approval, or the first translation read by a bilingual person"
+}

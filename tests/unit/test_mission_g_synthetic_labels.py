@@ -27,6 +27,7 @@ from loom.ratify import Ratifier
 from policy.consequence_gate import ConsequenceGate
 from provenance.commit_witness import WitnessSigner
 from provenance.ledger import EvidenceLedger
+from tests.greg_fixtures import market_evidence
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EV = ["sha256:" + "e" * 64]
@@ -56,7 +57,8 @@ def loop():
     genome = BusinessGenome(
         name="n", problem="p", buyer="b", offer="o", price_usd=500.0, distribution="d", conversion="c", fulfillment="f",
         retention="r", marginal_cost_usd=120.0, demand_evidence_refs=EV, required_capabilities=[("workflow.audit", "1.0.0")],
-        required_workflows=[], legal_restrictions=["l"], regenerative_effect="e", kill_condition="k", falsification_test="t")
+        required_workflows=[], legal_restrictions=["l"], regenerative_effect="e", kill_condition="k", falsification_test="t",
+        market=market_evidence())
     return CommercialLoop(compiler.compile(genome), gate=gate, ledger=ledger), actor, ledger
 
 

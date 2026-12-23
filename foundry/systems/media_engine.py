@@ -92,7 +92,8 @@ class Engine:
         self.versions = engine_versions()
 
     # -- renderers -------------------------------------------------------------------------------
-    def _frame(self, title: str, lines: list[str], size: tuple[int, int], *, progress: float = 1.0):
+    def _frame(self, title: str, lines: list[str], size: tuple[int, int], *, progress: float = 1.0,
+               reveal: bool = True):
         from PIL import Image, ImageDraw, ImageFont
         pal = self.canon["palette"]
         w, h = size
@@ -101,7 +102,7 @@ class Engine:
         font = ImageFont.load_default()
         d.rectangle([0, 0, w - 1, max(2, h // 24)], fill=_rgb(pal["accent"]))                  # canon mark bar
         d.text((w // 20, h // 10), f"{self.canon['mark']} · {title}", fill=_rgb(pal["fg"]), font=font)
-        shown = lines[: max(0, int(round(progress * len(lines))))]
+        shown = lines[: max(0, int(round(progress * len(lines))))] if reveal else lines
         for i, line in enumerate(shown):
             d.text((w // 20, h // 10 + (i + 2) * max(12, h // 14)), line, fill=_rgb(pal["fg"]), font=font)
         d.rectangle([w // 20, h - h // 8, w // 20 + int((w - w // 10) * progress), h - h // 8 + 3], fill=_rgb(pal["accent"]))
@@ -133,13 +134,48 @@ class Engine:
             wf.writeframes(bytes(frames))
         return buf.getvalue()
 
+    def _scene_frames(self, brief: dict, size: tuple[int, int], fps: int) -> tuple[float, list]:
+        """Length and frames of a scripted video: one screen of lines per scene, shown whole. Text the frame would cut
+        off is refused, so a citation or a hedge cannot vanish at the edge."""
+        from PIL import ImageFont
+        font, (w, h), scenes = ImageFont.load_default(), size, brief["scenes"]
+        room = (h - h // 8 - h // 10) // max(12, h // 14) - 2
+        if not isinstance(scenes, list) or not 1 <= len(scenes) <= 64:
+            raise MediaError("a scripted video has 1 to 64 scenes")
+        def drawn(text: str) -> bool:      # a character the font lacks comes out as one and the same empty box
+            missing = bytes(font.getmask("\uffff"))
+            return all(ch.isspace() or bytes(font.getmask(ch)) != missing for ch in set(text))
+        for n, scene in enumerate(scenes, 1):
+            seconds, lines = scene.get("seconds"), scene.get("lines")
+            if type(seconds) not in (int, float) or not 0 < seconds <= 120 or not lines:
+                raise MediaError(f"scene {n} needs lines and 0 to 120 seconds")
+            if len(lines) > room or any(font.getlength(line) > w - w // 10 for line in lines):
+                raise MediaError(f"scene {n} does not fit the frame")
+            if not drawn("".join(lines)):
+                raise MediaError(f"scene {n} has a character the frame's font cannot draw; write it another way, such as "
+                                 "EUR for a euro sign")
+        if font.getlength(f"{self.canon['mark']} · {brief['title']}") > w - w // 10:
+            raise MediaError("the title does not fit the frame")
+        if not drawn(brief["title"]):
+            raise MediaError("the title has a character the frame's font cannot draw")
+        total = sum(s["seconds"] for s in scenes)
+        if total > 180:
+            raise MediaError("a scripted video runs at most 180 seconds")
+        frames = [s["lines"] for s in scenes for _ in range(int(round(fps * s["seconds"])))]
+        return total, [self._frame(brief["title"], lines, size, progress=(i + 1) / len(frames), reveal=False).tobytes()
+                       for i, lines in enumerate(frames)]
+
     def render_video(self, brief: dict) -> bytes:
         size, fps, seconds = tuple(brief.get("size", (320, 180))), int(brief.get("fps", 12)), float(brief.get("seconds", 3))
         if size[0] % 2 or size[1] % 2:
             raise MediaError("video dimensions must be even for yuv420p")
-        total = int(round(fps * seconds))
-        lines = list(brief.get("lines", []))
-        raw = b"".join(self._frame(brief["title"], lines, size, progress=(i + 1) / total).tobytes() for i in range(total))
+        if "scenes" in brief:
+            seconds, frames = self._scene_frames(brief, size, fps)
+            raw = b"".join(frames)
+        else:
+            total = int(round(fps * seconds))
+            lines = list(brief.get("lines", []))
+            raw = b"".join(self._frame(brief["title"], lines, size, progress=(i + 1) / total).tobytes() for i in range(total))
         work = self.root / "work"
         work.mkdir(exist_ok=True)
         audio = work / "track.wav"

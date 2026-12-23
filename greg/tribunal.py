@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from greg import anchor, asks, compounding, sop
 from greg.journal import Journal, iso, utcnow
+from greg.presentation import FOUNDER_FACING_NAME as NAME
 from provenance.ledger import sha256_json
 
 EVIDENCE_TYPES = ("founder_judgment", "objective_failure")
@@ -89,6 +90,7 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
     usage = sop.model_usage(journal)
     report = {
         "reality_status": "RETAINED_EVIDENCE_PROJECTION",
+        "reported_by": NAME,
         "window": {"after_event": previous, "events": len(events)},
         # Asked first: a quiet night means nothing unless GREG was actually running.
         "q0_was_i_present": presence.summary(journal, now=now or utcnow(), since=since, heartbeat=heartbeat),

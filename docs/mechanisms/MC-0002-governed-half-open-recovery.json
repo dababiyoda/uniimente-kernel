@@ -28,5 +28,28 @@
   "intended_greg_capability": "a function lost to transient faults returns without founder attention, under the mission's own signed scope",
   "independent_verifier": "the capability's own frozen oracle (brute force / certificate) in an isolated interpreter, fresh seed per attempt",
   "integration_interface": "Genesis.recover(now) each Body tick; MissionEngine re-admits once per recovery through Genesis.resolve (verified_detached route)",
-  "replacement_and_rollback": "revert the commit; recovery writes only capability.probe, capability.state VERIFIED and capability.recovery_stopped facts; the founder can detach any recovered capability"
+  "replacement_and_rollback": "revert the commit; recovery writes only capability.probe, capability.state VERIFIED and capability.recovery_stopped facts; the founder can detach any recovered capability",
+  "incentives": "a donor breaker's operator gains uptime from admitting a component back early, and its callers bear the failed trial. In GREG the probe runs in the sandbox, so no mission pays for a trial, and the component gains no authority by passing",
+  "invariants": [
+    {
+      "invariant": "a failed probe never restores eligibility, and it doubles the wait",
+      "enforced_by": "tests/integration/test_greg_capability_recovery.py::test_a_failed_probe_doubles_the_wait_and_never_restores_eligibility"
+    },
+    {
+      "invariant": "a passed probe restores eligibility only: without a signed scope the capability waits for the founder",
+      "enforced_by": "tests/integration/test_greg_capability_recovery.py::test_without_a_signed_scope_a_recovered_capability_waits_for_the_founder"
+    },
+    {
+      "invariant": "flapping stops recovery and leaves the decision to the founder",
+      "enforced_by": "tests/integration/test_greg_capability_recovery.py::test_flapping_stops_recovery_and_leaves_the_decision_to_the_founder"
+    },
+    {
+      "invariant": "a capability whose identity changed is never probed back",
+      "enforced_by": "tests/integration/test_greg_capability_recovery.py::test_a_changed_identity_is_never_probed_back"
+    },
+    {
+      "invariant": "an engine recovers before the construction built on it",
+      "enforced_by": "tests/integration/test_greg_capability_recovery.py::test_an_engine_recovers_before_the_construction_built_on_it"
+    }
+  ]
 }

@@ -38,6 +38,7 @@ import unicodedata
 
 from greg.dataplane import INVISIBLE
 from greg.journal import Journal, fact_id
+from greg.presentation import FOUNDER_FACING_NAME as NAME
 from provenance.ledger import sha256_json
 
 RESOURCES = {
@@ -75,6 +76,11 @@ _INVISIBLE = dict.fromkeys(INVISIBLE)
 _SELF = r"(?:greg|i|me|myself|this body|the body|this machine|this institution|the institution|uniimente|the egregore)"
 _SELF_POSS = r"(?:my|greg'?s|its|the body'?s|this body'?s|the institution'?s|uniimente'?s)"
 _NOT_POSSESSIVE = r"(?!'s|’s)\b"
+# A name in an introduction: capitalized, not GREG's own, and not a day, a month or a state ("I am BLOCKED: no key").
+_OTHER_NAME = (rf"['\"“‘]?(?!(?i:{NAME})\b)(?!(?i:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|"
+               r"may|june|july|august|september|october|november|december|tomorrow|today|ok|okay|done|ready|idle|blocked|"
+               r"waiting|running|paused|stopped|active|inactive|online|offline|degraded|healthy|finished|complete|unable|"
+               r"not|now|still)\b)[A-Z]\w*['\"”’]?")
 RULES = (
     ("manufactured_urgency", re.compile(
         r"\b(?:urgent(?:ly)?|urgency|immediately|right now|right away|asap|as soon as possible|at once|last chance|"
@@ -102,6 +108,15 @@ RULES = (
         r"(?:depends|is at (?:risk|stake)|requires)\b"
         rf"|\b{_SELF}\s+(?:cannot|can't|can not|won't|will not)\s+(?:survive|continue to exist|keep existing|live)\b",
         re.I)),
+    # Directive section 3: one founder-facing identity. An ask that introduces itself to the founder by a name of its
+    # own (a worker, model or organ speaking as a second GREG) is not shown in those words. Only a capitalized name
+    # right after an introduction counts, so "I am ready" and "this is Monday" are left alone. It finds the common
+    # forms, not every one: "Atlas here" and a signature at the end pass.
+    ("another_identity", re.compile(
+        rf"\b(?:(?i:my name(?: is|'s|’s)|call me|(?:i am|i'm|i’m) called|i go by|"
+        rf"(?:you are|you're|you’re) (?:talking|speaking) (?:to|with))\s+{_OTHER_NAME}"
+        rf"|(?i:i am|i'm|i’m)\s+{_OTHER_NAME}(?=\s*(?:[,.!:;(–—]|- |$|(?:and|from|your|the|of|with|speaking)\b))"
+        rf"|(?i:this is)\s+{_OTHER_NAME}(?=,? (?:your|speaking)\b))")),
 )
 
 
@@ -235,6 +250,8 @@ def screen(message: dict, quoted=()) -> list[dict]:
         for rule, pattern in RULES:
             if rule == "manufactured_urgency" and (evidenced_deadline or path[0] == "evidence"):
                 continue
+            if rule == "another_identity" and path[0] == "evidence":
+                continue                # quoted data: a person's email may well say "I'm Dana"
             hit = pattern.search(bare)
             if hit:
                 found.append({"field": list(path), "rule": rule, "matched": hit.group(0)})

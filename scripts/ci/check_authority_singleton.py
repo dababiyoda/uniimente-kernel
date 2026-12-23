@@ -19,6 +19,8 @@ SINGLETONS = {
     "Legal principals": ("**/legal-principals.yaml", 1, "a second legal-actor registry"),
     "Organ registry": ("**/organ-registry.yaml", 1, "a second identity registry"),
     "Agent registry": ("**/agent-registry.yaml", 1, "a second identity registry"),
+    "Event contract": ("**/event.schema.json", 1, "a second meaning of what an event is"),
+    "Evidence contract": ("**/evidence.schema.json", 1, "a second meaning of what counts as evidence"),
 }
 
 

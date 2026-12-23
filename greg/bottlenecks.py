@@ -112,7 +112,8 @@ def waits(journal: Journal, now: datetime) -> list[dict]:
         p = e.payload
         if e.type != "greg.decision.requested" or e.event_id != fact_id("decision.requested", p.get("request_id")):
             continue
-        if p.get("kind") in OWN_KINDS or not p.get("mission_id"):
+        if p.get("kind") in OWN_KINDS or not p.get("mission_id") \
+                or (p.get("evidence") or {}).get("function") == "human.follow_up":     # beside the wait, never a second one
             continue
         start = _when(p.get("created_at")) or _when(e.occurred_at)
         rid = p["request_id"]

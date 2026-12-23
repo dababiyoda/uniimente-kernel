@@ -17,6 +17,9 @@ The compiler refuses:
     (a business that loses money per sale is a donation with paperwork);
   - a genome without a kill condition or a 90-day falsification test
     (a business that cannot die cannot be trusted to live);
+  - market evidence on which no positioning stands today: a positioning
+    statement cites fresh customer evidence and at least one fresh,
+    sourced competitor record (business/market.py);
   - UNIIMENTE as legal operator.
 
 Do not build software before the workflow and demand are proven: the
@@ -27,8 +30,9 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 
+from business.market import assess_market
 from provenance.commit_witness import sha256_obj
 
 FALSIFICATION_WINDOW_DAYS = 90
@@ -64,12 +68,17 @@ class BusinessGenome:
     falsification_test: str
     legal_operator: str = "alfonso_lopez"
     authored_by: str = "machine"
+    market: dict | None = None      # competitors, customer_evidence and positioning (business/market.py)
 
     @property
     def title(self) -> str:
         return f"business:{self.name}"
 
-    def validate(self) -> list[str]:
+    def positioning_problem(self, today: date | None = None) -> str | None:
+        """Why no positioning stands today, or None. Evidence ages, so a compiled genome is asked again on use."""
+        return assess_market(self.market, today=today or _now().date())["positioning_refused"]
+
+    def validate(self, today: date | None = None) -> list[str]:
         problems = []
         for f in ("name", "problem", "buyer", "offer", "distribution",
                   "conversion", "fulfillment", "retention", "regenerative_effect",
@@ -84,6 +93,9 @@ class BusinessGenome:
             problems.append(f"price ${self.price_usd} does not cover marginal cost ${self.marginal_cost_usd}: a donation with paperwork")
         if not self.demand_evidence_refs:
             problems.append("no demand evidence: do not build software before the workflow and demand are proven")
+        unpositioned = self.positioning_problem(today)
+        if unpositioned:
+            problems.append(f"no positioning stands: {unpositioned}")
         if not self.required_capabilities:
             problems.append("genome must declare its required capabilities")
         if not self.legal_restrictions:
@@ -105,6 +117,7 @@ class BusinessGenome:
             "regenerative_effect": self.regenerative_effect,
             "kill_condition": self.kill_condition,
             "falsification_test": self.falsification_test,
+            "market": self.market,
             "legal_operator": self.legal_operator})
 
 

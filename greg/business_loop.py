@@ -141,7 +141,17 @@ def _undecided(path: Path, why: str, **extra) -> dict:
     return {"path": str(path), "state": UNDECIDED, "net": None, "why": why, **extra}
 
 
-def after_life(params: dict) -> dict:
+def carries(reference: str, others=()):
+    """Whether a posting's text belongs to ``reference``: it carries it as a whole token, and carries none of the
+    ``others`` that merely extend it (CASE-A and CASE-A-2). The one rule books and venture figures both read by."""
+    def token(ref):
+        return re.compile(r"(?<!\w)" + re.escape(canon(ref)) + r"(?!\w)")
+    own = canon(reference)
+    mine, longer = token(own), [token(o) for o in set(map(canon, others)) if o != own and own in o]
+    return lambda text: bool(mine.search(text)) and not any(o.search(text) for o in longer)
+
+
+def after_life(params: dict, others=()) -> dict:
     """The case's revenue after refunds and chargebacks, from the statement the mission's ``paid`` check signed.
 
     ``params`` are the signed ``business.reconcile`` params (path, amount, currency, reference, optional columns
@@ -172,11 +182,11 @@ def after_life(params: dict) -> dict:
         return _undecided(path, f"statement lacks the signed columns {missing}", sha256=digest)
     minor = bool(params.get("minor_units"))
     # the reference as a whole token: CASE-X-1 must not net the refunds of CASE-X-10 (a substring would)
-    wanted = re.compile(r"(?<!\w)" + re.escape(canon(reference)) + r"(?!\w)")
+    wanted = carries(reference, others)
     payments, refunds, chargebacks, reversed_, unreconciled, foreign = [], [], [], [], [], []
     for index, row in enumerate(rows):
         described = canon(row.get(columns["reference"]) or "")
-        if not wanted.search(described):
+        if not wanted(described):
             continue
         amount = parse_amount(row.get(columns["amount"]), minor_units=minor)
         line = {"row": index + 2, "amount": str(amount), "text": described[:120]}

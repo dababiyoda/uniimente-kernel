@@ -56,7 +56,9 @@ COMMAND_KINDS = (
     "GOAL",               # authorize (or supersede) a persistent Goal Gravity goal bound to signed missions
     "GOAL_CONTROL",       # stop/resume/lower/never/mute/ask-before/forget/revoke one admitted goal
     "REALIZATION",        # bind observed values to one retained forecast receipt: evidence only, no consequence
+    "PERSON_RECORD",      # one act about a person or partner: declare, consent, withdraw, replied, erase; grants nothing
     "TREASURY_REQUIREMENTS",  # per-tier obligation and reserve amounts for one venture's books; moves no money
+    "VENTURE_CASH",       # a venture's opening balance and dated obligations (greg/venture_figures.py); moves no money
     "FOUNDER_TIER",       # the signing key attests passphrase custody; grants nothing (greg/metrics.py founder_tier)
     "AUTONOMY_GRANT",     # start one exact autonomy tuple above A0 (autonomy/levels.py); founder key only
 )

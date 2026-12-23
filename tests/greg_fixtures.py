@@ -104,6 +104,32 @@ def attest_founder_tier(home: Path, keyfile: Path, passphrase: bytes, monkeypatc
     return [Path(line) for line in out.getvalue().split()]
 
 
+def market_evidence(folder: Path | None = None, *, days_old: int = 0) -> dict:
+    """Market evidence a positioning stands on: one competitor, one customer record, both quoting a source.
+
+    With ``folder`` the sources and ``market.json`` are written there; without it only the document is returned."""
+    import hashlib
+    on = (datetime.now(timezone.utc) - timedelta(days=days_old)).date().isoformat()
+    texts = {"rival.txt": "FreightProof: automatic proof matching, $1,200.50 per month\n",
+             "call.txt": "We lose a week every month matching proofs to invoices.\n"}
+
+    def source(name, quote):
+        return {"ref": name, "sha256": hashlib.sha256(texts[name].encode()).hexdigest(), "quote": quote}
+    document = {"competitors": [{"id": "freightproof", "name": "FreightProof", "offer": "automatic proof matching",
+                                 "price": "1200.50", "currency": "USD", "observed_on": on,
+                                 "source": source("rival.txt", "$1,200.50 per month")}],
+                "customer_evidence": [{"id": "broker-call", "observed_on": on,
+                                       "source": source("call.txt", "We lose a week every month")}],
+                "positioning": {"statement": "matched proofs the same day, priced per invoice",
+                                "for_customer": "regional freight brokers", "customer_evidence": ["broker-call"],
+                                "competitors": ["freightproof"]}}
+    if folder is not None:
+        for name, text in texts.items():
+            (Path(folder) / name).write_text(text)
+        (Path(folder) / "market.json").write_text(json.dumps(document))
+    return document
+
+
 def horizon(days: float = 2) -> str:
     return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat().replace("+00:00", "Z")
 

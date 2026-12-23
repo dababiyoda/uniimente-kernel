@@ -1,4 +1,5 @@
 """Adversarial tests for governed business compilation and closure."""
+from datetime import datetime, timedelta, timezone
 import os
 
 import pytest
@@ -13,6 +14,7 @@ from provenance.ledger import EvidenceLedger
 
 from business.commercial_loop import CommercialLoop, CommercialLoopError
 from business.genome import BusinessGenome, BusinessGenomeCompiler, GenomeCompileError
+from tests.greg_fixtures import market_evidence
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EV = ["sha256:" + "e" * 64]
@@ -39,6 +41,7 @@ def make_genome(**overrides):
         regenerative_effect="each audit hardens the shared gate corpus",
         kill_condition="zero paid audits across two windows",
         falsification_test="ten offers in ninety days; zero acceptance kills",
+        market=market_evidence(),
     )
     values.update(overrides)
     return BusinessGenome(**values)
@@ -165,3 +168,35 @@ def test_kill_condition_blocks_new_work(stack):
     loop.trigger_kill(evidence="two windows, zero paid audits")
     with pytest.raises(CommercialLoopError, match="dead business"):
         loop.open_case("late buyer")
+
+
+# ---------------------------------------------------------------- positioning
+
+@pytest.mark.parametrize("break_it, why", [
+    (lambda m: m.clear(), "no positioning statement"),
+    (lambda m: m["positioning"].update(customer_evidence=[]), "cites no customer evidence"),
+    (lambda m: m.update(competitors=[]), "does not stand: freightproof"),
+])
+def test_a_genome_without_evidenced_positioning_does_not_compile(stack, break_it, why):
+    *_, compiler = stack
+    market = market_evidence()
+    break_it(market)
+    with pytest.raises(GenomeCompileError, match=why):
+        compiler.compile(make_genome(market=market))
+    assert "no positioning stands" in " ".join(make_genome(market=None).validate())
+
+
+def test_no_offer_goes_out_once_the_positioning_evidence_is_stale(stack, monkeypatch):
+    gate, ledger, _, compiler = stack
+    loop = CommercialLoop(compiler.compile(make_genome(market=market_evidence(days_old=90))), gate=gate, ledger=ledger)
+    case = loop.open_case("acme")
+    tomorrow = datetime.now(timezone.utc) + timedelta(days=1)
+    monkeypatch.setattr("business.genome._now", lambda: tomorrow)
+    with pytest.raises(CommercialLoopError, match="no longer stands"):
+        loop.present_offer(case.case_id)
+
+
+def test_the_genome_hash_covers_its_market_evidence():
+    market = market_evidence()
+    market["positioning"]["statement"] = "another position"
+    assert make_genome().hash() != make_genome(market=market).hash()

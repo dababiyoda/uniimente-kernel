@@ -1,7 +1,7 @@
 # MC-0002 — Governed half-open recovery
 
 Status: **experiment.** The capability is built and tested on a body. It is not attached to any live path.
-Machine-readable card: `MC-0002-governed-half-open-recovery.json`. It carries all twenty directive fields; `tests/integration/test_greg_capability_recovery.py` checks that the card stays complete.
+Machine-readable card: `MC-0002-governed-half-open-recovery.json`. It carries all twenty directive fields plus its incentives and invariants, each invariant naming the test that enforces it; `tests/integration/test_greg_capability_recovery.py` checks that the card stays complete.
 Evidence: `docs/evidence/greg-recovery/2026-10-14/`.
 
 ## Residual CapabilityDeficit

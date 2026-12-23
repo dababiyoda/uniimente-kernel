@@ -21,7 +21,7 @@ from types import SimpleNamespace
 from greg.body import Body, Layout
 from greg.capabilities import BUILTINS, CapabilityError, InvocationContext, SecretBroker
 from greg.templates import venture_assessment
-from tests.greg_fixtures import Clock, drop, make_body, signed
+from tests.greg_fixtures import Clock, drop, make_body, market_evidence, signed
 from tests.organ_requirement import require_organs
 
 RAILSCOUT_STUB = '''
@@ -289,6 +289,7 @@ def test_standing_mission_reassesses_when_evidence_changes_and_each_hold_is_appr
         assert len(done) == 1 and len(list(folder.glob("*.md"))) == 1, "unchanged evidence: nothing re-runs"
 
         _manifest(Path(organs["source_root"]), buyer_evidenced=True, bottleneck_evidenced=True)
+        market_evidence(Path(organs["source_root"]))
         assert "ACTED" in _tick(body, clock, 4)
         memos = sorted(p.read_text() for p in folder.glob("*.md"))
         assert len(memos) == 2 and any("**Binding verdict: go**" in m for m in memos), "nothing overwritten"

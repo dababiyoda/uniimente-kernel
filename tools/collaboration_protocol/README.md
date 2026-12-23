@@ -14,3 +14,5 @@ DEFER, EXPERIMENT or NEEDS_FOUNDER_DECISION.
 
 `tests/unit/test_deliberation_records.py` runs it over every deliberation record in the tree (directive ask S65.A1).
 Records written before this check, which it refuses, are listed there with the reason. That list only shrinks.
+
+`../deliberation_coverage.py` adds what this validator does not check: the items directive section 65 names for each pass.

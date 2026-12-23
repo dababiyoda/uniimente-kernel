@@ -59,6 +59,7 @@ import time
 
 from greg import evidence_strength, isolation
 from greg.capabilities import CapabilityError, InvocationContext, _inside
+from greg.presentation import FOUNDER_FACING_NAME as NAME
 from greg.worker_isolation import LEASE_MARKER, WorkerIsolationError, envelope_cannot_confine, prepare_worker
 
 # Surfaces a worker may never change on its own: authority, permission semantics, approval
@@ -575,8 +576,10 @@ def bound_claims(acceptance: dict, mode: str, allowed_paths, inputs=None) -> dic
 
 def worker_prompt(order: WorkOrder) -> str:
     lines = [
-        "You are a temporary worker commissioned by GREG through a bounded WorkOrder.",
-        "You are not GREG and hold no authority. Do the work below inside the current directory only.",
+        f"You are a temporary worker commissioned by {NAME} through a bounded WorkOrder.",
+        f"You are not {NAME} and hold no authority. Your output goes to {NAME}, the only name "
+        "the founder deals with: never introduce yourself to him under a name of your own.",
+        "Do the work below inside the current directory only.",
         f"OBJECTIVE:\n{order.objective}",
         "WRITABLE PATHS (change nothing else): " + ", ".join(order.allowed_paths),
         "NEVER modify these protected surfaces: " + ", ".join(PROTECTED_SURFACES),

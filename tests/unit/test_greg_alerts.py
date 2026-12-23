@@ -258,8 +258,12 @@ def test_the_phone_page_shows_the_alerts_and_notifies_each_once(tmp_path):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     harness = tmp_path / "phone.mjs"
     harness.write_text(HARNESS)
+    pages = tmp_path / "served"                                  # as a phone gets them: the name is filled in on serving
+    pages.mkdir()
+    for path, (name, _) in remote.ASSETS.items():
+        (pages / name).write_bytes(remote.handle(home, "GET", path, {}, b"")[2])
     page = subprocess.Popen(["node", str(harness), f"http://127.0.0.1:{server.server_address[1]}",
-                             (ROOT / "greg/phone/app.js").as_uri(), str(ROOT / "greg/phone/index.html")],
+                             (pages / "app.js").as_uri(), str(pages / "index.html")],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         def step(command=None):
@@ -302,3 +306,11 @@ def test_the_phone_page_shows_the_alerts_and_notifies_each_once(tmp_path):
             page.kill()
         server.shutdown()
         server.server_close()
+
+
+def test_an_alert_title_takes_the_one_founder_facing_name():
+    import ast
+    tree = ast.parse(Path(remote.__file__).read_text(encoding="utf-8"))
+    titles = [ast.unparse(a) for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_alert"
+              for a in n.args]
+    assert sum("{NAME}" in t for t in titles) == 5 and not [t for t in titles if "'GREG" in t]

@@ -56,6 +56,15 @@ def _refuse(journal: Journal, proposal: dict, why: str, now: datetime):
     raise ReinvestmentError(why)
 
 
+def dated_obligations(journal: Journal, venture: str, currency: str) -> tuple[list, str]:
+    """The obligations Alfonso signed with dates (``VENTURE_CASH``), and the words that say the surplus does not hold
+    them. They are disclosed, not subtracted: the same debt may already be in a waterfall tier."""
+    from greg.venture_figures import signed_cash
+    due = (signed_cash(journal).get((venture, currency)) or {}).get("obligations", [])
+    return due, f"; your {len(due)} signed dated obligation(s), {sum(Decimal(o['amount']) for o in due)} {currency} " \
+                "in all, are not taken off it" if due else ""
+
+
 def propose(journal: Journal, *, venture: str, currency: str, capability: str, amount: str, metric: str,
             target: str, measure_by: datetime, now: datetime) -> dict:
     """Raise one founder ask to invest ``amount`` of the venture's surplus in ``capability``, effect pre-declared."""
@@ -73,6 +82,7 @@ def propose(journal: Journal, *, venture: str, currency: str, capability: str, a
     surplus = Decimal(book["surplus_for_reinvestment"])
     if value > surplus:
         _refuse(journal, proposal, f"amount {value} exceeds the surplus {surplus} {proposal['currency']}", now)
+    due, dated = dated_obligations(journal, venture, proposal["currency"])
     if metric not in METRICS:
         _refuse(journal, proposal, f"metric is one of {sorted(METRICS)}", now)
     baseline = measure(journal, venture, currency, metric)
@@ -87,7 +97,7 @@ def propose(journal: Journal, *, venture: str, currency: str, capability: str, a
         raise ReinvestmentError(f"{request_id} was already asked")
     message = asks.resource_request(
         request_id=request_id, kind=KIND, resource="build", scope_digest=sha256_json({**proposal, "effect": effect}),
-        why_now=f"{venture} has {surplus} {proposal['currency']} of surplus after its signed obligations and reserves",
+        why_now=f"{venture} has {surplus} {proposal['currency']} of surplus after its signed obligations and reserves{dated}",
         recommendation=f"invest {value} {proposal['currency']} in {capability} if you judge it worth the declared "
                        f"effect: {metric} from {baseline} to {goal} by {effect['measure_by']}",
         expected_effect=f"{metric} reaches {goal} by {effect['measure_by']}; measured from the ledger then, and the "
@@ -97,7 +107,7 @@ def propose(journal: Journal, *, venture: str, currency: str, capability: str, a
                   "expected_effect": f"{metric} from {baseline} to {goal} by {effect['measure_by']}"},
                  {"option": "do nothing: keep the surplus", "cost": "none",
                   "expected_effect": "the surplus stays unspent; no evaluation is made"}],
-        evidence={"books": book, "declared_effect": effect},
+        evidence={"books": book, "declared_effect": effect, **({"dated_obligations": due} if due else {})},
         uncertainty="the declared effect is a bar, not a forecast; meeting it would not identify the investment as "
                     "its cause",
         authority_requested={"spend": f"none by GREG; any purchase of {capability} is your own act"},

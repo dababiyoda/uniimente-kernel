@@ -33,6 +33,8 @@ import html
 import json
 from pathlib import Path
 
+from greg.presentation import FOUNDER_FACING_NAME as NAME
+
 VIEWS = (("overview", "Overview"), ("command", "Command"), ("mind", "Mind"), ("body", "Body"), ("organs", "Organs"),
          ("goals", "Goal Chase"), ("ventures", "Ventures"), ("proof", "Proof & Memory"), ("authority", "Authority"),
          ("night", "Night Shift"), ("readiness", "Founder mode"))
@@ -406,7 +408,7 @@ def _first_mission_form(console, form) -> str:
 def render_view(console, view: str, form) -> str:
     p = projection(console)
     ident = p["identity"]
-    head = (f"<h1>GREG Mission Control</h1><p class=muted>Body {_e(ident['body_id'])} · "
+    head = (f"<h1>{NAME} Mission Control</h1><p class=muted>Body {_e(ident['body_id'])} · "
             f"{'<span class=ok>' + _e(ident['background']) + '</span>' if ident['background'] in ('RUNNING', 'PAUSED') else '<span class=warn>' + _e(ident['background']) + '</span>'}"
             f" · ledger chain {'<span class=ok>verified</span>' if ident['chain_verified'] else '<b class=warn>FAILED</b>'}"
             f" · {'founder key unlocked' if ident['signer'] else '<span class=warn>read-only (start with --key to sign)</span>'}"
@@ -421,7 +423,7 @@ def _overview(console, p, form) -> str:
     runnable = c.get("RUNNABLE", 0)
     pos = p["position"] or {}
     decisions = p["decisions"]
-    out = ["<section class=q><h2>What is GREG?</h2><p>A persistent institution on this computer that works toward the "
+    out = [f"<section class=q><h2>What is {NAME}?</h2><p>A persistent institution on this computer that works toward the "
            "objectives you authorize. It plans with many kinds of intelligence, acts only through capabilities you have "
            "attached, keeps a hash-chained record of everything it does, and never creates authority for itself. You can "
            "pause, revoke or stop it at any time.</p></section>",
@@ -454,7 +456,7 @@ def _overview(console, p, form) -> str:
     out.append("<section><h2>Pause or resume the whole body</h2><p class=muted>A signed pause holds every mission at its "
                "next step; nothing is lost and resume continues from the ledger.</p>"
                + _button(console, "/body", {"mode": "resume" if body_paused else "pause"},
-                         "Resume GREG (signed)" if body_paused else "Pause GREG (signed)") + "</section>")
+                         f"Resume {NAME} (signed)" if body_paused else f"Pause {NAME} (signed)") + "</section>")
     out.append(parts.get("stop", ""))
     return "".join(out)
 
@@ -462,12 +464,12 @@ def _overview(console, p, form) -> str:
 def _command(console, p, form) -> str:
     rows = [[f"<code>{_e(c['capability_id'])}</code><br><span class=muted>{_e(c['description'][:110])}</span>",
              _cls(c["class"]), _e(c["consequence_class"]), _e(c["why"])] for c in sorted(p["capabilities"], key=lambda c: (c["class"], c["capability_id"]))]
-    return ("<section><h2>Ask GREG</h2><form method=post action=/ask><input type=hidden name=csrf value='" + _e(console.csrf) + "'>"
+    return (f"<section><h2>Ask {NAME}</h2><form method=post action=/ask><input type=hidden name=csrf value='" + _e(console.csrf) + "'>"
             "<textarea name=text rows=4 maxlength=4000 placeholder='GREG, inspect the project sources and capabilities I have authorized. "
             "Understand my current objectives. Identify the highest-value unfinished opportunity...'></textarea>"
             "<p><button>Propose a mission</button> <span class=muted>Plain words become a contract you review; nothing runs before you sign.</span></p></form></section>"
             "<section><h2>Founder's First Mission</h2>" + _first_mission_form(console, form) + "</section>"
-            f"<section><h2>Mission templates GREG can draft without a model</h2><p>{', '.join(f'<code>{_e(t)}</code>' for t in p['templates'])}</p></section>"
+            f"<section><h2>Mission templates {NAME} can draft without a model</h2><p>{', '.join(f'<code>{_e(t)}</code>' for t in p['templates'])}</p></section>"
             + _tool_servers_section(console, p, form) +
             "<section><h2>Capability map</h2><p class=reality>Derived from each installed capability's attachment state and health on this body; "
             "worker providers checked live.</p>" + _table(["Capability", "Class", "Consequence", "Why"], rows) + "</section>")
@@ -486,7 +488,7 @@ def _tool_servers_section(console, p, form) -> str:
            "may reach through the relay, and the credential handles it receives.</p>")
     hosted = [c for c in p.get("credentials") or [] if c.get("kind") in ("OAuth login", "registered token")]
     if hosted:
-        out += ("<h3>Hosted servers GREG holds a login or token for</h3><p class=reality>Their tools as each server "
+        out += (f"<h3>Hosted servers {NAME} holds a login or token for</h3><p class=reality>Their tools as each server "
                 "listed them when you logged in or registered the token (its claim, not trusted). Every call to one "
                 "waits for your approval. Ask in words, naming a page that will show the change: <i>Use the notes "
                 "service to add \"ship the wedge\", then check https://…</i></p>"
@@ -710,7 +712,7 @@ def _authority(console, p, form) -> str:
         ["Founder keys enrolled", _e(p["identity"]["founder_keys"])], ["Delegated devices", _e(len(p["devices"]))],
         ["Read roots", _e(", ".join(p["read_roots"]))], ["Pause file", _e(p["identity"]["pause"])], ["Stop file", _e(p["identity"]["stop"])]])
             + "<h2>Mission envelopes</h2>" + _table(["Mission", "May use without asking", "Ceiling", "Budget", "Expires"], rows)
-            + "<h2>Credentials GREG holds</h2><p class=reality>From this body's secret broker, by name only; values never "
+            + f"<h2>Credentials {NAME} holds</h2><p class=reality>From this body's secret broker, by name only; values never "
             "leave it. A credential is used only inside an approved call that names it.</p>"
             + (_table(["Handle", "Kind", "Server", "Renews at", "Expires", "To revoke"], [
                 [f"<code>{_e(c['handle'])}</code>", _e(c["kind"]), _e(c.get("server") or "—"), _e(c.get("renews_at") or "—"),

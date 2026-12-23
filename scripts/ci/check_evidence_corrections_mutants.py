@@ -18,7 +18,8 @@ TESTS = "tests/unit/test_greg_evidence_corrections.py"
 MUTANTS = [
     (CORRECTIONS, "a refuted appraisal or a founder rejection asks again about the mission alone",
      'cause["class"] not in SELF_REPORTED and any(', 'any('),
-    (CORRECTIONS, "a changed source is not noticed", 'if other["digest"] != src["digest"]:', "if False:"),
+    (CORRECTIONS, "a changed source is not noticed", 'if other["digest"] != src["digest"] or _log_moved(src, other):',
+     "if False:"),
     (CORRECTIONS, "a retracted source is not noticed", '                    if other["absent"]:\n',
      "                    if False:\n"),
     (CORRECTIONS, "a changed API is not noticed",

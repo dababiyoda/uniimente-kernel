@@ -16,6 +16,7 @@ the same source always yields the same hash. The UCL constitutional compiler
 """
 from __future__ import annotations
 
+from datetime import date
 import hashlib
 import json
 
@@ -44,8 +45,8 @@ def _positions(node, path=(), out=None) -> dict:
 
 
 class _Ctx:
-    def __init__(self, filename, positions):
-        self.filename, self.positions, self.problems = filename, positions, []
+    def __init__(self, filename, positions, today=None):
+        self.filename, self.positions, self.today, self.problems = filename, positions, today, []
 
     def err(self, path: tuple, message: str) -> None:
         p = tuple(path)
@@ -106,7 +107,8 @@ def _experiment(doc, c):
 
 _PROBLEM_FIELDS = (("does not cover marginal cost", "price_usd"), ("price must", "price_usd"),
                    ("marginal cost may", "marginal_cost_usd"), ("demand evidence", "demand_evidence_refs"),
-                   ("required capabilities", "required_capabilities"), ("may never do", "legal_restrictions"),
+                   ("required capabilities", "required_capabilities"), ("positioning stands", "market"),
+                   ("may never do", "legal_restrictions"),
                    ("legal operator", "legal_operator"), ("genome missing ", None))
 
 
@@ -124,7 +126,7 @@ def _business(doc, c):
         return None
     g = BusinessGenome(**{k: v for k, v in doc.items() if k != "kind"})
     g.required_capabilities = [tuple(x) for x in g.required_capabilities]
-    for problem in g.validate():
+    for problem in g.validate(c.today):
         field = next((f for key, f in _PROBLEM_FIELDS if key in problem), None)
         if problem.startswith("genome missing "):
             field = problem.removeprefix("genome missing ")
@@ -169,7 +171,8 @@ BACKENDS = {"workflow": _workflow, "policy": _policy, "experiment": _experiment,
             "organ_charter": _organ_charter, "swarm_contract": _swarm_contract}
 
 
-def compile_source(text: str, filename: str = "<source>") -> dict:
+def compile_source(text: str, filename: str = "<source>", *, today: date | None = None) -> dict:
+    """``today`` dates the market evidence of a business; no operation takes it from a caller."""
     try:
         node = yaml.compose(text)
     except yaml.YAMLError as exc:
@@ -179,7 +182,7 @@ def compile_source(text: str, filename: str = "<source>") -> dict:
     if node is None or not isinstance(node, yaml.MappingNode):
         raise CompileError([f"{filename}:1:1: a source document must be a mapping"])
     doc = yaml.safe_load(text)
-    c = _Ctx(filename, _positions(node))
+    c = _Ctx(filename, _positions(node), today)
     kind = doc.get("kind")
     if kind not in BACKENDS:
         c.err(("kind",), f"unknown kind {kind!r}; kinds are {sorted(BACKENDS)}")
@@ -210,6 +213,7 @@ QUERY_OPS = {"compile": lambda a, r: _check(a)}
 APPLY_OPS = {"compile_and_store": _store}
 
 
+EXAMPLE_DAY = date(2026, 10, 1)      # the examples' market evidence is invented and dated, so they compile as of a day
 SOURCES = {
     "workflow.yaml": """kind: workflow
 id: store-and-verify
@@ -256,7 +260,26 @@ legal_restrictions: ["no payment custody"]
 regenerative_effect: suppliers become eligible for faster payment
 kill_condition: fewer than 2 paid audits in 90 days
 falsification_test: 10 offers, 2 paid
-""",
+market:
+  competitors:
+    - id: example-rival
+      name: Example Rival
+      offer: delivery proof reports
+      price: "1200.00"
+      currency: USD
+      observed_on: "2026-09-20"
+      source: {ref: example-rival.txt, sha256: %(rival)s, quote: "$1,200 per audit"}
+  customer_evidence:
+    - id: interview-a
+      observed_on: "2026-09-20"
+      source: {ref: interview-a.txt, sha256: %(interview)s, quote: "we cannot prove a delivery"}
+  positioning:
+    statement: a delivery proof the buyer can check, for less than the reports sold today
+    for_customer: procurement lead at a mid-size distributor
+    customer_evidence: [interview-a]
+    competitors: [example-rival]
+""" % {"rival": hashlib.sha256(b"$1,200 per audit").hexdigest(),
+       "interview": hashlib.sha256(b"we cannot prove a delivery").hexdigest()},
     "charter.yaml": """kind: organ_charter
 organ_id: organ:wmi
 capabilities:
@@ -295,12 +318,12 @@ BROKEN = {
 def exercise(root) -> dict:
     from pathlib import Path
     from foundry.systems.workflows import run_composed
-    compiled = {name: compile_source(text, name) for name, text in SOURCES.items()}
-    again = {name: compile_source(text, name)["hash"] for name, text in SOURCES.items()}
+    compiled = {name: compile_source(text, name, today=EXAMPLE_DAY) for name, text in SOURCES.items()}
+    again = {name: compile_source(text, name, today=EXAMPLE_DAY)["hash"] for name, text in SOURCES.items()}
     errors = {}
     for name, text in BROKEN.items():
         try:
-            compile_source(text, name)
+            compile_source(text, name, today=EXAMPLE_DAY)
             errors[name] = None
         except CompileError as exc:
             errors[name] = exc.problems

@@ -1,4 +1,9 @@
-"""Read-only cognitive result cards from the canonical receipt ledger."""
+"""What the founder sees: GREG's one name, and read-only cognitive result cards from the canonical receipt ledger."""
+
+# Directive section 3, ONE GREG: one persistent founder-facing identity. The console, Mission Control, the phone page,
+# the CLI and the morning report all present themselves by this name; greg/asks.py withholds an ask that introduces
+# itself to the founder by another. It names the interface; it grants nothing and signs nothing.
+FOUNDER_FACING_NAME = "GREG"
 
 def cognitive_summaries(journal):
     keys=("problem_id", "method", "selection_rationale", "output", "uncertainty", "proof_class", "receipt_id", "reason_code", "outcome_state", "latency", "money_cost", "missing_information")

@@ -51,6 +51,7 @@ from greg import asks
 from greg.body import BREAKER, Layout, body_pauses, consumed_nonces, device_delegations, observe, status
 from greg.founder import FounderAuthError, FounderVerifier, instant
 from greg.journal import Journal
+from greg.presentation import FOUNDER_FACING_NAME as NAME
 from provenance.ledger import EvidenceLedger
 
 PHONE = Path(__file__).resolve().parent / "phone"
@@ -59,6 +60,7 @@ ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/core.js": ("core.js", "text/javascript; charset=utf-8")}
 MAX_COMMAND_BYTES = 64 * 1024
 MAX_PENDING = 100
+NAME_SLOT = "{{FOUNDER_FACING_NAME}}"      # where the phone files show GREG's one name; filled as they are served
 _DELIVERY = threading.Lock()          # one delivery at a time, so the bound and the duplicate check hold together
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' "
@@ -107,7 +109,7 @@ def handle(home: Path, method: str, path: str, headers, body: bytes, *, now: dat
     layout = Layout(home)
     if method == "GET" and path in ASSETS:
         name, ctype = ASSETS[path]
-        return 200, ctype, (PHONE / name).read_bytes()
+        return 200, ctype, (PHONE / name).read_text(encoding="utf-8").replace(NAME_SLOT, NAME).encode()
     if method == "GET" and path == "/api/hello":
         config = layout.read_config()
         return _json(200, {"protocol": "greg-remote-v1", "body_id": config["body_id"],
@@ -213,7 +215,7 @@ def alerts(home: str | Path, *, now: datetime | None = None, principal: str = "f
     out: list[dict] = []
     beat = full.get("heartbeat") or full.get("background")
     if full.get("state") == "NEVER_STARTED" or not layout.ledger.exists():
-        return [_alert("never_started", full.get("body_id"), "notice", "GREG has never started",
+        return [_alert("never_started", full.get("body_id"), "notice", f"{NAME} has never started",
                        "The body has no history yet.", "start it on the body's computer (greg start)", "home")]
     security = full["security"]
     if not security["chain_verified"]:
@@ -221,11 +223,11 @@ def alerts(home: str | Path, *, now: datetime | None = None, principal: str = "f
                           f"The ledger's hash chain failed verification: {security.get('chain')}",
                           "stop using this body's record until it is restored from a verified copy", "ledger")])
     if security.get("crash_loop_hold"):
-        out.extend([_alert("crash_loop_hold", security["crash_loop_hold"], "critical", "GREG is held after repeated "
+        out.extend([_alert("crash_loop_hold", security["crash_loop_hold"], "critical", f"{NAME} is held after repeated "
                           "crashes", str(security["crash_loop_hold"]),
                           "read the body's error log, fix the cause, then sign BODY_RESUME", "ledger")])
     if security.get("stop_file_present"):
-        out.extend([_alert("body_stopped", "STOP", "high", "GREG is stopped",
+        out.extend([_alert("body_stopped", "STOP", "high", f"{NAME} is stopped",
                           "A founder stop is in force; the supervisor does not restart the body.",
                           "on the body's computer, clear it with greg start", "home")])
     with observe(home, actor="spiffe://uniimente.internal/greg/alert-reader") as journal:
@@ -234,7 +236,7 @@ def alerts(home: str | Path, *, now: datetime | None = None, principal: str = "f
     for pause in pauses:
         if pause.get("by") == BREAKER and security.get("crash_loop_hold"):
             continue   # already the critical hold alert above
-        out.extend([_alert("body_paused", pause.get("by"), "notice", "GREG is paused",
+        out.extend([_alert("body_paused", pause.get("by"), "notice", f"{NAME} is paused",
                           f"{pause.get('by')}" + (f": {pause['why']}" if pause.get("why") else ""),
                           pause.get("lifted_by", "a signed BODY_RESUME"), "ledger")])
     for ask in asks.for_signer(full.get("decisions_required", []), principal):
@@ -274,7 +276,7 @@ def alerts(home: str | Path, *, now: datetime | None = None, principal: str = "f
         except (KeyError, TypeError, ValueError, FounderAuthError):
             age = None
         if age is not None and age > SILENT_AFTER:
-            out.extend([_alert("body_silent", beat.get("at"), "high", "GREG has gone silent",
+            out.extend([_alert("body_silent", beat.get("at"), "high", f"{NAME} has gone silent",
                               f"Last heartbeat {beat.get('at')} ({int(age.total_seconds() // 60)} minutes ago), "
                               f"state {beat.get('state')}.",
                               "check the body's computer is on and its supervisor is running", "heartbeat")])
@@ -287,13 +289,13 @@ DELIVERED_FILE = "alerts-delivered.json"   # this desktop's own note of what it 
 def desktop_notifier():
     """The argv builder for this machine's notifier, or None: notify-send (Linux, ChromeOS Linux), osascript (macOS)."""
     if shutil.which("notify-send"):
-        return "notify-send", lambda a: ["notify-send", "--app-name=GREG",
+        return "notify-send", lambda a: ["notify-send", f"--app-name={NAME}",
                                          "--urgency=" + ("critical" if a["severity"] == "critical" else "normal"),
-                                         "GREG: " + a["title"], (a["detail"] + "\n" + a["action"]).strip()]
+                                         f"{NAME}: " + a["title"], (a["detail"] + "\n" + a["action"]).strip()]
     if shutil.which("osascript"):
         return "osascript", lambda a: ["osascript", "-e", "display notification " + json.dumps(
             (a["detail"] + " " + a["action"]).strip(), ensure_ascii=False) + " with title "
-            + json.dumps("GREG: " + a["title"], ensure_ascii=False)]
+            + json.dumps(f"{NAME}: " + a["title"], ensure_ascii=False)]
     return None
 
 

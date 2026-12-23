@@ -1,0 +1,277 @@
+{
+ "decision_id": "SELF-AUTHORIZATION-KILL-CONDITION-WU13-20261223",
+ "title": "The body evaluates the constitution's self_authorization kill condition and suspends new capability formation when it is met",
+ "problem": "constitution/constitution.ucl declares the self_authorization kill condition and its response, suspend_autonomous_expansion_and_escalate(alfonso). The compiler parses it and nothing on #196 4227a8ac evaluates it (directive section 67, S67.A4).",
+ "founder_intent_refs": [
+  "constitution/constitution.ucl kill_condition self_authorization",
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md section 67, ask S67.A4",
+  "acceptance/directive-sections.json gap-map unit WU-13"
+ ],
+ "baseline": "Per-mission appraisal and goal_gravity.ledger_closure check parts of this when asked; no code evaluates the condition or carries out its response",
+ "alternatives": [
+  {
+   "name": "Ledger evaluation, a founder ask and a suspension of formation (selected)",
+   "description": "greg/kill_conditions.py tests the six clauses on the body's telemetry turn; a new violation is one fact, one ask and a hold on Capability Genesis until the founder's own key approves.",
+   "advantages": [
+    "Carries out exactly the response the constitution names, and only narrows"
+   ],
+   "disadvantages": [
+    "Reads the whole ledger each time (2.2 s at 20,000 records)"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Pause the whole body",
+   "description": "A violation records body.paused.",
+   "advantages": [
+    "Strongest containment"
+   ],
+   "disadvantages": [
+    "A false finding would stop every signed mission; the constitution says suspend expansion, not operation"
+   ],
+   "revival_evidence": "A real violation that formation alone did not contain"
+  },
+  {
+   "name": "Report only",
+   "description": "A read-only command prints the clauses.",
+   "advantages": [
+    "No behavior change"
+   ],
+   "disadvantages": [
+    "The constitution's response is never carried out"
+   ],
+   "revival_evidence": "False findings on founder bodies"
+  },
+  {
+   "name": "Check each record as it is written",
+   "description": "The ledger refuses a violating record.",
+   "advantages": [
+    "Earliest detection"
+   ],
+   "disadvantages": [
+    "The Gate already refuses at commit; this is the detective control for what got past it"
+   ],
+   "revival_evidence": "A cheap incremental form of the six clauses"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The kill condition stays prose.",
+  "advantages": [
+   "No new hold on Genesis"
+  ],
+  "disadvantages": [
+   "A violation on the ledger is noticed only if someone looks"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The clauses and the response are the constitution's own words, read through its compiler.",
+   "material_concerns": [
+    "A clause must not be dropped silently"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_kill_conditions.py::test_the_clauses_are_the_constitutions_own"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "Reuses ledger_closure, the attach findings and the committed-spend rule; one hook in Genesis.resolve.",
+   "material_concerns": [
+    "Clearing must come from the counted signed answer"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/kill_conditions.py suspension"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Forged each violation on a real ledger, and attacked who may clear it.",
+   "material_concerns": [
+    "A device key must not lift it"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_kill_conditions.py::test_only_the_founder_key_clears_it"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "A held formation is retried after its back-off, so missions continue by themselves once cleared.",
+   "material_concerns": [
+    "Evaluation time grows with the ledger"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_kill_conditions.py::test_an_approve_lifts_it_and_the_waiting_mission_forms_what_it_needs"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "A clean result claims only what the ledger shows.",
+   "material_concerns": [
+    "An effect with no record is invisible here"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/kill_conditions.py evaluate limits"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Each clause finds its violation",
+   "finding": "14 forged violations across the six clauses, each named by its record",
+   "reference": "tests/unit/test_greg_kill_conditions.py::test_each_violation_is_found_under_its_clause_and_names_its_record",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Correct bodies are not accused",
+   "finding": "851 bodies of 12 existing test files evaluated at close: every finding was a row the test forged or injected by hand, after one false class (founder-reconciled actions) was fixed",
+   "reference": "docs/collaboration/deliberation-self-authorization-kill-condition-20261223.json",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The condition covers every way to self-authorize",
+   "finding": "Only what is on the ledger is judged; an unrecorded effect is not seen",
+   "reference": "tests/security/effect-call-allowlist.json",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A constitutional violation visible on the ledger stops GREG from growing and reaches the founder, without stopping signed work.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "The constitution's response becomes behavior",
+    "amplified_value": "Every later capability inherits the check"
+   },
+   {
+    "id": "A2",
+    "statement": "One founder ask names the exact records",
+    "amplified_value": "The founder judges evidence, not a summary"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Evaluation reads the whole ledger",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Runs on the telemetry turn, about every ten minutes; measured at 2.2 s for 20,000 records"
+   },
+   {
+    "id": "D2",
+    "statement": "A defect in GREG's own records could read as a violation",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "The ask says so, only formation stops, and the founder can clear it"
+   }
+  ],
+  "selected_design": "greg/kill_conditions.py; Genesis.expansion_hold; Body.run calls watch beside compute.recommend; KILL_CONDITION in greg/asks.py; greg kill-conditions",
+  "comparisons": {
+   "baseline": "Compiled, never evaluated",
+   "do_nothing": "Stays prose",
+   "simplest_viable_alternative": "Report only",
+   "strongest_competing_architecture": "Pause the whole body",
+   "reversible_experiment": "Revert the commit; recorded findings stay as history"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Pause the whole body",
+    "rejection_reason": "A false finding would stop every signed mission; the constitution says suspend expansion, not operation",
+    "revival_evidence": "A real violation that formation alone did not contain"
+   },
+   {
+    "name": "Report only",
+    "rejection_reason": "The constitution's response is never carried out",
+    "revival_evidence": "False findings on founder bodies"
+   },
+   {
+    "name": "Check each record as it is written",
+    "rejection_reason": "The Gate already refuses at commit; this is the detective control for what got past it",
+    "revival_evidence": "A cheap incremental form of the six clauses"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for false accusations, a hold nobody can lift, clearing by a delegated device, a crash between the fact and the ask, and widening authority.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "A crash after the fact and before the ask leaves the founder unasked",
+    "strengthening_response": "The hold is already in force and the next turn raises the ask; tested"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A delegated phone could clear a finding",
+    "strengthening_response": "Founder key only, enforced where answers are accepted and folded; tested"
+   },
+   {
+    "id": "W3",
+    "category": "reversibility",
+    "statement": "A mission blocked by the hold could stay blocked after clearing",
+    "strengthening_response": "The search is retried after its back-off; tested"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "An effect that leaves no record is not seen",
+    "mitigation": "The effect-call allowlist is the review-time control",
+    "owner": "the #196 integrator",
+    "review_trigger": "A listed site found to act without a record"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "Runs on the telemetry turn, about every ten minutes; measured at 2.2 s for 20,000 records",
+    "review_trigger": "The first KILL_CONDITION ask on a founder body"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "The ask says so, only formation stops, and the founder can clear it",
+    "review_trigger": "The first KILL_CONDITION ask on a founder body"
+   }
+  ],
+  "final_design": "greg/kill_conditions.py; Genesis.expansion_hold; Body.run calls watch beside compute.recommend; KILL_CONDITION in greg/asks.py; greg kill-conditions",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: existing bodies are evaluated on their next telemetry turn; a violation already on a ledger is reported once.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; kill_condition.breached facts and asks remain as history"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A correct body is suspended by a finding no forged or missing record explains",
+  "Clearing a finding attaches, runs or spends anything"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "The first KILL_CONDITION ask on a founder body"
+}

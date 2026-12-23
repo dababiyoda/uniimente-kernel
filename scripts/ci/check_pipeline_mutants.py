@@ -2,6 +2,9 @@
 from pathlib import Path
 import os, shutil, subprocess, sys, tempfile
 ROOT=Path(__file__).resolve().parents[2]
+# A copy is reused, and Python trusts cached bytecode whose source has the same size and whole-second mtime: without
+# this a mutant can be judged on the mutant before it (seen in CI: "a look-alike exception counted", -33 bytes twice).
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 MUTANTS=[
     ('mission boundary','data.get("mission_id") != mission_id or data.get("action_id")','False or data.get("action_id")'),
     ('typed output','if type(output) not in (wanted if isinstance(wanted, tuple) else (wanted,)):','if False:'),

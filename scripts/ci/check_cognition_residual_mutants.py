@@ -11,6 +11,9 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+# A copy is reused, and Python trusts cached bytecode whose source has the same size and whole-second mtime: without
+# this a mutant can be judged on the mutant before it (seen in CI: "a look-alike exception counted", -33 bytes twice).
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 TESTS = 'tests/unit/test_cognition_residual_safeguards.py'
 DISCLOSURE = 'tests/unit/test_cognition_disclosure.py'
 CHARACTERIZE = 'tests/unit/test_cognition_characterize.py'
@@ -493,6 +496,7 @@ MUTANTS = [
  ('the ask tells the founder a metered "not executed" books nothing', 'greg/missions.py',
   'return recommendation, {answer: booking["cost_usd"] for answer, booking in books.items()}',
   'return recommendation, {answer: booking["cost_usd"] * (answer == "reconcile_executed") for answer, booking in books.items()}',
+  'return recommendation, {**{a: b["cost_usd"] for a, b in books.items()}, "reconcile_not_executed": 0.0}',
   'test_an_interrupted_paid_worker_reconciled_not_executed_books_its_cap_and_the_budget_bounds_a_rerun',
   RECONCILIATION),
  ('a not-executed booking is not folded into spend', 'greg/missions.py',
@@ -538,7 +542,7 @@ MUTANTS = [
      'test_the_appraiser_counts_a_kept_reconciliation_booking_as_spend_so_far', RECONCILIATION),
     # Where #396's rule meets the line's H.G12 re-derivation: a truthful overspend is not refuted as a false account.
     ('the appraiser re-derives a reported overspend at the cap', 'greg/appraisal.py',
-     '                        worst, output)["cost_usd"]\n', '                        worst, None)["cost_usd"]\n',
+     '                        worst, output_of(left))["cost_usd"]\n', '                        worst, None)["cost_usd"]\n',
      'test_the_appraiser_verifies_a_closure_that_booked_a_reported_overspend', RECONCILIATION),
     ('the ask states the cap where the run reported more', 'greg/missions.py',
      'books = {a: reconciled_booking(capability, a, reserved, output) for a in',
@@ -548,6 +552,19 @@ MUTANTS = [
      'if device and signed_before_delegation(device, instant(at)):',
      'if device and device.get("signed_not_before") and signed_before_delegation(device, instant(at)):',
      'test_a_read_signed_under_a_re_delegation_with_no_time_is_refused_as_its_commands_are', REDELEGATION),
+    # 2026-12-23: four forged spend records the appraiser VERIFIED; it now reads the Gate's witness and receipt.
+    ('the settlement names its own capability', 'greg/appraisal.py',
+     '            if ran_as and action.get("capability") not in (None, ran_as):\n', '            if False:\n',
+     'test_a_settlement_that_names_a_free_capability_does_not_release_a_paid_run', 'tests/unit/test_greg_appraiser_spend_and_claims.py'),
+    ('the interrupted run is read from the engine pointer', 'greg/appraisal.py',
+     'left = gate_receipt.get(dispatch.get("grant_id")) or (', 'left = (',
+     'test_a_dispatch_record_that_drops_its_receipt_does_not_hide_what_the_run_reported', 'tests/unit/test_greg_appraiser_spend_and_claims.py'),
+    ('an unknown run may be settled by any record', 'greg/appraisal.py',
+     '            if dispatch is not None and action["status"] != "DONE" \\\n', '            if False and action["status"] != "DONE" \\\n',
+     'test_an_unknown_run_settled_without_a_reconciliation_keeps_its_spend', 'tests/unit/test_greg_appraiser_spend_and_claims.py'),
+    ('a finished run books what its record says', 'greg/appraisal.py',
+     '                    if recorded < expected - 1e-9:\n', '                    if False:\n',
+     'test_a_finished_paid_run_booked_below_its_receipt_is_refuted', 'tests/unit/test_greg_appraiser_spend_and_claims.py'),
     ('a billed build failure is not a settlement', 'greg/genesis.py',
      'SETTLES_BUILD = ("genesis.built", "genesis.unbuilt", "genesis.build_failed")',
      'SETTLES_BUILD = ("genesis.built", "genesis.build_failed")',

@@ -15,13 +15,16 @@ BASE_URLS = {"anthropic": "https://api.anthropic.com", "openai": "https://api.op
 
 
 def client(provider: str, api_key: str):
-    """The vendor SDK client at the pinned base URL."""
+    """The vendor SDK client at the pinned base URL. It follows no redirect: the SDKs would, and an ``X-Api-Key``
+    header is not dropped on the way to another host as ``Authorization`` is."""
     if provider == "anthropic":
         import anthropic
-        return anthropic.Anthropic(api_key=api_key, base_url=BASE_URLS["anthropic"], max_retries=2)
+        return anthropic.Anthropic(api_key=api_key, base_url=BASE_URLS["anthropic"], max_retries=2,
+                                   http_client=anthropic.DefaultHttpxClient(follow_redirects=False))
     if provider == "openai":
-        from openai import OpenAI
-        return OpenAI(api_key=api_key, base_url=BASE_URLS["openai"], max_retries=2)
+        from openai import DefaultHttpxClient, OpenAI
+        return OpenAI(api_key=api_key, base_url=BASE_URLS["openai"], max_retries=2,
+                      http_client=DefaultHttpxClient(follow_redirects=False))
     raise ValueError(f"no paid API route named {provider!r}")
 
 

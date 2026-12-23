@@ -465,6 +465,39 @@ def _model_builder(secrets, config, egress=None):
     return ModelBuilder(ModelRouter(routes))
 
 
+def bundle_verify(root: Path | None = None) -> dict:
+    """Read-only (S26-A): does the code this command runs from still match the verified bundle it was installed from?
+
+    A release made by `install.sh --make-bundle` carries BUNDLE.json (commit, branch) and BUNDLE-SHA256SUMS (one
+    sha256 per file). This recomputes every listed digest and lists files that changed, went missing or appeared.
+    A source checkout carries neither file and reports packaged: false. It writes nothing and grants nothing."""
+    import hashlib
+    root = Path(root or Path(__file__).resolve().parents[1])
+    sums, meta = root / "BUNDLE-SHA256SUMS", root / "BUNDLE.json"
+    if not sums.is_file() or not meta.is_file():
+        return {"packaged": False, "root": str(root), "verified": False,
+                "why": "running from a source checkout, not from a verified bundle (install.sh --bundle)"}
+    listed, changed, missing = {}, [], []
+    for line in sums.read_text().splitlines():
+        digest, sep, name = line.partition("  ")
+        if not sep or len(digest) != 64:
+            return {"packaged": True, "root": str(root), "verified": False, "why": f"malformed manifest line: {line[:120]}"}
+        listed[name] = digest
+    for name, digest in listed.items():
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            missing.append(name)
+        elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            changed.append(name)
+    present = {str(f.relative_to(root)) for f in root.rglob("*")
+               if (f.is_symlink() or not f.is_dir()) and "__pycache__" not in f.relative_to(root).parts}
+    unlisted = sorted(present - set(listed) - {"BUNDLE-SHA256SUMS"})
+    info = json.loads(meta.read_text())
+    return {"packaged": True, "root": str(root), "commit": info.get("commit"), "branch": info.get("branch"),
+            "dirty": info.get("dirty"), "files": len(listed), "changed": sorted(changed), "missing": sorted(missing),
+            "unlisted": unlisted, "verified": not (changed or missing or unlisted)}
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="greg", description="GREG: persistent personal agentic operating layer")
     p.add_argument("--home", default=DEFAULT_HOME)
@@ -798,6 +831,8 @@ def main(argv=None) -> int:
                                         "tools it lists (read from a hidden prompt or stdin, never the command line)")
     mto.add_argument("name")
     mto.add_argument("url")
+    bu = sub.add_parser("bundle", help="read-only: does this install still match the verified bundle it came from")
+    bu.add_subparsers(dest="bundle_cmd", required=True).add_parser("verify")
     doc = sub.add_parser("doctor", help="read-only first-body prerequisites; creates no key, service or body")
     doc.add_argument("--chromebook", action="store_true", required=True)
     fd = sub.add_parser("foundry", help="the Foundry arsenal: completion status, systems, GREG's own graph and reputation")
@@ -1514,6 +1549,10 @@ def main(argv=None) -> int:
                     except Exception as exc:
                         server["tools"] = f"not listed: {str(exc)[:200]}"
             print(json.dumps(servers, indent=1))
+        elif args.cmd == "bundle":
+            report = bundle_verify()
+            print(json.dumps(report, indent=1))
+            return 0 if report["verified"] or not report["packaged"] else 3
         elif args.cmd == "black-start":
             from greg import black_start
             report = black_start.assess(home)

@@ -274,7 +274,8 @@
    "id": "S26-A",
    "title": "Download-and-verify install bundle (PACKAGED tier)",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 26 (unnamed there)",
-   "depends_on": []
+   "depends_on": [],
+   "closed_by": "claude/s26-a-w2-20261215 on claude/greg-full-machine-completion-whgiee d824ae52: `install.sh --make-bundle` writes a reproducible bundle of every tracked file with a per-file manifest and its sha256; `install.sh --bundle FILE|https-URL --sha256 HEX`, run from a lone install.sh, refuses a digest mismatch, unsafe members and any file that differs from or is missing in the manifest, then installs from the verified release; `greg bundle verify` re-checks it; tests/integration/test_greg_install_bundle_process.py (a real `greg run` process from the release)"
   },
   {
    "id": "S26-B",
@@ -2233,17 +2234,13 @@
      ],
      "evidence": [
       "tests/unit/test_greg_chromebook_install.py",
-      "tests/integration/test_greg_chromebook_rehearsal.py"
+      "tests/integration/test_greg_chromebook_rehearsal.py",
+      "tests/integration/test_greg_install_bundle_process.py"
      ],
      "tests_tier": "BODY_VERIFIED",
      "required_tier": "BODY_VERIFIED",
      "tier": "BODY_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Install runs from a clone; no download-and-verify bundle (PACKAGED tier)",
-      "unit": "S26-A"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S26.A2",

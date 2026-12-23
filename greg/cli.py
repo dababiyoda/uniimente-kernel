@@ -6,6 +6,7 @@
     greg founder public --key K               print the public half of your key (writes no body state)
     greg mission submit mission.json --key K  signed goal -> inbox; the body runs it
     greg status | greg decisions | greg morning
+    greg readiness [--capability ID]          each capability: KNOWN..VERIFIED, with evidence (read-only)
     greg intake --source feed://ops --channel ops < note.txt   untrusted data for the running body (never a command)
     greg decide REQUEST_ID approve|reject --key K
     greg critique EVENT_ID --verdict reject --evidence-type founder_judgment --text ... --key K
@@ -633,6 +634,9 @@ def main(argv=None) -> int:
                          "in that home (exit 0 shown down, 1 not shown down, 3 history does not verify)")
     bks.add_argument("--out", help="also write the notification for Alfonso here (outside the home; not sent)")
     sub.add_parser("status"); sub.add_parser("decisions"); sub.add_parser("vepmc"); sub.add_parser("routing")
+    rd = sub.add_parser("readiness", help="read-only: each capability's rungs KNOWN, INSTALLED, CREDENTIALLED, GRANTED, "
+                                          "EXERCISED, VERIFIED, with evidence and the first missing rung (no secret value)")
+    rd.add_argument("--capability", action="append", default=[], help="show only this capability (repeatable)")
     sub.add_parser("autonomy", help="read-only: the level each (capability, action class, target pattern, budget band) "
                                     "has earned from the ledger; it grants nothing")
     pp = sub.add_parser("path", help="where GREG stands on its developmental path: active node, gate, exit evidence, horizons")
@@ -993,6 +997,9 @@ def main(argv=None) -> int:
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                 data = metrics.vepmc(journal) if args.cmd == "vepmc" else routing.routing_knowledge(journal)
             print(json.dumps(data, indent=1))
+        elif args.cmd == "readiness":
+            from greg import readiness
+            print(json.dumps(readiness.report(home, capabilities=args.capability or None), indent=1))
         elif args.cmd == "autonomy":
             from greg import autonomy
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:

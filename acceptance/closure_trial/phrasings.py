@@ -1,0 +1,145 @@
+"""How many plainly worded requests the machine turns into the right mission, with no model configured.
+
+The sixty requests in ``phrasings.json`` were written by an agent told to read nothing, who knew only the eight kinds of
+job and twenty open-ended ones a founder might delegate. Each carries what a careful assistant would take it to mean.
+Four outcomes, and only the first is a success (an open-ended request that gets a proposal is ``proposed`` until a
+person has read it against the outcome written beside it):
+
+  right     the proposed mission has exactly the meaning written down beside the request
+  misread   a mission was proposed that means something else (the dangerous one)
+  asked     the machine asked a question instead
+  no_route  the machine had nothing to propose
+"""
+from __future__ import annotations
+
+from collections import Counter
+import json
+from pathlib import Path
+import subprocess
+
+WORDS = """
+import json, sys
+from pathlib import Path
+from greg.planner import PlannerContext, propose
+request = json.load(sys.stdin)
+out = []
+for words in request["words"]:
+    context = PlannerContext(read_roots=(request["source"],), capabilities=[], workspace=Path(request["workspace"]))
+    out.append(propose(words, context, transport=None))
+from cortex.organs import schedule_extraction as schedules
+def read_schedule(text):
+    try:
+        s = schedules.parse_controlled(text)
+    except schedules.ExtractionError as exc:
+        return {"unread": str(exc)}
+    if schedules.audit(text, s):
+        return {"unread": "; ".join(schedules.audit(text, s))}
+    return {"shift": s["shift"], "jobs": sorted((k.lower().rstrip("s"), v["hours"]) for k, v in s["jobs"].items()),
+            "before": sorted([a.lower().rstrip("s"), b.lower().rstrip("s")] for a, b in s.get("precedence", []))}
+for p in out:
+    try:
+        text = p["spec"]["strategies"][0]["params"]["problem"]["payload"]["schedule_request"]["text"]
+    except (KeyError, IndexError, TypeError):
+        continue
+    p["schedule_read"] = read_schedule(text)
+print(json.dumps(out, default=str))
+"""
+
+
+def _low(name) -> str:
+    return str(name).strip().lower().rstrip("s")
+
+
+def meaning(kind: str, spec: dict, read) -> dict | None:
+    """What the proposed mission would really check, in the terms the phrasing's author used."""
+    checks = spec["success_checks"]
+    sensor = checks[0]["sensor"]
+    params, function = sensor.get("params", {}), sensor.get("function") or sensor.get("capability")
+    value = checks[0]["predicate"].get("value")
+    if kind == "verify_download" and function == "hash.sha256":
+        return {"file": params["path"], "sha256": value}
+    if kind == "word_limit" and function == "text.wordcount":
+        return {"file": params["path"], "max_words": value}
+    if kind == "file_search" and function == "fs.search":
+        return {"file": params["path"], "phrases": sorted(p.lower() for p in params["phrases"]), "absent": not value}
+    if kind == "network" and function in ("graph.shortest_path", "graph.max_flow"):
+        return {"question": "flow" if function == "graph.max_flow" else "shortest", "from": _low(params["source"]),
+                "to": _low(params.get("sink") or params.get("target")), "arcs": sorted([_low(a), _low(b), n] for a, b, n in params["edges"])}
+    if kind == "plan" and function == "lp.optimize":
+        limits = [(sorted((_low(k), v) for k, v in c["coefficients"].items()), c["op"].replace("==", "="), c["rhs"]) for c in params["constraints"]]
+        for v in params["variables"]:
+            limits += [([(_low(v["name"]), 1)], "<=", v["upper"])] if v["upper"] is not None else []
+            limits += [([(_low(v["name"]), 1)], ">=", v["lower"])] if v["lower"] else []
+        return {"sense": params["objective"]["sense"], "objective": sorted((_low(k), v) for k, v in params["objective"]["coefficients"].items()),
+                "limits": sorted(limits)}
+    if kind == "portfolio" and function in ("selection.closure", "selection.budgeted"):
+        return {"values": sorted((_low(i["id"]), i["value"]) for i in params["items"]), "needs": sorted([_low(a), _low(b)] for a, b in params["requires"]),
+                "budget": params.get("budget")}
+    if kind == "schedule" and function == "cognition.solve":
+        return read
+    if kind == "brief" and spec["strategies"] and spec["strategies"][0].get("capability") == "brief.engineering":
+        return {"repositories": sorted(r["name"] for r in spec["strategies"][0]["params"]["local"])}
+    return None
+
+
+def expected(kind: str, want: dict) -> dict:
+    if kind == "file_search":
+        return {**want, "phrases": sorted(p.lower() for p in want["phrases"])}
+    if kind == "network":
+        return {"question": want["question"], "from": _low(want["from"]), "to": _low(want["to"]), "arcs": sorted([_low(a), _low(b), n] for a, b, n in want["arcs"])}
+    if kind == "plan":
+        return {"sense": want["sense"], "objective": sorted((_low(k), v) for k, v in want["objective"].items()),
+                "limits": sorted((sorted((_low(k), v) for k, v in c["coefs"].items()), c["op"], c["rhs"]) for c in want["limits"])}
+    if kind == "portfolio":
+        return {"values": sorted((_low(k), v) for k, v in want["values"].items()), "needs": sorted([_low(a), _low(b)] for a, b in want["needs"]),
+                "budget": want["budget"]}
+    if kind == "schedule":
+        return {"shift": want["shift"], "jobs": sorted((_low(k), v) for k, v in want["jobs"].items()), "before": sorted([_low(a), _low(b)] for a, b in want["before"])}
+    if kind == "brief":
+        return {"repositories": sorted(want["repositories"])}
+    return want
+
+
+def same(a, b) -> bool:
+    return json.loads(json.dumps(a)) == json.loads(json.dumps(b))
+
+
+def run(phrasings: list[dict], *, kernel: Path, python: str, work: Path, environment: dict) -> dict:
+    """Files the requests name are created first, so no request fails for want of a file."""
+    import generate
+    source = Path(work) / "phrasings-source"
+    source.mkdir(parents=True)
+    for name in ("release.tar.gz", "installer.bin", "draft.txt", "essay.txt", "lease.txt", "policy.txt"):
+        (source / name).write_text(f"{name}\n")
+    for name in ("storefront", "billing"):
+        (source / name).mkdir()
+        generate.git(source / name, "init", "-q", "-b", "main")
+        generate.git(source / name, "-c", "user.name=trial", "-c", "user.email=trial@localhost", "commit", "-q", "--allow-empty", "-m", "start")
+    digest = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+
+    def fill(value):
+        return json.loads(json.dumps(value).replace("{SRC}", str(source)).replace("{SHA}", digest))
+    asked = [fill(p) for p in phrasings]
+    done = subprocess.run([python, "-c", WORDS], cwd=kernel, env=environment, text=True, capture_output=True, timeout=300,
+                          input=json.dumps({"words": [p["words"] for p in asked], "source": str(source), "workspace": str(Path(work) / "ws")}))
+    if done.returncode:
+        raise RuntimeError(done.stderr[-1500:])
+    rows = []
+    for p, got in zip(asked, json.loads(done.stdout)):
+        if got["status"] == "PROPOSED" and p["kind"] == "general":      # a person reads these, one by one
+            means, outcome = got["spec"]["intended_effect"], "proposed"
+        elif got["status"] == "PROPOSED" and "unread" in (got.get("schedule_read") or {}):
+            means, outcome = got["schedule_read"], "asked"               # the solver would stop and ask at this sentence
+        elif got["status"] == "PROPOSED":
+            means = meaning(p["kind"], got["spec"], got.get("schedule_read"))
+            outcome = "right" if means is not None and same(means, expected(p["kind"], p["expected"])) else "misread"
+        else:
+            means, outcome = None, {"NEEDS_INPUT": "asked"}.get(got["status"], "no_route")
+        rows.append({"id": p["id"], "kind": p["kind"], "outcome": outcome, "origin": got.get("origin"),
+                     "words": p["words"].replace(str(source), "{SRC}").replace(digest, "{SHA}"),
+                     **({"took_it_to_mean": means, "expected": p["expected"]} if outcome in ("misread", "proposed") else {}),
+                     **({"question": got["questions"][0][:300]} if got.get("questions") else {})})
+    table: dict = {}
+    for r in rows:
+        table.setdefault(r["kind"], Counter())[r["outcome"]] += 1
+    return {"rows": rows, "by_kind": {k: dict(v) for k, v in table.items()}, "total": dict(Counter(r["outcome"] for r in rows))}

@@ -366,10 +366,17 @@
     },
     {
      "line": "* databases;",
-     "reading": "NOT_BUILT",
-     "why": "greg/capabilities.py has no database capability. sqlite3 appears in foundry/systems/datamodel.py for an internal data model, not for reaching a founder database, and no ask names databases.",
-     "missing": "A signed read-only query capability over a founder-named SQLite file inside read roots, returning rows with the file digest; test that a mission check closes on a row and that a write statement or a file outside scope is refused.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/dbquery.py; scripts/ci/check_db_query_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "greg/capabilities.py has no database capability. sqlite3 appears in foundry/systems/datamodel.py for an internal data model, not for reaching a founder database, and no ask names databases."
+     },
+     "tests": [
+      "tests/unit/test_greg_db_query.py"
+     ],
+     "missing": "Database servers such as Postgres have no connector; only SQLite files up to 256 MiB."
     },
     {
      "line": "* specialized AI workers;",
@@ -651,10 +658,17 @@
     },
     {
      "line": "* an accidental personality zoo.",
-     "reading": "NOT_BUILT",
-     "why": "A search of greg/, egregore/, tests and acceptance for persona, personality and voice found no rule or test that founder-facing surfaces, workers and organs present as one GREG.",
-     "missing": "One declared founder-facing identity used by console, phone, Mission Control, CLI and morning report, and a test that fails when a surface or worker addresses the founder under another name.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in the guard it names; scripts/ci/check_directive_guard_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "A search of greg/, egregore/, tests and acceptance for persona, personality and voice found no rule or test that founder-facing surfaces, workers and organs present as one GREG."
+     },
+     "tests": [
+      "tests/unit/test_directive_guards.py"
+     ],
+     "missing": "GREG's name is still a literal in running prose, and a worker's delivered text is not screened for another name."
     }
    ]
   },
@@ -1352,10 +1366,16 @@
     },
     {
      "line": "* evolution;",
-     "reading": "NOT_BUILT",
-     "why": "'evolution' appears nowhere in docs/FOUNDER_EFFECT_COMPILER.md, INTENT-0030 or AGENTS.md, and test_founder_effect_doctrine.py checks only general words. S9.A1 counts as met without this word being compiled, so it does not answer the line.",
-     "missing": "The doctrine's metaphor list and effect examples include 'evolution' with the directive's own mechanical meaning; a test in tests/unit/test_founder_effect_doctrine.py checks every section-9 term is in the doctrine and fails when one is removed.",
-     "second_reader": "changed from ANSWERED_BY_ASK: S9.A1 is rated met, yet 'evolution' is absent from the doctrine it cites"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in docs/FOUNDER_EFFECT_COMPILER.md; scripts/ci/check_directive_guard_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "'evolution' appears nowhere in docs/FOUNDER_EFFECT_COMPILER.md, INTENT-0030 or AGENTS.md, and test_founder_effect_doctrine.py checks only general words. S9.A1 counts as met without this word being compiled, so it does not answer the line."
+     },
+     "tests": [
+      "tests/unit/test_founder_effect_doctrine.py"
+     ]
     },
     {
      "line": "* embodiment;",
@@ -1368,10 +1388,16 @@
     },
     {
      "line": "* survival;",
-     "reading": "NOT_BUILT",
-     "why": "'survival' appears nowhere in docs/FOUNDER_EFFECT_COMPILER.md, INTENT-0030 or AGENTS.md, and test_founder_effect_doctrine.py checks only general words. S9.A1 counts as met without this word being compiled, so it does not answer the line.",
-     "missing": "The doctrine's metaphor list and effect examples include 'survival' with the directive's own mechanical meaning; a test in tests/unit/test_founder_effect_doctrine.py checks every section-9 term is in the doctrine and fails when one is removed.",
-     "second_reader": "changed from ANSWERED_BY_ASK: S9.A1 is rated met, yet 'survival' is absent from the doctrine it cites"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in docs/FOUNDER_EFFECT_COMPILER.md; scripts/ci/check_directive_guard_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "'survival' appears nowhere in docs/FOUNDER_EFFECT_COMPILER.md, INTENT-0030 or AGENTS.md, and test_founder_effect_doctrine.py checks only general words. S9.A1 counts as met without this word being compiled, so it does not answer the line."
+     },
+     "tests": [
+      "tests/unit/test_founder_effect_doctrine.py"
+     ]
     },
     {
      "line": "* immortality;",
@@ -2059,10 +2085,16 @@
     },
     {
      "line": "* incentives;",
-     "reading": "NOT_BUILT",
-     "why": "CARD_FIELDS in greg/recombine.py has no incentives field, and the card completeness test checks only those fields. No reduction records who gains or loses by using the mechanism.",
-     "missing": "A required incentives field on every mechanism card, with \"none, because ...\" allowed. Closing test: a card without it is refused.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in the guard it names; scripts/ci/check_directive_guard_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "CARD_FIELDS in greg/recombine.py has no incentives field, and the card completeness test checks only those fields. No reduction records who gains or loses by using the mechanism."
+     },
+     "tests": [
+      "tests/unit/test_directive_guards.py"
+     ]
     },
     {
      "line": "* feedback;",
@@ -2160,10 +2192,16 @@
     },
     {
      "line": "* useful invariants.",
-     "reading": "NOT_BUILT",
-     "why": "CARD_FIELDS has no invariants field. Certificates check answers, but no card names the invariant of the source that must survive the transformation.",
-     "missing": "A required invariants field on every card, each tied to the check that enforces it. Closing test: a card with no invariant, or one naming no check, is refused.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in the guard it names; scripts/ci/check_directive_guard_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "CARD_FIELDS has no invariants field. Certificates check answers, but no card names the invariant of the source that must survive the transformation."
+     },
+     "tests": [
+      "tests/unit/test_directive_guards.py"
+     ]
     }
    ]
   },
@@ -3379,10 +3417,17 @@
     },
     {
      "line": "* expertise;",
-     "reading": "NOT_BUILT",
-     "why": "S41.A2 names roles and working hours but not expertise. greg/templates.py only accepts a function name such as professional.<field>; nothing records or checks what a person is qualified to do.",
-     "missing": "A person record with declared expertise and its evidence, and a test that a task needing a field the named person lacks is refused or sent to the founder.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/people.py; scripts/ci/check_people_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "S41.A2 names roles and working hours but not expertise. greg/templates.py only accepts a function name such as professional.<field>; nothing records or checks what a person is qualified to do."
+     },
+     "tests": [
+      "tests/unit/test_greg_people.py"
+     ],
+     "missing": "Expertise is what the founder declares with evidence; nobody checks the credential with its issuer."
     },
     {
      "line": "* working hours;",
@@ -3579,10 +3624,17 @@
     },
     {
      "line": "* competitor intelligence;",
-     "reading": "NOT_BUILT",
-     "why": "Grep over greg, business, capital, foundry, organs and adapters finds competitor only in game-theory move catalogs and competing-genome code, not market competitors.",
-     "missing": "A sourced competitor record (offer, price, date, source) that a venture assessment must read; test that a stale or uncited entry is refused.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/venture_figures.py and business/market.py; scripts/ci/check_venture_figures_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "Grep over greg, business, capital, foundry, organs and adapters finds competitor only in game-theory move catalogs and competing-genome code, not market competitors."
+     },
+     "tests": [
+      "tests/unit/test_greg_venture_figures.py"
+     ],
+     "missing": "GREG finds no competitor evidence itself; a person captures it in market.json. No real competitor record exists."
     },
     {
      "line": "* trend detection;",
@@ -3617,10 +3669,17 @@
     },
     {
      "line": "* positioning;",
-     "reading": "NOT_BUILT",
-     "why": "No code hit for positioning in the business, foundry or greg packages; business/genome.py has no such field.",
-     "missing": "A positioning statement in the business genome bound to customer and competitor evidence; test that one without evidence is refused.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/venture_figures.py and business/market.py; scripts/ci/check_venture_figures_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "No code hit for positioning in the business, foundry or greg packages; business/genome.py has no such field."
+     },
+     "tests": [
+      "tests/unit/test_greg_venture_figures.py"
+     ],
+     "missing": "Nothing checks that the positioning follows from its evidence. No real venture has one."
     },
     {
      "line": "* market selection;",
@@ -3687,10 +3746,17 @@
     },
     {
      "line": "* scripts;",
-     "reading": "NOT_BUILT",
-     "why": "foundry media.py and media_engine.py render from canon; no function or test writes or checks a script.",
-     "missing": "A script artifact with cited claims that the video renderer consumes; test that an uncited claim is refused.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/derivatives.py; scripts/ci/check_content_derivatives_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "foundry media.py and media_engine.py render from canon; no function or test writes or checks a script."
+     },
+     "tests": [
+      "tests/unit/test_greg_derivatives.py"
+     ],
+     "missing": "No script has been made from a really published item; the default font refuses some characters."
     },
     {
      "line": "* video;",
@@ -3715,10 +3781,17 @@
     },
     {
      "line": "* newsletters;",
-     "reading": "NOT_BUILT",
-     "why": "\"newsletter\" occurs only as a channel label in attribution.py, business_compiler.py and compiler.py.",
-     "missing": "A newsletter issue built from approved items for consenting subscribers; test that an unsubscribed address is never included.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/derivatives.py; scripts/ci/check_content_derivatives_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "\"newsletter\" occurs only as a channel label in attribution.py, business_compiler.py and compiler.py."
+     },
+     "tests": [
+      "tests/unit/test_greg_derivatives.py"
+     ],
+     "missing": "Nothing is sent: email delivery (the line 'email') has no connector."
     },
     {
      "line": "* podcasts;",
@@ -3739,10 +3812,17 @@
     },
     {
      "line": "* localization.",
-     "reading": "NOT_BUILT",
-     "why": "\"localiz\" occurs only as fault localization in repair.py.",
-     "missing": "A second-language version of an approved item, with claims and hedges checked against the original.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/derivatives.py; scripts/ci/check_content_derivatives_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "\"localiz\" occurs only as fault localization in repair.py."
+     },
+     "tests": [
+      "tests/unit/test_greg_derivatives.py"
+     ],
+     "missing": "The check compares figures, names, citations and hedges; it is no proof of equal meaning, and no bilingual reader has judged one."
     },
     {
      "line": "* brand consistency;",
@@ -3776,24 +3856,45 @@
     },
     {
      "line": "* repurposing;",
-     "reading": "NOT_BUILT",
-     "why": "No code hit for repurposing one item into other formats or channels.",
-     "missing": "Derive a second format from an approved item, keeping its citations; test that a dropped hedge is refused.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/derivatives.py; scripts/ci/check_content_derivatives_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "No code hit for repurposing one item into other formats or channels."
+     },
+     "tests": [
+      "tests/unit/test_greg_derivatives.py"
+     ],
+     "missing": "The checks count words and do not see position, so two swapped figures pass; the changed lines are listed for a reader."
     },
     {
      "line": "* SEO;",
-     "reading": "NOT_BUILT",
-     "why": "No code hit for SEO; the served pages carry only a title and viewport.",
-     "missing": "Search metadata, sitemap and a check of ranking or index state for owned pages; test on the served page.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/derivatives.py; scripts/ci/check_content_derivatives_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "No code hit for SEO; the served pages carry only a title and viewport."
+     },
+     "tests": [
+      "tests/unit/test_greg_derivatives.py"
+     ],
+     "missing": "Ranking and index state need the network and are not read."
     },
     {
      "line": "* GEO;",
-     "reading": "NOT_BUILT",
-     "why": "No code hit for generative engine optimization.",
-     "missing": "A measurement of whether answer engines cite an owned page, with dated results; a test on recorded answers.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/derivatives.py; scripts/ci/check_content_derivatives_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "No code hit for generative engine optimization."
+     },
+     "tests": [
+      "tests/unit/test_greg_derivatives.py"
+     ],
+     "missing": "No answer engine is asked; someone must supply recorded answers."
     },
     {
      "line": "* email;",
@@ -3804,10 +3905,17 @@
     },
     {
      "line": "* partnerships;",
-     "reading": "NOT_BUILT",
-     "why": "\"partnership\" occurs only in foundry/advantage.py as a move name.",
-     "missing": "A partner record with terms, consent and outcomes; real partners are external.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/people.py; scripts/ci/check_people_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "\"partnership\" occurs only in foundry/advantage.py as a move name."
+     },
+     "tests": [
+      "tests/unit/test_greg_people.py"
+     ],
+     "missing": "No real partner has taken part; GREG contacts no one."
     },
     {
      "line": "* owned distribution.",
@@ -3855,10 +3963,17 @@
     },
     {
      "line": "* cohorts;",
-     "reading": "NOT_BUILT",
-     "why": "\"cohort\" occurs only in greg/sop.py and foundry promotion.py, not for customers.",
-     "missing": "Group customers by first-purchase period and report later behavior per group; test on a known event set.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/venture_figures.py and business/market.py; scripts/ci/check_venture_figures_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "\"cohort\" occurs only in greg/sop.py and foundry promotion.py, not for customers."
+     },
+     "tests": [
+      "tests/unit/test_greg_venture_figures.py"
+     ],
+     "missing": "Computed from dated payments only; never run on a founder's real books."
     },
     {
      "line": "* revenue;",
@@ -3916,17 +4031,31 @@
     },
     {
      "line": "* CRM;",
-     "reading": "NOT_BUILT",
-     "why": "No code hit for CRM; community.py holds members, not customers, and business cases are separate missions.",
-     "missing": "One customer record joining cases, consent, promises and outcomes across missions; test that a second case finds the first.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/people.py; scripts/ci/check_people_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "No code hit for CRM; community.py holds members, not customers, and business cases are separate missions."
+     },
+     "tests": [
+      "tests/unit/test_greg_people.py"
+     ],
+     "missing": "Local records only; no outside CRM, and two spellings that differ by a letter are two people."
     },
     {
      "line": "* follow-up;",
-     "reading": "NOT_BUILT",
-     "why": "No timed follow-up to a buyer; the \"follow-up\" hits are unrelated.",
-     "missing": "A due follow-up raised once as a human step after a set silence, and stopped after a refusal.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/people.py; scripts/ci/check_people_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "No timed follow-up to a buyer; the \"follow-up\" hits are unrelated."
+     },
+     "tests": [
+      "tests/unit/test_greg_people.py"
+     ],
+     "missing": "The follow-up is put to the founder as his own step; nothing is sent."
     },
     {
      "line": "* sales assistance.",
@@ -3940,10 +4069,17 @@
     },
     {
      "line": "* support;",
-     "reading": "NOT_BUILT",
-     "why": "No support ticket or customer question path in greg, foundry or business.",
-     "missing": "A customer question recorded, answered from the signed terms or escalated, and closed only on confirmation.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/people.py; scripts/ci/check_people_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "No support ticket or customer question path in greg, foundry or business."
+     },
+     "tests": [
+      "tests/unit/test_greg_people.py"
+     ],
+     "missing": "Answers come only from the signed terms; most real questions go to the founder. No real customer has asked one."
     },
     {
      "line": "* fulfillment;",
@@ -4169,10 +4305,17 @@
     },
     {
      "line": "* cash-flow analysis.",
-     "reading": "NOT_BUILT",
-     "why": "\"cash flow\" occurs only in greg/capabilities.py and foundry/tribunal.py text; no inflow and outflow over time.",
-     "missing": "Dated inflows and outflows per venture with the lowest projected balance; test on a known statement.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/venture_figures.py and business/market.py; scripts/ci/check_venture_figures_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "\"cash flow\" occurs only in greg/capabilities.py and foundry/tribunal.py text; no inflow and outflow over time."
+     },
+     "tests": [
+      "tests/unit/test_greg_venture_figures.py"
+     ],
+     "missing": "Computed from dated payments and signed obligations only; never run on a founder's real books."
     },
     {
      "line": "* issue detection;",
@@ -4195,24 +4338,45 @@
     },
     {
      "line": "* creators;",
-     "reading": "NOT_BUILT",
-     "why": "No record or workflow for partnerships with creators; shared_work covers one named worker per mission.",
-     "missing": "A partner record for creators with terms, consent and results; test that no outreach happens without approval. Real partners are external.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/people.py; scripts/ci/check_people_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "No record or workflow for partnerships with creators; shared_work covers one named worker per mission."
+     },
+     "tests": [
+      "tests/unit/test_greg_people.py"
+     ],
+     "missing": "No real creator has taken part."
     },
     {
      "line": "* institutions;",
-     "reading": "NOT_BUILT",
-     "why": "No record or workflow for partnerships with institutions; shared_work covers one named worker per mission.",
-     "missing": "A partner record for institutions with terms, consent and results; test that no outreach happens without approval. Real partners are external.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/people.py; scripts/ci/check_people_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "No record or workflow for partnerships with institutions; shared_work covers one named worker per mission."
+     },
+     "tests": [
+      "tests/unit/test_greg_people.py"
+     ],
+     "missing": "No real institution has taken part."
     },
     {
      "line": "* distribution partners.",
-     "reading": "NOT_BUILT",
-     "why": "No record or workflow for partnerships with distribution partners; shared_work covers one named worker per mission.",
-     "missing": "A partner record for distribution partners with terms, consent and results; test that no outreach happens without approval. Real partners are external.",
-     "second_reader": "agreed"
+     "reading": "PARTLY_BUILT",
+     "why": "Built after the audit in greg/people.py; scripts/ci/check_people_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "No record or workflow for partnerships with distribution partners; shared_work covers one named worker per mission."
+     },
+     "tests": [
+      "tests/unit/test_greg_people.py"
+     ],
+     "missing": "No real distribution partner has taken part."
     },
     {
      "line": "Do not automatically create an agent for every function.",
@@ -4661,10 +4825,16 @@
     },
     {
      "line": "* event/evidence semantics;",
-     "reading": "NOT_BUILT",
-     "why": "S51.A1 does not name event or evidence semantics, and check_authority_singleton.py lists six artifacts, none an event or evidence schema. OWN-SR-001 states the owner in prose only.",
-     "missing": "Add contracts/event.schema.json and evidence.schema.json to the singleton check; test that a second copy with either name fails.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in the guard it names; scripts/ci/check_directive_guard_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "S51.A1 does not name event or evidence semantics, and check_authority_singleton.py lists six artifacts, none an event or evidence schema. OWN-SR-001 states the owner in prose only."
+     },
+     "tests": [
+      "tests/unit/test_directive_guards.py"
+     ]
     },
     {
      "line": "* shutdown invariants.",
@@ -5307,258 +5477,445 @@
     },
     {
      "line": "* founder-intent fidelity;",
-     "reading": "PARTLY_BUILT",
-     "why": "validate_deliberation.py requires founder_intent_refs and a founder-intent steward role with a position, so intent is addressed but fidelity is not recorded as a Pass 1 test.",
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
      "tests": [
-      "tests/unit/test_deliberation_records.py::test_every_deliberation_record_passes_the_two_pass_protocol",
-      "tests/unit/test_deliberation_records.py::test_the_vendored_validator_is_the_founders_bytes",
-      "tests/unit/test_deliberation_records.py::test_each_named_defect_is_refused"
+      "tests/unit/test_deliberation_coverage.py"
      ],
-     "missing": "No Pass 1 finding says whether the candidate keeps the cited intent's effect. Test: a record without that finding is refused.",
-     "second_reader": "agreed"
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "PARTLY_BUILT",
+      "why": "validate_deliberation.py requires founder_intent_refs and a founder-intent steward role with a position, so intent is addressed but fidelity is not recorded as a Pass 1 test."
+     }
     },
     {
      "line": "* feasibility;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 1 to address feasibility. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 1 records a finding, or a reasoned not-applicable, for 'feasibility'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 1 to address feasibility. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* integration burden;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 1 to address integration burden. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 1 records a finding, or a reasoned not-applicable, for 'integration burden'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 1 to address integration burden. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* security;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 1 to address security. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 1 records a finding, or a reasoned not-applicable, for 'security'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 1 to address security. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* usability;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 1 to address usability. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 1 records a finding, or a reasoned not-applicable, for 'usability'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 1 to address usability. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* maintainability;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 1 to address maintainability. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 1 records a finding, or a reasoned not-applicable, for 'maintainability'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 1 to address maintainability. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* evidence quality;",
-     "reading": "PARTLY_BUILT",
-     "why": "validate_evidence in validate_deliberation.py requires each listed evidence item to carry a claim, a tier from a fixed list, a reference and a finding.",
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
      "tests": [
-      "tests/unit/test_deliberation_records.py::test_every_deliberation_record_passes_the_two_pass_protocol",
-      "tests/unit/test_deliberation_records.py::test_the_vendored_validator_is_the_founders_bytes"
+      "tests/unit/test_deliberation_coverage.py"
      ],
-     "missing": "An empty evidence list passes the validator, and no Pass 1 finding judges whether the tier is enough for the decision. Test: a record with empty evidence is refused.",
-     "second_reader": "agreed"
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "PARTLY_BUILT",
+      "why": "validate_evidence in validate_deliberation.py requires each listed evidence item to carry a claim, a tier from a fixed list, a reference and a finding."
+     }
     },
     {
      "line": "* provider independence;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 1 to address provider independence. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 1 records a finding, or a reasoned not-applicable, for 'provider independence'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 1 to address provider independence. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* replaceability;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 1 to address replaceability. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 1 records a finding, or a reasoned not-applicable, for 'replaceability'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 1 to address replaceability. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* recovery;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 1 to address recovery. The rollback plan covers undoing the change, not recovery. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 1 records a finding, or a reasoned not-applicable, for 'recovery'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 1 to address recovery. The rollback plan covers undoing the change, not recovery. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* human collaboration;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 1 to address human collaboration. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 1 records a finding, or a reasoned not-applicable, for 'human collaboration'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 1 to address human collaboration. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* business capability;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 1 to address business capability. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 1 records a finding, or a reasoned not-applicable, for 'business capability'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 1 to address business capability. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* long-term ceiling.",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 1 to address long-term ceiling. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 1 records a finding, or a reasoned not-applicable, for 'long-term ceiling'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 1 to address long-term ceiling. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* cathedral rebuilding;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address cathedral rebuilding. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'cathedral rebuilding'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address cathedral rebuilding. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* bureaucracy;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address bureaucracy. 'bureaucracy' is only an allowed weakness category; one weakness of any kind passes. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'bureaucracy'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address bureaucracy. 'bureaucracy' is only an allowed weakness category; one weakness of any kind passes. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* centralization;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address centralization. 'centralization' is only an allowed weakness category; one weakness of any kind passes. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'centralization'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address centralization. 'centralization' is only an allowed weakness category; one weakness of any kind passes. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* privilege concentration;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address privilege concentration. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'privilege concentration'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address privilege concentration. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* hidden authority;",
-     "reading": "PARTLY_BUILT",
-     "why": "validate_authority_and_rollback in validate_deliberation.py requires an authority_impact statement, and a declared authority change needs human approval.",
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
      "tests": [
-      "tests/unit/test_deliberation_records.py::test_every_deliberation_record_passes_the_two_pass_protocol",
-      "tests/unit/test_deliberation_records.py::test_the_vendored_validator_is_the_founders_bytes"
+      "tests/unit/test_deliberation_coverage.py"
      ],
-     "missing": "It trusts the record's own changes_authority flag: undeclared authority passes, and Pass 2 need not look for it. Test: a record whose Pass 2 has no hidden-authority finding is refused.",
-     "second_reader": "agreed"
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "PARTLY_BUILT",
+      "why": "validate_authority_and_rollback in validate_deliberation.py requires an authority_impact statement, and a declared authority change needs human approval."
+     }
     },
     {
      "line": "* prompt injection;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address prompt injection. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'prompt injection'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address prompt injection. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* credential theft;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address credential theft. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'credential theft'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address credential theft. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* vendor dependence;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address vendor dependence. 'dependency' is only an allowed weakness category; one weakness of any kind passes. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'vendor dependence'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address vendor dependence. 'dependency' is only an allowed weakness category; one weakness of any kind passes. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* model dependence;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address model dependence. 'dependency' is only an allowed weakness category; one weakness of any kind passes. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'model dependence'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address model dependence. 'dependency' is only an allowed weakness category; one weakness of any kind passes. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* hardware lock-in;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address hardware lock-in. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'hardware lock-in'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address hardware lock-in. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* excessive autonomy;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address excessive autonomy. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'excessive autonomy'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address excessive autonomy. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* insufficient autonomy;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address insufficient autonomy. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'insufficient autonomy'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address insufficient autonomy. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* founder burden;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address founder burden. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'founder burden'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address founder burden. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* false completion;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address false completion. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'false completion'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address false completion. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* distributed complexity;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address distributed complexity. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'distributed complexity'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address distributed complexity. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* financial waste;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address financial waste. 'expense' is only an allowed weakness category; one weakness of any kind passes. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'financial waste'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address financial waste. 'expense' is only an allowed weakness category; one weakness of any kind passes. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* fragile computer use;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address fragile computer use. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'fragile computer use'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address fragile computer use. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* legal problems;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address legal problems. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'legal problems'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address legal problems. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* business fantasy;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address business fantasy. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'business fantasy'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address business fantasy. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* inability to ship;",
-     "reading": "NOT_BUILT",
-     "why": "validate_deliberation.py and its schema never ask Pass 2 to address inability to ship. A repository gate over deliberation records could enforce it.",
-     "missing": "Pass 2 records a finding, or a reasoned not-applicable, for 'inability to ship'; a new record omitting it is refused. One checklist overlay beside the vendored validator, with one planted omission per item, closes the section's other checklist lines too.",
-     "second_reader": "agreed"
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "NOT_BUILT",
+      "why": "validate_deliberation.py and its schema never ask Pass 2 to address inability to ship. A repository gate over deliberation records could enforce it."
+     },
+     "tests": [
+      "tests/unit/test_deliberation_coverage.py"
+     ]
     },
     {
      "line": "* inability to reverse.",
-     "reading": "PARTLY_BUILT",
-     "why": "validate_authority_and_rollback requires a rollback_plan with steps, or a reason when rollback is impossible.",
+     "reading": "ESTABLISHED",
+     "why": "Built after the audit in tools/deliberation_coverage.py; scripts/ci/check_deliberation_coverage_mutants.py removes each guard and the cited tests fail.",
      "tests": [
-      "tests/unit/test_deliberation_records.py::test_every_deliberation_record_passes_the_two_pass_protocol",
-      "tests/unit/test_deliberation_records.py::test_the_vendored_validator_is_the_founders_bytes"
+      "tests/unit/test_deliberation_coverage.py"
      ],
-     "missing": "No planted-defect test removes the rollback plan, and Pass 2 need not attack it. Test: a record with possible=true and no steps is refused, and one without a Pass 2 reversal finding is refused.",
-     "second_reader": "agreed"
+     "second_reader": "the packet's reviewer, who tried to break it and repaired what broke",
+     "read_at_audited_base": {
+      "reading": "PARTLY_BUILT",
+      "why": "validate_authority_and_rollback requires a rollback_plan with steps, or a reason when rollback is impossible."
+     }
     },
     {
      "line": "Do not manufacture consensus.",
@@ -6228,5 +6585,6 @@
     }
    ]
   }
- ]
+ ],
+ "built_since": "Rows with read_at_audited_base were built after the audit, in the same pull request; that field keeps the first reading. The tests of these rows were run."
 }

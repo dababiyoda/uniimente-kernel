@@ -65,6 +65,7 @@ class RegenerativeTreasury:
 
     def __init__(self, ledger, *, policy_path: str = POLICY_FILE):
         self.ledger = ledger
+        self.policy_path = policy_path
         self.waterfall = load_waterfall(policy_path)
         self._postings: list[Posting] = []
         self._balances: dict[str, float] = {}
@@ -174,3 +175,73 @@ class RegenerativeTreasury:
         self.ledger.append("event", {"type": "treasury.debt_repaid",
                                      "debt_id": debt_id, "evidence": evidence})
         return debt
+
+    def allocate_regenerative(
+        self,
+        surplus_usd,
+        obligations=None,
+        *,
+        requirements=None,
+        reserve_months=None,
+        trust_floor_broken: bool = False,
+        payment_proven: bool = True,
+        shared_rd_weights=None,
+        bypass_gate: bool = False,
+        ignore_stop: bool = False,
+        override_refusal: bool = False,
+        founder_stop_active: bool = False,
+        post_to_books: bool = True,
+        evaluated_at: str | None = None,
+    ):
+        """Delegate surplus allocation to the 7-tier regenerative waterfall."""
+        from dataclasses import replace
+        from decimal import Decimal
+        from .metabolism import allocate_regenerative as _allocate_regenerative
+
+        result = _allocate_regenerative(
+            surplus_usd,
+            obligations,
+            requirements=requirements,
+            ledger=self.ledger,
+            policy_path=self.policy_path,
+            reserve_months=reserve_months,
+            open_debts=len(self.open_debts()),
+            trust_floor_broken=trust_floor_broken,
+            payment_proven=payment_proven,
+            shared_rd_weights=shared_rd_weights,
+            bypass_gate=bypass_gate,
+            ignore_stop=ignore_stop,
+            override_refusal=override_refusal,
+            founder_stop_active=founder_stop_active,
+            evaluated_at=evaluated_at,
+        )
+        postings: list[Posting] = []
+        if post_to_books:
+            for tier, amount in result.allocated.items():
+                if amount > Decimal("0.00"):
+                    postings.append(
+                        self.post(
+                            debit=tier,
+                            credit="surplus",
+                            amount_usd=float(amount),
+                            memo=f"regenerative waterfall v2 allocation to {tier}",
+                        )
+                    )
+        return replace(result, postings=tuple(postings))
+
+    def evaluate_organ(self, metrics, *, evaluated_at: str | None = None):
+        """Evaluate an organ's metabolic state against this treasury's policy and ledger."""
+        from .metabolism import evaluate_organ as _evaluate_organ
+
+        return _evaluate_organ(
+            metrics,
+            ledger=self.ledger,
+            policy_path=self.policy_path,
+            evaluated_at=evaluated_at,
+        )
+
+    def archive_and_harvest_organ(self, organ_id: str, **kwargs):
+        """Seal the ledger head and emit a zero-deletion APOPTOSIS harvest manifest."""
+        from .metabolism import archive_and_harvest as _archive_and_harvest
+
+        return _archive_and_harvest(organ_id, ledger=self.ledger, **kwargs)

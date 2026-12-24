@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: tier1-fast-pr-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fast_gate:
@@ -26,23 +26,47 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r requirements-dev.txt pyyaml
-      - name: Work Order schema and S2 file-lock collision check
-        run: python scripts/ci/check_work_order_locks.py --verify-all
-      - name: Station independence gate (S2 != S3 != S4)
-        run: python scripts/ci/check_station_gate.py --verify-all
+      - name: Work Order schema, S2 file-lock collisions and PR diff coverage
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          REPO_NAME: ${{ github.repository }}
+        run: |
+          python scripts/ci/check_work_order_locks.py --verify-all
+          if [ -n "$BASE_REF" ]; then
+            git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+            python scripts/ci/check_work_order_locks.py --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME"
+          fi
+      - name: Station independence gate (S2 != S3 != S4) and PR diff coverage (>= S2)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          REPO_NAME: ${{ github.repository }}
+        run: |
+          python scripts/ci/check_station_gate.py --verify-all
+          if [ -n "$BASE_REF" ]; then
+            python scripts/ci/check_station_gate.py --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME" --min-station S2
+          fi
       - name: Secret and private-context leak guard (canonical public surfaces)
         run: python scripts/ci/check_private_leaks.py
       - name: Single source of authority
         run: python scripts/ci/check_authority_singleton.py
       - name: Contract schema references resolve
         run: python scripts/ci/check_schema_refs.py
-      - name: Factory OS & changed unit tests
+      - name: Factory OS & tests mapped to PR diff
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          python -m pytest -q tests/unit/test_factory_os.py
-          if [ -n "${{ github.base_ref }}" ]; then
-            CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -E '^tests/unit/test_.*\.py$' || true)
-            if [ -n "$CHANGED" ]; then
-              echo "Running changed unit tests: $CHANGED"
-              python -m pytest -q $CHANGED
-            fi
+          set -euo pipefail
+          TARGETS=("tests/unit/test_factory_os.py")
+          if [ -n "$BASE_REF" ]; then
+            mapfile -t SELECTED < <(python scripts/ci/select_tests_for_diff.py --base-ref "origin/${BASE_REF}")
+            for t in "${SELECTED[@]}"; do
+              if [ -n "$t" ] && [ "$t" != "tests/unit/test_factory_os.py" ]; then
+                TARGETS+=("$t")
+              fi
+            done
           fi
+          echo "Running ${#TARGETS[@]} test file(s):"
+          printf '  %s\n' "${TARGETS[@]}"
+          python -m pytest -q "${TARGETS[@]}"

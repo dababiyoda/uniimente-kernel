@@ -17,7 +17,9 @@ verifier_session: ''
 product_delta: >-
   Eliminates conflicting legacy entry contracts across all 14 repos (build-your-own-x
   uses default branch master, not main; remaining 13 use main) and archives git-verified
-  contained PRs under permanent archive/lineage/* tags. Part 1 complete (2026-12-24):
+  contained PRs under annotated archive/lineage/* tags (treated as permanent under
+  zero-deletion policy; ruleset 30362853 does not yet cover refs/tags/archive/lineage/*).
+  Part 1 complete (2026-12-24):
   50 uniimente-kernel PRs archived & closed (catalog 6 -> 55, #166 seed updated in
   place, 0 remaining contained). Part 2 (13-repo sync) and #554 refresh pending.
 acceptance_commands:

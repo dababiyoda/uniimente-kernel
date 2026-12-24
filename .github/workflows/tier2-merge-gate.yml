@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: tier2-merge-gate-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   merge_gate:
@@ -32,9 +32,19 @@ jobs:
           python-version: "3.11"
       - run: pip install -r requirements-dev.txt pyyaml "cryptography>=41"
       - name: Factory OS & hygiene guards
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          REPO_NAME: ${{ github.repository }}
         run: |
           python scripts/ci/check_work_order_locks.py --verify-all
           python scripts/ci/check_station_gate.py --verify-all
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_REF" ]; then
+            git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+            python scripts/ci/check_work_order_locks.py --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME"
+            python scripts/ci/check_station_gate.py --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME" --min-station S5
+          fi
           python scripts/ci/check_private_leaks.py
           python scripts/ci/check_authority_singleton.py
           python scripts/ci/check_schema_refs.py

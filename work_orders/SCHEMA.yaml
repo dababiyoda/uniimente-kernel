@@ -25,6 +25,7 @@ enums:
   authority_tier: [Lightweight, Standard, Constitutional]
 rules:
   - No two active S2 Work Orders in the same repo may have overlapping owned_paths.
-  - Standard and Constitutional Work Orders at S4, S5, or DONE require distinct non-empty author_session, red_team_session, and verifier_session.
+  - Standard and Constitutional Work Orders at S4, S5, S6, or DONE require distinct non-empty author_session, red_team_session, and verifier_session (compared via .strip().casefold(); self-declared text records declared independence and does not cryptographically prove identity).
+  - Lightweight Work Orders at S4, S5, S6, or DONE require author_session plus at least one distinct reviewer session (red_team_session or verifier_session).
   - Idle S2 locks past expires_utc are flagged for release without deleting branches.
   - Constitutional Work Orders require explicit founder authorization before S5 merge.

@@ -2,10 +2,11 @@
 """Zero-deletion Mechanism Alchemy archival engine.
 
 NEVER trusts stale markdown lists. Queries live git ancestry (`git merge-base --is-ancestor`)
-to verify which open PR heads are 100% contained in a target ref, creates immutable
-annotated `archive/lineage/<repo>-pr-<NUM>-<shortsha>` tags, pushes and verifies them on
-origin, updates docs/alchemy/MECHANISM_ALCHEMY_CATALOG.json, and (only with --close-prs)
-closes verified contained PRs with full provenance comments.
+to verify which open PR heads are 100% contained in a target ref, creates annotated
+`archive/lineage/<repo>-pr-<NUM>-<shortsha>` tags (treated as permanent under
+zero-deletion policy; note ruleset 30362853 does not yet cover refs/tags/archive/lineage/*),
+pushes and verifies them on origin, updates docs/alchemy/MECHANISM_ALCHEMY_CATALOG.json,
+and (only with --close-prs) closes verified contained PRs with full provenance comments.
 """
 from __future__ import annotations
 
@@ -248,7 +249,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"**Zero-Deletion Mechanism Alchemy Archive (`{record_id}`)**\n\n"
                 f"Verified via live `git merge-base --is-ancestor`: 100% of this PR's commits "
                 f"(head `{sha}`) are already ancestors of the integration line (`{pr['target_sha'][:12]}`).\n\n"
-                f"- **Permanent immutable tag:** `{tag}` (verified on remote)\n"
+                f"- **Archive tag (treated as permanent under zero-deletion policy):** `{tag}` "
+                f"(verified on remote; note: ruleset `30362853` does not yet cover `refs/tags/archive/lineage/*`)\n"
                 f"- **Branch:** preserved, NOT deleted\n"
                 f"- **Catalog record:** `docs/alchemy/MECHANISM_ALCHEMY_CATALOG.json` (`{record_id}`)\n\n"
                 f"Closing this PR cleanly to eliminate backlog noise without deleting a single byte of history."

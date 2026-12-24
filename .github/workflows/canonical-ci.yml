@@ -24,10 +24,11 @@ name: Canonical CI
 
 on:
   pull_request:
-    types: [labeled]
+    types: [labeled, synchronize, reopened]
   push:
     branches: [main, claude/greg-full-machine-completion-whgiee]
     tags: ["*"]          # a tag is a release candidate: the release-exclusion check must run on it
+  # Note: GitHub runs scheduled workflows only from the default branch, so this nightly run starts once this file lands on main.
   schedule:
     - cron: "0 2 * * *"  # Tier 3 Nightly Deep Suite
   workflow_dispatch:
@@ -37,7 +38,7 @@ permissions:
 
 concurrency:
   group: canonical-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tests:

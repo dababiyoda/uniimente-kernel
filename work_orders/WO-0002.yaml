@@ -25,6 +25,7 @@ owned_paths:
 - scripts/ci/check_work_order_locks.py
 - scripts/ci/check_station_gate.py
 - scripts/ci/check_private_leaks.py
+- scripts/ci/select_tests_for_diff.py
 - tests/unit/test_factory_os.py
 alchemy_checked:
 - ALC-kernel-seed-align-556

@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Validate Work Order YAML contracts and enforce collision-free S2 file locks."""
+"""Validate Work Order YAML contracts and enforce collision-free S2 file locks.
+
+Supports both repository-wide validation (--verify-all) and PR-diff coverage
+verification (--base-ref REF or --changed-files PATH [...], optionally scoped
+by --branch BRANCH and --repo OWNER/REPO).
+"""
 from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import subprocess
 import sys
 from typing import Any
 
@@ -32,20 +38,50 @@ REQUIRED = (
     "expires_utc",
 )
 VALID_LANES = {"core", "organs", "tools", "mind", "app", "factory"}
-VALID_STATIONS = {"S1", "S2", "S3", "S4", "S5", "S6", "DONE"}
+STATION_RANK = {
+    "S1": 1,
+    "S2": 2,
+    "S3": 3,
+    "S4": 4,
+    "S5": 5,
+    "S6": 6,
+    "DONE": 7,
+}
+VALID_STATIONS = set(STATION_RANK.keys())
+ACTIVE_LOCK_STATIONS = {"S2", "S3", "S4", "S5", "S6"}
 VALID_TIERS = {"Lightweight", "Standard", "Constitutional"}
 
 
 def _norm(path: str) -> str:
-    return path.strip().strip("/").replace("\\", "/")
+    """Normalize a repo-relative POSIX path cleanly without prefix ambiguity."""
+    raw = str(path or "").strip().replace("\\", "/")
+    stripped = raw.strip("/")
+    if not stripped:
+        return ""
+    cleaned = [part for part in PurePosixPath(stripped).parts if part not in ("", ".")]
+    return "/".join(cleaned)
+
+
+def path_covered_by(changed_path: str, owned_path: str) -> bool:
+    """True iff changed_path equals owned_path or lies under owned_path as a path segment.
+
+    Uses PurePosixPath segment comparison so 'greg/stop' never matches 'greg/stopping.py'.
+    Refuses paths containing '..' traversal segments.
+    """
+    nc = _norm(changed_path)
+    no = _norm(owned_path)
+    if not nc or not no:
+        return False
+    c_parts = PurePosixPath(nc).parts
+    o_parts = PurePosixPath(no).parts
+    if ".." in c_parts or ".." in o_parts:
+        return False
+    return len(c_parts) >= len(o_parts) and c_parts[: len(o_parts)] == o_parts
 
 
 def paths_overlap(a: str, b: str) -> bool:
-    """True if two repo-relative paths are equal or one is a directory prefix of the other."""
-    na, nb = _norm(a), _norm(b)
-    if not na or not nb:
-        return False
-    return na == nb or na.startswith(nb + "/") or nb.startswith(na + "/")
+    """True if two repo-relative paths are equal or one is a directory ancestor of the other."""
+    return path_covered_by(a, b) or path_covered_by(b, a)
 
 
 def parse_utc(ts: str) -> datetime | None:
@@ -67,6 +103,44 @@ def load_work_orders(wo_dir: Path) -> list[tuple[Path, dict[str, Any]]]:
             raise ValueError(f"{p.name}: expected YAML mapping")
         items.append((p, data))
     return items
+
+
+def get_changed_files_from_git(repo_root: Path, base_ref: str) -> list[str]:
+    """Return normalized changed file paths from `git diff --name-only <base_ref>...HEAD`."""
+    proc = subprocess.run(
+        ["git", "-C", str(repo_root), "diff", "--name-only", f"{base_ref}...HEAD"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"git diff --name-only {base_ref}...HEAD failed (exit {proc.returncode}): {proc.stderr.strip()}"
+        )
+    return [_norm(line) for line in proc.stdout.splitlines() if _norm(line)]
+
+
+def find_covering_work_orders(
+    orders: list[tuple[Path, dict[str, Any]]],
+    changed_path: str,
+    *,
+    allowed_stations: set[str],
+    repo: str | None = None,
+) -> list[tuple[Path, dict[str, Any]]]:
+    """Return Work Orders in allowed_stations whose owned_paths cover changed_path."""
+    matches: list[tuple[Path, dict[str, Any]]] = []
+    for path, wo in orders:
+        station = str(wo.get("station", "")).strip()
+        if station not in allowed_stations:
+            continue
+        if repo is not None and str(wo.get("repo") or "").strip() != repo.strip():
+            continue
+        owned = wo.get("owned_paths")
+        if not isinstance(owned, list) or not owned:
+            continue
+        if any(isinstance(op, str) and path_covered_by(changed_path, op) for op in owned):
+            matches.append((path, wo))
+    return matches
 
 
 def validate_work_orders(
@@ -136,19 +210,133 @@ def validate_work_orders(
     return errors, warnings
 
 
+def validate_diff_coverage(
+    wo_dir: Path,
+    changed_files: list[str],
+    *,
+    branch: str | None = None,
+    repo: str | None = None,
+    now: datetime | None = None,
+) -> tuple[list[str], list[str]]:
+    """Verify every changed file is owned by an active/claimed Work Order (S2..S6).
+
+    S1 Work Orders and empty owned_paths never cover code diffs. When `branch` is
+    provided, fails on any non-expired S2 lock held by a different branch on the
+    changed file or when a changed file is only claimed by other branch(es).
+    """
+    now = now or datetime.now(timezone.utc)
+    errors: list[str] = []
+    warnings: list[str] = []
+    norm_files = sorted({_norm(f) for f in changed_files if _norm(f)})
+    if not norm_files:
+        return errors, warnings
+
+    try:
+        orders = load_work_orders(wo_dir)
+    except Exception as exc:
+        return [f"parse error: {exc}"], []
+
+    branch_clean = branch.strip() if branch else None
+
+    for rel in norm_files:
+        covering = find_covering_work_orders(
+            orders, rel, allowed_stations=ACTIVE_LOCK_STATIONS, repo=repo
+        )
+        if not covering:
+            errors.append(
+                f"UNOWNED DIFF FILE: '{rel}' is not covered by owned_paths of any active/claimed Work Order (S2..S6)"
+            )
+            continue
+
+        if branch_clean:
+            matching_branch: list[str] = []
+            other_branches: list[str] = []
+            for path, wo in covering:
+                wid = str(wo.get("id") or path.name)
+                wo_branch = str(wo.get("branch") or "").strip()
+                station = str(wo.get("station") or "").strip()
+                if wo_branch == branch_clean:
+                    matching_branch.append(wid)
+                    continue
+                other_branches.append(f"{wid}({wo_branch or '<empty>'})")
+                if station == "S2":
+                    exp = parse_utc(str(wo.get("expires_utc") or ""))
+                    if exp is not None and exp >= now:
+                        errors.append(
+                            f"BRANCH LOCK COLLISION: '{rel}' is actively locked at S2 by {wid} "
+                            f"on branch '{wo_branch or '<empty>'}' (PR branch is '{branch_clean}')"
+                        )
+            if not matching_branch:
+                errors.append(
+                    f"WRONG BRANCH CLAIM: '{rel}' is only claimed by {', '.join(other_branches)}, "
+                    f"not PR branch '{branch_clean}'"
+                )
+
+    return errors, warnings
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dir", type=Path, default=ROOT / "work_orders")
+    parser.add_argument("--repo-root", type=Path, default=ROOT)
     parser.add_argument("--verify-all", action="store_true")
+    parser.add_argument("--base-ref", default=None, help="Compare git diff --name-only <REF>...HEAD against active Work Orders")
+    parser.add_argument(
+        "--changed-files",
+        nargs="*",
+        default=None,
+        help="Explicit repo-relative changed file paths (overrides --base-ref)",
+    )
+    parser.add_argument("--branch", default=None, help="PR head branch name for ownership/collision verification")
+    parser.add_argument("--repo", default=None, help="Optional OWNER/REPO filter for Work Orders")
     args = parser.parse_args(argv)
-    errors, warnings = validate_work_orders(args.dir)
+
+    diff_mode = args.base_ref is not None or args.changed_files is not None
+    run_verify_all = args.verify_all or not diff_mode
+
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    if run_verify_all:
+        ve, vw = validate_work_orders(args.dir)
+        errors.extend(ve)
+        warnings.extend(vw)
+
+    changed_count: int | None = None
+    if diff_mode:
+        if args.changed_files is not None:
+            changed = [_norm(f) for f in args.changed_files if _norm(f)]
+        else:
+            try:
+                changed = get_changed_files_from_git(args.repo_root, args.base_ref)
+            except RuntimeError as exc:
+                print(f"ERROR: {exc}")
+                return 1
+        changed_count = len(changed)
+        if not changed:
+            print("NOTE: empty diff (0 changed files); diff lock coverage check satisfied")
+        else:
+            de, dw = validate_diff_coverage(
+                args.dir,
+                changed,
+                branch=args.branch,
+                repo=args.repo,
+            )
+            errors.extend(de)
+            warnings.extend(dw)
+
     for w in warnings:
         print(f"WARN: {w}")
     for e in errors:
         print(f"ERROR: {e}")
     if not errors:
         orders = load_work_orders(args.dir)
-        print(f"OK: {len(orders)} work orders validated, 0 active S2 lock collisions ({len(warnings)} warnings)")
+        parts = []
+        if run_verify_all:
+            parts.append(f"{len(orders)} work orders validated, 0 active S2 lock collisions")
+        if changed_count is not None:
+            parts.append(f"{changed_count} changed file(s) covered by active Work Orders")
+        print(f"OK: {'; '.join(parts)} ({len(warnings)} warnings)")
         return 0
     return 1
 

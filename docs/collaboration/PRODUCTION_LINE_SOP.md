@@ -14,7 +14,7 @@ GitHub Projects v2 GraphQL returns `403 FORBIDDEN` to GitHub App tokens. Coordin
 
 ## 2. The 6 Specialist Stations
 
-Every change moves sequentially through six stations. **No single session or model may act as both Implementer (`S2`) and Red-Team (`S3`) or Verifier (`S4`) on `Standard`/`Constitutional` Work Orders.**
+Every change moves sequentially through six stations. **No single session or model may act as both Implementer (`S2`) and Red-Team (`S3`) or Verifier (`S4`) on `Standard`/`Constitutional` Work Orders (at `S4`, `S5`, `S6`, and `DONE`).** `Lightweight` Work Orders reaching `S4`/`S5`/`S6`/`DONE` require `author_session` plus at least one distinct reviewer (`red_team_session` or `verifier_session`). Session IDs are self-declared text strings normalized with `.strip().casefold()` — this gate records declared independence and catches trivial reuse, and does **not** cryptographically prove independent identity.
 
 | Station | Role | Hard Exit Gate |
 |---|---|---|
@@ -22,30 +22,30 @@ Every change moves sequentially through six stations. **No single session or mod
 | **`S2`** | **Specialist Implementer** | Works on `wo/<id>-<slug>` strictly inside `owned_paths`. Runs fast suite locally before pushing ONCE. Tier 1 Fast PR CI (`<5 min`) green. |
 | **`S3`** | **Adversarial Red-Team QA** *(distinct session)* | Attacks hostile inputs, gate/authority bypasses, replay, prompt injection, STOP child leaks, and mutants. Zero unresolved high/critical findings. |
 | **`S4`** | **Independent Verifier** *(distinct session)* | Clean-checkout replay of exact commit SHA, zero skipped gates, truthful evidence tier stamped. |
-| **`S5`** | **Release Integrator** | Runs Tier 2 Merge Queue CI (`<15 min`), keeps Kernel ↔ Organ pins synchronized, archives superseded branches via immutable `archive/lineage/*` tags. |
+| **`S5`** | **Release Integrator** | Runs Tier 2 Merge Queue CI (`<15 min`), keeps Kernel ↔ Organ pins synchronized, archives superseded branches via annotated `archive/lineage/*` tags (treated as permanent under zero-deletion policy; ruleset `30362853` does not yet cover `refs/tags/archive/lineage/*`). |
 | **`S6`** | **Docs, Packaging & Release** | Synchronizes READMEs, Docker/app installers, CHANGELOG, SBOM, `BOARD.md`, and verifies zero private leaks. |
 
 ## 3. Parallel File-Lock & Anti-Stall Rules
 
 1. Every active `S2` Work Order declares exact `owned_paths` in `work_orders/WO-XXXX.yaml`.
-2. Tier 1 CI runs `python3 scripts/ci/check_work_order_locks.py --verify-all` and **fails immediately** if two active `S2` Work Orders in the same repo overlap (including directory prefix containment).
+2. Tier 1 CI runs `check_work_order_locks.py --verify-all` plus PR-diff checks (`--base-ref ... --branch ...`) and `check_station_gate.py --base-ref ... --min-station S2`, failing immediately if two active `S2` Work Orders overlap (segment-safe `PurePosixPath` matching), if any changed file lacks an active `S2`..`S6` owner on the PR branch, or if any session ID repeats (trimmed/case-folded). Tier 2 Merge Queue CI raises the diff floor to `--min-station S5`.
 3. Any `S2` claim idle for **>24 hours** (`expires_utc` passed) is flagged for lock release; **the branch is preserved, never deleted**.
 
 ## 4. Tiered CI Architecture (Zero Tests Removed)
 
-- **Tier 0 (`concurrency: cancel-in-progress: true`):** Immediately cancels superseded workflow runs on new pushes.
-- **Tier 1 (`.github/workflows/tier1-fast-pr.yml`, `<5 min`):** Runs on every PR — Work Order locks, Station separation, private-leak guard, authority singleton, schema refs, and fast path-filtered unit tests.
-- **Tier 2 (`.github/workflows/tier2-merge-gate.yml`, `<15 min`):** Runs on `station:s5-merge-ready` PRs and pushes to `main` / integration line — core integration, STOP process cleanup, and factory tests.
-- **Tier 3 (`.github/workflows/canonical-ci.yml`, Nightly `02:00 UTC` + Release Tags + `ci:full`):** Full 13,800+ test suite, deduplicated Job 6 mutation checks, Playwright Chromium, and real macOS/Linux supervisor verification.
+- **Tier 0 (`concurrency: cancel-in-progress: ${{ github.event_name == 'pull_request' }}`):** Cancels superseded PR runs on new pushes while never auto-cancelling pushes to `main` / integration line, tags, nightly runs, or manual dispatches (Dec 23 `#548` ruling).
+- **Tier 1 (`.github/workflows/tier1-fast-pr.yml`, `<5 min`):** Runs on every PR — Work Order locks, PR-diff coverage & branch collision check, Station separation (`>= S2`), private-leak guard (optional external `UNIIMENTE_PRIVATE_DENYLIST_FILE`), authority singleton, schema refs, and tests mapped to changed source/test files via `scripts/ci/select_tests_for_diff.py`.
+- **Tier 2 (`.github/workflows/tier2-merge-gate.yml`, `<15 min`):** Runs on `station:s5-merge-ready` PRs (enforcing PR-diff `--min-station S5`) and pushes to `main` / integration line — core integration, STOP process cleanup, and factory tests.
+- **Tier 3 (`.github/workflows/canonical-ci.yml`, Nightly `02:00 UTC` once on `main` + Release Tags + `ci:full` / `station:s5-merge-ready` PRs on `labeled`/`synchronize`/`reopened`):** Full 13,800+ test suite, deduplicated Job 6 mutation checks, Playwright Chromium, and real macOS/Linux supervisor verification.
 
 ## 5. Zero-Deletion Mechanism Alchemy Protocol
 
 Never delete branches, experiments, or negative results. Before closing any PR proven 100% contained via `git merge-base --is-ancestor`:
 
-1. Create and push immutable annotated tag `archive/lineage/<repo>-pr-<NUM>-<SHORTSHA>`.
+1. Create and push annotated tag `archive/lineage/<repo>-pr-<NUM>-<SHORTSHA>` (treated as permanent under zero-deletion policy; note GitHub ruleset `30362853` does not yet cover `refs/tags/archive/lineage/*`).
 2. Verify remote tag presence with `git ls-remote --tags origin`.
 3. Record provenance, transferable primitives, and known failures in `docs/alchemy/MECHANISM_ALCHEMY_CATALOG.json`.
-4. Close the PR with a provenance comment linking the permanent tag and catalog ID.
+4. Close the PR with a provenance comment linking the archive tag and catalog ID.
 
 ## 6. Recursive Self-Improvement Loop
 

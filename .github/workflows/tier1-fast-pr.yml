@@ -47,8 +47,15 @@ jobs:
           if [ -n "$BASE_REF" ]; then
             python scripts/ci/check_station_gate.py --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME" --min-station S2
           fi
-      - name: Secret and private-context leak guard (canonical public surfaces)
-        run: python scripts/ci/check_private_leaks.py
+      - name: Secret and private-context leak guard (canonical public surfaces + PR diff)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            python scripts/ci/check_private_leaks.py --base-ref "origin/${BASE_REF}"
+          else
+            python scripts/ci/check_private_leaks.py
+          fi
       - name: Single source of authority
         run: python scripts/ci/check_authority_singleton.py
       - name: Contract schema references resolve
@@ -60,12 +67,15 @@ jobs:
           set -euo pipefail
           TARGETS=("tests/unit/test_factory_os.py")
           if [ -n "$BASE_REF" ]; then
-            mapfile -t SELECTED < <(python scripts/ci/select_tests_for_diff.py --base-ref "origin/${BASE_REF}")
-            for t in "${SELECTED[@]}"; do
-              if [ -n "$t" ] && [ "$t" != "tests/unit/test_factory_os.py" ]; then
-                TARGETS+=("$t")
-              fi
-            done
+            OUT="$(python scripts/ci/select_tests_for_diff.py --base-ref "origin/${BASE_REF}")"
+            if [ -n "$OUT" ]; then
+              mapfile -t SELECTED <<< "$OUT"
+              for t in "${SELECTED[@]}"; do
+                if [ -n "$t" ] && [ "$t" != "tests/unit/test_factory_os.py" ]; then
+                  TARGETS+=("$t")
+                fi
+              done
+            fi
           fi
           echo "Running ${#TARGETS[@]} test file(s):"
           printf '  %s\n' "${TARGETS[@]}"

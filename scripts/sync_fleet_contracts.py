@@ -116,11 +116,22 @@ def sync_repo(repo_dir: Path, repo_name: str, *, filenames: tuple[str, ...] = ("
         p = repo_dir / fn
         if p.is_file():
             existing = p.read_text(encoding="utf-8")
-            if BANNER_START in existing and BANNER_END in existing:
-                # Replace only the managed banner, preserving everything below verbatim.
-                pre, _, rest = existing.partition(BANNER_START)
-                _, _, after = rest.partition(BANNER_END)
-                new_text = f"{pre}{block.rstrip()}\n{after.lstrip()}"
+            start_count = existing.count(BANNER_START)
+            end_count = existing.count(BANNER_END)
+            if start_count or end_count:
+                if start_count != 1 or end_count != 1:
+                    raise ValueError(
+                        f"{p.name}: expected exactly one start/end alignment marker "
+                        f"(found {start_count} start, {end_count} end)"
+                    )
+                start = existing.index(BANNER_START)
+                end = existing.index(BANNER_END)
+                if end < start + len(BANNER_START):
+                    raise ValueError(f"{p.name}: reversed or overlapping alignment markers")
+                # Replace only the managed banner, preserving everything before and after verbatim.
+                pre = existing[:start]
+                after = existing[end + len(BANNER_END):]
+                new_text = f"{pre}{block.rstrip()}{after}"
             else:
                 new_text = f"{block}---\n\n{existing}"
         else:

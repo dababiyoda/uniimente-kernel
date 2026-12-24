@@ -15,6 +15,8 @@ from pathlib import Path
 import re
 import sys
 
+from check_work_order_locks import get_changed_files_from_git
+
 ROOT = Path(__file__).resolve().parents[2]
 DENYLIST_ENV_VAR = "UNIIMENTE_PRIVATE_DENYLIST_FILE"
 
@@ -39,6 +41,8 @@ DEFAULT_SCOPES = (
     ".github/workflows/tier1-fast-pr.yml",
     ".github/workflows/tier2-merge-gate.yml",
     ".github/workflows/factory-retro.yml",
+    "scripts",
+    "tests/unit/test_factory_os.py",
 )
 
 BINARY_SUFFIXES = {".png", ".jpg", ".pdf", ".zip", ".whl", ".tar", ".gz"}
@@ -55,17 +59,17 @@ def load_denylist(path: Path) -> list[tuple[str, re.Pattern[str]]]:
         raise FileNotFoundError(f"external denylist file not found: {path}")
     patterns: list[tuple[str, re.Pattern[str]]] = []
     idx = 0
-    for lineno, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+    for lineno, raw_line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
         entry = raw_line.strip()
         if not entry or entry.startswith("#"):
             continue
         idx += 1
         try:
             compiled = re.compile(entry, re.IGNORECASE)
-        except re.error as exc:
+        except re.error:
             raise ValueError(
-                f"invalid regex in denylist file {path} at line {lineno} (term {idx}): {exc.msg}"
-            ) from exc
+                f"invalid regex pattern in denylist file {path} on line {lineno} (term {idx})"
+            ) from None
         patterns.append((f"external_denylist_term[{idx}]", compiled))
     return patterns
 
@@ -84,23 +88,74 @@ def scan_paths(
     """
     findings: list[str] = []
     files: list[Path] = []
+    seen_files: set[str] = set()
+    root_abs = Path(os.path.abspath(root))
+
+    def _add_file(cand: Path) -> None:
+        key = os.path.abspath(cand)
+        if key not in seen_files:
+            seen_files.add(key)
+            files.append(cand)
+
     for t in targets:
-        p = root / t
-        if p.is_file():
-            files.append(p)
-        elif p.is_dir():
-            files.extend(sorted(x for x in p.rglob("*") if x.is_file() and "__pycache__" not in x.parts))
+        p_abs = Path(os.path.abspath(root_abs / t))
+        try:
+            rel_t = p_abs.relative_to(root_abs).as_posix()
+        except ValueError:
+            findings.append(f"{t}: ERROR: path escapes repository root")
+            continue
+
+        try:
+            is_link = p_abs.is_symlink()
+            exists = p_abs.exists()
+        except OSError as exc:
+            findings.append(f"{rel_t}: ERROR: unreadable path ({type(exc).__name__})")
+            continue
+
+        if is_link and not exists:
+            findings.append(f"{rel_t}: ERROR: broken symlink")
+            continue
+        if not exists:
+            continue
+
+        try:
+            if p_abs.is_file():
+                _add_file(p_abs)
+            elif p_abs.is_dir():
+                for x in sorted(p_abs.rglob("*")):
+                    if "__pycache__" in x.parts:
+                        continue
+                    try:
+                        x_abs = Path(os.path.abspath(x))
+                        rel_x = x_abs.relative_to(root_abs).as_posix()
+                    except ValueError:
+                        findings.append(f"{x}: ERROR: path escapes repository root")
+                        continue
+                    try:
+                        if x_abs.is_symlink() and not x_abs.exists():
+                            findings.append(f"{rel_x}: ERROR: broken symlink")
+                        elif x_abs.is_file():
+                            _add_file(x_abs)
+                    except OSError as exc:
+                        findings.append(f"{rel_x}: ERROR: unreadable path ({type(exc).__name__})")
+        except OSError as exc:
+            findings.append(f"{rel_t}: ERROR: unreadable path ({type(exc).__name__})")
 
     active_denylist = denylist_patterns if (check_private_terms and denylist_patterns) else []
 
     for f in files:
+        try:
+            rel = Path(os.path.abspath(f)).relative_to(root_abs).as_posix()
+        except ValueError:
+            findings.append(f"{f}: ERROR: path escapes repository root")
+            continue
         if f.suffix.lower() in BINARY_SUFFIXES:
             continue
         try:
             text = f.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
+        except OSError as exc:
+            findings.append(f"{rel}: ERROR: unreadable file ({type(exc).__name__})")
             continue
-        rel = f.relative_to(root).as_posix()
         for lineno, line in enumerate(text.splitlines(), start=1):
             for label, rx in SECRET_PATTERNS:
                 if rx.search(line):
@@ -115,6 +170,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--paths", nargs="*", default=list(DEFAULT_SCOPES))
+    parser.add_argument(
+        "--base-ref",
+        default=None,
+        help="Also scan every changed/added/renamed file in `git diff --name-only --no-renames -z <REF>...HEAD`",
+    )
     parser.add_argument(
         "--denylist-file",
         type=Path,
@@ -138,13 +198,26 @@ def main(argv: list[str] | None = None) -> int:
         denylist_patterns = []
         print(f"note: {DENYLIST_ENV_VAR} unset; secret patterns scanned, 0 external denylist terms loaded")
 
-    findings = scan_paths(args.root, args.paths, denylist_patterns=denylist_patterns)
+    targets = list(args.paths)
+    if args.base_ref is not None:
+        try:
+            changed = get_changed_files_from_git(args.root, args.base_ref)
+        except RuntimeError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+        seen_targets = set(targets)
+        for rel in changed:
+            if rel not in seen_targets:
+                seen_targets.add(rel)
+                targets.append(rel)
+
+    findings = scan_paths(args.root, targets, denylist_patterns=denylist_patterns)
     for item in findings:
         print(f"ERROR: {item}")
     if findings:
         return 1
     print(
-        f"OK: scanned {len(args.paths)} canonical scope entries, "
+        f"OK: scanned {len(targets)} canonical scope entries, "
         f"0 secret or private-context leaks ({len(denylist_patterns)} external denylist terms loaded)"
     )
     return 0

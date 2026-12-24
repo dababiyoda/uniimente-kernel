@@ -4,7 +4,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
+import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -513,14 +515,335 @@ def test_workflow_concurrency_and_canonical_ci_triggers_and_gates():
     retro = yaml.safe_load((wf_dir / "factory-retro.yml").read_text(encoding="utf-8"))
     assert "concurrency" not in retro or retro["concurrency"].get("cancel-in-progress") is not True
 
-    canonical = yaml.safe_load((wf_dir / "canonical-ci.yml").read_text(encoding="utf-8"))
+    canonical_raw = (wf_dir / "canonical-ci.yml").read_text(encoding="utf-8")
+    canonical = yaml.safe_load(canonical_raw)
     triggers = canonical.get(True, canonical.get("on"))
     assert set(triggers["pull_request"]["types"]) == {"labeled", "synchronize", "reopened"}
+    assert "noop-" in canonical["concurrency"]["group"]
+    assert "github.event.action == 'labeled'" in canonical["concurrency"]["group"]
+    assert "ci:full" in canonical["concurrency"]["group"]
+    assert "station:s5-merge-ready" in canonical["concurrency"]["group"]
     jobs = canonical["jobs"]
     assert len(jobs) == 12
     for job_name, job_cfg in jobs.items():
         cond = str(job_cfg.get("if") or "")
         assert "github.event_name != 'pull_request'" in cond, f"job {job_name} missing PR event guard"
         assert "ci:full" in cond and "station:s5-merge-ready" in cond, f"job {job_name} missing label gate"
+        assert "github.event.action != 'labeled'" in cond, f"job {job_name} missing unrelated-label guard"
+
+    tier1_raw = (wf_dir / "tier1-fast-pr.yml").read_text(encoding="utf-8")
+    assert re.search(r"mapfile.*<\s*<\(", tier1_raw) is None
+    assert "check_private_leaks.py --base-ref" in tier1_raw
+
+    tier2_raw = (wf_dir / "tier2-merge-gate.yml").read_text(encoding="utf-8")
+    tier2 = yaml.safe_load(tier2_raw)
+    t2_triggers = tier2.get(True, tier2.get("on"))
+    assert set(t2_triggers["pull_request"]["types"]) == {"labeled", "synchronize", "reopened"}
+    assert "noop-" in tier2["concurrency"]["group"]
+    assert "github.event.action == 'labeled'" in tier2["concurrency"]["group"]
+    assert "station:s5-merge-ready" in tier2["concurrency"]["group"]
+    assert "github.event.action != 'labeled'" in str(tier2["jobs"]["merge_gate"].get("if") or "")
+    assert "check_private_leaks.py --base-ref" in tier2_raw
 
 
+def _init_git_repo(repo: Path) -> None:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(
+        GIT_AUTHOR_NAME="Test",
+        GIT_AUTHOR_EMAIL="test@example.invalid",
+        GIT_COMMITTER_NAME="Test",
+        GIT_COMMITTER_EMAIL="test@example.invalid",
+    )
+
+    def _run(*args: str) -> None:
+        subprocess.run(
+            ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-C", str(repo), *args],
+            check=True,
+            capture_output=True,
+            env=env,
+        )
+
+    _run("init", "-q", "-b", "main")
+    (repo / "greg").mkdir(exist_ok=True)
+    (repo / "greg/old.py").write_text("# old\n", encoding="utf-8")
+    (repo / "café.py").write_text("# initial\n", encoding="utf-8")
+    (repo / "deleted.py").write_text("# will delete\n", encoding="utf-8")
+    _run("add", "-A")
+    _run("commit", "-q", "-m", "base")
+
+
+def _git_cmd(repo: Path, *args: str) -> None:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(
+        GIT_AUTHOR_NAME="Test",
+        GIT_AUTHOR_EMAIL="test@example.invalid",
+        GIT_COMMITTER_NAME="Test",
+        GIT_COMMITTER_EMAIL="test@example.invalid",
+    )
+    subprocess.run(
+        ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+        env=env,
+    )
+
+
+def test_work_order_locks_rename_non_ascii_repo_case_s3_s6_done_and_bad_paths(tmp_path: Path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_git_repo(repo)
+    _git_cmd(repo, "checkout", "-q", "-b", "feat/mv")
+    _git_cmd(repo, "mv", "greg/old.py", "greg/new.py")
+    (repo / "café.py").write_text("# modified\n", encoding="utf-8")
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "rename and modify non-ascii")
+
+    changed = check_work_order_locks.get_changed_files_from_git(repo, "main")
+    assert "greg/old.py" in changed
+    assert "greg/new.py" in changed
+    assert "café.py" in changed
+
+    # Rename bypass against active S2 lock is caught, and café.py is not quotepath-mangled.
+    wo_dir = tmp_path / "wo"
+    wo_dir.mkdir()
+    _write_wo(wo_dir, "WO-6001", station="S2", branch="feat/other", owned_paths=["greg/old.py"])
+    _write_wo(wo_dir, "WO-6002", station="S2", branch="feat/mv", owned_paths=["greg/new.py", "café.py"])
+    errs, _ = check_work_order_locks.validate_diff_coverage(wo_dir, changed, branch="feat/mv")
+    assert any("greg/old.py" in e and "BRANCH LOCK COLLISION" in e for e in errs)
+    assert not any("café.py" in e for e in errs)
+
+    # Repo case/whitespace collisions are caught in both validate_work_orders and find_covering_work_orders.
+    repo_wo = tmp_path / "repo_wo"
+    repo_wo.mkdir()
+    _write_wo(repo_wo, "WO-6101", repo="dababiyoda/uniimente-kernel", branch="b1", owned_paths=["a.py"])
+    _write_wo(repo_wo, "WO-6102", repo="dababiyoda/Uniimente-Kernel", branch="b2", owned_paths=["a.py"])
+    _write_wo(repo_wo, "WO-6103", repo="dababiyoda/uniimente-kernel ", branch="b3", owned_paths=["a.py"])
+    r_errs, _ = check_work_order_locks.validate_work_orders(repo_wo)
+    assert sum("LOCK COLLISION" in e for e in r_errs) >= 3
+    orders = check_work_order_locks.load_work_orders(repo_wo)
+    hits = check_work_order_locks.find_covering_work_orders(
+        orders, "a.py", allowed_stations=check_work_order_locks.ACTIVE_LOCK_STATIONS,
+        repo="DABABIYODA/UNIIMENTE-KERNEL ",
+    )
+    assert len(hits) == 3
+
+    # S2 vs S4 collision caught, and S3..S6 remain locked even past expires_utc.
+    past = (datetime.now(timezone.utc) - timedelta(hours=4)).isoformat()
+    s_wo = tmp_path / "s_wo"
+    s_wo.mkdir()
+    _write_wo(
+        s_wo, "WO-6201", station="S4", branch="feat/a", owned_paths=["greg/shared.py"],
+        author_session="alice", red_team_session="bob", verifier_session="carol",
+        expires_utc=past,
+    )
+    _write_wo(s_wo, "WO-6202", station="S2", branch="feat/b", owned_paths=["greg/shared.py"])
+    s_errs, s_warns = check_work_order_locks.validate_work_orders(s_wo)
+    assert any("LOCK COLLISION" in e and "WO-6201" in e and "WO-6202" in e for e in s_errs)
+    assert any("lock retained while unmerged" in w for w in s_warns)
+    d_errs, _ = check_work_order_locks.validate_diff_coverage(s_wo, ["greg/shared.py"], branch="feat/b")
+    assert any("BRANCH LOCK COLLISION" in e and "S4" in e and "WO-6201" in e for e in d_errs)
+
+    # DONE cannot claim coverage of new PR diffs in either locks or station gate.
+    done_wo = tmp_path / "done_wo"
+    done_wo.mkdir()
+    _write_wo(
+        done_wo, "WO-6301", station="DONE", branch="feat/done", owned_paths=["greg/done.py"],
+        author_session="alice", red_team_session="bob", verifier_session="carol",
+    )
+    assert any(
+        "UNOWNED DIFF FILE" in e
+        for e in check_work_order_locks.validate_diff_coverage(done_wo, ["greg/done.py"], branch="feat/done")[0]
+    )
+    assert any(
+        "UNCOVERED DIFF FILE" in e
+        for e in check_station_gate.validate_diff_station_gates(
+            done_wo, ["greg/done.py"], branch="feat/done", min_station="S5"
+        )
+    )
+
+    # Invalid owned_paths (".", "   ", "..", "a/../b") and invisible-only author_session rejected.
+    bad_wo = tmp_path / "bad_wo"
+    bad_wo.mkdir()
+    _write_wo(bad_wo, "WO-6401", station="S2", owned_paths=["."], author_session="\u200b")
+    _write_wo(bad_wo, "WO-6402", station="S2", owned_paths=["   "], author_session="ok-user")
+    _write_wo(bad_wo, "WO-6403", station="S4", owned_paths=["a/../b"], author_session="ok-user",
+              red_team_session="rt", verifier_session="vf")
+    b_errs, _ = check_work_order_locks.validate_work_orders(bad_wo)
+    assert any("WO-6401" in e and "owned_paths" in e for e in b_errs)
+    assert any("WO-6401" in e and "author_session" in e for e in b_errs)
+    assert any("WO-6402" in e and "owned_paths" in e for e in b_errs)
+    assert any("WO-6403" in e and "owned_paths" in e for e in b_errs)
+
+    # Invalid --changed-files entries rejected cleanly with exit 1.
+    for bad_arg in (".", "", "   ", "..", "a/../b"):
+        assert check_work_order_locks.main(["--dir", str(wo_dir), "--changed-files", bad_arg]) == 1
+        assert check_station_gate.main(["--dir", str(wo_dir), "--changed-files", bad_arg]) == 1
+
+
+@pytest.mark.parametrize("pair", [
+    ("builder-1", "builder-1\u200b"),
+    ("builder-1", "builder\u200c-1"),
+    ("builder-1", "\ufeffbuilder-1"),
+    ("builder-1", "builder\u2060-1"),
+    ("builder-1", "\uff42\uff55\uff49\uff4c\uff44\uff45\uff52-1"),
+    ("caf\u00e9", "cafe\u0301"),
+])
+def test_station_gate_unicode_session_normalization_and_branch_consistency(tmp_path: Path, pair: tuple[str, str]):
+    a, b = pair
+    wo_dir = tmp_path / "wo"
+    wo_dir.mkdir()
+    _write_wo(wo_dir, "WO-7001", station="S6", author_session=a, red_team_session=b, verifier_session="other-3")
+    errs = check_station_gate.validate_station_gates(wo_dir)
+    assert any("self-red-team" in e for e in errs)
+
+    # Invisible-only author_session collapses to empty and is rejected.
+    _write_wo(wo_dir, "WO-7001", station="S6", author_session="\u200b\ufeff", red_team_session="rt", verifier_session="vf")
+    errs_empty = check_station_gate.validate_station_gates(wo_dir)
+    assert any("requires author_session" in e for e in errs_empty)
+
+    # --branch "" and --branch "   " behave consistently between locks and station gate.
+    b_dir = tmp_path / "branch_wo"
+    b_dir.mkdir()
+    _write_wo(b_dir, "WO-7002", station="S2", branch="feat/real", owned_paths=["greg/x.py"])
+    for blank in ("", "   "):
+        assert check_work_order_locks.validate_diff_coverage(b_dir, ["greg/x.py"], branch=blank)[0] == []
+        assert check_station_gate.validate_diff_station_gates(
+            b_dir, ["greg/x.py"], branch=blank, min_station="S2"
+        ) == []
+
+
+def test_select_tests_non_ascii_and_stop_precision(tmp_path: Path, capsys):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_git_repo(repo)
+    (repo / "tests/unit").mkdir(parents=True)
+    (repo / "tests/unit/test_greg_stopping.py").write_text("def test_ok(): pass\n", encoding="utf-8")
+    (repo / "greg/stop.py").write_text("# distinct module\n", encoding="utf-8")
+    _git_cmd(repo, "checkout", "-q", "-b", "feat/nonascii")
+    (repo / "café.py").write_text("# changed non-ascii\n", encoding="utf-8")
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "non-ascii edit")
+
+    rc = select_tests_for_diff.main(["--repo-root", str(repo), "--base-ref", "main", "--require-coverage"])
+    assert rc == 1
+    assert "café.py" in capsys.readouterr().err
+
+    selected, unmatched = select_tests_for_diff.select_tests(repo, ["greg/stop.py"])
+    assert "tests/unit/test_greg_stopping.py" not in selected
+    assert unmatched == ["greg/stop.py"]
+
+
+def test_check_private_leaks_hardening_cases(tmp_path: Path, capsys):
+    assert "scripts" in check_private_leaks.DEFAULT_SCOPES
+    assert "tests/unit/test_factory_os.py" in check_private_leaks.DEFAULT_SCOPES
+
+    root = tmp_path / "repo"
+    root.mkdir()
+    _init_git_repo(root)
+
+    # UTF-8 BOM in denylist does not disable term 1.
+    dl_bom = tmp_path / "dl_bom.txt"
+    dl_bom.write_bytes("\ufeffZzSynthBomAlpha\n".encode("utf-8"))
+    target = root / "bom_target.txt"
+    target.write_text("contains ZzSynthBomAlpha\n", encoding="utf-8")
+    rc_bom = check_private_leaks.main(["--root", str(root), "--paths", "bom_target.txt", "--denylist-file", str(dl_bom)])
+    assert rc_bom == 1
+    assert "external_denylist_term[1]" in capsys.readouterr().out
+
+    # Duplicate named regex group does not echo the group name.
+    dl_dup = tmp_path / "dl_dup.txt"
+    dl_dup.write_text("(?P<ZzSynthSecretGroup>a)(?P<ZzSynthSecretGroup>b)\n", encoding="utf-8")
+    with pytest.raises(ValueError) as exc_info:
+        check_private_leaks.load_denylist(dl_dup)
+    assert "ZzSynthSecretGroup" not in str(exc_info.value)
+    assert exc_info.value.__cause__ is None
+
+    # Out-of-root absolute path and .. traversal fail cleanly without ValueError traceback.
+    outside = tmp_path / "outside.txt"
+    outside.write_text("clean\n", encoding="utf-8")
+    for bad_path in (str(outside), "../outside.txt"):
+        rc_esc = check_private_leaks.main(["--root", str(root), "--paths", bad_path])
+        assert rc_esc == 1
+        out_esc = capsys.readouterr().out
+        assert "escapes repository root" in out_esc
+
+    # Valid in-tree symlink to outside file still catches leaks.
+    outside_leak = tmp_path / "outside_leak.txt"
+    outside_leak.write_text("token=" + "ghp_" + "Z1Y2X3W4V5U6T7S8R9Q0P1O2\n", encoding="utf-8")
+    link_ok = root / "sym_ok.txt"
+    link_ok.symlink_to(outside_leak)
+    assert any("github_pat" in f for f in check_private_leaks.scan_paths(root, ["sym_ok.txt"]))
+
+    # Broken direct symlink fails closed.
+    broken = root / "broken.txt"
+    broken.symlink_to(tmp_path / "does_not_exist.txt")
+    assert any("broken symlink" in f for f in check_private_leaks.scan_paths(root, ["broken.txt"]))
+
+    # Unreadable file fails closed (skipped only when running as root).
+    if hasattr(os, "geteuid") and os.geteuid() != 0:
+        unreadable = root / "unreadable.txt"
+        unreadable.write_text("secret\n", encoding="utf-8")
+        unreadable.chmod(0o000)
+        try:
+            assert any("unreadable file" in f for f in check_private_leaks.scan_paths(root, ["unreadable.txt"]))
+        finally:
+            unreadable.chmod(0o644)
+
+    # --base-ref scans non-default changed files and skips deleted files cleanly.
+    link_ok.unlink()
+    broken.unlink()
+    _git_cmd(root, "checkout", "-q", "-b", "feat/leak")
+    (root / "deleted.py").unlink()
+    (root / "greg/new.py").write_text("hit = 'ZzSynthBomAlpha'\n", encoding="utf-8")
+    _git_cmd(root, "add", "-A")
+    _git_cmd(root, "commit", "-q", "-m", "add leak and delete file")
+    rc_diff = check_private_leaks.main(["--root", str(root), "--paths", "--base-ref", "main", "--denylist-file", str(dl_bom)])
+    assert rc_diff == 1
+    out_diff = capsys.readouterr().out
+    assert "greg/new.py:1:" in out_diff
+    assert "external_denylist_term[1]" in out_diff
+
+
+def test_sync_fleet_contracts_idempotency_indentation_and_marker_errors(tmp_path: Path):
+    # (a) Empty dir: run1 == run2 == run3
+    empty_dir = tmp_path / "empty"
+    empty_dir.mkdir()
+    sync_fleet_contracts.sync_repo(empty_dir, "RAILSCOUT", filenames=("AGENTS.md",))
+    e1 = (empty_dir / "AGENTS.md").read_bytes()
+    sync_fleet_contracts.sync_repo(empty_dir, "RAILSCOUT", filenames=("AGENTS.md",))
+    e2 = (empty_dir / "AGENTS.md").read_bytes()
+    sync_fleet_contracts.sync_repo(empty_dir, "RAILSCOUT", filenames=("AGENTS.md",))
+    e3 = (empty_dir / "AGENTS.md").read_bytes()
+    assert e1 == e2 == e3
+
+    # (b) Existing file without markers + leading indentation preserved byte-for-byte
+    custom_dir = tmp_path / "custom"
+    custom_dir.mkdir()
+    original = "  indented: true\n# Custom Rules\n"
+    (custom_dir / "AGENTS.md").write_text(original, encoding="utf-8")
+    sync_fleet_contracts.sync_repo(custom_dir, "RAILSCOUT", filenames=("AGENTS.md",))
+    r1 = (custom_dir / "AGENTS.md").read_bytes()
+    sync_fleet_contracts.sync_repo(custom_dir, "RAILSCOUT", filenames=("AGENTS.md",))
+    r2 = (custom_dir / "AGENTS.md").read_bytes()
+    sync_fleet_contracts.sync_repo(custom_dir, "RAILSCOUT", filenames=("AGENTS.md",))
+    r3 = (custom_dir / "AGENTS.md").read_bytes()
+    assert r1 == r2 == r3
+    assert r1.decode("utf-8").endswith(f"---\n\n{original}")
+
+    # (c) Reversed, duplicate, and unpaired markers raise ValueError without modifying file.
+    bs = sync_fleet_contracts.BANNER_START
+    be = sync_fleet_contracts.BANNER_END
+    bad_cases = [
+        f"Top\n{be}\nKeep\n{bs}\nBottom\n",
+        f"{bs}\nold\n{be}\n{bs}\nmore\n{be}\n",
+        f"{bs}\nunpaired\n",
+        f"unpaired\n{be}\n",
+    ]
+    for idx, content in enumerate(bad_cases):
+        case_dir = tmp_path / f"bad_{idx}"
+        case_dir.mkdir()
+        p = case_dir / "AGENTS.md"
+        p.write_text(content, encoding="utf-8")
+        with pytest.raises(ValueError):
+            sync_fleet_contracts.sync_repo(case_dir, "RAILSCOUT", filenames=("AGENTS.md",))
+        assert p.read_text(encoding="utf-8") == content

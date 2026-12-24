@@ -37,15 +37,24 @@ permissions:
   contents: read
 
 concurrency:
-  group: canonical-ci-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    canonical-ci-${{
+      (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:full' && github.event.label.name != 'station:s5-merge-ready')
+      && format('noop-{0}', github.run_id)
+      || (github.event.pull_request.number || github.ref)
+    }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tests:
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'ci:full') ||
-      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')) &&
+      (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'ci:full' ||
+      github.event.label.name == 'station:s5-merge-ready')
     name: "1 · Kernel and organ tests"
     runs-on: ubuntu-latest
     # The limit bounds a hung run; it is not a speed target. Verifier V2 now runs once, in job 9 (44f7c35); this
@@ -126,9 +135,13 @@ jobs:
           retention-days: 90
   mutation_gates:
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'ci:full') ||
-      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')) &&
+      (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'ci:full' ||
+      github.event.label.name == 'station:s5-merge-ready')
     name: "10 · Mutation gates (A)"
     runs-on: ubuntu-latest
     # Each gate removes one safeguard in a scratch copy and requires a failing test. They need none of job 1's
@@ -198,9 +211,13 @@ jobs:
 
   mutation_gates_b:
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'ci:full') ||
-      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')) &&
+      (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'ci:full' ||
+      github.event.label.name == 'station:s5-merge-ready')
     name: "10b · Mutation gates (B)"
     runs-on: ubuntu-latest
     # The second half of job 10's gates; see the note there.
@@ -290,9 +307,13 @@ jobs:
 
   verifier:
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'ci:full') ||
-      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')) &&
+      (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'ci:full' ||
+      github.event.label.name == 'station:s5-merge-ready')
     # Its V2 re-runs tests/unit, so inside job 1 it pushed that job past its 30 minutes once the
     # suite grew (the base 0ae4c94 times out there too). It reads nothing job 1 produces.
     name: "9 · Institutional verifier V1-V5"
@@ -316,9 +337,13 @@ jobs:
 
   owned_oci:
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'ci:full') ||
-      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')) &&
+      (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'ci:full' ||
+      github.event.label.name == 'station:s5-merge-ready')
     name: "7 · Owned OCI capability rebuild and execution"
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -342,9 +367,13 @@ jobs:
 
   contracts:
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'ci:full') ||
-      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')) &&
+      (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'ci:full' ||
+      github.event.label.name == 'station:s5-merge-ready')
     name: "2 · Contract schema references resolve"
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -359,9 +388,13 @@ jobs:
 
   authority:
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'ci:full') ||
-      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')) &&
+      (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'ci:full' ||
+      github.event.label.name == 'station:s5-merge-ready')
     name: "3 · One source of authority"
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -384,9 +417,13 @@ jobs:
 
   sealed:
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'ci:full') ||
-      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')) &&
+      (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'ci:full' ||
+      github.event.label.name == 'station:s5-merge-ready')
     name: "4 · Developmental work stays sealed"
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -409,9 +446,13 @@ jobs:
 
   cortex_seed:
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'ci:full') ||
-      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')) &&
+      (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'ci:full' ||
+      github.event.label.name == 'station:s5-merge-ready')
     name: "6 · Cortex seed experiment (Z3 + CP-SAT, frozen evaluation)"
     runs-on: ubuntu-latest
     # 150 mutants run in parallel, one repository copy per core (about 11 minutes on 4 cores, #194).
@@ -491,9 +532,13 @@ jobs:
 
   research_line:
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'ci:full') ||
-      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')) &&
+      (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'ci:full' ||
+      github.event.label.name == 'station:s5-merge-ready')
     name: "5 · Connected open-source research assembly"
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -542,9 +587,13 @@ jobs:
 
   one_machine:
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'ci:full') ||
-      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')) &&
+      (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'ci:full' ||
+      github.event.label.name == 'station:s5-merge-ready')
     name: "8 · One machine: a signed mission across Mind, Genesis, organs, Hands, interruption and independent appraisal"
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -689,9 +738,13 @@ jobs:
 
   browser:
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'ci:full') ||
-      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')) &&
+      (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'ci:full' ||
+      github.event.label.name == 'station:s5-merge-ready')
     name: "11 · Browser tests in a real Chromium (Playwright and its browser required, never skipped)"
     runs-on: ubuntu-latest
     # Until 2026-11-12 no job installed Python Playwright or a browser, so browser.session (greg/computer.py), Mission

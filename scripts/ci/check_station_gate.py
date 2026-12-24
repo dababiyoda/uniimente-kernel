@@ -8,22 +8,27 @@ reaching S4, S5, S6, or DONE must record author_session plus at least one distin
 reviewer session (red_team_session or verifier_session).
 
 NOTE: Session IDs are self-declared text strings in Work Order YAML files.
-Comparisons trim surrounding whitespace and apply Unicode case-folding
-(`.strip().casefold()`), so trivial case/whitespace variants collide. This gate
-records declared independence and catches accidental or trivial reuse; it does
-NOT cryptographically prove independent identity.
+Comparisons apply NFKC normalization, strip Unicode control/format characters
+(`Cc`/`Cf`), trim surrounding whitespace, and apply Unicode case-folding
+(`.strip().casefold()`), so case, whitespace, width, NFC/NFD, and invisible
+character variants collide. This gate records declared independence and catches
+accidental or trivial reuse; it does NOT cryptographically prove independent
+identity or defeat all Unicode homoglyphs (e.g., Cyrillic `і` U+0456).
 """
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import sys
 from typing import Any
 
 from check_work_order_locks import (
+    ACTIVE_LOCK_STATIONS,
     ROOT,
     STATION_RANK,
     _norm,
+    _norm_repo,  # noqa: F401 - re-exported shared helper
+    _norm_session,
     find_covering_work_orders,
     get_changed_files_from_git,
     load_work_orders,
@@ -31,17 +36,7 @@ from check_work_order_locks import (
 
 REVIEWED_STATIONS = {"S4", "S5", "S6", "DONE"}
 INDEPENDENT_TIERS = {"Standard", "Constitutional"}
-DIFF_COVERING_STATIONS = {"S2", "S3", "S4", "S5", "S6", "DONE"}
-
-
-def _norm_session(value: Any) -> str:
-    """Normalize a self-declared session ID via strip + casefold.
-
-    Self-declared strings cannot cryptographically prove independent identity;
-    normalization ensures 'builder-1', 'Builder-1', 'BUILDER-1', and
-    ' builder-1 ' collide cleanly.
-    """
-    return str(value or "").strip().casefold()
+DIFF_COVERING_STATIONS = ACTIVE_LOCK_STATIONS
 
 
 def validate_single_work_order(path: Path, wo: dict[str, Any]) -> list[str]:
@@ -136,7 +131,7 @@ def validate_diff_station_gates(
     except Exception as exc:
         return [f"parse error: {exc}"]
 
-    branch_clean = branch.strip() if branch else None
+    branch_clean = (branch.strip() or None) if branch is not None else None
     validated_paths: set[Path] = set()
     min_rank = STATION_RANK[min_station] if min_station is not None else STATION_RANK["S2"]
 
@@ -151,7 +146,7 @@ def validate_diff_station_gates(
         if not covering:
             branch_note = f" on branch '{branch_clean}'" if branch_clean else ""
             errors.append(
-                f"UNCOVERED DIFF FILE: '{rel}' has no covering Work Order (station >= S2){branch_note}"
+                f"UNCOVERED DIFF FILE: '{rel}' has no covering active Work Order (S2..S6){branch_note}"
             )
             continue
 
@@ -165,7 +160,7 @@ def validate_diff_station_gates(
             if rank < min_rank:
                 errors.append(
                     f"STATION TOO LOW: '{rel}' is covered by {wid} at station '{station}', "
-                    f"which is below required minimum '{min_station}'"
+                    f"which is below required minimum '{min_station or 'S2'}'"
                 )
     return errors
 
@@ -206,7 +201,15 @@ def main(argv: list[str] | None = None) -> int:
     changed_count: int | None = None
     if diff_mode:
         if args.changed_files is not None:
-            changed = [_norm(f) for f in args.changed_files if _norm(f)]
+            bad_changed = [
+                f for f in args.changed_files
+                if not _norm(f) or ".." in PurePosixPath(_norm(f)).parts
+            ]
+            if bad_changed:
+                for f in bad_changed:
+                    print(f"ERROR: invalid --changed-files entry: {f!r}")
+                return 1
+            changed = [_norm(f) for f in args.changed_files]
         else:
             try:
                 changed = get_changed_files_from_git(args.repo_root, args.base_ref)

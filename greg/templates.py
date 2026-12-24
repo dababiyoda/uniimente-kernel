@@ -794,18 +794,32 @@ def _slug(text: str, limit: int = 40) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:limit] or "work"
 
 
+def frozen_pytest(path: str) -> list[str]:
+    """The acceptance command for one founder-named test file, in the shape the held evaluator can judge
+    (``greg/acceptance_oracle.py``). The file must exist at the work order's base commit."""
+    return ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", path]
+
+
+NO_INDEPENDENT_TEST = ("no independent test is named: the worker's own tests cannot accept this change, so if "
+                       "everything else passes GREG asks you to judge the exact patch, and it is used only if you approve it")
+
+
 def code_change(*, repo: str, objective: str, order: str | None = None, allowed_paths: list[str] | None = None,
                 tests: list[list[str]] | None = None, budget_usd: float = 3.0, provider: str = "claude-code",
                 timeout_seconds: int = 600, horizon_days: float = 2, founder_expression: str | None = None,
-                workspace_root: Path | None = None, script: str | None = None, retries: int = 0) -> dict:
+                workspace_root: Path | None = None, script: str | None = None, retries: int = 0,
+                held_out: dict | None = None) -> dict:
     """Software work through a temporary coding worker; GREG appraises it independently, then hands off.
 
     1. ``worker.commission`` (internal_write, spends at most ``budget_usd``): a real worker edits a private
        clone; GREG collects the diff, runs acceptance with no network and commits on ``greg/<order>``.
     2. ``worker.appraise`` (read-only sensor): fresh clone, patch re-applied, scope and protected-surface
-       checks, acceptance re-run. Founder-named ``tests`` are a sealed oracle judged at the base; the
-       worker's own tests count only if they fail on the base and kill mutants of the change
-       (``greg/evidence_strength.py``). Only ``ACCEPTED`` closes the check; a protected surface yields a
+       checks, acceptance re-run. Founder-named ``tests`` (``frozen_pytest`` of a file already committed in the
+       repository) are a sealed oracle judged at the base, and ``held_out`` ({"path", "sha256"}) names cases the
+       worker never sees. The worker's own tests must fail on the base and kill mutants of the change
+       (``greg/evidence_strength.py``), but they are never the only proof: name neither ``tests`` nor
+       ``held_out`` and the mission says so before it is signed, then asks the founder to judge the exact patch
+       (WORK_ACCEPTANCE, acceptance I.G10). Only ``ACCEPTED`` closes the check; a protected surface yields a
        founder decision, never acceptance.
     ``script`` (with ``provider="script"``): the founder-signed program that does the work instead of a
     model-backed worker; it runs in the same confined envelope with no network (``greg.workers.ScriptWorker``).
@@ -837,6 +851,8 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
     acceptance = {"run_changed_tests": True, "max_changed_files": 8}
     if tests:
         acceptance["tests"] = tests
+    if held_out:
+        acceptance["held_out"] = held_out
     handoff = f"handoff-{order}.md"
     mission_id = f"m:work-{order}"
     handoff_path = str(Path(workspace_root or ".").resolve() / mission_id.replace(":", "_") / handoff)
@@ -847,7 +863,8 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
                            "promotion remains with the authorized repository path",
         "priority": 55, "closure": {"kind": "bounded"},
         "constraints": ["the worker never pushes, merges or commits; GREG commits on a greg/ branch in a private clone",
-                        "protected constitutional surfaces cannot be accepted without a founder decision"],
+                        "protected constitutional surfaces cannot be accepted without a founder decision",
+                        *([] if tests or held_out else [NO_INDEPENDENT_TEST])],
         "success_checks": [
             {"check_id": "work_accepted", "description": "independent appraisal ACCEPTED the work order",
              "sensor": {"capability": "worker.appraise", "params": {"order": order}, "target": f"work:{order}"},
@@ -1888,7 +1905,8 @@ TEMPLATES["organ-exchange"] = organ_exchange
 
 def one_machine(*, problem_id: str, data: dict, sandbox_repo: str, organs: dict, seed: str,
                 provider: str = "claude-code", worker_budget_usd: float = 0.05, horizon_days: float = 1,
-                workspace_root: Path | None = None, founder_expression: str | None = None) -> dict:
+                workspace_root: Path | None = None, founder_expression: str | None = None,
+                tests: list[list[str]] | None = None) -> dict:
     """One signed mission through Mind, Genesis, Organs and Hands, closed by independent appraisal.
 
     Composes existing capabilities only; each step hands typed outputs to the next through ``bind``:
@@ -1902,7 +1920,9 @@ def one_machine(*, problem_id: str, data: dict, sandbox_repo: str, organs: dict,
     3. ``worker.commission``: only after (1) and (2) are observed passing, a worker receives the
        certified answer (bound from the receipt, never relayed by hand) and records it with a test in
        a private clone of ``sandbox_repo``; GREG runs the acceptance itself with no network.
-    4. ``worker.appraise`` (sensor): fresh clone, patch re-applied, scope checks, acceptance re-run.
+    4. ``worker.appraise`` (sensor): fresh clone, patch re-applied, scope checks, acceptance re-run. ``tests``
+       names the founder's test of the recorded plan, already committed in ``sandbox_repo`` (``frozen_pytest``);
+       without one the founder is asked to judge the exact change, as in ``code_change``.
     5. A handoff note is written only after the work is ACCEPTED.
 
     ``organs`` names ``daleobanks_root``, ``daleobanks_python``, ``wealthmachine_root`` and
@@ -1946,7 +1966,8 @@ def one_machine(*, problem_id: str, data: dict, sandbox_repo: str, organs: dict,
         "priority": 75, "closure": {"kind": "bounded"},
         "constraints": ["nothing is sent, published, merged or paid",
                         "the worker never pushes, merges or commits; GREG commits on a greg/ branch in a private clone",
-                        "organ messages are evidence about organ computation, not Kernel consequences"],
+                        "organ messages are evidence about organ computation, not Kernel consequences",
+                        *([] if tests else [NO_INDEPENDENT_TEST])],
         "success_checks": [
             # The label the worker is handed ("CERTIFIED_PLAN_JSON") must be what this gate guarantees:
             # the compiler sets this confidence type only for an ANSWER that carries a problem-level
@@ -1974,7 +1995,8 @@ def one_machine(*, problem_id: str, data: dict, sandbox_repo: str, organs: dict,
              "rationale": "ask the organs through their own code over the signed bridge; re-derive in a second process"},
             {"action_id": "commission", "capability": "worker.commission", "target": f"work:{order}",
              "params": {"order": order, "mode": "repository", "repo": repo, "objective": objective,
-                        "acceptance": {"run_changed_tests": True, "max_changed_files": 4},
+                        "acceptance": {"run_changed_tests": True, "max_changed_files": 4,
+                                       **({"tests": tests} if tests else {})},
                         "allowed_paths": ["plan/*", "tests/*"], "provider": provider,
                         "max_budget_usd": worker_budget_usd, "timeout_seconds": 300},
              # the exact certified answer that satisfied "answered", which may come from the re-observation

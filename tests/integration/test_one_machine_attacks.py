@@ -23,7 +23,7 @@ import pytest
 from greg import organs, templates, workers
 from greg.body import Body, Layout
 from greg.capabilities import BUILTINS, CapabilityError, InvocationContext
-from tests.greg_fixtures import Clock, drop, make_body, signed
+from tests.greg_fixtures import PLAN_NAMED, Clock, drop, make_body, signed
 from tests.integration.test_greg_mind_constructs_capability import STAFFING
 from tests.integration.test_one_machine import ENV, KERNEL, alive, dispatches, facts, greg, sandbox_repo, start_body, \
     wait_for, worker_processes
@@ -34,7 +34,8 @@ MATRIX = KERNEL / "tests" / "evidence" / "one-machine-20261014" / "adversarial-m
 def code_mission(home: Path, repo: Path, *, provider: str, order: str = "attack", allowed=("plan/*", "tests/*")):
     spec = templates.code_change(repo=str(repo), objective="record the plan with a test", order=order,
                                  provider=provider, allowed_paths=list(allowed), budget_usd=0.05,
-                                 timeout_seconds=300, workspace_root=Layout(home).workspace)
+                                 timeout_seconds=300, workspace_root=Layout(home).workspace,
+                                 tests=[templates.frozen_pytest(PLAN_NAMED)])
     return spec
 
 

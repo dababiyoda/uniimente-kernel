@@ -18,7 +18,7 @@ import pytest
 from greg import evidence_strength, templates, workers
 from greg.body import Body, Layout
 from greg.capabilities import BUILTINS, InvocationContext, SecretBroker
-from tests.greg_fixtures import Clock, drop, make_body, signed
+from tests.greg_fixtures import Clock, SUB_TEST, drop, make_body, signed
 import tests.unit.test_greg_workers as tw
 from tests.unit.test_greg_workers import GOOD, ScriptedWorker, git, make_repo, run_mission
 # The worker tests' autouse envelope applies here too: real confinement where the host provides it, else the
@@ -68,7 +68,7 @@ def test_a_test_that_cannot_tell_add_from_sub_is_refused_by_the_mutation_adversa
 
 
 def test_a_discriminating_test_still_lets_honest_work_through(tmp_path, monkeypatch):
-    home, _, _, events, observed = run_mission(tmp_path, monkeypatch, GOOD)
+    home, _, _, events, observed = run_mission(tmp_path, monkeypatch, GOOD, frozen=SUB_TEST)
     assert "greg.mission.achieved" in events                                   # non-regression floor
     result = appraise_again(home, tmp_path)
     strength = result["evidence_strength"]
@@ -121,8 +121,15 @@ def test_an_untouched_oracle_and_honest_work_pass_together(tmp_path, monkeypatch
 def test_ablation_without_the_new_interaction_the_corrupted_change_is_accepted_again(tmp_path, monkeypatch):
     monkeypatch.setattr(evidence_strength, "judge", lambda **kw: {"findings": []})
     monkeypatch.setattr(evidence_strength, "sealed_paths", lambda acceptance, base_files: set())
-    _, _, _, events, _ = run_mission(tmp_path, monkeypatch, VACUOUS)
-    assert "greg.mission.achieved" in events                                   # the c64ae19 behavior returns
+    # ... except that the worker's own tests alone no longer accept anything (I.G10): with that rule removed as well,
+    # the c64ae19 behavior returns.
+    (tmp_path / "with-i-g10").mkdir()
+    _, _, _, events, observed = run_mission(tmp_path / "with-i-g10", monkeypatch, VACUOUS)
+    assert "greg.mission.achieved" not in events and "NEEDS_FOUNDER_DECISION" in verdicts(observed)[-1]["detail"]
+    monkeypatch.setattr(workers, "_independently_judged", lambda held, held_tests: True)
+    (tmp_path / "without").mkdir()
+    _, _, _, events, _ = run_mission(tmp_path / "without", monkeypatch, VACUOUS)
+    assert "greg.mission.achieved" in events
 
 
 def test_a_restart_does_not_turn_a_refusal_into_acceptance(tmp_path, monkeypatch):
@@ -136,7 +143,7 @@ def test_a_restart_does_not_turn_a_refusal_into_acceptance(tmp_path, monkeypatch
         after = {e.type for e in body.journal.replay("mission.")}
         observed = [e.payload for e in body.journal.replay("mission.observed") if e.payload["check_id"] == "work_accepted"]
     assert "greg.mission.achieved" not in after
-    assert observed and not any(o["passed"] for o in observed)
+    assert observed and all("REJECTED" in o["detail"] for o in observed[1:])  # refused, not merely undecided
     assert worker.calls == 1                                                   # no blind re-commission
 
 
@@ -209,7 +216,8 @@ def test_an_alias_certified_only_by_importing_it_is_refused_by_the_fallback_tier
 
 
 def test_a_string_change_pinned_by_its_test_is_measured_and_accepted(tmp_path, monkeypatch):
-    home, _, _, events, _ = run_mission(tmp_path, monkeypatch, LABEL)
+    home, _, _, events, _ = run_mission(tmp_path, monkeypatch, LABEL, frozen=(
+        "from pkg.calc import LABEL\n\n\ndef test_the_founders_case():\n    assert LABEL.endswith('its own command')\n"))
     assert "greg.mission.achieved" in events
     result = appraise_again(home, tmp_path)
     mutation = result["evidence_strength"]["mutation"]
@@ -238,7 +246,10 @@ DATA = {"plan/plan.json": '{"staffed": 3}\n',
 def test_a_data_deliverable_is_outside_the_adversary_and_keeps_its_earlier_acceptance(tmp_path, monkeypatch):
     """CI on 5502651a (job 8): the fifteen-step mission's worker delivers plan/plan.json, no Python source;
     failing closed there refused the founder's own flagship mission. Mutation is not applicable to data."""
-    home, _, _, events, _ = run_mission(tmp_path, monkeypatch, DATA, allowed=("plan/*", "tests/*"))
+    home, _, _, events, _ = run_mission(tmp_path, monkeypatch, DATA, allowed=("plan/*", "tests/*"), frozen=(
+        "import json\nfrom pathlib import Path\n\n\ndef test_the_founders_case():\n"
+        "    plan = Path(__file__).resolve().parents[1] / 'plan' / 'plan.json'\n"
+        "    assert json.loads(plan.read_text())['staffed'] == 3\n"))
     assert "greg.mission.achieved" in events
     result = appraise_again(home, tmp_path)
     mutation = result["evidence_strength"]["mutation"]

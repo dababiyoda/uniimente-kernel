@@ -1842,8 +1842,34 @@ def _mind_appraisal(order_name: str, order: dict, spec: dict, fresh: Path, base:
     return truth, findings + problems, receipts
 
 
-def _acceptance_basis(order: dict, held, held_tests) -> str:
-    """What could make this appraisal ACCEPTED (I.G7): independent evaluators, or only exit codes / the worker."""
+def _independently_judged(held, held_tests) -> bool:
+    """Positive evidence from an evaluator the worker did not write: a held frozen test or held-out cases."""
+    return bool(held and held.get("outcome") == "passed") or any(r["outcome"] == "VERIFIED" for r in held_tests)
+
+
+def judgment_scope(order: dict, summary: dict) -> str:
+    """What the founder judges when no independent evaluation exists: this order and this exact patch, nothing else."""
+    from provenance.ledger import sha256_json
+    return sha256_json({"kind": "WORK_ACCEPTANCE", "mission_id": order.get("mission_id"), "order": order.get("order"),
+                        "order_digest": summary.get("order_digest"), "base_commit": summary.get("base_commit"),
+                        "patch_sha256": summary.get("patch_sha256")})
+
+
+def _founder_judgment(journal, scope: str) -> dict | None:
+    """The founder's signed answer to the WORK_ACCEPTANCE ask of exactly this scope, as the mission fold counts it
+    (``greg.missions.MissionBook.founder_answer``). The mission engine hands a reader that can ask only that; the
+    separate appraiser folds the journal itself. With no ledger there is no answer."""
+    if journal is None:
+        return None
+    read = getattr(journal, "founder_answer", None)
+    if read is None:
+        from greg.missions import MissionBook
+        read = MissionBook(journal).founder_answer
+    return read("WORK_ACCEPTANCE", scope)
+
+
+def _acceptance_basis(order: dict, held, held_tests, judged: dict | None = None) -> str:
+    """What could make this appraisal ACCEPTED (I.G7): independent evaluators, or the founder's own judgment."""
     if order.get("mode") != "repository":
         return "document checks"
     parts = []
@@ -1852,9 +1878,10 @@ def _acceptance_basis(order: dict, held, held_tests) -> str:
     if held:
         parts.append(f"held-out cases: {held.get('outcome')}")
     if not parts:
-        # Residual of I.G7 (acceptance/missions.json I.G10): still ACCEPTED here, and labelled as not independent.
         parts.append("worker-authored tests only; not an independent evaluation"
                      if order["acceptance"].get("run_changed_tests") else "no independent evaluation ran")
+    if judged:
+        parts.append(f"founder judgment: {judged['answer']} ({judged['request_id']})")
     return "; ".join(parts)
 
 
@@ -1868,7 +1895,9 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
     that replaced its own evaluator: a named acceptance test, its helpers, an executed script, pytest
     configuration, interpreter hooks or a module shadowing the runner or the code under test,
     ``evaluator_findings``), NEEDS_FOUNDER_DECISION (protected surface, or a project file that can configure
-    the runner, touched: capability may grow, authority may not; never overriding a rejection).
+    the runner, touched: capability may grow, authority may not; never overriding a rejection;
+    or nothing but the worker's own tests judged the change, where ``founder_question`` names the exact patch the
+    founder is asked about and their signed answer to it becomes the verdict).
 
     A document order with ``bound_claims`` is accepted only if every sentence of the deliverable is a claim the Mind
     answered as written against GREG's copies of the inputs. A mission may sign that contract into this sensor's
@@ -2083,6 +2112,10 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
                 if strength["findings"]:
                     findings.extend(strength["findings"])
                     verdict = "REJECTED"
+            if verdict != "ACCEPTED" and ctx.stop_check is not None and ctx.stop_check():
+                # A stopping Body ends the running commands: their failure says nothing about the change.
+                raise CapabilityError("the body was stopped while it appraised this change; nothing was judged",
+                                      failure_class="transient")
             unproven = [r for r in held_tests if r["outcome"] in ("UNCOVERED", "NEEDS_REVIEW")]
             if unproven and verdict == "ACCEPTED":
                 findings.append(f"{len(unproven)} frozen acceptance command(s) could not be independently verified "
@@ -2120,6 +2153,19 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
             findings.append(f"project files that can configure the test runner changed: {evaluator['shared']}; "
                             "founder decision required")
             verdict = "NEEDS_FOUNDER_DECISION"
+    judged = question = None
+    if order["mode"] == "repository" and verdict == "ACCEPTED" and not _independently_judged(held, held_tests):
+        # I.G10: tests the worker wrote are never the only proof. Everything else passed, so what is missing is one
+        # judgment, and only the founder's signed answer about this exact patch supplies it.
+        scope_digest = judgment_scope(order, summary)
+        judged = _founder_judgment(ctx.journal, scope_digest)
+        if judged is None:
+            findings.append("the only acceptance is tests the worker wrote; no founder-frozen test or held-out case "
+                            "judged this change; founder decision required")
+            verdict, question = "NEEDS_FOUNDER_DECISION", {"kind": "WORK_ACCEPTANCE", "scope_digest": scope_digest}
+        elif judged["answer"] == "reject":
+            findings.append(f"the founder rejected this change on {judged['request_id']}")
+            verdict = "REJECTED"
     if summary.get("worker_claim") is not None:
         findings.append("worker self-report retained as claim only; not used for this verdict")
     return {"order": order_name, "verdict": verdict, "findings": findings, "changed_files": names,
@@ -2132,5 +2178,6 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
             "evidence_strength": strength and {k: v for k, v in strength.items() if k != "findings"},
             "held_out": held and {k: v for k, v in held.items() if k != "findings"},
             "held_tests": [{k: v for k, v in r.items() if k != "findings"} for r in held_tests],
-            "acceptance_basis": _acceptance_basis(order, held, held_tests),
+            "acceptance_basis": _acceptance_basis(order, held, held_tests, judged),
+            **({"founder_question": question} if question else {}),
             "authority_created": False}

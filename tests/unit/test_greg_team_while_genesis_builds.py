@@ -22,13 +22,14 @@ from tests.greg_fixtures import drop, make_body, signed
 from tests.unit.test_greg_genesis_build_off_turn import (FUNCTION, GOOD as BUILT, HoldingBuilder, achieved, events,
                                                          heartbeat, start, stop, wait_for, working)
 from tests.unit.test_greg_genesis_builder import _mission
-from tests.unit.test_greg_teams import MUL, MeteredHoldingWorker, team_mission, team_output
+from tests.unit.test_greg_teams import MUL, MeteredHoldingWorker, founder_tests, team_mission, team_output
 from tests.unit.test_greg_workers import GOOD, acceptance_envelope, make_repo  # noqa: F401
 
 
 def test_a_worker_team_closes_as_mission_b_while_genesis_holds_mission_a(tmp_path, monkeypatch):
     home, key, body_id, data = make_body(tmp_path)
     repo = make_repo(data)
+    founder_tests(repo)
     building = _mission(data)
     building["priority"] = 10                                     # stepped first: its build starts first
     drop(home, signed(key, body_id, "MISSION", building))

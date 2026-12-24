@@ -10,8 +10,9 @@ may be supplied at runtime via UNIIMENTE_PRIVATE_DENYLIST_FILE or --denylist-fil
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import sys
 
@@ -132,15 +133,20 @@ def scan_paths(
             continue
 
         try:
+            # Check symlink/parent-dir realpath confinement BEFORE p_abs.is_file()
+            # so direct file symlinks (and chained symlinks) escaping root_real are refused.
+            Path(os.path.realpath(p_abs)).relative_to(root_real)
+        except ValueError:
+            findings.append(f"{rel_t}: ERROR: path escapes repository root")
+            continue
+        except OSError as exc:
+            findings.append(f"{rel_t}: ERROR: unreadable path ({type(exc).__name__})")
+            continue
+
+        try:
             if p_abs.is_file():
                 _add_file(p_abs)
             elif p_abs.is_dir():
-                if is_link:
-                    try:
-                        Path(os.path.realpath(p_abs)).relative_to(root_real)
-                    except ValueError:
-                        findings.append(f"{rel_t}: ERROR: path escapes repository root")
-                        continue
 
                 def _on_walk_error(exc: OSError, _fallback: str = rel_t) -> None:
                     bad = exc.filename
@@ -198,10 +204,39 @@ def scan_paths(
         except ValueError:
             findings.append(f"{f}: ERROR: path escapes repository root")
             continue
+        try:
+            Path(os.path.realpath(f)).relative_to(root_real)
+        except ValueError:
+            findings.append(f"{rel}: ERROR: path escapes repository root")
+            continue
+        except OSError as exc:
+            findings.append(f"{rel}: ERROR: unreadable file ({type(exc).__name__})")
+            continue
+
+        # Scan relative path and basename against secrets and external denylist
+        # (including binary filenames and renamed targets) without echoing matched terms.
+        path_candidates = [rel]
+        basename = PurePosixPath(rel).name
+        if basename and basename != rel:
+            path_candidates.append(basename)
+        path_digest = hashlib.sha256(rel.encode("utf-8", "surrogateescape")).hexdigest()[:12]
+        matched_path_labels: set[str] = set()
+        for cand in path_candidates:
+            for label, rx in SECRET_PATTERNS:
+                if label not in matched_path_labels and rx.search(cand):
+                    matched_path_labels.add(label)
+                    findings.append(f"<redacted-path:{path_digest}>:0: matched secret pattern '{label}' (path)")
+            for label, rx in active_denylist:
+                if label not in matched_path_labels and rx.search(cand):
+                    matched_path_labels.add(label)
+                    findings.append(
+                        f"<redacted-path:{path_digest}>:0: matched private/excluded scope term '{label}' (path)"
+                    )
+
         if f.suffix.lower() in BINARY_SUFFIXES:
             continue
         try:
-            text = f.read_text(encoding="utf-8", errors="ignore")
+            text = f.read_text(encoding="utf-8-sig", errors="ignore")
         except OSError as exc:
             findings.append(f"{rel}: ERROR: unreadable file ({type(exc).__name__})")
             continue

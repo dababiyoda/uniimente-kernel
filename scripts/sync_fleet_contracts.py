@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
+import re
+import stat
 import sys
+import unicodedata
 
 FLEET_ROLES: dict[str, tuple[str, str]] = {
     "uniimente-kernel": (
@@ -87,7 +91,7 @@ def render_contract(repo_name: str) -> str:
    - Autonomy: **Graduated Taste-Calibrated Autonomy (8 weeks → 8 months)** — dry runs → founder grading → Founder Quality Floor → 100% autonomous digital businesses + morphogenetic funnel expansion + user-feedback loops.
    - Metabolism: **Shared Regenerative Treasury + Per-Organ Metabolic Homeostasis** (`THRIVING → CONSERVING → HIBERNATING → APOPTOSIS`). Master `STOP` always wins.
    - **Hard Scope Boundary:** The **5 Enterprise Organs + 100% autonomous digital businesses** only. Founder's personal offline businesses are strictly separate and out of scope.
-   - **Zero Deletion:** Never delete branches, experiments, or negative results. Permanently tag (`archive/lineage/*`) and index into `docs/alchemy/MECHANISM_ALCHEMY_CATALOG.json`.
+   - **Zero Deletion:** Never delete branches, experiments, or negative results. Tag under `archive/lineage/*` (treated as permanent under zero-deletion policy; note GitHub ruleset `30362853` does not yet enforce `refs/tags/archive/lineage/*` immutability) and index into `docs/alchemy/MECHANISM_ALCHEMY_CATALOG.json`.
 2. **Coordinate via Git-Native 6-Station Factory** (in `uniimente-kernel`):
    ```bash
    python3 scripts/factory_boot.py --status
@@ -107,15 +111,86 @@ BANNER_START = "<!-- UNIIMENTE-DEC24-CANONICAL-ALIGNMENT:START -->"
 BANNER_END = "<!-- UNIIMENTE-DEC24-CANONICAL-ALIGNMENT:END -->"
 
 
+def _validate_target_path(repo_dir: Path, repo_root_real: str, fn: str) -> Path:
+    """Validate that `fn` is a safe repo-relative regular-file target with no symlinks."""
+    if not isinstance(fn, str) or not fn:
+        raise ValueError(f"invalid target filename: {fn!r}")
+    if fn != fn.strip() or "\\" in fn or fn.startswith("/") or re.match(r"^[A-Za-z]:", fn):
+        raise ValueError(f"{fn!r}: unsafe target filename refused")
+    if any(ord(ch) < 32 or ord(ch) == 127 or unicodedata.category(ch) == "Cc" for ch in fn):
+        raise ValueError(f"{fn!r}: control character in target filename refused")
+    parts = fn.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError(f"{fn!r}: invalid path segment in target filename refused")
+
+    # Reject symlinked or non-directory intermediate parent components.
+    cur = repo_dir
+    for part in parts[:-1]:
+        cur = cur / part
+        if os.path.lexists(cur):
+            cst = os.lstat(cur)
+            if stat.S_ISLNK(cst.st_mode):
+                raise ValueError(f"{fn}: symlink parent directory '{cur.name}' refused")
+            if not stat.S_ISDIR(cst.st_mode):
+                raise ValueError(f"{fn}: parent component '{cur.name}' is not a directory")
+        try:
+            cur_real = os.path.realpath(cur)
+            if os.path.commonpath([repo_root_real, cur_real]) != repo_root_real:
+                raise ValueError(f"{fn}: parent directory escapes repository root")
+        except ValueError as exc:
+            if "escapes repository root" in str(exc):
+                raise
+            raise ValueError(f"{fn}: parent directory escapes repository root") from None
+
+    p = repo_dir / fn
+    if p.is_symlink():
+        raise ValueError(f"{fn}: symlink target refused")
+    if os.path.lexists(p):
+        st = os.lstat(p)
+        if stat.S_ISLNK(st.st_mode):
+            raise ValueError(f"{fn}: symlink target refused")
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"{fn}: target exists and is not a regular file")
+    elif p.exists() and not p.is_file():
+        raise ValueError(f"{fn}: target exists and is not a regular file")
+    try:
+        p_real = os.path.realpath(p)
+        if os.path.commonpath([repo_root_real, p_real]) != repo_root_real:
+            raise ValueError(f"{fn}: target escapes repository root")
+    except ValueError as exc:
+        if "escapes repository root" in str(exc):
+            raise
+        raise ValueError(f"{fn}: target escapes repository root") from None
+    return p
+
+
+def _read_regular_nofollow(p: Path) -> str:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(p, flags)
+    with os.fdopen(fd, "r", encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _write_regular_nofollow(p: Path, text: str) -> None:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(p, flags, 0o644)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
 def sync_repo(repo_dir: Path, repo_name: str, *, filenames: tuple[str, ...] = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")) -> list[str]:
     if repo_name not in FLEET_ROLES:
         raise ValueError(f"Unknown repo '{repo_name}'. Known: {sorted(FLEET_ROLES)}")
+    if not repo_dir.exists() or not repo_dir.is_dir():
+        raise ValueError(f"Repository directory does not exist or is not a directory: {repo_dir}")
+    repo_root_real = os.path.realpath(repo_dir)
     block = f"{BANNER_START}\n{render_contract(repo_name)}\n{BANNER_END}\n\n"
     planned: list[tuple[Path, str, str]] = []
-    for fn in filenames:
-        p = repo_dir / fn
-        if p.is_file():
-            existing = p.read_text(encoding="utf-8")
+    # Pre-validate ALL targets before reading/writing any file so failures leave repo_dir untouched.
+    validated_targets = [(fn, _validate_target_path(repo_dir, repo_root_real, fn)) for fn in filenames]
+    for fn, p in validated_targets:
+        if os.path.lexists(p):
+            existing = _read_regular_nofollow(p)
             start_count = existing.count(BANNER_START)
             end_count = existing.count(BANNER_END)
             if start_count or end_count:
@@ -140,7 +215,8 @@ def sync_repo(repo_dir: Path, repo_name: str, *, filenames: tuple[str, ...] = ("
 
     written: list[str] = []
     for p, fn, new_text in planned:
-        p.write_text(new_text, encoding="utf-8")
+        _validate_target_path(repo_dir, repo_root_real, fn)
+        _write_regular_nofollow(p, new_text)
         written.append(fn)
     return written
 

@@ -72,15 +72,36 @@ INVISIBLE_FILLER_CHARS = frozenset({
     "\u1160",  # HANGUL JUNGSEONG FILLER (Lo)
     "\u17b4",  # KHMER VOWEL INHERENT AQ (Mn)
     "\u17b5",  # KHMER VOWEL INHERENT AA (Mn)
+    "\u180b",  # MONGOLIAN FREE VARIATION SELECTOR ONE (Mn)
+    "\u180c",  # MONGOLIAN FREE VARIATION SELECTOR TWO (Mn)
+    "\u180d",  # MONGOLIAN FREE VARIATION SELECTOR THREE (Mn)
     "\u180e",  # MONGOLIAN VOWEL SEPARATOR (Cf)
+    "\u180f",  # MONGOLIAN FREE VARIATION SELECTOR FOUR (Mn)
     "\u2800",  # BRAILLE PATTERN BLANK (So)
     "\u3164",  # HANGUL FILLER (Lo)
     "\uffa0",  # HALFWIDTH HANGUL FILLER (Lo)
+    *(chr(cp) for cp in range(0xFE00, 0xFE10)),      # VARIATION SELECTORS (Mn)
+    *(chr(cp) for cp in range(0xE0100, 0xE01F0)),    # VARIATION SELECTORS SUPPLEMENT (Mn)
 })
+
+REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
+WO_ID_RE = re.compile(r"^WO-[A-Za-z0-9][A-Za-z0-9_-]*\Z")
+SESSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/-]*\Z")
+WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
+
+
+def _has_control_or_surrogate(text: str) -> bool:
+    return any(
+        ord(ch) < 32
+        or ord(ch) == 127
+        or unicodedata.category(ch) == "Cc"
+        or (0xDC80 <= ord(ch) <= 0xDCFF)
+        for ch in text
+    )
 
 
 def _norm(path: str) -> str:
-    """Normalize a repo-relative POSIX path cleanly without prefix ambiguity."""
+    """Normalize a path for founder-only alias detection only (NOT for ownership/diff matching)."""
     raw = str(path or "").strip().replace("\\", "/")
     stripped = raw.strip("/")
     if not stripped:
@@ -89,35 +110,71 @@ def _norm(path: str) -> str:
     return "/".join(cleaned)
 
 
-def is_invalid_repo_path(path: str) -> bool:
-    """True iff `path` is empty, '.', '/', contains NUL, or contains '..' traversal segments."""
-    raw = str(path or "")
-    if "\0" in raw:
+def is_invalid_repo_path(path: Any) -> bool:
+    """Validate a RAW repo-relative POSIX path before any normalization.
+
+    Rejects non-strings, empty strings, leading/trailing whitespace, backslashes,
+    leading '/', Windows drive prefixes (e.g. 'C:'), control chars (NUL, \\n, \\r,
+    \\t, DEL, Unicode Cc), lone surrogates, and empty/'.'/'..' segments.
+    """
+    if not isinstance(path, str) or not path:
         return True
-    np = _norm(raw)
-    if not np:
+    if path != path.strip():
         return True
-    return ".." in PurePosixPath(np).parts
+    if "\\" in path or path.startswith("/") or WINDOWS_DRIVE_RE.match(path):
+        return True
+    if _has_control_or_surrogate(path):
+        return True
+    return any(part in ("", ".", "..") for part in path.split("/"))
+
+
+def is_valid_repo_slug(value: Any) -> bool:
+    """Strict printable ASCII allowlist for OWNER/REPO slugs."""
+    if not isinstance(value, str) or not value or not value.isascii():
+        return False
+    if REPO_SLUG_RE.fullmatch(value) is None:
+        return False
+    owner, name = value.split("/", 1)
+    return owner not in (".", "..") and name not in (".", "..")
+
+
+def is_valid_wo_id(value: Any) -> bool:
+    """Strict printable ASCII allowlist for Work Order IDs (e.g. WO-0001, WO-0003a)."""
+    return isinstance(value, str) and bool(value) and value.isascii() and WO_ID_RE.fullmatch(value) is not None
+
+
+def is_valid_session_id(value: Any) -> bool:
+    """Strict printable ASCII allowlist for non-empty self-declared session IDs."""
+    return (
+        isinstance(value, str)
+        and bool(value)
+        and value.isascii()
+        and SESSION_ID_RE.fullmatch(value) is not None
+    )
+
+
+def _is_nonempty_clean_str(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip()) and not _has_control_or_surrogate(value)
 
 
 def _norm_repo(value: Any) -> str:
-    """Normalize a repository slug (OWNER/REPO) for case-insensitive comparison."""
-    return str(value or "").strip().casefold()
+    """Normalize a repository slug (OWNER/REPO) for case/invisible-insensitive collision checks."""
+    return _norm_session(value)
 
 
 def _norm_session(value: Any) -> str:
-    """Normalize a self-declared session ID (NFKC, strip Cc/Cf/fillers, strip, casefold).
+    """Normalize a self-declared session ID (NFKC, strip Cc/Cf/Mn/Zs/fillers, strip, casefold).
 
     Self-declared strings cannot cryptographically prove independent identity or
-    defeat all Unicode homoglyphs; normalization collapses case, whitespace,
-    compatibility/width variants, NFC/NFD, invisible format/control characters,
-    and known invisible blank/filler code points (U+034F, U+115F, U+1160,
-    U+17B4, U+17B5, U+180E, U+2800, U+3164, U+FFA0).
+    defeat all Unicode homoglyphs; canonical allowlist checks (`is_valid_session_id`,
+    `is_valid_wo_id`, `is_valid_repo_slug`) reject non-ASCII/invisible inputs outright,
+    while this normalizer ensures collision checks catch case, whitespace, width,
+    NFC/NFD, control/format/combining/variation-selector, and filler variants.
     """
     text = unicodedata.normalize("NFKC", str(value or ""))
     text = "".join(
         ch for ch in text
-        if unicodedata.category(ch) not in ("Cc", "Cf") and ch not in INVISIBLE_FILLER_CHARS
+        if unicodedata.category(ch) not in ("Cc", "Cf", "Mn", "Zs") and ch not in INVISIBLE_FILLER_CHARS
     )
     return text.strip().casefold()
 
@@ -125,6 +182,42 @@ def _norm_session(value: Any) -> str:
 def _norm_wo_id(value: Any) -> str:
     """Normalize a Work Order ID for case/whitespace/invisible-character collision checks."""
     return _norm_session(value)
+
+
+def _s2_lock_expiry_issue(wo: dict[str, Any], now: datetime) -> str | None:
+    """Return a description if an S2 Work Order has an invalid or expired expires_utc."""
+    if str(wo.get("station") or "").strip() != "S2":
+        return None
+    raw_exp = wo.get("expires_utc")
+    exp = parse_utc(raw_exp) if isinstance(raw_exp, str) else None
+    if exp is None:
+        return f"invalid expires_utc {raw_exp!r}"
+    if exp < now:
+        return f"expired at {raw_exp}"
+    return None
+
+
+def _norm_wo_path_parts(path: str) -> tuple[str, ...]:
+    parts = tuple(path.split("/"))
+    if parts and parts[0].casefold() == "work_orders":
+        return tuple(p.casefold() for p in parts)
+    return parts
+
+
+def _segments_overlap(a: str, b: str) -> bool:
+    """Segment-wise ancestor/equal check on pre-normalized POSIX paths (for founder-only matching)."""
+    na = _norm(a)
+    nb = _norm(b)
+    if not na or not nb:
+        return False
+    ap = PurePosixPath(na).parts
+    bp = PurePosixPath(nb).parts
+    if ".." in ap or ".." in bp:
+        return False
+    return (
+        (len(ap) >= len(bp) and ap[: len(bp)] == bp)
+        or (len(bp) >= len(ap) and bp[: len(ap)] == ap)
+    )
 
 
 def resolve_repo_path_escape_and_target(repo_root: Path, rel_path: str) -> tuple[str | None, bool]:
@@ -160,19 +253,15 @@ def check_symlink_escape(repo_root: Path, rel_path: str) -> str | None:
 
 
 def path_covered_by(changed_path: str, owned_path: str) -> bool:
-    """True iff changed_path equals owned_path or lies under owned_path as a path segment.
+    """True iff raw POSIX changed_path equals owned_path or lies under it as a path segment.
 
-    Uses PurePosixPath segment comparison so 'greg/stop' never matches 'greg/stopping.py'.
-    Refuses paths containing '..' traversal segments.
+    Does NOT strip whitespace or convert backslashes. Work Order paths under
+    `work_orders/` are compared case-folded to prevent case-collision hijacks.
     """
-    nc = _norm(changed_path)
-    no = _norm(owned_path)
-    if not nc or not no:
+    if is_invalid_repo_path(changed_path) or is_invalid_repo_path(owned_path):
         return False
-    c_parts = PurePosixPath(nc).parts
-    o_parts = PurePosixPath(no).parts
-    if ".." in c_parts or ".." in o_parts:
-        return False
+    c_parts = _norm_wo_path_parts(changed_path)
+    o_parts = _norm_wo_path_parts(owned_path)
     return len(c_parts) >= len(o_parts) and c_parts[: len(o_parts)] == o_parts
 
 
@@ -207,7 +296,7 @@ def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> l
     else:
         for fp in FOUNDER_ONLY_PATHS:
             fp_cf = fp.casefold()
-            if paths_overlap(np_cf, fp_cf) or paths_overlap(np_collapsed_cf, fp_cf):
+            if _segments_overlap(np_cf, fp_cf) or _segments_overlap(np_collapsed_cf, fp_cf):
                 hit_set.add(fp)
 
     if repo_root is not None:
@@ -220,23 +309,34 @@ def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> l
                 else:
                     res_cf = resolved_rel.casefold()
                     for fp in FOUNDER_ONLY_PATHS:
-                        if paths_overlap(res_cf, fp.casefold()):
+                        if _segments_overlap(res_cf, fp.casefold()):
                             hit_set.add(fp)
 
     return [fp for fp in FOUNDER_ONLY_PATHS if fp in hit_set]
 
 
 def is_work_order_yaml_path(rel: str) -> bool:
-    """True iff `rel` is a direct `work_orders/WO-*.yaml` file."""
-    p = PurePosixPath(_norm(rel))
-    return len(p.parts) == 2 and p.parts[0] == "work_orders" and p.name.startswith("WO-") and p.suffix == ".yaml"
+    """True iff raw `rel` is a direct `work_orders/WO-*.yaml` (or `.yml`) file, case-folded."""
+    if is_invalid_repo_path(rel):
+        return False
+    parts = rel.split("/")
+    if len(parts) != 2:
+        return False
+    parent_cf = parts[0].casefold()
+    name_cf = parts[1].casefold()
+    return parent_cf == "work_orders" and name_cf.startswith("wo-") and name_cf.endswith((".yaml", ".yml"))
 
 
 def has_distinct_three_sessions(wo: dict[str, Any]) -> bool:
-    """True iff author, red-team, and verifier sessions are all non-empty and pairwise distinct."""
-    a = _norm_session(wo.get("author_session"))
-    r = _norm_session(wo.get("red_team_session"))
-    v = _norm_session(wo.get("verifier_session"))
+    """True iff author, red-team, and verifier sessions are valid ASCII IDs and pairwise distinct."""
+    a_raw = wo.get("author_session")
+    r_raw = wo.get("red_team_session")
+    v_raw = wo.get("verifier_session")
+    if not (is_valid_session_id(a_raw) and is_valid_session_id(r_raw) and is_valid_session_id(v_raw)):
+        return False
+    a = _norm_session(a_raw)
+    r = _norm_session(r_raw)
+    v = _norm_session(v_raw)
     return bool(a and r and v) and len({a, r, v}) == 3
 
 
@@ -253,9 +353,20 @@ def load_work_orders(wo_dir: Path) -> list[tuple[Path, dict[str, Any]]]:
     items: list[tuple[Path, dict[str, Any]]] = []
     if not wo_dir.is_dir():
         return items
-    for p in sorted(wo_dir.glob("WO-*.yaml")):
+    seen_names_cf: dict[str, str] = {}
+    for p in sorted(wo_dir.iterdir(), key=lambda x: x.name):
+        name_cf = p.name.casefold()
+        if not (name_cf.startswith("wo-") and name_cf.endswith((".yaml", ".yml"))):
+            continue
         if p.is_symlink():
             raise ValueError(f"{p.name}: symlinked Work Order file refused")
+        if not p.is_file():
+            raise ValueError(f"{p.name}: Work Order entry must be a regular file")
+        if name_cf in seen_names_cf:
+            raise ValueError(
+                f"{p.name}: case-colliding Work Order filename with {seen_names_cf[name_cf]}"
+            )
+        seen_names_cf[name_cf] = p.name
         data = yaml.safe_load(p.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError(f"{p.name}: expected YAML mapping")
@@ -290,6 +401,7 @@ def load_work_orders_from_git_ref(repo_root: Path, base_ref: str) -> dict[str, d
     if not raw:
         return {}
     base_orders: dict[str, dict[str, Any]] = {}
+    seen_base_cf: dict[str, str] = {}
     for entry in raw.split("\0"):
         if not entry:
             continue
@@ -301,6 +413,12 @@ def load_work_orders_from_git_ref(repo_root: Path, base_ref: str) -> dict[str, d
         mode = meta.split()[0] if meta.split() else ""
         if mode == "120000":
             raise RuntimeError(f"{base_ref}:{raw_path}: symlinked Work Order file refused")
+        path_cf = raw_path.casefold()
+        if path_cf in seen_base_cf:
+            raise RuntimeError(
+                f"{base_ref}:{raw_path}: case-colliding Work Order path with {seen_base_cf[path_cf]}"
+            )
+        seen_base_cf[path_cf] = raw_path
         show = subprocess.run(
             ["git", "-c", "core.quotepath=false", "-C", str(repo_root), "show", f"{base_ref}:{raw_path}"],
             capture_output=True,
@@ -315,7 +433,7 @@ def load_work_orders_from_git_ref(repo_root: Path, base_ref: str) -> dict[str, d
             raise RuntimeError(f"{base_ref}:{raw_path}: failed to parse YAML: {exc}") from None
         if not isinstance(data, dict):
             raise RuntimeError(f"{base_ref}:{raw_path}: expected YAML mapping")
-        base_orders[_norm(raw_path)] = data
+        base_orders[raw_path] = data
     return base_orders
 
 
@@ -367,18 +485,13 @@ def get_changed_file_statuses_raw_from_git(repo_root: Path, base_ref: str) -> li
 
 
 def get_changed_file_statuses_from_git(repo_root: Path, base_ref: str) -> list[tuple[str, str]]:
-    """Return (status, normalized_path) pairs from `git diff --name-status --no-renames -z <base_ref>...HEAD`."""
-    pairs: list[tuple[str, str]] = []
-    for status, raw_path in get_changed_file_statuses_raw_from_git(repo_root, base_ref):
-        path = _norm(raw_path)
-        if path:
-            pairs.append((status, path))
-    return pairs
+    """Return (status, raw_path) pairs from `git diff --name-status --no-renames -z <base_ref>...HEAD`."""
+    return get_changed_file_statuses_raw_from_git(repo_root, base_ref)
 
 
 def get_changed_files_from_git(repo_root: Path, base_ref: str) -> list[str]:
-    """Return normalized changed file paths from `git diff --name-only --no-renames -z <base_ref>...HEAD`."""
-    return [path for _, path in get_changed_file_statuses_from_git(repo_root, base_ref)]
+    """Return raw changed file paths from `git diff --name-only --no-renames -z <base_ref>...HEAD`."""
+    return [path for _, path in get_changed_file_statuses_raw_from_git(repo_root, base_ref)]
 
 
 def find_covering_work_orders(
@@ -404,6 +517,74 @@ def find_covering_work_orders(
     return matches
 
 
+def check_duplicate_work_order_ids(orders: list[tuple[Path, dict[str, Any]]]) -> list[str]:
+    """Validate Work Order ID canonical format and detect normalized duplicate IDs."""
+    errors: list[str] = []
+    seen_ids: dict[str, str] = {}
+    for path, wo in orders:
+        name = path.name
+        if "id" not in wo:
+            continue
+        wid_raw = wo["id"]
+        wid_norm = _norm_wo_id(wid_raw) if isinstance(wid_raw, str) else ""
+        if not isinstance(wid_raw, str) or not wid_norm:
+            errors.append(f"{name}: empty or invisible-only id {wid_raw!r}")
+            continue
+        if not is_valid_wo_id(wid_raw):
+            errors.append(
+                f"{name}: invalid id {wid_raw!r} (must match printable ASCII canonical pattern {WO_ID_RE.pattern})"
+            )
+        if wid_norm in seen_ids:
+            errors.append(
+                f"{name}: duplicate id {wid_raw} (normalized '{wid_norm}', also in {seen_ids[wid_norm]})"
+            )
+        else:
+            seen_ids[wid_norm] = name
+    return errors
+
+
+def _validate_schema_fields(name: str, wo: dict[str, Any]) -> list[str]:
+    """Validate field types and non-emptiness matching work_orders/SCHEMA.yaml."""
+    errors: list[str] = []
+    for key in ("title", "milestone", "base_ref", "product_delta"):
+        if not _is_nonempty_clean_str(wo.get(key)):
+            errors.append(f"{name}: '{key}' must be a non-empty string")
+    if not isinstance(wo.get("branch"), str):
+        errors.append(f"{name}: 'branch' must be a string")
+    elif wo.get("branch") and not _is_nonempty_clean_str(wo.get("branch")):
+        errors.append(f"{name}: 'branch' must not contain control chars or be whitespace-only")
+    elif wo.get("station") in ACTIVE_LOCK_STATIONS and not _is_nonempty_clean_str(wo.get("branch")):
+        errors.append(f"{name}: active {wo.get('station')} Work Order must declare non-empty 'branch'")
+    acc = wo.get("acceptance_commands")
+    if not isinstance(acc, list) or not acc or not all(_is_nonempty_clean_str(x) for x in acc):
+        errors.append(f"{name}: 'acceptance_commands' must be a non-empty list of non-empty strings")
+    alch = wo.get("alchemy_checked")
+    if not isinstance(alch, list) or not all(_is_nonempty_clean_str(x) for x in alch):
+        errors.append(f"{name}: 'alchemy_checked' must be a list of non-empty strings")
+    upd = wo.get("updated_utc")
+    if not isinstance(upd, str) or parse_utc(upd) is None:
+        errors.append(f"{name}: 'updated_utc' must be a valid ISO-8601 UTC timestamp string")
+    exp = wo.get("expires_utc")
+    if not isinstance(exp, str):
+        errors.append(f"{name}: 'expires_utc' must be a string")
+    elif exp and parse_utc(exp) is None:
+        errors.append(f"{name}: 'expires_utc' must be empty (at S1) or a valid ISO-8601 UTC timestamp")
+    repo_val = wo.get("repo")
+    if not is_valid_repo_slug(repo_val):
+        errors.append(
+            f"{name}: invalid repo {repo_val!r} (must match printable ASCII OWNER/REPO allowlist)"
+        )
+    for skey in ("author_session", "red_team_session", "verifier_session"):
+        sval = wo.get(skey)
+        if not isinstance(sval, str):
+            errors.append(f"{name}: '{skey}' must be a string")
+        elif sval != "" and not is_valid_session_id(sval):
+            errors.append(
+                f"{name}: invalid {skey} {sval!r} (must be empty or match printable ASCII allowlist)"
+            )
+    return errors
+
+
 def validate_work_orders(
     wo_dir: Path,
     now: datetime | None = None,
@@ -415,7 +596,6 @@ def validate_work_orders(
     effective_root = repo_root if repo_root is not None else (wo_dir.parent if wo_dir.name == "work_orders" else None)
     errors: list[str] = []
     warnings: list[str] = []
-    seen_ids: dict[str, str] = {}
     active_locks: list[tuple[str, str, list[str]]] = []
 
     try:
@@ -423,21 +603,18 @@ def validate_work_orders(
     except Exception as exc:
         return [f"parse error: {exc}"], []
 
+    errors.extend(check_duplicate_work_order_ids(orders))
+
     for path, wo in orders:
         name = path.name
+        if not (name.startswith("WO-") and name.endswith(".yaml")):
+            errors.append(f"{name}: Work Order filename must use canonical 'WO-*.yaml' casing")
         missing = [k for k in REQUIRED if k not in wo]
         if missing:
             errors.append(f"{name}: missing required fields: {', '.join(missing)}")
             continue
-        wid_raw = str(wo["id"])
-        wid_norm = _norm_wo_id(wid_raw)
-        wid_display = wid_raw.strip() or name
-        if not wid_norm:
-            errors.append(f"{name}: empty or invisible-only id {wid_raw!r}")
-        elif wid_norm in seen_ids:
-            errors.append(f"{name}: duplicate id {wid_raw} (also in {seen_ids[wid_norm]})")
-        else:
-            seen_ids[wid_norm] = name
+        wid_raw = wo["id"]
+        wid_display = (wid_raw.strip() if isinstance(wid_raw, str) else "") or name
 
         if wo["lane"] not in VALID_LANES:
             errors.append(f"{name}: invalid lane '{wo['lane']}'")
@@ -445,11 +622,10 @@ def validate_work_orders(
             errors.append(f"{name}: invalid station '{wo['station']}'")
         if wo["authority_tier"] not in VALID_TIERS:
             errors.append(f"{name}: invalid authority_tier '{wo['authority_tier']}'")
+        errors.extend(_validate_schema_fields(name, wo))
         if not isinstance(wo["owned_paths"], list) or not all(isinstance(x, str) for x in wo["owned_paths"]):
             errors.append(f"{name}: owned_paths must be a list of strings")
             continue
-        if not isinstance(wo["alchemy_checked"], list):
-            errors.append(f"{name}: alchemy_checked must be a list")
 
         bad_paths = [op for op in wo["owned_paths"] if is_invalid_repo_path(op)]
         if bad_paths:
@@ -478,23 +654,27 @@ def validate_work_orders(
                 )
             if not _norm_session(wo["author_session"]):
                 errors.append(f"{name}: active {wo['station']} Work Order must declare author_session")
-            exp = parse_utc(str(wo["expires_utc"] or ""))
+            exp_raw = wo["expires_utc"]
+            exp = parse_utc(exp_raw) if isinstance(exp_raw, str) else None
             if wo["station"] == "S2":
                 if exp is None:
-                    errors.append(f"{name}: active S2 Work Order has invalid expires_utc '{wo['expires_utc']}'")
+                    errors.append(f"{name}: active S2 Work Order has invalid expires_utc {exp_raw!r}")
                 elif exp < now:
-                    warnings.append(f"{name}: S2 lock EXPIRED at {wo['expires_utc']} (branch preserved; eligible for release)")
-                else:
-                    active_locks.append((wid_display, _norm_repo(wo["repo"]), wo["owned_paths"]))
+                    warnings.append(
+                        f"{name}: S2 lock EXPIRED at {exp_raw} "
+                        "(lock retained until explicitly released; ineligible to cover new PR diffs)"
+                    )
+                # Expired or invalid-expiry S2 WOs still hold pairwise lock collisions until explicitly released.
+                active_locks.append((wid_display, _norm_repo(wo["repo"]), wo["owned_paths"]))
             else:
                 # S3..S6 remain locked regardless of expires_utc so unmerged PRs cannot lose locks in review/merge.
                 if exp is None:
                     errors.append(
-                        f"{name}: active {wo['station']} Work Order has invalid expires_utc '{wo['expires_utc']}'"
+                        f"{name}: active {wo['station']} Work Order has invalid expires_utc {exp_raw!r}"
                     )
                 elif exp < now:
                     warnings.append(
-                        f"{name}: {wo['station']} lock past expires_utc ({wo['expires_utc']}); lock retained while unmerged"
+                        f"{name}: {wo['station']} lock past expires_utc ({exp_raw}); lock retained while unmerged"
                     )
                 active_locks.append((wid_display, _norm_repo(wo["repo"]), wo["owned_paths"]))
 
@@ -518,24 +698,29 @@ def _wo_has_valid_constitutional_schema(wo: dict[str, Any]) -> bool:
     """True iff `wo` satisfies required schema fields for a Constitutional diff cover."""
     if any(k not in wo for k in REQUIRED):
         return False
-    if not _norm_wo_id(wo.get("id")):
+    if not is_valid_wo_id(wo.get("id")):
         return False
     if wo.get("lane") not in VALID_LANES:
         return False
     if wo.get("station") not in VALID_STATIONS:
         return False
-    if str(wo.get("authority_tier") or "").strip() != "Constitutional":
+    if wo.get("authority_tier") != "Constitutional":
+        return False
+    if _validate_schema_fields("<constitutional>", wo):
+        return False
+    if not _is_nonempty_clean_str(wo.get("branch")):
         return False
     owned = wo.get("owned_paths")
     if not isinstance(owned, list) or not owned or not all(isinstance(x, str) for x in owned):
         return False
     if any(is_invalid_repo_path(op) for op in owned):
         return False
-    if not isinstance(wo.get("alchemy_checked"), list):
+    alch = wo.get("alchemy_checked")
+    if not isinstance(alch, list) or not alch or not all(_is_nonempty_clean_str(x) for x in alch):
         return False
-    if parse_utc(str(wo.get("expires_utc") or "")) is None:
+    if not isinstance(wo.get("expires_utc"), str) or parse_utc(wo["expires_utc"]) is None:
         return False
-    if parse_utc(str(wo.get("updated_utc") or "")) is None:
+    if not isinstance(wo.get("updated_utc"), str) or parse_utc(wo["updated_utc"]) is None:
         return False
     return has_distinct_three_sessions(wo)
 
@@ -548,10 +733,18 @@ def check_base_work_order_protection(
     repo: str | None,
     now: datetime,
 ) -> list[str]:
-    """Refuse modifying, deleting, or evicting an active pre-existing Work Order from another branch."""
-    if not base_orders or rel not in base_orders:
+    """Refuse modifying, deleting, evicting, or case-colliding an active base-ref Work Order."""
+    if not base_orders:
         return []
-    base_wo = base_orders[rel]
+    rel_cf = rel.casefold()
+    matched_key = next((k for k in base_orders if k.casefold() == rel_cf), None)
+    if matched_key is None:
+        return []
+    if matched_key != rel:
+        return [
+            f"BASE WORK ORDER CASE COLLISION: '{rel}' case-collides with base-ref Work Order '{matched_key}'"
+        ]
+    base_wo = base_orders[matched_key]
     if repo is not None and _norm_repo(base_wo.get("repo")) != _norm_repo(repo):
         return []
     base_station = str(base_wo.get("station") or "").strip()
@@ -561,10 +754,7 @@ def check_base_work_order_protection(
     base_id = str(base_wo.get("id") or PurePosixPath(rel).name)
     if branch_clean is None or base_branch == branch_clean:
         return []
-    if base_station == "S2":
-        exp = parse_utc(str(base_wo.get("expires_utc") or ""))
-        if exp is not None and exp < now:
-            return []
+    # Expired S2 WOs retain base-ref lock protection until explicitly released.
     return [
         f"BASE WORK ORDER LOCK COLLISION: '{rel}' belonged to active {base_station} {base_id} "
         f"on branch '{base_branch or '<empty>'}' in base ref (PR branch is '{branch_clean}'); "
@@ -622,40 +812,90 @@ def validate_new_work_order_self_cover(
 ) -> tuple[list[str], list[str], tuple[Path, dict[str, Any]] | None]:
     """Validate a newly added (`A`) `work_orders/WO-*.yaml` as self-covering."""
     name = PurePosixPath(rel).name
+    name_cf = name.casefold()
     target = wo_dir / name
     if target.is_symlink():
         return [f"{name}: SYMLINK WORK ORDER REFUSED: '{rel}' must be a regular file, not a symlink"], [], None
     if not target.is_file():
         return [f"UNOWNED DIFF FILE: newly added '{rel}' not found under {wo_dir}"], [], None
     errs, warns = validate_work_orders(wo_dir, now=now, repo_root=repo_root)
-    # Match errors attributable to this WO file or its ID collision/lock collision.
-    match = next(((p, wo) for p, wo in orders if p.name == name), None)
+    # Match case-folded so lowercase/mixed-case files resolve reliably.
+    match = next(((p, wo) for p, wo in orders if p.name.casefold() == name_cf), None)
     if match is None:
         return errs or [f"parse error: failed to load newly added '{rel}'"], warns, None
     _, wo = match
-    wid = str(wo.get("id") or name).strip() or name
-    wid_rx = re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(wid)}(?![A-Za-z0-9_-])", re.IGNORECASE)
-    relevant_errs = [
-        e for e in errs
-        if e.startswith(f"{name}:") or wid_rx.search(e) is not None or e.startswith("parse error:")
-    ]
-    relevant_warns = [w for w in warns if w.startswith(f"{name}:") or wid_rx.search(w) is not None]
+    wid_raw = wo.get("id")
+    wid_norm = _norm_wo_id(wid_raw) if isinstance(wid_raw, str) else ""
+    wid_display = (wid_raw.strip() if isinstance(wid_raw, str) else "") or name
+    relevant_errs: list[str] = []
+
+    def _add_err(msg: str) -> None:
+        if msg not in relevant_errs:
+            relevant_errs.append(msg)
+
+    also_marker = f"(also in {name})"
+    for e in errs:
+        if e.startswith(f"{name}:") or e.startswith("parse error:") or also_marker in e:
+            _add_err(e)
+    relevant_warns = [w for w in warns if w.startswith(f"{name}:")]
+
+    # Direct normalized duplicate-ID collision check independent of sort order or regex formatting.
+    if wid_norm:
+        for other_path, other_wo in orders:
+            if other_path.name.casefold() == name_cf:
+                continue
+            other_wid_norm = _norm_wo_id(other_wo.get("id")) if isinstance(other_wo.get("id"), str) else ""
+            if other_wid_norm and other_wid_norm == wid_norm:
+                _add_err(
+                    f"{name}: duplicate id {wid_raw!r} (normalized '{wid_norm}', also in {other_path.name})"
+                )
+
+    wo_station = str(wo.get("station") or "").strip()
+    wo_repo_norm = _norm_repo(wo.get("repo"))
+    wo_owned = wo.get("owned_paths") if isinstance(wo.get("owned_paths"), list) else []
+
+    # Direct pairwise lock-collision check for this WO against every other active S2..S6 WO.
+    if wo_station in ACTIVE_LOCK_STATIONS and wo_repo_norm:
+        for other_path, other_wo in orders:
+            if other_path.name.casefold() == name_cf:
+                continue
+            other_station = str(other_wo.get("station") or "").strip()
+            if other_station not in ACTIVE_LOCK_STATIONS:
+                continue
+            if _norm_repo(other_wo.get("repo")) != wo_repo_norm:
+                continue
+            other_owned = other_wo.get("owned_paths") if isinstance(other_wo.get("owned_paths"), list) else []
+            other_id = str(other_wo.get("id") or other_path.name)
+            for pa in wo_owned:
+                if not isinstance(pa, str):
+                    continue
+                for pb in other_owned:
+                    if isinstance(pb, str) and paths_overlap(pa, pb):
+                        _add_err(
+                            f"LOCK COLLISION in {wo_repo_norm}: {wid_display} ('{pa}') overlaps {other_id} ('{pb}')"
+                        )
+
+    if wo_station == "S2":
+        exp_issue = _s2_lock_expiry_issue(wo, now)
+        if exp_issue:
+            _add_err(f"EXPIRED S2 WORK ORDER: '{rel}' ({wid_display}) is {exp_issue}; renew or release lock")
+
     if repo is not None and _norm_repo(wo.get("repo")) != _norm_repo(repo):
         # Allow multi-repo backlog stubs only at S1; active S2..S6 locks must match --repo.
-        if str(wo.get("station") or "").strip() in ACTIVE_LOCK_STATIONS:
-            relevant_errs.append(
+        if wo_station in ACTIVE_LOCK_STATIONS:
+            _add_err(
                 f"{name}: newly added active Work Order repo '{wo.get('repo')}' does not match '{repo}'"
             )
-    if branch_clean is not None and str(wo.get("station") or "").strip() in ACTIVE_LOCK_STATIONS:
+    if branch_clean is not None and wo_station in ACTIVE_LOCK_STATIONS:
         wo_branch = str(wo.get("branch") or "").strip()
         if wo_branch != branch_clean:
-            relevant_errs.append(
+            _add_err(
                 f"{name}: newly added active Work Order branch '{wo_branch or '<empty>'}' "
                 f"does not match PR branch '{branch_clean}'"
             )
-    # Ensure no *other* branch already actively locks this exact file path.
+    # Ensure no *other* branch already actively locks this exact (case-folded) file path.
     covering = find_covering_work_orders(
-        [(p, o) for p, o in orders if p.name != name],
+        [(p, o) for p, o in orders if p.name.casefold() != name_cf],
         rel,
         allowed_stations=ACTIVE_LOCK_STATIONS,
         repo=repo,
@@ -665,18 +905,15 @@ def validate_new_work_order_self_cover(
         o_station = str(o.get("station") or "").strip()
         o_id = str(o.get("id") or p.name)
         if branch_clean is not None and o_branch != branch_clean:
-            if o_station in {"S3", "S4", "S5", "S6"}:
-                relevant_errs.append(
-                    f"BRANCH LOCK COLLISION: '{rel}' is actively locked at {o_station} by {o_id} "
-                    f"on branch '{o_branch or '<empty>'}' (PR branch is '{branch_clean}')"
-                )
-            elif o_station == "S2":
-                exp = parse_utc(str(o.get("expires_utc") or ""))
-                if exp is not None and exp >= now:
-                    relevant_errs.append(
-                        f"BRANCH LOCK COLLISION: '{rel}' is actively locked at S2 by {o_id} "
-                        f"on branch '{o_branch or '<empty>'}' (PR branch is '{branch_clean}')"
-                    )
+            exp_note = ""
+            if o_station == "S2":
+                exp_issue = _s2_lock_expiry_issue(o, now)
+                if exp_issue:
+                    exp_note = f" ({exp_issue}; lock retained until explicitly released)"
+            _add_err(
+                f"BRANCH LOCK COLLISION: '{rel}' is actively locked at {o_station} by {o_id} "
+                f"on branch '{o_branch or '<empty>'}' (PR branch is '{branch_clean}'){exp_note}"
+            )
     return relevant_errs, relevant_warns, match
 
 
@@ -686,7 +923,7 @@ def _inspect_diff_path_security(
     raw_candidates: list[str],
     typechanged_files: set[str],
 ) -> tuple[list[str], list[str]]:
-    """Return (security_errors, founder_only_hits) for a changed path and its raw git names."""
+    """Return (security_errors, founder_only_hits) for a changed raw POSIX path."""
     if is_invalid_repo_path(rel):
         return [f"INVALID DIFF PATH: {rel!r}"], []
 
@@ -696,6 +933,9 @@ def _inspect_diff_path_security(
     symlink_fo_hit = False
 
     for raw_rel in candidates:
+        if is_invalid_repo_path(raw_rel):
+            errors.append(f"INVALID DIFF PATH: {raw_rel!r}")
+            continue
         is_sym = False
         if effective_root is not None:
             esc = check_symlink_escape(effective_root, raw_rel)
@@ -758,8 +998,8 @@ def validate_diff_coverage(
     effective_root = repo_root if repo_root is not None else (wo_dir.parent if wo_dir.name == "work_orders" else None)
     errors: list[str] = []
     warnings: list[str] = []
-    norm_files = sorted({_norm(f) for f in changed_files if _norm(f)})
-    if not norm_files:
+    raw_files = sorted(set(changed_files))
+    if not raw_files:
         return errors, warnings
 
     try:
@@ -767,13 +1007,15 @@ def validate_diff_coverage(
     except Exception as exc:
         return [f"parse error: {exc}"], []
 
-    branch_clean = (branch.strip() or None) if branch is not None else None
-    added_norm = {_norm(f) for f in added_files} if added_files is not None else set()
-    tc_norm = {_norm(f) for f in typechanged_files} if typechanged_files is not None else set()
+    errors.extend(check_duplicate_work_order_ids(orders))
 
-    for rel in norm_files:
+    branch_clean = (branch.strip() or None) if branch is not None else None
+    added_raw = set(added_files) if added_files is not None else set()
+    tc_raw = set(typechanged_files) if typechanged_files is not None else set()
+
+    for rel in raw_files:
         raw_candidates = raw_paths_by_norm.get(rel, [rel]) if raw_paths_by_norm else [rel]
-        sec_errs, fo_hits = _inspect_diff_path_security(effective_root, rel, raw_candidates, tc_norm)
+        sec_errs, fo_hits = _inspect_diff_path_security(effective_root, rel, raw_candidates, tc_raw)
         if sec_errs:
             errors.extend(sec_errs)
             continue
@@ -793,7 +1035,7 @@ def validate_diff_coverage(
             errors.extend(base_errs)
             continue
 
-        if rel in added_norm and is_work_order_yaml_path(rel):
+        if rel in added_raw and is_work_order_yaml_path(rel):
             sc_errs, sc_warns, _ = validate_new_work_order_self_cover(
                 wo_dir, orders, rel, branch_clean=branch_clean, repo=repo, now=now, repo_root=effective_root
             )
@@ -812,32 +1054,44 @@ def validate_diff_coverage(
 
         if branch_clean:
             matching_branch: list[str] = []
+            expired_same_branch = False
             other_branches: list[str] = []
             for path, wo in covering:
                 wid = str(wo.get("id") or path.name)
                 wo_branch = str(wo.get("branch") or "").strip()
                 station = str(wo.get("station") or "").strip()
+                exp_issue = _s2_lock_expiry_issue(wo, now)
                 if wo_branch == branch_clean:
-                    matching_branch.append(wid)
+                    if exp_issue:
+                        expired_same_branch = True
+                        errors.append(
+                            f"EXPIRED S2 WORK ORDER: '{rel}' cannot be covered by {wid} "
+                            f"({exp_issue}; renew expires_utc or release lock)"
+                        )
+                    else:
+                        matching_branch.append(wid)
                     continue
                 other_branches.append(f"{wid}({wo_branch or '<empty>'})")
-                if station in {"S3", "S4", "S5", "S6"}:
-                    errors.append(
-                        f"BRANCH LOCK COLLISION: '{rel}' is actively locked at {station} by {wid} "
-                        f"on branch '{wo_branch or '<empty>'}' (PR branch is '{branch_clean}')"
-                    )
-                elif station == "S2":
-                    exp = parse_utc(str(wo.get("expires_utc") or ""))
-                    if exp is not None and exp >= now:
-                        errors.append(
-                            f"BRANCH LOCK COLLISION: '{rel}' is actively locked at S2 by {wid} "
-                            f"on branch '{wo_branch or '<empty>'}' (PR branch is '{branch_clean}')"
-                        )
-            if not matching_branch:
+                exp_note = f" ({exp_issue}; lock retained until explicitly released)" if exp_issue else ""
+                errors.append(
+                    f"BRANCH LOCK COLLISION: '{rel}' is actively locked at {station} by {wid} "
+                    f"on branch '{wo_branch or '<empty>'}' (PR branch is '{branch_clean}'){exp_note}"
+                )
+            if not matching_branch and not expired_same_branch:
                 errors.append(
                     f"WRONG BRANCH CLAIM: '{rel}' is only claimed by {', '.join(other_branches)}, "
                     f"not PR branch '{branch_clean}'"
                 )
+        else:
+            valid_covers = [wo for _, wo in covering if _s2_lock_expiry_issue(wo, now) is None]
+            if not valid_covers:
+                for path, wo in covering:
+                    wid = str(wo.get("id") or path.name)
+                    exp_issue = _s2_lock_expiry_issue(wo, now)
+                    errors.append(
+                        f"EXPIRED S2 WORK ORDER: '{rel}' cannot be covered by {wid} "
+                        f"({exp_issue}; renew expires_utc or release lock)"
+                    )
 
     return errors, warnings
 
@@ -864,6 +1118,10 @@ def main(argv: list[str] | None = None) -> int:
     errors: list[str] = []
     warnings: list[str] = []
 
+    if args.repo is not None and not is_valid_repo_slug(args.repo):
+        print(f"ERROR: invalid --repo slug: {args.repo!r}")
+        return 1
+
     if run_verify_all:
         ve, vw = validate_work_orders(args.dir, repo_root=args.repo_root)
         errors.extend(ve)
@@ -887,9 +1145,9 @@ def main(argv: list[str] | None = None) -> int:
                 for f in bad_changed:
                     print(f"ERROR: invalid --changed-files entry: {f!r}")
                 return 1
-            changed = [_norm(f) for f in args.changed_files]
+            changed = list(args.changed_files)
             for f in args.changed_files:
-                raw_paths_by_norm.setdefault(_norm(f), []).append(f)
+                raw_paths_by_norm.setdefault(f, []).append(f)
         else:
             try:
                 raw_statuses = get_changed_file_statuses_raw_from_git(args.repo_root, args.base_ref)
@@ -899,16 +1157,15 @@ def main(argv: list[str] | None = None) -> int:
             changed = []
             added_files = set()
             for st, raw_path in raw_statuses:
-                norm_path = _norm(raw_path)
-                if not norm_path:
+                if is_invalid_repo_path(raw_path):
                     print(f"ERROR: invalid git diff path: {raw_path!r}")
                     return 1
-                changed.append(norm_path)
-                raw_paths_by_norm.setdefault(norm_path, []).append(raw_path)
+                changed.append(raw_path)
+                raw_paths_by_norm.setdefault(raw_path, []).append(raw_path)
                 if st == "A":
-                    added_files.add(norm_path)
+                    added_files.add(raw_path)
                 elif st == "T":
-                    typechanged_files.add(norm_path)
+                    typechanged_files.add(raw_path)
         changed_count = len(changed)
         if not changed:
             print("NOTE: empty diff (0 changed files); diff lock coverage check satisfied")

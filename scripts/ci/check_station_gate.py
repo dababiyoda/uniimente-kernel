@@ -8,14 +8,15 @@ reaching S4, S5, S6, or DONE must record author_session plus at least one distin
 reviewer session (red_team_session or verifier_session).
 
 NOTE: Session IDs are self-declared text strings in Work Order YAML files.
-Comparisons apply NFKC normalization, strip Unicode control/format characters
-(`Cc`/`Cf`) and known invisible filler/blank code points (`U+034F`, `U+115F`,
-`U+1160`, `U+17B4`, `U+17B5`, `U+180E`, `U+2800`, `U+3164`, `U+FFA0`), trim
-surrounding whitespace, and apply Unicode case-folding (`.strip().casefold()`),
-so case, whitespace, width, NFC/NFD, and invisible character variants collide.
-This gate records declared independence and catches accidental or trivial reuse;
-it does NOT cryptographically prove independent identity or defeat all Unicode
-homoglyphs (e.g., Cyrillic `і` U+0456).
+Strict printable ASCII canonical allowlists reject non-ASCII, whitespace,
+control/format (`Cc`/`Cf`), combining/variation-selector (`Mn`), and known
+invisible filler code points outright; collision comparisons additionally apply
+NFKC normalization, strip `Cc`/`Cf`/`Mn`/`Zs` and invisible filler code points
+(incl. `U+034F`, `U+115F`, `U+1160`, `U+17B4`, `U+17B5`, `U+180B`–`U+180F`,
+`U+2800`, `U+3164`, `U+FE00`–`U+FE0F`, `U+FFA0`, `U+E0100`–`U+E01EF`), trim,
+and Unicode case-fold. This gate records declared independence and catches
+accidental or trivial reuse; it does NOT cryptographically prove independent
+identity (two distinct ASCII strings can still be declared by one operator).
 """
 from __future__ import annotations
 
@@ -32,10 +33,12 @@ from check_work_order_locks import (
     ROOT,
     STATION_RANK,
     _inspect_diff_path_security,
-    _norm,
+    _norm,  # noqa: F401 - re-exported shared helper
     _norm_repo,  # noqa: F401 - re-exported shared helper
     _norm_session,
+    _s2_lock_expiry_issue,
     check_base_work_order_protection,
+    check_duplicate_work_order_ids,
     check_founder_only_diff,
     check_symlink_escape,
     find_covering_work_orders,
@@ -43,6 +46,8 @@ from check_work_order_locks import (
     get_changed_file_statuses_from_git,  # noqa: F401 - re-exported shared helper
     get_changed_files_from_git,  # noqa: F401 - re-exported shared helper
     is_invalid_repo_path,
+    is_valid_repo_slug,
+    is_valid_session_id,
     is_work_order_yaml_path,
     load_work_orders,
     load_work_orders_from_git_ref,
@@ -67,9 +72,31 @@ def validate_single_work_order(
     station = str(wo.get("station", "")).strip()
     tier = str(wo.get("authority_tier", "")).strip()
 
-    author_raw = str(wo.get("author_session") or "").strip()
-    red_team_raw = str(wo.get("red_team_session") or "").strip()
-    verifier_raw = str(wo.get("verifier_session") or "").strip()
+    if not (name.startswith("WO-") and name.endswith(".yaml")):
+        errors.append(f"{name}: Work Order filename must use canonical 'WO-*.yaml' casing")
+    if "repo" in wo and not is_valid_repo_slug(wo.get("repo")):
+        errors.append(f"{name}: invalid repo {wo.get('repo')!r} (must match printable ASCII OWNER/REPO allowlist)")
+
+    author_raw = wo.get("author_session")
+    red_team_raw = wo.get("red_team_session")
+    verifier_raw = wo.get("verifier_session")
+    for skey, sval in (
+        ("author_session", author_raw),
+        ("red_team_session", red_team_raw),
+        ("verifier_session", verifier_raw),
+    ):
+        if sval is None:
+            continue
+        if not isinstance(sval, str):
+            errors.append(f"{name}: '{skey}' must be a string")
+        elif sval != "" and not is_valid_session_id(sval):
+            errors.append(
+                f"{name}: invalid {skey} {sval!r} (must be empty or match printable ASCII allowlist)"
+            )
+
+    author_disp = (author_raw.strip() if isinstance(author_raw, str) else str(author_raw or ""))
+    red_team_disp = (red_team_raw.strip() if isinstance(red_team_raw, str) else str(red_team_raw or ""))
+    verifier_disp = (verifier_raw.strip() if isinstance(verifier_raw, str) else str(verifier_raw or ""))
 
     author = _norm_session(author_raw)
     red_team = _norm_session(red_team_raw)
@@ -100,7 +127,7 @@ def validate_single_work_order(
 
     if station == "S3" and red_team and author and red_team == author:
         errors.append(
-            f"{name}: self-red-team forbidden (author_session == red_team_session == '{author_raw}' / '{red_team_raw}')"
+            f"{name}: self-red-team forbidden (author_session == red_team_session == '{author_disp}' / '{red_team_disp}')"
         )
 
     if station in REVIEWED_STATIONS and tier in INDEPENDENT_TIERS:
@@ -111,13 +138,13 @@ def validate_single_work_order(
         if not verifier:
             errors.append(f"{name}: {station} ({tier}) requires verifier_session")
         if author and red_team and author == red_team:
-            errors.append(f"{name}: self-red-team forbidden ('{author_raw}' == '{red_team_raw}')")
+            errors.append(f"{name}: self-red-team forbidden ('{author_disp}' == '{red_team_disp}')")
         if author and verifier and author == verifier:
             errors.append(
-                f"{name}: self-verification forbidden (author_session == verifier_session: '{author_raw}' == '{verifier_raw}')"
+                f"{name}: self-verification forbidden (author_session == verifier_session: '{author_disp}' == '{verifier_disp}')"
             )
         if red_team and verifier and red_team == verifier:
-            errors.append(f"{name}: S3 and S4 must be distinct sessions ('{red_team_raw}' == '{verifier_raw}')")
+            errors.append(f"{name}: S3 and S4 must be distinct sessions ('{red_team_disp}' == '{verifier_disp}')")
     elif station in REVIEWED_STATIONS and tier == "Lightweight":
         if not author:
             errors.append(f"{name}: {station} (Lightweight) requires author_session")
@@ -127,10 +154,10 @@ def validate_single_work_order(
                 "(red_team_session or verifier_session)"
             )
         if author and red_team and author == red_team:
-            errors.append(f"{name}: self-red-team forbidden ('{author_raw}' == '{red_team_raw}')")
+            errors.append(f"{name}: self-red-team forbidden ('{author_disp}' == '{red_team_disp}')")
         if author and verifier and author == verifier:
             errors.append(
-                f"{name}: self-verification forbidden (author_session == verifier_session: '{author_raw}' == '{verifier_raw}')"
+                f"{name}: self-verification forbidden (author_session == verifier_session: '{author_disp}' == '{verifier_disp}')"
             )
     return errors
 
@@ -143,6 +170,7 @@ def validate_station_gates(wo_dir: Path, *, repo_root: Path | None = None) -> li
     except Exception as exc:
         return [f"parse error: {exc}"]
 
+    errors.extend(check_duplicate_work_order_ids(orders))
     for path, wo in orders:
         errors.extend(validate_single_work_order(path, wo, repo_root=effective_root))
     return errors
@@ -176,8 +204,8 @@ def validate_diff_station_gates(
     """
     errors: list[str] = []
     effective_root = repo_root if repo_root is not None else (wo_dir.parent if wo_dir.name == "work_orders" else None)
-    norm_files = sorted({_norm(f) for f in changed_files if _norm(f)})
-    if not norm_files:
+    raw_files = sorted(set(changed_files))
+    if not raw_files:
         return errors
 
     if min_station is not None and min_station not in STATION_RANK:
@@ -188,16 +216,18 @@ def validate_diff_station_gates(
     except Exception as exc:
         return [f"parse error: {exc}"]
 
+    errors.extend(check_duplicate_work_order_ids(orders))
+
     branch_clean = (branch.strip() or None) if branch is not None else None
-    added_norm = {_norm(f) for f in added_files} if added_files is not None else set()
-    tc_norm = {_norm(f) for f in typechanged_files} if typechanged_files is not None else set()
+    added_raw = set(added_files) if added_files is not None else set()
+    tc_raw = set(typechanged_files) if typechanged_files is not None else set()
     validated_paths: set[Path] = set()
     min_rank = STATION_RANK[min_station] if min_station is not None else STATION_RANK["S2"]
     now = datetime.now(timezone.utc)
 
-    for rel in norm_files:
+    for rel in raw_files:
         raw_candidates = raw_paths_by_norm.get(rel, [rel]) if raw_paths_by_norm else [rel]
-        sec_errs, fo_hits = _inspect_diff_path_security(effective_root, rel, raw_candidates, tc_norm)
+        sec_errs, fo_hits = _inspect_diff_path_security(effective_root, rel, raw_candidates, tc_raw)
         if sec_errs:
             errors.extend(sec_errs)
             continue
@@ -222,7 +252,7 @@ def validate_diff_station_gates(
             errors.extend(base_errs)
             continue
 
-        if rel in added_norm and is_work_order_yaml_path(rel):
+        if rel in added_raw and is_work_order_yaml_path(rel):
             sc_errs, _, match = validate_new_work_order_self_cover(
                 wo_dir, orders, rel, branch_clean=branch_clean, repo=repo, now=now, repo_root=effective_root
             )
@@ -259,6 +289,12 @@ def validate_diff_station_gates(
                 errors.extend(validate_single_work_order(path, wo, repo_root=effective_root))
                 validated_paths.add(path)
             wid = str(wo.get("id") or path.name)
+            exp_issue = _s2_lock_expiry_issue(wo, now)
+            if exp_issue:
+                errors.append(
+                    f"EXPIRED S2 WORK ORDER: '{rel}' cannot be covered by {wid} "
+                    f"({exp_issue}; renew expires_utc or release lock)"
+                )
             station = str(wo.get("station") or "").strip()
             rank = STATION_RANK.get(station, 0)
             if rank < min_rank:
@@ -299,6 +335,10 @@ def main(argv: list[str] | None = None) -> int:
     run_verify_all = args.verify_all or not diff_mode
     errors: list[str] = []
 
+    if args.repo is not None and not is_valid_repo_slug(args.repo):
+        print(f"ERROR: invalid --repo slug: {args.repo!r}")
+        return 1
+
     if run_verify_all:
         errors.extend(validate_station_gates(args.dir, repo_root=args.repo_root))
 
@@ -320,9 +360,9 @@ def main(argv: list[str] | None = None) -> int:
                 for f in bad_changed:
                     print(f"ERROR: invalid --changed-files entry: {f!r}")
                 return 1
-            changed = [_norm(f) for f in args.changed_files]
+            changed = list(args.changed_files)
             for f in args.changed_files:
-                raw_paths_by_norm.setdefault(_norm(f), []).append(f)
+                raw_paths_by_norm.setdefault(f, []).append(f)
         else:
             try:
                 raw_statuses = get_changed_file_statuses_raw_from_git(args.repo_root, args.base_ref)
@@ -332,16 +372,15 @@ def main(argv: list[str] | None = None) -> int:
             changed = []
             added_files = set()
             for st, raw_path in raw_statuses:
-                norm_path = _norm(raw_path)
-                if not norm_path:
+                if is_invalid_repo_path(raw_path):
                     print(f"ERROR: invalid git diff path: {raw_path!r}")
                     return 1
-                changed.append(norm_path)
-                raw_paths_by_norm.setdefault(norm_path, []).append(raw_path)
+                changed.append(raw_path)
+                raw_paths_by_norm.setdefault(raw_path, []).append(raw_path)
                 if st == "A":
-                    added_files.add(norm_path)
+                    added_files.add(raw_path)
                 elif st == "T":
-                    typechanged_files.add(norm_path)
+                    typechanged_files.add(raw_path)
         changed_count = len(changed)
         if not changed:
             print("NOTE: empty diff (0 changed files); diff station gate check satisfied")

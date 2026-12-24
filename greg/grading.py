@@ -695,12 +695,16 @@ def check_drift(
             "demoted_to": "SHADOW",
             "at": iso(now),
         }, key=drift_key)
-        # The budget band of an item that names no action is the submitter's word, so rejecting it demotes the same
-        # capability and target in every band. This tuple comes last: its demotion is what marks the drift handled.
-        no_action = {i.payload["item_id"] for i in journal.replay(ITEM_EVENT) if not i.payload.get("action_id")}
+        # Unless an item names both its mission and its action, its budget band is the submitter's word (submit_item),
+        # so rejecting it demotes the same capability, class and target in every band that holds a stage or a standing
+        # approval. This tuple comes last: its demotion is what marks the drift handled.
+        unverified = {i.payload["item_id"] for i in journal.replay(ITEM_EVENT)
+                      if not (i.payload.get("mission_id") and i.payload.get("action_id"))}
         bands = set()
-        if any(e.payload.get("verdict") == "reject" and e.payload.get("item_id") in no_action for e in grades):
-            bands = {k for _, k in _mod.organ_stages(journal) if k[:3] == tk[:3] and k != tk}
+        if any(e.payload.get("verdict") == "reject" and e.payload.get("item_id") in unverified for e in grades):
+            held = {k for _, k in _mod.organ_stages(journal)}
+            held |= {k for _, k, _, _ in _mod.standing_approvals(journal, book)}
+            bands = {k for k in held if k[:3] == tk[:3] and k != tk}
         for each in [*sorted(bands), tk]:
             _mod.demote_tuple(
                 journal,

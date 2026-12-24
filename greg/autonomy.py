@@ -1140,6 +1140,30 @@ def lower_unearned(journal, now, book=None) -> None:
                          withdraws_approvals=False, key=["ended", organ, list(tkey), entry["command_digest"]])
 
 
+def standing_approvals(journal, book) -> list[tuple[str, tuple[str, ...], dict, object]]:
+    """(request id, tuple key, answer, mission) of each unspent approval that stands on a live mission, in id order."""
+    if book is None:
+        return []
+    book.rebuild()
+    standing = []
+    for rid, request in sorted(book.requests.items()):
+        answer = book.answers.get(rid) or {}
+        if request.get("kind") != "APPROVAL" or answer.get("answer") != "approve":
+            continue
+        if rid in book.withdrawn or rid in book.consumed:
+            continue
+        m = book.missions.get(request.get("mission_id"))
+        if m is None or m.status in TERMINAL or request.get("scope_digest") not in m.approved_scopes:
+            continue
+        asked = request.get("authority_requested") if isinstance(request.get("authority_requested"), dict) else {}
+        if not asked.get("capability"):
+            continue
+        standing.append((rid, (
+            asked["capability"], asked.get("consequence_class") or _consequence_class(journal, asked["capability"]),
+            target_pattern(asked.get("target")), budget_band(asked.get("cost_usd"))), answer, m))
+    return standing
+
+
 def finish_withdrawals(journal, book) -> list[str]:
     """Withdraw every standing unpaid approval that a recorded tuple demotion took down; returns their request ids.
 
@@ -1156,23 +1180,9 @@ def finish_withdrawals(journal, book) -> list[str]:
             demoted[tkey] = e
     if not demoted:
         return []
-    book.rebuild()
     withdrawn = []
-    for rid, request in sorted(book.requests.items()):
-        answer = book.answers.get(rid) or {}
-        if request.get("kind") != "APPROVAL" or answer.get("answer") != "approve":
-            continue
-        if rid in book.withdrawn or rid in book.consumed:
-            continue
-        m = book.missions.get(request.get("mission_id"))
-        if m is None or m.status in TERMINAL or request.get("scope_digest") not in m.approved_scopes:
-            continue
-        asked = request.get("authority_requested") if isinstance(request.get("authority_requested"), dict) else {}
-        if not asked.get("capability"):
-            continue
-        regression = demoted.get((
-            asked["capability"], asked.get("consequence_class") or _consequence_class(journal, asked["capability"]),
-            target_pattern(asked.get("target")), budget_band(asked.get("cost_usd"))))
+    for rid, tkey, answer, m in standing_approvals(journal, book):
+        regression = demoted.get(tkey)
         if regression is None:
             continue
         accepted = pos.get(fact_id("command.accepted", answer.get("command_digest")), -1)

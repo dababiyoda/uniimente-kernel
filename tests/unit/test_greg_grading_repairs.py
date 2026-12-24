@@ -367,6 +367,31 @@ def test_a_wrong_budget_band_does_not_shield_the_real_tuple_from_a_reject(tmp_pa
         assert stage(body) == "SHADOW"
 
 
+@pytest.mark.parametrize("named", [{}, {"action_id": "w1"}, {"mission_id": "m:std"}])
+@pytest.mark.parametrize("band", ["up to $1", "over $100"])
+@pytest.mark.parametrize("graduated", [False, True])
+def test_a_wrong_budget_band_does_not_shield_a_standing_approval_from_a_reject(tmp_path, named, band, graduated):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.standing_approval(body)
+        if graduated:
+            world.graduate(body)
+        assert stands(body)
+        world.grade(body, world.item(body, 1, tuple_={**BASE, "budget_band": band}, **named), "reject")
+        assert not stands(body)
+        assert stage(body) == "SHADOW"
+
+
+@pytest.mark.parametrize("other", [{"tuple_": {**BASE, "capability": "fs.read", "action_class": "observation"}},
+                                   {"tuple_": {**BASE, "budget_band": "up to $1"}, "verdict": "accept"}])
+def test_an_approval_outlives_a_reject_of_other_work_and_an_accept(tmp_path, other):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.standing_approval(body)
+        world.grade(body, world.item(body, 1, tuple_=other["tuple_"]), other.get("verdict", "reject"))
+        assert stands(body)
+
+
 # -- the founder can always take a stage away --------------------------------------------------------------------
 
 TAKE_AWAY = {"tuple": dict(BASE), "target_stage": "SHADOW"}

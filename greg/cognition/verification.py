@@ -760,6 +760,8 @@ def verify(family, data, answer, proof_class, *, deadline=None):
         checks.update(library.check(family, data, output, answer["proof"]))
         dissent.append(f"Evidence type {answer['proof']['evidence_type']}: valid within the genome's native model; "
                        "real-world applicability requires separate outcome evidence.")
+        if family == "prove_resolution" and all(checks.values()):
+            dissent.extend(empty_proof(data, output, deadline))
     else:
         dissent.append("Typed artifact verified; solver quality and real-world applicability require separate outcome evidence.")
     if family in ("formal", "optimization"):
@@ -854,6 +856,26 @@ def verify(family, data, answer, proof_class, *, deadline=None):
 # never more than the caller's deadline leaves. Running out is "undecided", never a pass or a refutation.
 CROSS_CHECK_BUDGET_S = 1.5
 MINIMALITY_CAP = 16  # cores larger than this are re-checked but not tested for minimality
+
+
+def empty_proof(data, output, deadline=None) -> list[str]:
+    """A valid proof from premises that contradict each other proves any goal. The proof checker cannot see that;
+    asking whether the premises alone can hold does. The empty goal asks exactly this, so it is not remarked on."""
+    if output.get("verdict") != "PROVED" or [] in data["goal_clauses"]:
+        return []
+    from .genomes import formal_b
+    premises, _, atoms = formal_b._tp_input(data)
+    seconds = CROSS_CHECK_BUDGET_S if deadline is None else min(CROSS_CHECK_BUDGET_S, deadline - time.monotonic())
+    contradictory = None
+    if seconds * 1000 >= Z3_MIN_TIMEOUT_MS:
+        try:
+            [contradictory], _ = formal_b._z3_entailment(premises, [[]], atoms, seconds)
+        except ImportError:
+            pass
+    if contradictory is None:
+        return ["Whether the premises contradict each other was not established; if they do, the proof is empty."]
+    return ["The premises contradict each other: they prove any goal, so this proof does not support this one."
+            ] if contradictory else []
 
 
 def _remaining_ms(deadline):

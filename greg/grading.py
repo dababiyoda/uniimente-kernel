@@ -137,7 +137,7 @@ def submit_item(
     The recorded tuple is the engine's, not the submitter's: the class and target come from the capability's manifest,
     and with ``mission_id`` and ``action_id`` the whole tuple comes from that signed strategy. Otherwise a misspelled
     class would send the founder's reject to a tuple nothing runs under. Without an action the budget band is the
-    submitter's word."""
+    submitter's word; ``check_drift`` allows for that."""
     from greg import autonomy as _mod
 
     if not isinstance(organ, str) or not organ.strip() or len(organ.strip()) > 100:
@@ -692,16 +692,23 @@ def check_drift(
             "demoted_to": "SHADOW",
             "at": iso(now),
         }, key=drift_key)
-        _mod.demote_tuple(
-            journal,
-            t,
-            reason=reason_str,
-            evidence=evidence,
-            now=now,
-            book=book,
-            target_stage="SHADOW",
-            key=["demote", list(tk), trigger_eid, sha256_json(reason_str)],
-        )
+        # The budget band of an item that names no action is the submitter's word, so rejecting it demotes the same
+        # capability and target in every band. This tuple comes last: its demotion is what marks the drift handled.
+        no_action = {i.payload["item_id"] for i in journal.replay(ITEM_EVENT) if not i.payload.get("action_id")}
+        bands = set()
+        if any(e.payload.get("verdict") == "reject" and e.payload.get("item_id") in no_action for e in grades):
+            bands = {k for _, k in _mod.organ_stages(journal) if k[:3] == tk[:3] and k != tk}
+        for each in [*sorted(bands), tk]:
+            _mod.demote_tuple(
+                journal,
+                dict(zip(_mod.TUPLE, each)),
+                reason=reason_str,
+                evidence=evidence,
+                now=now,
+                book=book,
+                target_stage="SHADOW",
+                key=["demote", list(each), trigger_eid, sha256_json(reason_str)],
+            )
         alerts.append(drift_event.payload)
     return alerts
 

@@ -352,3 +352,11 @@ def test_a_demotion_never_raises_a_stage(tmp_path):
         autonomy.demote_tuple(body.journal, BASE, reason="odd", evidence={}, now=world.clock(),
                               target_stage="RECOMMENDER")
         assert stage(body) == "SHADOW"
+
+
+def test_a_wrong_budget_band_does_not_shield_the_real_tuple_from_a_reject(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body)
+        world.grade(body, world.item(body, 1, tuple_={**BASE, "budget_band": "up to $10"}), "reject")
+        assert stage(body) == "SHADOW"

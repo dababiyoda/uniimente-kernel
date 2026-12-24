@@ -166,7 +166,9 @@ def test_7_tier_waterfall_full_funding_and_exact_decimal_conservation():
         "regenerative_public_good": Decimal("25.00"),
         "founder_distributions": Decimal("25.00"),
     }
-    res = allocate_regenerative(Decimal("300.30"), obligations, ledger=ledger, payment_proven=True)
+    res = allocate_regenerative(
+        Decimal("300.30"), obligations, ledger=ledger, payment_proven=True, reserve_months="6",
+    )
     assert res.stopped_at is None
     assert res.shortfall_usd == Decimal("0.00")
     assert res.unallocated_usd == Decimal("0.00")
@@ -190,6 +192,7 @@ def test_subcent_surplus_residue_and_float_exponent_weights_conserved():
         Decimal("100.005"),
         {"long_horizon_rd_and_shared_organs": Decimal("100.00")},
         shared_rd_weights={"RESEARCH-IN": Decimal("1e-24"), "RAILSCOUT": Decimal("1e24"), "SymbioSoup": Decimal(0)},
+        reserve_months="6",
     )
     assert res.allocated["long_horizon_rd_and_shared_organs"] == Decimal("100.00")
     assert res.unallocated_usd == Decimal("0.005")
@@ -288,7 +291,7 @@ def test_open_regenerative_debt_blocks_expansion_and_distributions_until_repaid(
         "regenerative_public_good": "50.00",
         "founder_distributions": "50.00",
     }
-    held_res = treasury.allocate_regenerative("500.00", reqs)
+    held_res = treasury.allocate_regenerative("500.00", reqs, reserve_months="6")
     assert held_res.allocated == {
         "hard_survival_bills": Decimal("100.00"),
         "long_horizon_rd_and_shared_organs": Decimal("90.00"),
@@ -302,7 +305,7 @@ def test_open_regenerative_debt_blocks_expansion_and_distributions_until_repaid(
     assert treasury.trial_balance() == 0.0
 
     treasury.repay_debt(debt.debt_id, evidence="capacity restored and buffer audited")
-    paid_res = treasury.allocate_regenerative("500.00", reqs, payment_proven=True)
+    paid_res = treasury.allocate_regenerative("500.00", reqs, payment_proven=True, reserve_months="6")
     assert paid_res.stopped_at is None
     assert paid_res.allocated["proven_expansion_and_new_ventures"] == Decimal("100.00")
     assert paid_res.allocated["founder_distributions"] == Decimal("50.00")
@@ -319,6 +322,7 @@ def test_missing_payment_proof_holds_expansion_and_cascades_downward():
             "founder_distributions": "50.00",
         },
         payment_proven=False,
+        reserve_months="6",
     )
     assert res.allocated == {"hard_survival_bills": Decimal("100.00")}
     assert res.stopped_at == "proven_expansion_and_new_ventures"
@@ -657,6 +661,7 @@ def test_journal_and_eventspine_coexist_with_treasury_and_idempotency(tmp_path):
         Decimal("100.00"),
         {"long_horizon_rd_and_shared_organs": Decimal("100.00")},
         ledger=journal,
+        reserve_months="6",
         evaluated_at="2026-12-24T17:01:00Z",
     )
     assert sum(alloc.shared_rd_distribution.values(), Decimal("0.00")) == Decimal("100.00")
@@ -1114,6 +1119,7 @@ def test_payment_proven_gates_evaluate_organ_and_defaults_fail_closed():
     res = allocate_regenerative(
         Decimal("1000.00"),
         {"proven_expansion_and_new_ventures": Decimal("100.00"), "founder_distributions": Decimal("50.00")},
+        reserve_months="6",
     )
     assert res.allocated == {}
     assert res.stopped_at == "proven_expansion_and_new_ventures"
@@ -1300,6 +1306,7 @@ def test_yaml_duplicate_keys_mixed_keys_semantic_invariants_and_renamed_rd(tmp_p
         Decimal("100.00"),
         {"renamed_rd_pool": Decimal("100.00")},
         policy_path=renamed_path,
+        reserve_months="6",
     )
     assert r_res.shared_rd_distribution == {
         "RESEARCH-IN": Decimal("33.33"),
@@ -1426,6 +1433,7 @@ def test_treasury_allocate_regenerative_toctou_and_post_to_books_bool_guard():
         Decimal("100.00"),
         {"long_horizon_rd_and_shared_organs": Decimal("100.00")},
         shared_rd_weights=flip_w,
+        reserve_months="6",
         post_to_books=True,
     )
     assert flip_w.reads == 1

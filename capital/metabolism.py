@@ -2004,6 +2004,9 @@ def allocate_regenerative(
                 return "open_regenerative_debt"
             if not paid_proven and tier.requires_payment_proof:
                 return "payment_proof_missing"
+            # An unmeasured reserve is not a full one: tiers behind the reserve floor wait for a number.
+            if reserves is None and tier.halted_below_reserve_floor:
+                return "reserve_months_unknown"
             return None
 
         for idx, tier in enumerate(pol.tiers):

@@ -9,6 +9,7 @@ import pytest
 
 from capital.metabolism import (
     OrganMetrics,
+    allocate_regenerative,
     evaluate_organ,
 )
 from capital.treasury import (
@@ -225,3 +226,21 @@ def test_an_organ_that_completes_recovery_is_not_ended_by_old_redesign_failures(
     d = evaluate_organ(_metrics(current_state="HIBERNATING", settled_revenue_usd="0",
                                 consecutive_redesign_failures=2))
     assert d.state.value == "APOPTOSIS"
+
+
+# ---------------------------------------------------------------------------
+# Reserves nobody measured
+# ---------------------------------------------------------------------------
+
+def test_unknown_reserves_hold_every_tier_behind_the_reserve_floor():
+    held = allocate_regenerative("500", {"founder_distributions": "500.00"}, payment_proven=True)
+    assert held.allocated == {}
+    assert held.held_tiers == {"founder_distributions": "reserve_months_unknown"}
+    # Survival and legal obligations never wait for a reserve figure.
+    paid = allocate_regenerative("500", {"hard_survival_bills": "100.00",
+                                         "legal_tax_and_participant_obligations": "50.00",
+                                         "resilience_reserves": "50.00"})
+    assert sum(paid.allocated.values()) == Decimal("200.00")
+    funded = allocate_regenerative("500", {"founder_distributions": "500.00"}, payment_proven=True,
+                                   reserve_months="6")
+    assert funded.allocated == {"founder_distributions": Decimal("500.00")}

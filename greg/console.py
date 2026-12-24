@@ -907,22 +907,28 @@ def _submit_grade_form(console: Console, form: dict) -> Path:
     else:
         crit_verdict = "note"
         text = _desk.APPROVE_WITH_EDITS_PREFIX + json.dumps({"reason": reason, "edits": edits}, ensure_ascii=False)
-    with observe(console.home, actor="spiffe://uniimente.internal/greg/console-grading-reader") as journal:
-        number, item_ev = next(((n, e) for n, e in enumerate(journal.replay(_desk.ITEM_EVENT), 1)
-                                if e.payload.get("item_id") == item_id), (0, None))
-        if item_ev is None:
-            raise ValueError(f"unknown grading item {item_id!r}")
-        if verdict != "reject" and _desk._has_verified_founder_grade(journal, item_id):
-            raise ValueError(f"item {number} already has your grade; you can still reject it, with a reason")
-        # the body applies the same check when it reads the signed file
-        _desk.validate_signed_critique(journal, target_event_id=item_ev.event_id, verdict=crit_verdict,
-                                       evidence_type="founder_judgment", text=text, principal="founder")
+        # Quotes, backslashes and line breaks are stored as two characters, so the kept form can be longer than the typed one.
+        if len(text) - len(_desk.APPROVE_WITH_EDITS_PREFIX) > _desk.MAX_EDIT_TEXT_LEN:
+            raise ValueError("the change and the reason are too long together once quotes and line breaks are stored; "
+                             "please shorten them")
     with console.lock:                      # a double tap, or two open pages, signs one grade
         sent = console.grades_sent.get(item_id)
         # a reject always goes through, also over an approve that is still being recorded
         if sent and (console.layout.inbox / sent["file"]).exists() and (verdict != "reject" or sent["verdict"] == "reject"):
             raise ValueError(f"you already signed \"{GRADE_WORDS[sent['verdict']]}\" for this one and it is still being "
                              "recorded, so nothing new was signed. Reload the page in a moment")
+        # Read after the inbox: the body records a grade first and moves its file afterwards.
+        with observe(console.home, actor="spiffe://uniimente.internal/greg/console-grading-reader") as journal:
+            number, item_ev = next(((n, e) for n, e in enumerate(journal.replay(_desk.ITEM_EVENT), 1)
+                                    if e.payload.get("item_id") == item_id), (0, None))
+            if item_ev is None:
+                raise ValueError(f"unknown grading item {item_id!r}")
+            if verdict != "reject" and _desk._has_verified_founder_grade(journal, item_id):
+                raise ValueError("this item already has your recorded grade, so nothing new was signed. You find it "
+                                 "under \"Grades on the record\", where you can still reject it")
+            # the body applies the same check when it reads the signed file
+            _desk.validate_signed_critique(journal, target_event_id=item_ev.event_id, verdict=crit_verdict,
+                                           evidence_type="founder_judgment", text=text, principal="founder")
         target = console.sign("CRITIQUE", {
             "target_event_id": item_ev.event_id,
             "verdict": crit_verdict,
@@ -1019,11 +1025,14 @@ def _desk_items(console: Console) -> tuple[dict, list[dict]]:
     inbox = {p.name for p in console.layout.inbox.glob("*.json")}
     with observe(console.home, actor="spiffe://uniimente.internal/greg/console-grading-reader") as journal:
         snap = _desk.desk_snapshot(journal)
-        grades = {g["item_id"]: g for g in snap["graded"]}
+        # Only a grade proven to be the founder's closes an item; the latest one is shown. Any other is only mentioned.
+        grades = {g["item_id"]: g for g in snap["graded"] if g["verified"]}
+        others = {g["item_id"]: g for g in snap["graded"] if not g["verified"]}
         refused = {e.payload.get("file"): e.payload.get("reason") for e in journal.replay("command.rejected")}
         items = []
         for number, event in enumerate(journal.replay(_desk.ITEM_EVENT), 1):
-            item = {**event.payload, "number": number, "grade": grades.get(event.payload["item_id"])}
+            item = {**event.payload, "number": number, "grade": grades.get(event.payload["item_id"]),
+                    "other": others.get(event.payload["item_id"])}
             if item["grade"] is None:
                 item["sent"] = console.grades_sent.get(item["item_id"])
                 item["refused"] = refused.get(item["sent"]["file"]) if item["sent"] else None
@@ -1055,7 +1064,7 @@ def _grade_controls(console: Console, item: dict, typed: dict) -> str:
         ask = f"Sign \\'{GRADE_WORDS[verdict]}\\' for item {number}? A signed grade stays on the record."
         return (f"<form method=post action=/grading/grade onsubmit=\"return confirm('{ask}')\">"
                 f"<input type=hidden name=csrf value='{_e(console.csrf)}'>"
-                f"<input type=hidden name=item_id value='{_e(item['item_id'])}'>"
+                f"<input type=hidden name=item_id value='{_organ_text(item['item_id'])}'>"
                 f"<input type=hidden name=verdict value={verdict}>{fields}"
                 f"<button class='{cls}'{off}>{GRADE_WORDS[verdict]}</button></form>")
 
@@ -1064,6 +1073,8 @@ def _grade_controls(console: Console, item: dict, typed: dict) -> str:
         return (f"<label>{label}<textarea name={name} rows=2 maxlength={limit}{required}{off}>\n{_organ_text(text)}"
                 "</textarea></label>")
 
+    if item.get("grade"):                    # already approved: the founder can still take it back
+        return form("reject", "danger", box("reject", "reason", "What is wrong with it:", MAX_GRADE_REASON))
     return ("<div class=choices>"
             + form("approve", "", "<span>Good as it is.</span>")
             + form("approve_with_edits", "secondary",
@@ -1076,6 +1087,10 @@ def _grade_controls(console: Console, item: dict, typed: dict) -> str:
 def _pending_html(console: Console, item: dict, typed: dict) -> str:
     out = [f"<section id=item-{item['number']}><h2>Item {item['number']}</h2>"
            f"<div class=brief>{_organ_text(item['summary'])}</div>", _style_html(item)]
+    if item["other"]:
+        out.append(f"<p class=muted>Also on the record, not signed with your founder key: "
+                   f"{_e(GRADE_WORDS.get(item['other'].get('verdict'), 'a grade'))} by "
+                   f"{_organ_text(item['other'].get('actor'))}. Your own grade is still open.</p>")
     sent = item["sent"]
     if sent and not item["waiting"]:
         out.append(f"<p class=warn><b>Your grade was not recorded.</b> Please grade it again. "
@@ -1088,11 +1103,18 @@ def _pending_html(console: Console, item: dict, typed: dict) -> str:
         out.append(_grade_controls(console, item, typed))
     guess = (f" · Critic: {_e(item['critic_verdict'])} ({_e(item.get('critic_score'))})"
              if item.get("critic_verdict") else "")
-    out.append(f"<details class=muted><summary>Technical details</summary><code>{_e(item['item_id'])}</code> · "
+    out.append(f"<details class=muted><summary>Technical details</summary><code>{_organ_text(item['item_id'])}</code> · "
                f"{_organ_text(item['organ'])}<br>{_organ_text(json.dumps(item['tuple'], ensure_ascii=False))}<br>"
                f"Producer: {_organ_text(item['producer_actor'])} · Held-out: {_e(item['held_out'])}{guess}</details>"
                "</section>")
     return "".join(out)
+
+
+def _take_back(console: Console, item: dict, typed: dict) -> str:
+    opened = " open" if typed.get("item_id") == item["item_id"] else ""
+    return (f"<details{opened}><summary>Changed your mind? Reject it</summary>"
+            "<p class=muted>Your approval stays on the record; the reject counts from now on.</p>"
+            f"{_grade_controls(console, item, typed)}</details>")
 
 
 DESK_HELP = """<details><summary>How to grade, and what the words mean</summary><ul>
@@ -1142,6 +1164,7 @@ def render_grading_desk(console: Console, *, error: str = "", typed: dict | None
             f"<br>{_organ_text(i['summary'].splitlines()[0][:200])}"
             + (f"<br><span class='muted lines'>Change: {_organ_text(i['grade']['edits'])}</span>" if i["grade"].get("edits") else "")
             + (f"<br><span class='muted lines'>Reason: {_organ_text(i['grade']['reason'])}</span>" if i["grade"].get("reason") not in (None, "", "approved in grading desk") else "")
+            + ("" if i["grade"]["verdict"] == "reject" else _take_back(console, i, typed or {}))
             + "</li>" for i in reversed(graded)) + "</ul></section>")
     rate = "not known yet" if agree["agreement_rate"] is None else agree["agreement_rate"]
     out.append(
@@ -1243,7 +1266,8 @@ def make_handler(console: Console):
                       "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
                       "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
             self.send_header("Content-Security-Policy", policy)
-            self.send_header("Referrer-Policy", "same-origin")
+            # With no-referrer a browser posts our own forms with "Origin: null", which do_POST refuses.
+            self.send_header("Referrer-Policy", "no-referrer" if public_content else "same-origin")
             self.send_header("X-Content-Type-Options", "nosniff")
             if establish_session:
                 self.send_header("Set-Cookie", f"{OWNER_COOKIE}={console._session}; "

@@ -6,6 +6,7 @@ import hashlib
 import html
 import re
 from urllib.error import HTTPError
+from urllib.request import Request
 
 import pytest
 
@@ -162,6 +163,70 @@ def test_a_grade_the_body_refuses_is_said_and_can_be_given_again(tmp_path):
         assert "<b>1</b> to grade" in page
         grade(item, "approve")
         assert len(_files(home)) == 1
+
+
+def test_a_grade_already_on_the_record_is_not_signed_again(tmp_path):
+    """Another page, another console or a restart: this console holds no note of the first grade."""
+    home, key, _, _ = make_body(tmp_path)
+    with Body(home) as body:
+        item = _item(body)
+        grading.record_grade(body.journal, item["item_id"], "approve", reason="first", actor="founder",
+                             now=body.clock())
+    with _desk(home, key) as (_, grade):
+        page = _refused(lambda: grade(item, "reject", reason="second"))
+    assert "already has a recorded grade" in page and _files(home) == []
+
+
+def test_a_grade_recorded_while_the_form_was_open_is_read_after_the_inbox(tmp_path):
+    """The body records the grade and moves its file: the console must see the record, not only the empty inbox."""
+    home, key, _, _ = make_body(tmp_path)
+    with Body(home) as body:
+        item = _item(body)
+    with _desk(home, key) as (_, grade):
+        grade(item, "approve")
+        with Body(home) as body:
+            assert [r["status"] for r in body.ingest_inbox()] == ["APPLIED"]
+        assert "already has a recorded grade" in _refused(lambda: grade(item, "reject", reason="second"))
+        assert _files(home) == []
+
+
+@pytest.mark.parametrize("edits,reason", [('"' * 1700, ""), ("a\n" * 900, "b\n" * 300 + "\\" * 300)])
+def test_a_grade_too_long_once_encoded_is_refused_before_signing_and_kept(tmp_path, edits, reason):
+    """Each field is within its own limit; the stored text is not, and the body would refuse it after signing."""
+    home, key, _, _ = make_body(tmp_path)
+    with Body(home) as body:
+        item = _item(body)
+    with _desk(home, key) as (_, grade):
+        page = _refused(lambda: grade(item, "approve_with_edits", edits=edits, reason=reason))
+    kept = [html.unescape(t).removeprefix("\n") for t in re.findall(r"<textarea[^>]*>(.*?)</textarea>", page, re.S)]
+    assert "too long together" in page and edits in kept and reason in kept and _files(home) == []
+
+
+def test_an_item_id_is_not_rewritten_as_a_link(tmp_path):
+    home, key, _, _ = make_body(tmp_path)
+    odd = "x action=/stop href=/y"
+    with Body(home) as body:
+        body.journal.record(grading.ITEM_EVENT, {
+            "item_id": odd, "organ": "venture-brief", "tuple": BASE_TUPLE, "summary": BRIEF, "held_out": False,
+            "artifact_sha256": _digest(BRIEF), "producer_actor": "brief writer", "critic_verdict": None}, key=odd)
+    with _desk(home, key) as (get, grade):
+        page = get()
+        ids = re.findall(r"name=item_id value='([^']*)'", page) + re.findall(r"<code>([^<]*)</code>", page)
+        assert len(ids) == 4 and {html.unescape(i) for i in ids} == {odd}
+        assert "You signed" in grade({"item_id": html.unescape(ids[0])}, "approve")
+
+
+def test_a_browser_may_name_our_own_origin_when_it_posts_a_form(tmp_path):
+    """Under no-referrer a browser sends "Origin: null" with our own forms, and the console refuses that."""
+    home, key, _, _ = make_body(tmp_path)
+    console, server, port, opener = _start_console(home, key)
+    try:
+        request = Request(f"http://127.0.0.1:{port}{console.owner_path}grading")
+        with opener.open(request) as response:
+            assert response.headers["Referrer-Policy"] == "same-origin"
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_a_console_without_a_key_says_it_cannot_grade(tmp_path):

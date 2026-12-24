@@ -705,9 +705,11 @@ def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
     )
     remediation_pos = max(last_drift_pos, last_demote_pos)
 
-    # Only this organ's own graded work speaks for it: another organ's clean items must not clear its drift.
+    # Only this organ's own cryptographically verified founder grades speak for it:
+    # unsigned actor="founder" writes and another organ's clean items never count.
     organ = organ_name(validated["subject"])
-    grades = [e for e in journal.replay("grading.graded")
+    verified_grades = _verified_founder_grades(journal)
+    grades = [e for e in verified_grades
               if _event_tuple_key(e.payload) == tkey and organ_name(e.payload.get("organ")) == organ]
     post_reset_raw = [
         e for _, e in sorted(
@@ -715,15 +717,15 @@ def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
             key=lambda pair: pair[0],
         )
     ]
-    post_grades = [e for e in post_reset_raw if e.payload.get("actor") == "founder"]
+    post_grades = list(post_reset_raw)
     post_held_out = distinct_item_grades(journal, [e for e in post_grades if e.payload.get("held_out")])
 
     if remediation_pos >= 0:
         # New work only: approving the rejected artifact again, or one item five times, remedies nothing.
-        drift_grades = [e for e in grades if pos.get(e.event_id, -1) > remediation_pos and e.payload.get("actor") == "founder"]
+        drift_grades = [e for e in grades if pos.get(e.event_id, -1) > remediation_pos]
         drift_held_out = distinct_item_grades(
             journal, [e for e in drift_grades if e.payload.get("held_out")],
-            not_in=[e for e in journal.replay("grading.graded") if pos.get(e.event_id, -1) <= remediation_pos])
+            not_in=[e for e in verified_grades if pos.get(e.event_id, -1) <= remediation_pos])
         if len(drift_held_out) < _GRAD_DRIFT_REMEDIATION_MIN:
             blockers.append(
                 f"active grading drift or demotion detected for tuple; requires at least {_GRAD_DRIFT_REMEDIATION_MIN} "
@@ -820,7 +822,7 @@ def narrowing(journal, body) -> dict | None:
 def _journal_evidence(journal, validated: dict) -> dict:
     """What this body itself has seen behind a graduation, so an attested score is never read as a measured one."""
     tkey, organ = tuple_key(validated["tuple"]), organ_name(validated["subject"])
-    held_out = [e for e in journal.replay("grading.graded") if e.payload.get("held_out")
+    held_out = [e for e in _verified_founder_grades(journal) if e.payload.get("held_out")
                 and _event_tuple_key(e.payload) == tkey and organ_name(e.payload.get("organ")) == organ]
     return {"held_out_items": len(distinct_item_grades(journal, held_out)),
             "verified_runs": len(_verified_run_positions(journal, tkey))}
@@ -1043,12 +1045,16 @@ def apply_graduation(journal, body: dict, command_digest: str, *, envelope: dict
     return journal.record("autonomy.graduated", record, key=command_digest).payload
 
 
-def _accepted_graduation_commands(journal) -> dict[str, dict]:
-    """Return digest -> verified command.accepted payload for founder AUTONOMY_GRADUATE envelopes."""
+_APPROVE_WITH_EDITS_PREFIX = "approve_with_edits: "
+
+
+def _accepted_founder_commands(journal, *, kinds: tuple[str, ...] = ("AUTONOMY_GRADUATE",)) -> dict[str, dict]:
+    """Return digest -> verified command.accepted payload for founder-signed envelopes of ``kinds``."""
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     from greg.founder import CLOCK_SKEW, MAX_TTL, instant, key_id, signing_bytes, spent_nonce
 
+    allowed_kinds = frozenset(kinds)
     pos = journal.positions("")
     enrolled = sorted(
         ((pos.get(e.event_id, -1), e) for e in journal.replay("founder.enrolled")),
@@ -1128,10 +1134,73 @@ def _accepted_graduation_commands(journal) -> dict[str, dict]:
                 except ValueError:
                     pass
             continue
-        if ckind != "AUTONOMY_GRADUATE" or p.get("signer") != "founder":
+        if ckind not in allowed_kinds or p.get("signer") != "founder":
             continue
         accepted[digest] = p
     return accepted
+
+
+def _accepted_graduation_commands(journal) -> dict[str, dict]:
+    """Return digest -> verified command.accepted payload for founder AUTONOMY_GRADUATE envelopes."""
+    return _accepted_founder_commands(journal, kinds=("AUTONOMY_GRADUATE",))
+
+
+def _verified_founder_grades(journal) -> list:
+    """Return grading.graded events backed by an accepted founder-signed CRITIQUE command.
+
+    Matches against the full accepted CRITIQUE map because Body.apply() can commit
+    grading.graded before or after command.accepted for the same digest.
+    """
+    accepted_critiques = _accepted_founder_commands(journal, kinds=("CRITIQUE",))
+    if not accepted_critiques:
+        return []
+    items_by_eid = {e.event_id: e.payload for e in journal.replay("grading.item")}
+    verified = []
+    for e in journal.replay("grading.graded"):
+        p = e.payload
+        if p.get("actor") != "founder":
+            continue
+        cmd_digest = p.get("command_digest")
+        if not isinstance(cmd_digest, str) or not cmd_digest:
+            continue
+        if e.event_id != fact_id("grading.graded", cmd_digest):
+            continue
+        acc = accepted_critiques.get(cmd_digest)
+        if acc is None or acc.get("signer") != "founder":
+            continue
+        acc_env = acc.get("envelope")
+        env_body = acc_env.get("body") if isinstance(acc_env, dict) else None
+        if not isinstance(env_body, dict):
+            continue
+        target_eid = env_body.get("target_event_id")
+        if not isinstance(target_eid, str) or target_eid not in items_by_eid:
+            continue
+        item_payload = items_by_eid[target_eid]
+        if item_payload.get("item_id") != p.get("item_id"):
+            continue
+        item_tk = _event_tuple_key(item_payload)
+        if item_tk is None or item_tk != _event_tuple_key(p):
+            continue
+        if organ_name(item_payload.get("organ")) != organ_name(p.get("organ")):
+            continue
+        if bool(item_payload.get("held_out")) != bool(p.get("held_out")):
+            continue
+        raw_verdict = env_body.get("verdict")
+        if raw_verdict == "accept":
+            mapped = "approve"
+        elif raw_verdict == "reject":
+            mapped = "reject"
+        elif raw_verdict == "note":
+            raw_text = env_body.get("text")
+            if not isinstance(raw_text, str) or not raw_text.startswith(_APPROVE_WITH_EDITS_PREFIX):
+                continue
+            mapped = "approve_with_edits"
+        else:
+            continue
+        if p.get("verdict") != mapped:
+            continue
+        verified.append(e)
+    return verified
 
 
 def effective_graduations(journal) -> dict[tuple[str, ...], dict]:

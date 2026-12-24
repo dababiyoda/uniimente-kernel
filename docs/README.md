@@ -49,6 +49,7 @@ and whether its work is finished, use the newest
 | `API_AND_SCHEMAS.md` | Reference for all 28 `contracts/*.schema.json` schemas, `greg/app/server.py` HTTP control plane, `RESEARCH-IN` API v1 contract, and CLI entrypoints |
 | `UCL.md` | The constitutional language |
 | `GOAL_GRAVITY.md` | Goal Gravity: authorized goals as attractors for perception and preparation |
+| `GRADED_CYCLE.md` | How to run one practice cycle, grade the briefs and read what the grades show (`greg/cycle.py`) |
 | `ADE1_GOVERNED_TRANSLATION.md`, `ADE1_GOVERNED_RUNTIME.md` | ADE-1 standing cognition: the decision and its implementation (`egregore/`) |
 | `FOUNDRY_OMNIMORPH_V1.md` | Advantage Foundry + OMNIMORPH design (integration candidate) |
 | `OPEN_SOURCE_RESEARCH_LINE.md`, `OPEN_SOURCE_RESEARCH_LINE_REVIEW.md` | The local open-source research assembly and its founder-effect review |

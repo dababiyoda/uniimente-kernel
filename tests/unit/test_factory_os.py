@@ -179,7 +179,7 @@ def test_alchemy_archive_incremental_save_on_mid_run_error(tmp_path: Path, monke
         if args[:1] == ("push",) and "pr-20-" in args[2]:
             raise RuntimeError("simulated mid-run push failure")
         if args[:2] == ("ls-remote", "--tags"):
-            return subprocess.CompletedProcess(["git", *args], 0, "deadbeef\trefs/tags/ok\n", "")
+            return subprocess.CompletedProcess(["git", *args], 0, f"{pr1['commit_sha']}\trefs/tags/ok\n", "")
         return subprocess.CompletedProcess(["git", *args], 0, "", "")
 
     monkeypatch.setattr(alchemy_archive, "_git", fake_git)

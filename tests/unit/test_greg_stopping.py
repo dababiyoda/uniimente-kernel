@@ -132,8 +132,40 @@ def test_a_process_whose_first_thread_has_ended_still_runs_and_is_ended(held, ch
 
 
 @linux
-def test_a_process_that_ignores_sigterm_is_killed(held, children, monkeypatch):
+def test_a_dispatch_thread_that_still_runs_cannot_start_its_child_again(held, children):
     body, watch, *_ = held
+    over, started = threading.Event(), []
+
+    def work():
+        while not over.is_set():
+            try:
+                started.append(children())
+                started[-1].wait()
+            except StopInterrupted:
+                pass
+            over.wait(0.3)
+    thread = threading.Thread(target=work, name="greg-dispatch m:again act#1", daemon=True)
+    thread.start()
+    while not started:
+        time.sleep(0.01)
+    body.stop_requested = True
+    watch.loop_ended()
+    record = watch.finish()
+    time.sleep(1)
+    left = [child.pid for child in started if child.poll() is None]
+    over.set()
+    for child in started:
+        child.kill()
+    thread.join(10)
+    assert not left and record["confirmed"] is True, (left, record)
+
+
+@linux
+@pytest.mark.parametrize("owns_process", [True, False])
+def test_a_process_that_ignores_sigterm_is_killed(held, children, monkeypatch, owns_process):
+    body, *_ = held
+    body.owns_process = owns_process          # False: no sweep of every descendant stands behind the first SIGKILL
+    watch = body.stop_watch = StopWatch(body)
     monkeypatch.setattr(stopping, "TERMINATE_SECONDS", 0.3)
     child = children([sys.executable, "-c", "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
                       "print('up', flush=True); time.sleep(600)"], stdout=subprocess.PIPE)

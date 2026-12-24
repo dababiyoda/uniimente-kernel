@@ -766,7 +766,8 @@ def test_treasury_evaluate_organ_delegates_with_shared_ledger():
         _healthy_metrics(settled_revenue_usd=Decimal("100.00"), burn_usd=Decimal("500.00")),
     )
     assert dec.state == MetabolicState.CONSERVING
-    assert any(r.payload.get("type") == "metabolism.state_changed" for r in ledger.by_type("event"))
+    # A new organ starts in CONSERVING, so nothing changed; the cycle itself is on the shared ledger.
+    assert any(r.payload.get("type") == "metabolism.evaluated" for r in ledger.by_type("event"))
 
 
 def test_to_dict_outputs_are_strictly_json_serializable():

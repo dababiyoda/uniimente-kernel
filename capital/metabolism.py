@@ -456,7 +456,9 @@ class OrganMetrics:
     burn_usd: Decimal | int | str | float
     budget_cap_usd: Decimal | int | str | float
     runway_months: Decimal | int | str | float
-    current_state: MetabolicState | str = MetabolicState.THRIVING
+    # None means the state the ledger last recorded, or CONSERVING when it recorded none:
+    # an organ that does not say how it is doing is not assumed to be thriving.
+    current_state: MetabolicState | str | None = None
     consecutive_healthy_cycles: int = 0
     consecutive_deficit_cycles: int = 0
     consecutive_redesign_failures: int = 0
@@ -906,6 +908,33 @@ def _emit_if_store(
     return _StoreAdapter(store).emit(kind, payload, idempotent=idempotent)
 
 
+def _recorded_cycle(
+    adapter: _StoreAdapter,
+    organ_id: str,
+    *,
+    before_evaluated_at: str | None = None,
+) -> tuple[MetabolicState | None, dict[str, int]]:
+    """The state and counters the ledger last recorded for this organ, or (None, {}).
+
+    A sealed organ is always APOPTOSIS. ``before_evaluated_at`` leaves out that cycle and everything
+    after it, so a cycle that is retried starts from where it started the first time.
+    """
+    state: MetabolicState | None = None
+    counters: dict[str, int] = {}
+    reached_cycle = False
+    for event in adapter.events(organ_id=organ_id):
+        if event["type"] == "metabolism.apoptosis_sealed":
+            return MetabolicState.APOPTOSIS, {}
+        if event["type"] not in ("metabolism.state_changed", "metabolism.evaluated"):
+            continue
+        if before_evaluated_at is not None and event.get("evaluated_at") == before_evaluated_at:
+            reached_cycle = True
+        if not reached_cycle:
+            state = _parse_state(event.get("state"))
+            counters = dict(event.get("next_counters") or {})
+    return state, counters
+
+
 # ---------------------------------------------------------------------------
 # Policy loading & validation
 # ---------------------------------------------------------------------------
@@ -1297,7 +1326,13 @@ def evaluate_organ(
 
     with _decimal_ctx():
         organ_id = _require_non_blank_str(metrics.organ_id, field_name="organ_id")
-        current_state = _parse_state(metrics.current_state)
+        recorded_state = _recorded_cycle(_StoreAdapter(ledger), organ_id)[0] if ledger is not None else None
+        if recorded_state == MetabolicState.APOPTOSIS:
+            current_state = MetabolicState.APOPTOSIS  # terminal, whatever the caller claims
+        elif metrics.current_state is None:
+            current_state = recorded_state or MetabolicState.CONSERVING
+        else:
+            current_state = _parse_state(metrics.current_state)
         eval_ts = _require_non_blank_str(evaluated_at, field_name="evaluated_at") if evaluated_at is not None else None
 
         pol = _resolve_policy(policy, policy_path)

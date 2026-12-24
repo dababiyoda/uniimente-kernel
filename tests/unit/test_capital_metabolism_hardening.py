@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 
 from capital.metabolism import (
+    MetabolismError,
     OrganMetrics,
     allocate_regenerative,
     evaluate_organ,
@@ -352,3 +353,77 @@ def test_an_identical_event_with_a_cycle_time_is_recorded_once_on_a_plain_ledger
     for _ in range(2):
         evaluate_organ(_metrics(settled_revenue_usd="0"), ledger=ledger, evaluated_at="T1")
     assert _types(ledger).count("metabolism.state_changed") == 1
+
+
+# ---------------------------------------------------------------------------
+# An organ does not declare its own state
+# ---------------------------------------------------------------------------
+
+_POOR = dict(settled_revenue_usd="0")
+
+
+def test_an_organ_that_does_not_state_its_condition_is_not_assumed_to_thrive():
+    d = evaluate_organ(OrganMetrics("CELL", "1000", "100", "500", "12", payment_proven=True))
+    assert d.state.value == "CONSERVING"
+    assert not d.allow_expansion and not d.allow_spawn_child_cell
+
+
+@pytest.mark.parametrize("claim", ["THRIVING", None])
+def test_the_ledger_overrules_a_hibernating_organ_that_claims_to_be_well(claim):
+    t = RegenerativeTreasury(_ledger())
+    for _ in range(3):
+        d = t.evaluate_organ(_metrics(**_POOR))
+    assert d.state.value == "HIBERNATING"          # the counters came from the ledger; the caller passed none
+    d = t.evaluate_organ(_metrics(current_state=claim, consecutive_healthy_cycles=9,
+                                  external_spend_requested_usd="500"))
+    assert d.state.value == "HIBERNATING"
+    assert d.next_counters["consecutive_healthy_cycles"] == 1
+    assert d.external_spend_denied and not d.allow_expansion
+
+
+def test_a_new_organ_earns_thriving_through_recorded_cycles():
+    t = RegenerativeTreasury(_ledger())
+    first = t.evaluate_organ(_metrics(consecutive_healthy_cycles=9))
+    second = t.evaluate_organ(_metrics())
+    assert (first.state.value, first.allow_expansion) == ("CONSERVING", False)
+    assert (second.state.value, second.allow_expansion) == ("THRIVING", True)
+
+
+def test_an_ended_organ_stays_ended_in_every_entry_point():
+    ledger = _ledger()
+    evaluate_organ(_metrics(current_state="HIBERNATING", consecutive_redesign_failures=2, **_POOR), ledger=ledger)
+    for d in (evaluate_organ(_metrics(), ledger=ledger), RegenerativeTreasury(ledger).evaluate_organ(_metrics())):
+        assert d.state.value == "APOPTOSIS" and d.spend_cap_usd == 0 and not d.allow_expansion
+
+
+def test_retrying_a_cycle_does_not_count_it_twice_and_cannot_change_its_figures():
+    ledger = _ledger()
+    t = RegenerativeTreasury(ledger)
+    first = t.evaluate_organ(_metrics(**_POOR), evaluated_at="T1")
+    assert t.evaluate_organ(_metrics(**_POOR), evaluated_at="T1").next_counters == first.next_counters
+    assert _types(ledger).count("metabolism.evaluated") == 1
+    with pytest.raises(MetabolismError, match="already evaluated"):
+        t.evaluate_organ(_metrics(), evaluated_at="T1")
+
+
+def test_a_stopped_organ_keeps_its_recorded_state_and_counters():
+    t = RegenerativeTreasury(_ledger())
+    before = t.evaluate_organ(_metrics(**_POOR))
+    stopped = t.evaluate_organ(_metrics(founder_stop_active=True))
+    assert (stopped.state, stopped.next_counters) == (before.state, before.next_counters)
+    assert stopped.spend_cap_usd == 0
+    assert t.evaluate_organ(_metrics(**_POOR)).next_counters["consecutive_deficit_cycles"] == 2
+
+
+def test_the_treasury_counts_its_own_open_debts_against_the_organ():
+    t = RegenerativeTreasury(_ledger())
+    for _ in range(2):
+        d = t.evaluate_organ(_metrics())
+    assert d.allow_expansion is True
+    debt = t.record_debt(kind="externalized_risk", description="owed to participants", severity=0.9)
+    d = t.evaluate_organ(_metrics())
+    assert (d.state.value, d.allow_expansion, d.allow_spawn_child_cell) == ("CONSERVING", False, False)
+    t.repay_debt(debt.debt_id, evidence="paid back")
+    for _ in range(2):
+        d = t.evaluate_organ(_metrics())
+    assert d.allow_expansion is True

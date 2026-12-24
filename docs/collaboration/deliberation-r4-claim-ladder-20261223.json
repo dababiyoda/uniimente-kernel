@@ -1,0 +1,258 @@
+{
+  "decision_id": "R4-CLAIM-LADDER-20261223",
+  "title": "Every machine-readable status claim is held to its evidence on the one acceptance ladder, and every source record to section 10",
+  "problem": "Status words live in about twenty vocabularies (Foundry states, path evidence, lifecycles, coverage and requirement records, intents, deliberation tiers). acceptance/claims.py reads only the ladder's labels, and nothing opened what a claim cites, so a status could stand above its evidence or cite a file that is gone (directive asks S1.A2 and S56.A1). The source manifests had no validator either: no check read their fields or whether a source claimed read was available (S10.A1).",
+  "founder_intent_refs": [
+    "INTENT-20261028-OPUS-MAXIMUS-REISSUE, sections 1, 10 and 56",
+    "INTENT-20261111-ABSOLUTE-OPUS-MAXIMUS (reality and evidence discipline)"
+  ],
+  "baseline": "4227a8ac: the acceptance ladder, the label guard acceptance/claims.py, and separate enforcement inside foundry/completion.py, greg/path.py and the acceptance manifest.",
+  "alternatives": [
+    {
+      "name": "A crosswalk and registers beside the label guard (selected)",
+      "description": "acceptance/registers.py maps each vocabulary onto acceptance.LADDER, names where claims are written and which fields cite evidence, and audits them in `python -m acceptance check`",
+      "advantages": [
+        "No second ladder: it reuses claims.py and the acceptance manifest",
+        "A new status field or value fails until it is mapped"
+      ],
+      "disadvantages": [
+        "The ceiling is read from the kind of evidence, not from a run",
+        "A new register costs its author one line"
+      ],
+      "revival_evidence": "Selected"
+    },
+    {
+      "name": "Extend acceptance/claims.py itself",
+      "description": "Add the vocabularies and evidence reading to the existing module",
+      "advantages": [
+        "One file"
+      ],
+      "disadvantages": [
+        "Its contract is labels and declared evidence kinds over recorded evidence too; mixing in registers would change what 750 reviewed lines promise"
+      ],
+      "revival_evidence": "The two modules drift in what a label means"
+    },
+    {
+      "name": "Require one status field with the ladder's words everywhere",
+      "description": "Rewrite every record onto acceptance.LADDER",
+      "advantages": [
+        "No crosswalk to keep"
+      ],
+      "disadvantages": [
+        "Rewrites dated and founder-intent records",
+        "Breaks each domain's own checks"
+      ],
+      "revival_evidence": "The founder asks for one vocabulary"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "Each domain keeps enforcing only its own words; an uncited or stale status stands.",
+    "advantages": [
+      "No change"
+    ],
+    "disadvantages": [
+      "31 claims in greg/path.json stay uncited",
+      "No view of all claims"
+    ]
+  },
+  "roles": [
+    {
+      "role": "founder-intent steward",
+      "position": "Section 56 asks each major claim to name its strongest truthful level; the view prints it for every claim.",
+      "material_concerns": [
+        "A listed exception must not read as permission"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_status_registers.py"
+      ]
+    },
+    {
+      "role": "systems architect",
+      "position": "Data plus one pass over the records; the ladder, the labels and the reference resolver are imported, not copied.",
+      "material_concerns": [
+        "Vocabularies must fail when the enumeration they mirror changes"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_status_registers.py"
+      ]
+    },
+    {
+      "role": "adversarial reviewer",
+      "position": "Attacked with uncited claims, prose cited as evidence, missing nodes, pointers and lines, a new field in a known file and a new file.",
+      "material_concerns": [
+        "A recorded run under an evidence directory counts as BODY_VERIFIED at most without reading what it recorded"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_status_registers.py"
+      ]
+    },
+    {
+      "role": "operator and maintainer",
+      "position": "About three seconds in `check`; a failure names the file, the pointer and the level it can state.",
+      "material_concerns": [
+        "The mutation gate adds a few minutes to job 10"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_status_registers.py"
+      ]
+    },
+    {
+      "role": "evidence and welfare guardian",
+      "position": "Nothing is raised: citations were added to claims that had none, wording was corrected, and what stays inflated is listed.",
+      "material_concerns": [
+        "A citation added after the fact must name a test that passes"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_status_registers.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "The guard finds what it says",
+      "finding": "On the records of 4227a8ac it reports 56 findings (42 claims above what they cite, 7 that name no level, 6 unmapped values, 1 missing reference); 40 are corrected and 16 are listed. Each planted defect in the test tree is refused",
+      "reference": "tests/unit/test_status_registers.py",
+      "tier": "unit_test"
+    },
+    {
+      "claim": "Each safeguard is load-bearing",
+      "finding": "25 of 25 mutants are caught",
+      "reference": "scripts/ci/check_status_register_mutants.py",
+      "tier": "unit_test"
+    },
+    {
+      "claim": "The source manifests are held to section 10",
+      "finding": "Each missing field, unavailable source, digest or size mismatch, false total and unknown shape is refused on a copy of the real manifests; 23 of 23 mutants are caught",
+      "reference": "tests/unit/test_source_manifests.py; scripts/ci/check_source_manifest_mutants.py",
+      "tier": "unit_test"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "A claim at or under its ceiling is true",
+      "finding": "Not established: the audit runs nothing and cannot tell whether a cited test is about the claim",
+      "reference": "acceptance/README.md, Not checked mechanically",
+      "tier": "readme_claim"
+    },
+    {
+      "claim": "A source marked read was read",
+      "finding": "Not established: the digest shows which text was meant, and only 10 of the ledger's 45 are in this tree to compare",
+      "reference": "acceptance/sources.py",
+      "tier": "primary_source"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "No status in the repository states more than what it cites can establish, and a new one is mapped before it lands.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "One view of every claim",
+        "amplified_value": "The final report (section 73) can read claims from one place"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D1",
+        "statement": "Existing inflated or unmapped statuses would block every pull request",
+        "severity": "high",
+        "response_type": "governance",
+        "redesigned_response": "Corrected where the record is current; the rest is a shrink-only list bound to the exact wording"
+      }
+    ],
+    "selected_design": "acceptance/registers.py with acceptance/status-exceptions.json, run by check and claims",
+    "comparisons": {
+      "baseline": "labels only",
+      "do_nothing": "uncited statuses stand",
+      "simplest_viable_alternative": "a test that greps for the word TESTED",
+      "strongest_competing_architecture": "one vocabulary everywhere",
+      "reversible_experiment": "revert the commit"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "one vocabulary everywhere",
+        "rejection_reason": "rewrites dated and founder records",
+        "revival_evidence": "a founder request"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Re-attacked for silent gaps: fields under other names, files left out, and exceptions that outlive their finding.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "gaming",
+        "statement": "A status under a name that is no status word is not seen",
+        "strengthening_response": "Fields a register names are read whatever they are called; the limit is stated in the module"
+      },
+      {
+        "id": "W2",
+        "category": "gaming",
+        "statement": "An exception could excuse a later, worse claim at the same place",
+        "strengthening_response": "It matches the exact value, and a stale one fails"
+      },
+      {
+        "id": "W3",
+        "category": "gaming",
+        "statement": "A source manifest under a new name or shape would escape the validator",
+        "strengthening_response": "Any JSON file under docs that records an inspection status and is not checked fails"
+      }
+    ],
+    "residual_risks": [
+      {
+        "risk": "A dated report or a run-output directory carries a current claim",
+        "mitigation": "Dated files are listed by name with a reason; labels there stay under acceptance.claims",
+        "owner": "acceptance maintainers",
+        "review_trigger": "A new entry in DATED or RUN_OUTPUT"
+      },
+      {
+        "risk": "A cited test that fails or skips still sets the ceiling",
+        "mitigation": "Recorded as the open residual of S1.A2",
+        "owner": "acceptance maintainers",
+        "review_trigger": "A recorded run over all cited nodes exists"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D1",
+        "outcome": "accepted",
+        "owner": "acceptance maintainers",
+        "rationale": "16 listed findings, each with its reason, and the list cannot grow",
+        "review_trigger": "An entry closes"
+      }
+    ],
+    "final_design": "One crosswalk, one audit, one view; exceptions bound to their wording.",
+    "recommendation": "EXPERIMENT"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded. One session wrote both roles; the module has had no independent review.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "None: a new status field or value is registered in the change that adds it.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "Revert this unit's commits"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "Contributors register new statuses as 'says nothing about evidence' to pass",
+    "The audit passes a claim whose evidence is not in the tree"
+  ],
+  "decision": "EXPERIMENT",
+  "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+  "review_trigger": "The first new status register added by another session"
+}

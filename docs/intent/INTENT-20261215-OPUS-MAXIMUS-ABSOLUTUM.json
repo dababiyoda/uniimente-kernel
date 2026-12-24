@@ -21,7 +21,7 @@
   {
    "id": "D1",
    "heading": "Decision 1: Permit one explicitly authorized retry without unnecessary founder intervention",
-   "state": "active_requirement",
+   "state": "active",
    "requirement": "New code_change missions may be offered one retry as a disclosed option, never a silent default. The offer states a per-attempt cost cap, the retry allowance, a cumulative ceiling, a maximum number of attempts, a mission deadline, retry eligibility, mandatory reconciliation after uncertain execution, and independent verification of the result. The maximum exposure is shown before the founder signs. The retry runs under a fresh, narrowly scoped grant. An uncertain prior attempt is reconciled first: the retry proceeds only after non-execution is established or under a verified idempotency mechanism. Spend on interrupted attempts is kept. Existing signed single-attempt missions keep their original authority.",
    "acceptance_tests_required": "Interruption before execution, during execution, after execution but before receipt persistence, and after receipt persistence but before mission completion.",
    "quoted": [
@@ -36,7 +36,7 @@
   {
    "id": "D2",
    "heading": "Decision 2: Reconcile worker execution time with authority leases",
-   "state": "active_requirement",
+   "state": "active",
    "requirement": "#423's rejection of late results stays. Before dispatch, compute the remaining lease, the expected execution time and the time needed for legitimate collection and commitment. Then choose one: fit an effective window inside the existing authority; take a separately authorized longer lease; decompose the work into independently verifiable packages; or abstain. Grants are not extended globally, and a worker cannot renew its own lease. At expiry, the whole process tree is stopped by the strongest supported confinement. An expired worker commits nothing. A late result is kept only as quarantined evidence; adopting it needs a separate legitimate appraisal. Monotonic time is reconciled against the authoritative expiry, and clock disagreement is tested. A remote operation whose cancellation is not guaranteed is classified honestly and reconciled before further execution.",
    "quoted": [
     "Keep #423’s protection against accepting expired worker results.",
@@ -51,7 +51,7 @@
   {
    "id": "D3",
    "heading": "Decision 3: Build the organ-side changes",
-   "state": "active_requirement",
+   "state": "active",
    "requirement": "Open coordinated draft PRs in DALEOBANKS and WealthMachineIntelligence for the missing E.G5 recording and verification mechanisms. Inspect the organs' active branches first and reconcile with their existing exact-authority, validation, evidence and signed-bridge drafts (wave-2 claim names DALEOBANKS #96, #89, #74 and WMI #49, #44, #47). Build the actual receiving and recording interfaces, not only Kernel expectations. Draft PRs only.",
    "quoted": [
     "Yes. Open coordinated draft PRs in DALEOBANKS and WealthMachineIntelligence for the missing E.G5 recording and verification mechanisms.",

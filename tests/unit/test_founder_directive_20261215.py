@@ -79,7 +79,7 @@ def test_the_record_has_every_ledger_field_and_quotes_only_the_message():
     words = excerpts()
     assert record["statement"] in words and record["exact_source_excerpt"] in words
     for decision in record["decisions"]:
-        assert decision["state"] == "active_requirement"
+        assert decision["state"] == "active"
         assert decision["heading"] in headings()
         for quoted in decision["quoted"]:
             assert any(quoted in e for e in words), quoted

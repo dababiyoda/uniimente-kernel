@@ -155,7 +155,7 @@
       "anchors": [
         "Report repository verification separately from Chromebook verification, founder use, and reboot verification."
       ],
-      "status": "met",
+      "status": "process",
       "evidence": [
         "docs/cortex/SEED_EXPERIMENT_REPORT.md#vepmc-and-verification-separation"
       ],
@@ -202,7 +202,8 @@
       ],
       "status": "met",
       "evidence": [
-        "docs/cortex/README.md#five-layers"
+        "docs/cortex/README.md#five-layers",
+        "cortex/genome.py"
       ],
       "notes": "Layer is a profile field on each genome; one process, no per-layer service."
     },
@@ -1231,7 +1232,7 @@
       "anchors": [
         "**Complete the reviewable experiment.**"
       ],
-      "status": "met",
+      "status": "process",
       "evidence": [
         "docs/cortex/SEED_EXPERIMENT_REPORT.md"
       ],

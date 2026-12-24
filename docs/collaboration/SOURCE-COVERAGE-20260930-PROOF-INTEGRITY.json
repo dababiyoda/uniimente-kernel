@@ -313,7 +313,7 @@
       "source": "Claude latest GREG reconciliation and duplicate audit",
       "stable_reference": "https://github.com/dababiyoda/uniimente-kernel/pull/137; a4eeb70820117f9a0f74f1496173e3af0f770afa; range f617db9..a4eeb70",
       "date_or_version": "2026-09-30 continuation",
-      "inspection_status": "partially inspected",
+      "inspection_status": "partially_inspected",
       "relevance": "Concurrent base changes, complementary asks/account access, rehearsal and stale child conflict",
       "founder_intent": "One GREG; preserve both sources and mechanisms; tests cannot substitute for VEPMC",
       "implementation_claims": "Four new commits/24 changed files; duplicate audit read diffs, targeted runtime and tests; 87 combined tests passed before new correction",

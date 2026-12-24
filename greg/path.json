@@ -343,6 +343,9 @@
       "node": "N1",
       "feasibility": "CURRENTLY_BUILDABLE",
       "current_reality": "INTEGRATION-TESTED",
+      "evidence_refs": [
+        "tests/integration/test_mission_a_persistent_goal.py"
+      ],
       "nearest_precursor": [
         "greg/missions.py",
         "greg/body.py",
@@ -366,6 +369,9 @@
       "node": "N1",
       "feasibility": "CURRENTLY_BUILDABLE",
       "current_reality": "INTEGRATION-TESTED",
+      "evidence_refs": [
+        "tests/integration/test_greg_mission_control.py"
+      ],
       "nearest_precursor": [
         "greg/console.py",
         "greg/planner.py",
@@ -385,6 +391,9 @@
       "node": "N1",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "SANDBOXED (desktop Chromium, iPhone profile)",
+      "evidence_refs": [
+        "tests/integration/test_greg_phone_e2e.py"
+      ],
       "nearest_precursor": [
         "greg/remote.py",
         "greg/phone/app.js"
@@ -423,6 +432,9 @@
       "node": "N1",
       "feasibility": "CURRENTLY_BUILDABLE",
       "current_reality": "UNIT-TESTED",
+      "evidence_refs": [
+        "tests/unit/test_greg_models.py"
+      ],
       "nearest_precursor": [
         "greg/models.py",
         "egregore/local_model.py"
@@ -442,6 +454,9 @@
       "node": "N1",
       "feasibility": "CURRENTLY_BUILDABLE",
       "current_reality": "INTEGRATION-TESTED",
+      "evidence_refs": [
+        "tests/integration/test_greg_adversarial_machine.py"
+      ],
       "nearest_precursor": [
         "provenance/ledger.py",
         "greg/anchor.py",
@@ -470,6 +485,10 @@
       "node": "N2",
       "feasibility": "CURRENTLY_BUILDABLE",
       "current_reality": "INTEGRATION-TESTED: installed-software acquisition for two unrelated functions reached from plain words without a model and rehearsed to VEPMC-counting closures; builder route faked in tests (one live Claude Code build recorded); since 2026-10-13 the RECOMBINE rung constructs uncatalogued functions (assignment.staffing, assignment.matching, project.crash) by certified reduction onto qualified engines, tested on a body, not founder-used; since 2026-10-14 the Competency Compiler names constructible deficits, uses attached constructions and the appraiser re-derives them (Mind -> Capability Formation -> Mind closed on one path); quarantined capabilities recover through a sandbox probe that restores eligibility, never authority (REA-harvested from opossum, mutated)",
+      "evidence_refs": [
+        "tests/integration/test_greg_capability_recovery.py",
+        "tests/integration/test_greg_mind_constructs_capability.py"
+      ],
       "nearest_precursor": [
         "greg/genesis.py",
         "greg/recombine.py",
@@ -494,6 +513,10 @@
       "node": "N2",
       "feasibility": "CURRENTLY_BUILDABLE",
       "current_reality": "INTEGRATION-TESTED contract (greg/asks.py) used by compute, availability, missing-capability, mandate, paid-approval, account-access (the brief; `greg secret set` answers it) and human-work asks (a professional.* or human.* step: one costed professional/human_worker ask, no software substitute, closed when the deliverable is observed); priced build-versus-buy asks are validated but not yet produced (no real provider price is available to cite)",
+      "evidence_refs": [
+        "tests/unit/test_greg_founder_asks.py",
+        "tests/integration/test_greg_phone_asks.py"
+      ],
       "nearest_precursor": [
         "greg/asks.py",
         "greg/genesis.py",
@@ -518,6 +541,9 @@
       "node": "N8",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "Body 1 today: filesystem, CLI and headless browser capabilities INTEGRATION-TESTED; visual desktop control needs a body whose screen GREG may observe",
+      "evidence_refs": [
+        "tests/integration/test_greg_research_post_chain.py"
+      ],
       "nearest_precursor": [
         "greg/capabilities.py"
       ],
@@ -537,6 +563,9 @@
       "node": "N8",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "IMPLEMENTED and UNIT-TESTED (launchd plist, sandbox-exec, Keychain, mac.* capabilities); not MAC-VERIFIED",
+      "evidence_refs": [
+        "tests/unit/test_greg_platform.py"
+      ],
       "nearest_precursor": [
         "greg/service.py",
         "greg/mac/verify_mac_body.sh",
@@ -560,6 +589,9 @@
       "node": "N4",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "IMPLEMENTED (proposal requires appraised closures)",
+      "evidence_refs": [
+        "greg/sop.py"
+      ],
       "nearest_precursor": [
         "greg/sop.py",
         "loom/weaver.py",
@@ -583,6 +615,10 @@
       "node": "N5",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "IMPLEMENTED as research and proposal-only deliberation",
+      "evidence_refs": [
+        "omnimorph/engine.py",
+        "greg/tribunal.py"
+      ],
       "nearest_precursor": [
         "omnimorph/engine.py",
         "egregore/runtime.py"
@@ -602,6 +638,10 @@
       "node": "N5",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "IMPLEMENTED (manifests, genomes)",
+      "evidence_refs": [
+        "organs/kernel.manifest.yaml",
+        "capabilities/genome.py"
+      ],
       "nearest_precursor": [
         "organs/kernel.manifest.yaml",
         "capabilities/genome.py"
@@ -644,6 +684,10 @@
       "node": "N3",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "IMPLEMENTED components (venture.assess, research line, guarded drafts)",
+      "evidence_refs": [
+        "greg/ventures.py",
+        "greg/business_loop.py"
+      ],
       "nearest_precursor": [
         "greg/ventures.py",
         "foundry/research_line.py",
@@ -665,6 +709,9 @@
       "node": "N3",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "UNIT-TESTED (untrusted data plane)",
+      "evidence_refs": [
+        "tests/unit/test_greg_community_evidence.py"
+      ],
       "nearest_precursor": [
         "greg/dataplane.py"
       ],
@@ -683,6 +730,9 @@
       "node": "N3",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "IMPLEMENTED research line (preview mode)",
+      "evidence_refs": [
+        "deploy/research-line/compose.yaml"
+      ],
       "nearest_precursor": [
         "foundry/research_line.py",
         "foundry/research_sources.py"
@@ -702,6 +752,9 @@
       "node": "N3",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "IMPLEMENTED in the DALEOBANKS repository; publication gated",
+      "evidence_refs": [
+        "DALEOBANKS:app.py"
+      ],
       "nearest_precursor": [
         "organs/daleobanks.manifest.yaml",
         "DALEOBANKS:services"
@@ -741,6 +794,9 @@
       "node": "N7",
       "feasibility": "REQUIRES_ECONOMIC_SCALE",
       "current_reality": "IMPLEMENTED policy (allocation waterfall), no revenue",
+      "evidence_refs": [
+        "capital/treasury.py"
+      ],
       "nearest_precursor": [
         "capital/treasury.py",
         "capital/allocation-policy.yaml"
@@ -761,6 +817,9 @@
       "node": "N7",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "IMPLEMENTED prototype in the PumpStation repository (wallet connection)",
+      "evidence_refs": [
+        "PumpStation:client/index.html"
+      ],
       "nearest_precursor": [
         "PumpStation:server",
         "PumpStation:client"
@@ -802,6 +861,10 @@
       "node": "N8",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "UNIT-TESTED (telemetry, availability and compute recommendations)",
+      "evidence_refs": [
+        "tests/unit/test_greg_presence.py",
+        "tests/unit/test_greg_founder_asks.py"
+      ],
       "nearest_precursor": [
         "greg/compute.py",
         "greg/presence.py"
@@ -823,6 +886,10 @@
       "node": "N8",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "IMPLEMENTED (NODE_ENROLL), untested on a second machine",
+      "evidence_refs": [
+        "greg/founder.py",
+        "greg/body.py"
+      ],
       "nearest_precursor": [
         "greg/compute.py"
       ],
@@ -841,6 +908,10 @@
       "node": "N8",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "INTEGRATION-TESTED for process death and torn writes; not REBOOT-VERIFIED",
+      "evidence_refs": [
+        "tests/integration/test_greg_body_midflight_kill.py",
+        "tests/integration/test_mission_a_persistent_goal.py"
+      ],
       "nearest_precursor": [
         "provenance/ledger.py",
         "greg/anchor.py",
@@ -863,6 +934,11 @@
       "node": "N2",
       "feasibility": "CURRENTLY_BUILDABLE",
       "current_reality": "IMPLEMENTED interfaces (registry, genesis, router); each unknown technology is FRONTIER until it exists",
+      "evidence_refs": [
+        "greg/capabilities.py",
+        "greg/genesis.py",
+        "greg/routing.py"
+      ],
       "nearest_precursor": [
         "greg/capabilities.py",
         "greg/genesis.py",
@@ -940,6 +1016,9 @@
       "node": "N9",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "IMPLEMENTED as a separate public-data HUD (gods-eye-view repository), not connected to GREG",
+      "evidence_refs": [
+        "gods-eye-view:index.html"
+      ],
       "nearest_precursor": [
         "gods-eye-view-EGGREGORE-TOOL:src",
         "greg/dataplane.py"
@@ -1002,6 +1081,10 @@
       "node": "N2",
       "feasibility": "REQUIRES_RESEARCH",
       "current_reality": "IMPLEMENTED laboratory, sealed",
+      "evidence_refs": [
+        "developmental/mica.py",
+        "developmental/cdpe.py"
+      ],
       "nearest_precursor": [
         "developmental/mica.py",
         "developmental/cdpe.py",
@@ -1041,6 +1124,11 @@
       "node": "N10",
       "feasibility": "FRONTIER",
       "current_reality": "INTEGRATED in part: one interface, one ledger, one Gate",
+      "evidence_refs": [
+        "greg/console.py",
+        "greg/missions.py",
+        "policy/consequence_gate.py"
+      ],
       "nearest_precursor": [
         "greg/body.py",
         "greg/console.py"
@@ -1062,6 +1150,10 @@
       "node": "N1",
       "feasibility": "CURRENTLY_BUILDABLE",
       "current_reality": "INTEGRATION-TESTED seed (cognition.solve, bounded worker, signed missions, kill -9 rehearsal); frozen routing-gain verdict GAIN_VERIFIED_AGAINST_RUN_BASELINES (v0.3; v0.2 GAIN_ABSENT); model arms not run",
+      "evidence_refs": [
+        "tests/integration/test_greg_cortex_rehearsal.py",
+        "tests/integration/test_greg_cognition_process.py"
+      ],
       "nearest_precursor": [
         "cortex/routing.py",
         "greg/cognition/bridge.py",
@@ -1084,6 +1176,9 @@
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "prerequisite": "settled real-mission outcomes and the frozen static router as baseline",
       "current_reality": "IMPLEMENTED hooks (routing memory reorders eligible routes only); not shown to beat static routing",
+      "evidence_refs": [
+        "greg/cognition/learned_routing.py"
+      ],
       "nearest_precursor": [
         "cortex/memory.py",
         "greg/cognition/settlement.py"
@@ -1108,6 +1203,9 @@
       "feasibility": "REQUIRES_RESEARCH",
       "prerequisite": "P4 learned routing and protected evaluators",
       "current_reality": "IMPLEMENTED in part: #140 quorum and evolve_vector exist on the operation path; cortex families reserved and disabled",
+      "evidence_refs": [
+        "greg/cognition/catalog.py"
+      ],
       "nearest_precursor": [
         "greg/cognition/solvers.py",
         "cortex/genome.py",
@@ -1131,6 +1229,11 @@
       "node": "N3",
       "feasibility": "CURRENTLY_BUILDABLE",
       "current_reality": "IMPLEMENTED, UNIT-TESTED (foundry/lawful_leverage.py, greg/gravity.py, `greg gravity`); no real mission outcome",
+      "evidence_refs": [
+        "foundry/lawful_leverage.py",
+        "greg/gravity.py",
+        "tests/unit/test_greg_gravity.py"
+      ],
       "nearest_precursor": [
         "foundry/lawful_leverage.py",
         "greg/gravity.py",
@@ -1150,6 +1253,11 @@
       "node": "N2",
       "feasibility": "BUILDABLE_AFTER_PREREQUISITE",
       "current_reality": "IMPLEMENTED mechanisms, not one integrated function: Landlock confinement of P8 candidates, Foundry reviewed ops and organ stages (greg/isolation.py); commissioned workers by the bubblewrap envelope under the founder's greg init choice (greg/worker_isolation.py); resilience checks (greg/resilience.py), negative-selection detection (cognition.collective_immune, EXPERIMENTAL in the evidence index) and robust anomaly detection (cognition.robust_pattern, EXPERIMENTAL); no incident drill has been run on a body",
+      "evidence_refs": [
+        "greg/isolation.py",
+        "greg/worker_isolation.py",
+        "greg/resilience.py"
+      ],
       "nearest_precursor": [
         "greg/isolation.py",
         "greg/resilience.py",
@@ -1230,7 +1338,8 @@
           "exit": "reproducible context checksum and owner map",
           "evidence_refs": [
             "docs/PROJECT_COGNITION_CONTINUITY.md",
-            "docs/collaboration/DEVELOPMENTAL-INHERITANCE-2026-09-30.json"
+            "docs/collaboration/DEVELOPMENTAL-INHERITANCE-2026-09-30.json",
+            "tests/unit/test_developmental_inheritance.py"
           ]
         },
         {
@@ -1662,7 +1771,7 @@
           "falsification": "authority widening, evaluator leakage, or no measured benefit over the strongest simpler allowed baseline",
           "smallest_next_experiment": "freeze one narrowly demanded task and compare the smallest new mechanism to the current simpler baseline",
           "source_location": "docs/intent/sources/POLYINTELLIGENCE-SEED-2026-10-01.txt:568",
-          "reality": "graph.shortest_path, graph.max_flow, lp.optimize qualified from open source (VERIFIED, not ATTACHED); other families deferred on demand",
+          "reality": "IMPLEMENTED, TESTED: graph.shortest_path, graph.max_flow, lp.optimize qualified from open source (VERIFIED, not ATTACHED); other families deferred on demand",
           "evidence": "tests/evidence/greg-open-source-genesis-2026-10-01/README.md",
           "pr155_lineage": {
             "implementation_refs": [
@@ -1756,6 +1865,10 @@
           "falsification": "authority widening, evaluator leakage, or no measured benefit over the strongest simpler allowed baseline",
           "smallest_next_experiment": "for the exit's repeated held-out gains, a second target: the 2026-10-21 design pilot judged immune_detect NOT_VIABLE under its declared rule (best simulated P(RETAIN) 0.216 < 0.30; one wrong answer makes a held-out mean infinite; docs/evidence/greg-protected-evolution/2026-10-21-immune-7/DECISION.md), forecast_quantile has no unused data, the founder-authorized successor immune-8 (narrower alarm_fraction space, fresh review seeds 4000-4999, merged item-level gate) is also NOT_VIABLE (best simulated P(RETAIN) 0.000; every pick failed the gate on false-alarm violations; docs/evidence/greg-protected-evolution/2026-10-21-immune-8/DECISION.md) and no third immune pilot follows, so the next step is the survey's top second target, develop_repair (finite wrong-answer losses), as a declared pilot, and the founder's decision on how RULE treats wrong answers (docs/collaboration/FOUNDER-DECISIONS-2026-10-21.md D1) (cycle 6, 2026-10-21, docs/evidence/greg-protected-evolution/2026-10-16-cr-6/README.md: the 26 searched configurations with p_restart above 0, at most 1.0 of the allowed 1.0, so the search covered the restart region; its proposal p_restart 0.807 passed its pre-registered canary on 240 fresh seeds, 107-74 against the incumbent, p=0.0086, canary/README.md, but random restart had the lowest mean loss on every arm and subregion, 95-79 against the proposal, p=0.128); adoption, of the proposal or of random restart, is the founder's decision; never a re-run with a relaxed tolerance",
           "source_location": "docs/intent/sources/POLYINTELLIGENCE-SEED-2026-10-01.txt:578",
+          "evidence_refs": [
+            "docs/evidence/greg-protected-evolution/2026-10-16-cr-6/README.md",
+            "tests/unit/test_greg_protected_evolution.py"
+          ],
           "reality": "protected evolutionary cognition IMPLEMENTED, TESTED: closed configuration space, Landlock-confined candidates, sealed evaluator (a digest of the evaluator class, the score function, the rule, outcomes and inputs; until 2026-10-15 never compared with a pre-registered value, and the candidate method's code was outside it; since then a cycle that writes a record must match a committed freeze of every trusted file, the rule, the settings, the split and both seals, re-checked before each evaluation, and the parent checks the method module each sandbox imported), protected-term guard, held-out sign test, canary and rollback; six frozen cycles, five REJECTs and one RETAIN: cycle 1 (forecasting, 2026-10-08) REJECT at the held-out gate: train -5.2% but held-out 42 wins / 59 losses (p=0.96), overfit caught, the forecasting held-out split is spent; cycle 2 (negative-selection detector, 2026-10-09) REJECT at the scarce-sample stress gate (a false-alarm violation on 80 self samples), held-out set unspent; cycle 3 (constraint-release search policy, 2026-10-14) REJECT at the stress gate: train loss 20% lower but 6.3% worse with validation cut to four cases (frozen tolerance 5%), held-out set unspent; cycle 4 (constraint-release search policy on a fresh split, 2026-10-15, the first under a committed freeze) REJECT at the held-out gate: train loss 23.7% lower and both stress sets better, but held-out 26 wins / 37 losses (p=0.94, mean loss 46% worse), overfit caught; random restart had the lowest held-out mean loss there (0.0045 against the incumbent's 0.0062 and the candidate's 0.0091) and beat the candidate 46-22; cycle 5 (constraint-release, search policy cover/1 reaching p_restart 1.0, 2026-10-16) REJECT at the adversarial gate: the argmin of near-tied train means chose offspring 6 (train 30.4% better), lean stress +27.5% past the 5% tolerance, held-out never evaluated (spent by its committed freeze); cycle 6 (constraint-release, cover/1 on a 120/240 split, 2026-10-21) RETAIN: candidate p_restart 0.807, train 48.4% better, both stress sets better, held-out 105 wins / 73 losses (p=0.00995, mean loss 29.6% lower); it survives the four-attempt threshold 0.0125, not the programme-wide 0.00833; random restart, reported outside the rule, is at least as good (candidate 80-89 against it, lower mean 0.00507 against 0.00578); PROPOSED_NOT_APPLIED; protected evolution has kept one improvement, as a proposal, and the exit (repeated held-out gains) is not met; integrity v2 after the independent review of 2026-10-15 (four independently checked rounds): the freeze holds the static import closure (114 files for constraint release) and every repository file either process executes must match it, compiled from source; a recorded cycle runs only through the clean room (python -m greg.cognition.evolution --freeze F --out O: a fresh detached checkout of HEAD with git hooks off, an empty bytecode prefix, the source-only entry evolution_room.py) and requires a freeze committed under docs/evidence/greg-protected-evolution/<run>/; only a recorded run looks at a held-out split, never one an earlier cycle looked at; this defends a record against a dirty or stale tree and the run's own code, not against whoever controls the machine (independent re-execution at the recorded commit is that check)",
           "exit_met": false,
           "implementation_refs": [

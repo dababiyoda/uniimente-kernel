@@ -1,7 +1,8 @@
-"""python -m acceptance {check,run,report,directive}: the whole-machine acceptance harness (Missions A-L).
+"""python -m acceptance {check,run,report,directive,delta,claims}: the whole-machine acceptance harness (Missions A-L).
 
-  check      validate missions.json, completion-contract.json and directive-sections.json against this tree
-             (static; no test runs)
+  check      validate missions.json, completion-contract.json and directive-sections.json against this tree, and
+             hold every machine-readable status claim to what it cites and every source record to directive
+             section 10 (static; no test runs)
   run        run every cited test once, then report what each requirement, mission and function attained
   report     the same report from a recorded outcomes file, without running anything
   directive  the 2026-10-28 directive section by section: each section's status computed from its asks, the
@@ -15,6 +16,9 @@
   delta      what GREG can do now that it could not do at --since <git ref> (directive section 70): the asks met
              here that were not met there through new or changed evidence, the asks that came closer, and the asks
              lost. Static ceilings unless --outcomes / --base-outcomes give runs recorded at each commit
+  claims     every machine-readable status claim of the repository on the one ladder, with its strongest truthful
+             level (acceptance/registers.py; --file narrows it, --crosswalk prints what each status word means);
+             exits 1 when a claim is above its evidence, cites evidence that is not there or is not mapped
 
 ``run`` exits 0 only when every tested requirement and every Mission L trace link attained its declared
 tier and no cited test failed, errored or collected nothing (a requirement of coverage 'gap' declares no tier,
@@ -35,7 +39,7 @@ import sys
 import tempfile
 
 from acceptance import CONTRACT, MANIFEST, ROOT, load, minimal_nodes, problems, report, shortfall_names
-from acceptance import directive
+from acceptance import directive, registers, sources
 
 
 def _head() -> str | None:
@@ -122,6 +126,9 @@ def main(argv=None) -> int:
     delta.add_argument("--outcomes", help="a run recorded at this tree (otherwise its static ceiling)")
     delta.add_argument("--base-outcomes", help="a run recorded at --since (otherwise its static ceiling)")
     delta.add_argument("--out")
+    held = sub.add_parser("claims")
+    held.add_argument("--file", help="only the claims of files whose path contains this")
+    held.add_argument("--crosswalk", action="store_true", help="print every status word under its rung instead")
     final = sub.add_parser("final-report")
     final.add_argument("--since", metavar="REF", help="list the change and the capability delta since this git ref")
     final.add_argument("--outcomes", help="a run recorded at this tree (otherwise no test ran for the report)")
@@ -129,6 +136,16 @@ def main(argv=None) -> int:
     final.add_argument("--out")
     args = parser.parse_args(argv)
 
+    if args.cmd == "claims":
+        if args.crosswalk:
+            registers.print_crosswalk()
+            return 0
+        result, kept = registers.audit(), registers.exceptions()
+        registers.print_claims(result, kept, only=args.file)
+        found = registers.problems(result=result, kept=kept)
+        if found:
+            print("status claims are unsound:", *found, sep="\n  ")
+        return int(bool(found))
     manifest, contract = load(MANIFEST), load(CONTRACT)
     found = problems(manifest, contract)
     if found:
@@ -207,11 +224,23 @@ def main(argv=None) -> int:
         outcomes = json.loads(Path(args.outcomes).read_text()) if getattr(args, "outcomes", None) else None
         drep = directive.directive_report(sections, manifest, contract, outcomes)
     if args.cmd == "check":
+        result = registers.audit()
+        found = registers.problems(result=result)
+        if found:
+            print("status claims are unsound:", *found, sep="\n  ")
+            return 2
+        found = sources.problems()
+        if found:
+            print("source manifests are unsound:", *found, sep="\n  ")
+            return 2
         nodes = _nodes(manifest, None)
         print(f"sound: {len(manifest['missions'])} missions, "
               f"{sum(len(m['requirements']) for m in manifest['missions'])} requirements, "
               f"{len(nodes)} distinct test nodes, {len(contract['functions'])} contract functions")
         print(directive.summary_line(drep))
+        print(f"{len(result['claims'])} status claims on the one ladder, held to what they cite; "
+              f"{len(registers.exceptions())} known findings listed in {registers.EXCEPTIONS.name}")
+        print(sources.summary())
         return 0
     if args.cmd == "directive":
         if args.out:

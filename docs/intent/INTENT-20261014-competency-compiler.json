@@ -66,6 +66,6 @@
     "Canonical candidate: Kernel draft PR #143 (greg/cognition/, cortex/) — not on main",
     "Non-canonical alternative on main: capabilities/router.py, tests/unit/test_capability_router.py",
     "DALEOBANKS services/capability.py (grant narrowing, serialized consumption)",
-    "DALEOBANKS docs/FIRST_LOOP.md"
+    "DALEOBANKS:docs/FIRST_LOOP.md"
   ]
 }

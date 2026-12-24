@@ -539,18 +539,21 @@
      "excerpt": "Tested does not mean real-world verified.",
      "owner_paths": [
       "acceptance/__init__.py",
-      "acceptance/directive.py"
+      "acceptance/directive.py",
+      "acceptance/registers.py"
      ],
      "evidence": [
       "tests/unit/test_acceptance_harness.py::test_no_status_beyond_tests_can_be_declared_or_claimed_without_tests",
-      "tests/unit/test_acceptance_harness.py::test_without_a_run_nothing_is_verified"
+      "tests/unit/test_acceptance_harness.py::test_without_a_run_nothing_is_verified",
+      "tests/unit/test_status_registers.py::test_no_status_claim_in_this_repository_is_above_what_it_cites",
+      "tests/unit/test_status_registers.py::test_a_claim_above_what_it_cites_is_refused"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Enforced for missions, the completion contract and this map; no inflation guard reads the other machine-readable claims (foundry/completion.py, greg/metrics.py, path evidence_status) on one ladder",
+      "reason": "acceptance/registers.py holds every machine-readable status claim to the kind of evidence it cites, on the one ladder (a test never reaches real-world verified). Still open: outside missions, the completion contract and this map that level is a static ceiling; no recorded run of the cited tests lowers a claim whose test fails or skips",
       "unit": "WU-13"
      }
     },
@@ -1125,16 +1128,19 @@
      "ask": "A source coverage manifest records each source's reference, version, inspection status, relevance, intent, claims, contradictions, tier and open questions",
      "excerpt": "Create or update a SOURCE COVERAGE MANIFEST.",
      "owner_paths": [
+      "acceptance/sources.py",
       "docs/opus-maximus/SOURCE_COVERAGE_LEDGER.json"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_source_manifests.py::test_the_source_manifests_of_this_repository_are_sound",
+      "tests/unit/test_source_manifests.py::test_a_source_record_without_a_section_ten_field_is_refused",
+      "tests/unit/test_source_manifests.py::test_a_source_recorded_as_inaccessible_cannot_be_claimed_read",
+      "tests/unit/test_source_manifests.py::test_a_read_claim_must_match_the_file_the_tree_holds"
+     ],
      "required_tier": "UNIT_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The ledger exists as a document; no validator checks its fields or its read status"
-     }
+     "tier": "UNIT_VERIFIED",
+     "coverage": "covered",
+     "note": "The section-10 manifest (docs/collaboration/SOURCE-COVERAGE-20260930-PROOF-INTEGRITY.json, 22 sources) carries every field. The ledger's 45 older records have no separate implementation claims, 5 say nothing of contradictions and 3 nothing of open questions; they are listed in acceptance/source-exceptions.json, not filled in. A digest is compared where the file is in this tree (10 of the 45)"
     },
     {
      "id": "S10.A2",
@@ -4560,18 +4566,24 @@
      "excerpt": "Every major status claim must identify its strongest truthful evidence level.",
      "owner_paths": [
       "acceptance/__init__.py",
-      "acceptance/directive.py"
+      "acceptance/directive.py",
+      "acceptance/registers.py"
      ],
      "evidence": [
       "tests/unit/test_acceptance_harness.py::test_no_status_beyond_tests_can_be_declared_or_claimed_without_tests",
-      "tests/unit/test_directive_sections.py::test_a_tier_above_what_the_evidence_can_establish_is_refused"
+      "tests/unit/test_directive_sections.py::test_a_tier_above_what_the_evidence_can_establish_is_refused",
+      "tests/unit/test_status_registers.py::test_no_status_claim_in_this_repository_is_above_what_it_cites",
+      "tests/unit/test_status_registers.py::test_a_claim_above_what_it_cites_is_refused",
+      "tests/unit/test_status_registers.py::test_a_cited_reference_that_is_not_there_is_refused",
+      "tests/unit/test_status_registers.py::test_a_new_status_value_is_refused",
+      "tests/unit/test_status_registers.py::test_the_view_prints_every_claim_and_check_and_claims_fail_on_a_finding"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Several partial ladders, each enforced in its own domain; no crosswalk or guard over all claims",
+      "reason": "`python -m acceptance claims` prints every machine-readable status claim with its strongest truthful level and `check` refuses a new one above what it cites, but 16 findings still stand (acceptance/status-exceptions.json, shrink-only): 6 levels above their evidence, 5 unmapped values and 5 sentences that name no level",
       "unit": "WU-13"
      }
     },

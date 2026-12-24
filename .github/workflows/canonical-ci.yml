@@ -173,6 +173,10 @@ jobs:
         run: python scripts/ci/check_consistent_backup_mutants.py
       - name: Cathedral detector mutations (activity rising while founder-tier outcomes do not)
         run: python scripts/ci/check_cathedral_detector_mutants.py
+      - name: Status register mutations (no status claim states more than what it cites can establish, on the one ladder)
+        run: python scripts/ci/check_status_register_mutants.py
+      - name: Source manifest mutations (every source record answers section 10; none claims a reading it cannot show)
+        run: python scripts/ci/check_source_manifest_mutants.py
       - name: Wedge ladder mutations (a venture's section-63 rung comes from the ledger, every rung below it is met, and an unrecordable rung is never met)
         run: python scripts/ci/check_wedge_ladder_mutants.py
       - name: Effect-call allowlist mutations (every process or connection GREG's code opens is listed)

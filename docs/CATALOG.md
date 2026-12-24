@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 268 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 269 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 541 | Measured evidence (frozen runs, admissions, proofs) |
@@ -193,12 +193,13 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (97)
+### Deliberation (five lenses, two passes) (98)
 
 | File | Date | Title |
 |---|---|---|
 | [`collaboration/deliberation-unobservable-mission-blocker-20261223.json`](collaboration/deliberation-unobservable-mission-blocker-20261223.json) | 2026-12-23 | An unobservable mission stays one retained block until its cause is gone |
 | [`collaboration/deliberation-self-authorization-kill-condition-20261223.json`](collaboration/deliberation-self-authorization-kill-condition-20261223.json) | 2026-12-23 | The body evaluates the constitution's self_authorization kill condition and suspends new capability formation when it is |
+| [`collaboration/deliberation-r4-claim-ladder-20261223.json`](collaboration/deliberation-r4-claim-ladder-20261223.json) | 2026-12-23 | Every machine-readable status claim is held to its evidence on the one acceptance ladder, and every source record to sec |
 | [`collaboration/deliberation-r3-evidence-body-20261223.json`](collaboration/deliberation-r3-evidence-body-20261223.json) | 2026-12-23 | Show five evidence claims on a real Body process: resume, cost, learning contrast, epistemic limits, tamper detection |
 | [`collaboration/deliberation-r2-authority-body-20261223.json`](collaboration/deliberation-r2-authority-body-20261223.json) | 2026-12-23 | A founder STOP ends a mission's running step, and forged, spent, expired, rotated-out and revoked authority is refused i |
 | [`collaboration/deliberation-r1-railscout-ci-20261223.json`](collaboration/deliberation-r1-railscout-ci-20261223.json) | 2026-12-23 | The signed missions over the real organs run in CI, and WealthMachine's assessment gets a consumer contract |

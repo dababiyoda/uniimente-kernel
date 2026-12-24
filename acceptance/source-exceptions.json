@@ -1,0 +1,12 @@
+{
+ "rule": "Source records that predate a section-10 field (acceptance/sources.py). Shrink-only: an entry must describe the tree exactly, a new record without a field fails, and tests/unit/test_source_manifests.py pins the total. A field is never filled in afterwards for a source nobody reads again.",
+ "exceptions": [
+  {
+   "manifest": "docs/opus-maximus/SOURCE_COVERAGE_LEDGER.json",
+   "field": "claims",
+   "records": "all",
+   "count": 45,
+   "reason": "Built 2026-10-15 with a summary per source and no separate list of implementation claims"
+  }
+ ]
+}

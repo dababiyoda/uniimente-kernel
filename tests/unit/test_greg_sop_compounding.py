@@ -520,3 +520,75 @@ def test_a_procedure_without_a_workflow_says_why_it_cannot_run(tmp_path):
         [entry] = sop.trend(j)["procedures"]
     assert entry["compounding"] is False
     assert entry["why_not"][0] == "no workflow to run: ratified before workflows existed"
+
+
+# -- acceptance J.G6: the later runs cost fewer model calls and founder decisions, measured ----------
+
+def _drafted(home, mid: str, text: str) -> dict:
+    """A run the planner drafted: its provenance carries the model calls and cost it took, as model_route records."""
+    spec = note_mission(home, mid, text)
+    spec["provenance"] = {"origin": "model:openai", "model_calls": 2, "model_cost_usd": 0.01}
+    return spec
+
+
+def _only(j, mids) -> dict:
+    """compounding_metrics over the named missions only: the same ledger read, restricted to those runs."""
+    keep = set(mids)
+    sub = {k: [e for e in j.replay(k) if e.payload.get("mission_id") in keep]
+           for k in ("mission.achieved", "mission.action", "decision.requested")}
+    real = j.replay
+
+    class View:
+        ledger = j.ledger
+
+        def replay(self, kind=None):
+            return sub[kind] if kind in sub else real(kind)
+    return sop.compounding_metrics(View())
+
+
+@pytest.mark.parametrize("ratify", [True, False], ids=["ratified", "ablation-not-ratified"])
+def test_a_ratified_sop_cuts_model_calls_and_founder_decisions_per_verified_outcome(tmp_path, ratify):
+    """Acceptance J.G6. Three planner-drafted weekly-note runs, each verified and each stopping once for Alfonso,
+    teach a procedure. After SOP_RATIFY, three later related runs instantiated from it are verified with zero model
+    calls and no stop. The fall is measured from the ledger, per verified outcome, before against after; without the
+    ratification nothing is counted as a run from the SOP and no reduction is claimed (the refuted-run ablation is
+    the ``refuted`` case of the trend test above)."""
+    home, *_ = make_body(tmp_path)
+    with Body(home) as body:
+        j = body.journal
+        before = [f"m:drafted-{n}" for n in range(3)]
+        for n, mid in enumerate(before):
+            closure(j, _drafted(home, mid, f"week {n}"))
+        [proposal] = sop.propose(j)
+        if ratify:
+            record = sop.ratify(j, {"procedure_id": proposal["procedure_id"], "pre_approve": ["w"]}, "sha256:ratify")
+        else:                                           # the same workflow, never ratified: a run merely claims it
+            record = {"procedure_id": proposal["procedure_id"], "command_digest": "sha256:never",
+                      "steps": proposal["steps"], "workflow": proposal["workflow"],
+                      "pre_approved_steps": proposal["pre_approvable"]}
+        after = []
+        for n in range(3):
+            spec = sop.instantiate(record, {"text": f"later week {n}"},
+                                   now=datetime.now(timezone.utc) + timedelta(seconds=n))
+            assert spec["provenance"]["model_calls"] == 0
+            closure(j, spec, approvals=())
+            after.append(spec["mission_id"])
+
+        pre, post = _only(j, before), _only(j, after)
+        assert pre["model_calls_per_outcome"] == 2.0 and pre["founder_decisions_per_outcome"] == 1.0
+        assert post["model_calls_per_outcome"] == 0.0 and post["founder_decisions_per_outcome"] == 0.0
+        assert pre["actions_per_outcome"] == post["actions_per_outcome"] == 1.0   # the same work, not less of it
+        whole = sop.compounding_metrics(j)              # computed from the ledger, never a constant
+        assert whole["verified_outcomes"] == 6 and whole["model_calls_per_outcome"] == 1.0
+
+        [entry] = sop.trend(j)["procedures"]
+        assert entry["baseline"]["model_calls_per_outcome"] == 2.0
+        assert entry["baseline"]["model_cost_usd_per_outcome"] == 0.01
+        if ratify:
+            assert entry["compounding"] is True, entry.get("why_not")
+            assert entry["sop_runs"]["verified_outcomes"] == 3
+            assert entry["sop_runs"]["model_calls_per_outcome"] == 0.0
+            assert entry["sop_runs"]["interventions_per_outcome"] == 0.0
+        else:
+            assert entry["compounding"] is False and entry["why_not"] == ["not ratified"]
+            assert "sop_runs" not in entry              # no run is attributed to an SOP Alfonso never ratified

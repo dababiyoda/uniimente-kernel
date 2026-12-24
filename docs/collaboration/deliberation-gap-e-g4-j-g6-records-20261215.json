@@ -1,0 +1,249 @@
+{
+ "decision_id": "GAP-E-G4-J-G6-RECORDS-20261215",
+ "title": "Acceptance E.G4 and J.G6: stale gap records corrected to CLOSED, each pinned by an executable test",
+ "problem": "Two acceptance gaps described behaviour the code no longer has. E.G4 said the DALEOBANKS bridge tests always skip because they look only for ../DALEOBANKS/.venv; J.G6 said ratified SOPs are never consumed and compounding_metrics hard-codes model_calls_per_outcome = 0. Board comment 7721338438 on #96 reported both as stale. An open gap that is already met misdirects lanes; a closed record without executable evidence is a claim.",
+ "founder_intent_refs": [
+  "Board #96 comment 7721338438 (E.G4 fixed by CI job 8, record stale; J.G6 metric computed in greg/sop.py)",
+  "Claim #96 comment 7743252484 (lane 12)",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION (registered is not implemented; prove each increment)"
+ ],
+ "baseline": "claude/greg-full-machine-completion-whgiee @ 6cc647ac: E.G4 and J.G6 OPEN in acceptance/missions.json",
+ "alternatives": [
+  {
+   "name": "Verify each claim, close the record citing the commits, pin it with a test, and build the residual (selected)",
+   "description": "E.G4: cite 8278f47f and eb795c7d (not 256665d6, which created job 8 before it ran this file); make the bridge tests fail rather than skip under UNIIMENTE_REQUIRE_ORGANS=1, and pin job 8's wiring. J.G6: cite ddae4c56; add the gap's own before/after test with its ablation.",
+   "advantages": [
+    "The record states only what a test shows",
+    "Fixes the one real residual found: job 8 could pass with the bridge tests silently skipped"
+   ],
+   "disadvantages": [
+    "J.G6 evidence is a crafted ledger (SANDBOX), not a founder-body run"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Close the records on the board comment alone",
+   "description": "Flip state with a prose closed_by.",
+   "advantages": [
+    "No code"
+   ],
+   "disadvantages": [
+    "The board's commit for E.G4 is wrong; nothing would catch a later regression"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Keep them OPEN and rebuild J.G6 in the planner",
+   "description": "Have the planner itself match a request to a ratified SOP instead of the founder instantiating it.",
+   "advantages": [
+    "Fewer founder steps"
+   ],
+   "disadvantages": [
+    "Duplicates greg/sop.py instantiate; the founder still signs every run by design (authority not inherited)"
+   ],
+   "revival_evidence": "A founder request that the planner propose SOP runs by itself"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Two OPEN gaps that are already met; lanes keep re-investigating them; job 8 may pass with the bridge tests skipped.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Wrong institutional truth in the acceptance harness"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The gap's own 'next' is the test: before/after per verified outcome plus an ablation, and the bridge tests as real evidence.",
+   "material_concerns": [
+    "Actions per outcome do not fall for an SOP that does the same work; the test asserts that honestly instead of claiming a fall"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_sop_compounding.py::test_a_ratified_sop_cuts_model_calls_and_founder_decisions_per_verified_outcome"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "No product module changes; greg/sop.py stays the one SOP owner and CI job 8 the one organ gate.",
+   "material_concerns": [
+    "The skip-to-fail rule mirrors tests/unit/test_greg_organs.py live_organs, not a new mechanism"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_daleobanks_bridge.py",
+    ".github/workflows/canonical-ci.yml"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked with mutants: compounding_metrics hard-coded to 0, SOP runs given model calls, job 8's REQUIRE_ORGANS set to 0, the organ ref unpinned, and the bridge skip restored.",
+   "material_concerns": [
+    "Each mutant fails a named test"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_daleobanks_bridge_ci_gate.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Run against the real DALEOBANKS at job 8's pin in its own venv: 10 passed, 1 skipped (bubblewrap absent here; job 8 provisions it).",
+   "material_concerns": [
+    "A local run without the organ still skips; only the CI gate fails"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_daleobanks_bridge.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Both records keep SANDBOX tier and test keys; nothing is claimed founder-used.",
+   "material_concerns": [
+    "N4's founder-tier path predicate is unchanged and still unmet on test keys"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/missions.json"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Under the CI gate a missing organ interpreter fails, not skips",
+   "finding": "test_without_the_organ_interpreter_... fails on 6cc647ac (11 skipped under UNIIMENTE_REQUIRE_ORGANS=1) and passes after (11 errors gated, skips ungated)",
+   "reference": "tests/unit/test_daleobanks_bridge_ci_gate.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The bridge tests pass on the real organ",
+   "finding": "DALEOBANKS 664ac98c, own venv from requirements.txt: 10 passed, 1 skipped",
+   "reference": "tests/unit/test_greg_daleobanks_bridge.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "A ratified SOP cuts model calls and founder decisions per verified outcome",
+   "finding": "Before 2.0 calls, 1.0 decisions; after 0.0 and 0.0; unratified: nothing attributed, 'not ratified'",
+   "reference": "tests/unit/test_greg_sop_compounding.py::test_a_ratified_sop_cuts_model_calls_and_founder_decisions_per_verified_outcome",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "J.G6 is met on the founder's body",
+   "finding": "Not shown: the evidence is a crafted ledger; N4 at founder tier still needs real runs",
+   "reference": "tests/unit/test_greg_sop_compounding.py::test_a_ratified_procedure_runs_without_a_model_or_an_approval_stop_and_closes_n4",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "The acceptance harness tells the truth about E.G4 and J.G6, and a regression of either breaks a test.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Two stale OPEN gaps stop drawing lanes",
+    "amplified_value": "Lanes go to gaps that are really open"
+   },
+   {
+    "id": "A2",
+    "statement": "Job 8 can no longer pass with the bridge tests skipped",
+    "amplified_value": "The organ gate means what it says"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "J.G6 evidence is SANDBOX only",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Stated in closed_by; founder-body runs remain N4's predicate"
+   }
+  ],
+  "selected_design": "Close both records citing the exact commits; pin with tests; the bridge tests fail under UNIIMENTE_REQUIRE_ORGANS=1",
+  "comparisons": {
+   "baseline": "Both OPEN",
+   "do_nothing": "Stale records",
+   "simplest_viable_alternative": "Close on the board comment alone",
+   "strongest_competing_architecture": "Planner-driven SOP matching",
+   "reversible_experiment": "Revert restores both records and the skip"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Close on prose",
+    "rejection_reason": "No executable evidence; the board's commit was wrong",
+    "revival_evidence": "None"
+   },
+   {
+    "name": "Planner-driven SOP matching",
+    "rejection_reason": "Duplicates instantiate; every run is signed by design",
+    "revival_evidence": "A founder request"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for silent skips, wrong commit attribution and overclaimed reductions.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "The gap's 'next' asked for actions per outcome to fall; for the same procedure they cannot",
+    "strengthening_response": "The test asserts actions per outcome stay 1.0 and the record says so"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "A fixture failure reports as an error, not a failure",
+    "strengthening_response": "Either is a non-zero exit; the gate test asserts no pass and no skip"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "The bubblewrap-dependent bridge test still skips where bubblewrap is absent",
+    "mitigation": "Job 8 provisions bubblewrap and counts skips",
+    "owner": "the #196 integrator",
+    "review_trigger": "A job 8 run reporting a skip"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "Tier stated; no founder-body claim",
+    "review_trigger": "First founder-tier SOP run"
+   }
+  ],
+  "final_design": "E.G4 and J.G6 CLOSED with commit-cited closed_by; tests/unit/test_daleobanks_bridge_ci_gate.py and a new J.G6 test in tests/unit/test_greg_sop_compounding.py; the bridge tests fail under UNIIMENTE_REQUIRE_ORGANS=1.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: tests and two acceptance records only.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commit; both records return to OPEN and the bridge tests skip again"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A job 8 run that passes with the bridge tests skipped",
+  "An SOP run counted in trend without a ratification"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "The next job 8 run on the line"
+}

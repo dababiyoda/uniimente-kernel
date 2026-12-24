@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import math
 import os
 from pathlib import Path, PurePosixPath
 import posixpath
@@ -63,7 +64,6 @@ FOUNDER_ONLY_PATHS = (
     "governance/integrity/founder-keys.json",
     ".github/CODEOWNERS",
 )
-FOUNDER_ONLY_REVIEWED_STATIONS = {"S5", "S6", "DONE"}
 
 
 INVISIBLE_FILLER_CHARS = frozenset({
@@ -99,41 +99,92 @@ class UniqueKeySafeLoader(yaml.SafeLoader):
     """YAML SafeLoader that rejects duplicate or unhashable mapping keys."""
 
 
+def _check_mapping_key(
+    node: yaml.MappingNode,
+    key_node: yaml.Node,
+    key: Any,
+    seen: dict[Any, Any],
+) -> None:
+    if isinstance(key, float) and math.isnan(key):
+        raise yaml.constructor.ConstructorError(
+            "while constructing a mapping",
+            node.start_mark,
+            "found NaN mapping key",
+            key_node.start_mark,
+        )
+    try:
+        hash(key)
+    except TypeError as exc:
+        raise yaml.constructor.ConstructorError(
+            "while constructing a mapping",
+            node.start_mark,
+            f"found unhashable key ({exc})",
+            key_node.start_mark,
+        ) from None
+    if key in seen:
+        raise yaml.constructor.ConstructorError(
+            "while constructing a mapping",
+            node.start_mark,
+            f"found duplicate key {key!r}",
+            key_node.start_mark,
+        )
+
+
 def _construct_unique_mapping(
     loader: UniqueKeySafeLoader, node: yaml.MappingNode, deep: bool = False
 ) -> dict[Any, Any]:
+    if not isinstance(node, yaml.MappingNode):
+        raise yaml.constructor.ConstructorError(
+            None,
+            None,
+            f"expected a mapping node, but found {node.id}",
+            node.start_mark,
+        )
+    # Inspect raw pairs BEFORE flatten_mapping so multiple `<<:` merge keys and
+    # pre-merge duplicate keys cannot be silently dropped by PyYAML.
+    raw_seen: dict[Any, bool] = {}
+    merge_count = 0
+    for key_node, _ in node.value:
+        if key_node.tag == "tag:yaml.org,2002:merge":
+            merge_count += 1
+            if merge_count > 1:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping",
+                    node.start_mark,
+                    "found multiple YAML merge ('<<') keys in mapping",
+                    key_node.start_mark,
+                )
+            continue
+        key = loader.construct_object(key_node, deep=deep)
+        _check_mapping_key(node, key_node, key, raw_seen)
+        raw_seen[key] = True
+
     loader.flatten_mapping(node)
     mapping: dict[Any, Any] = {}
     for key_node, value_node in node.value:
         key = loader.construct_object(key_node, deep=deep)
-        try:
-            hash(key)
-        except TypeError as exc:
-            raise yaml.constructor.ConstructorError(
-                "while constructing a mapping",
-                node.start_mark,
-                f"found unhashable key ({exc})",
-                key_node.start_mark,
-            ) from None
-        if key in mapping:
-            raise yaml.constructor.ConstructorError(
-                "while constructing a mapping",
-                node.start_mark,
-                f"found duplicate key {key!r}",
-                key_node.start_mark,
-            )
+        _check_mapping_key(node, key_node, key, mapping)
         mapping[key] = loader.construct_object(value_node, deep=deep)
     return mapping
+
+
+def _construct_unique_set(loader: UniqueKeySafeLoader, node: yaml.MappingNode) -> set[Any]:
+    mapping = _construct_unique_mapping(loader, node, deep=True)
+    return set(mapping.keys())
 
 
 UniqueKeySafeLoader.add_constructor(
     yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
     _construct_unique_mapping,
 )
+UniqueKeySafeLoader.add_constructor(
+    "tag:yaml.org,2002:set",
+    _construct_unique_set,
+)
 
 
 def load_yaml_unique(text: str) -> Any:
-    """Parse YAML text while failing closed on duplicate mapping keys."""
+    """Parse YAML text while failing closed on duplicate mapping/set keys, multiple merge keys, and NaN keys."""
     return yaml.load(text, Loader=UniqueKeySafeLoader)
 
 
@@ -200,12 +251,12 @@ def is_valid_session_id(value: Any) -> bool:
 
 
 def is_valid_branch_name(value: Any) -> bool:
-    """Strict printable ASCII git branch allowlist (non-empty, matches git check-ref-format)."""
+    """Strict printable ASCII git branch allowlist (non-empty, matches git check-ref-format --branch)."""
     if not isinstance(value, str) or not value or not value.isascii():
         return False
     if any(ord(ch) <= 32 or ord(ch) >= 127 or ch in BRANCH_FORBIDDEN_CHARS for ch in value):
         return False
-    if value.startswith(("/", ".")) or value.endswith(("/", ".")) or value == "@":
+    if value.startswith(("-", "/", ".")) or value.endswith(("/", ".")) or value in ("@", "HEAD"):
         return False
     if ".." in value or "@{" in value or "//" in value:
         return False
@@ -443,11 +494,11 @@ def parse_utc(ts: str) -> datetime | None:
             return None
     try:
         dt = datetime.fromisoformat(ts[:-1] + "+00:00" if ts.endswith("Z") else ts)
-    except ValueError:
+        if dt.tzinfo is None or dt.utcoffset() is None:
+            return None
+        return dt.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
         return None
-    if dt.tzinfo is None or dt.utcoffset() is None:
-        return None
-    return dt.astimezone(timezone.utc)
 
 
 def _check_work_orders_dir_root(root_dir: Path) -> None:
@@ -476,24 +527,60 @@ def _check_wo_dir_confinement(wo_dir: Path, *, repo_root: Path | None = None) ->
         _check_work_orders_dir_root(wo_dir.parent)
     if repo_root is not None:
         _check_work_orders_dir_root(repo_root)
-        root_abs = Path(os.path.abspath(repo_root))
-        wo_abs = Path(os.path.abspath(wo_dir))
-        try:
-            rel = wo_abs.relative_to(root_abs)
-        except ValueError:
-            rel = None
-        if rel is not None:
-            cur = root_abs
-            for part in rel.parts:
+        # Do NOT collapse `..` via os.path.abspath before walking intermediate segments:
+        # otherwise `repo/sub/../work_orders` with symlinked `sub` skips the symlink check.
+        root_norm_str = os.path.normpath(str(repo_root if repo_root.is_absolute() else (Path.cwd() / repo_root)))
+        root_real = Path(os.path.realpath(repo_root))
+        root_real_str = str(root_real)
+        wo_raw_str = str(wo_dir if wo_dir.is_absolute() else os.path.join(os.getcwd(), str(wo_dir)))
+        wo_parts_raw = [p for p in wo_raw_str.split(os.sep) if p not in ("", ".")]
+        matched_base: Path | None = None
+        rel_parts: list[str] | None = None
+        for base_path, base_str in ((Path(root_norm_str), root_norm_str), (root_real, root_real_str)):
+            base_parts = [p for p in base_str.split(os.sep) if p not in ("", ".")]
+            if len(wo_parts_raw) >= len(base_parts) and wo_parts_raw[: len(base_parts)] == base_parts:
+                matched_base = base_path
+                rel_parts = wo_parts_raw[len(base_parts) :]
+                break
+        if matched_base is not None and rel_parts is not None:
+            cur = matched_base
+            for part in rel_parts:
+                if part == "..":
+                    raise ValueError(f"{wo_dir.name}: '..' segment in Work Orders directory path refused")
                 cur = cur / part
                 if cur.is_symlink():
                     raise ValueError(f"{cur.name}: symlinked path component in Work Orders directory refused")
-            root_real = Path(os.path.realpath(repo_root))
             wo_real = Path(os.path.realpath(wo_dir))
             try:
                 wo_real.relative_to(root_real)
             except ValueError:
                 raise ValueError(f"{wo_dir.name}: Work Orders directory escapes repository root") from None
+            if wo_dir.name.casefold() == "work_orders" and wo_real != root_real / "work_orders":
+                raise ValueError(
+                    f"{wo_dir.name}: Work Orders directory does not resolve to canonical repository work_orders/"
+                )
+        else:
+            root_abs = Path(os.path.abspath(repo_root))
+            wo_abs = Path(os.path.abspath(wo_dir))
+            try:
+                rel = wo_abs.relative_to(root_abs)
+            except ValueError:
+                rel = None
+            if rel is not None:
+                cur = root_abs
+                for part in rel.parts:
+                    cur = cur / part
+                    if cur.is_symlink():
+                        raise ValueError(f"{cur.name}: symlinked path component in Work Orders directory refused")
+                wo_real = Path(os.path.realpath(wo_dir))
+                try:
+                    wo_real.relative_to(root_real)
+                except ValueError:
+                    raise ValueError(f"{wo_dir.name}: Work Orders directory escapes repository root") from None
+                if wo_dir.name.casefold() == "work_orders" and wo_real != root_real / "work_orders":
+                    raise ValueError(
+                        f"{wo_dir.name}: Work Orders directory does not resolve to canonical repository work_orders/"
+                    )
 
 
 def load_work_orders(wo_dir: Path, *, repo_root: Path | None = None) -> list[tuple[Path, dict[str, Any]]]:
@@ -593,6 +680,8 @@ def load_work_orders_from_git_ref(repo_root: Path, base_ref: str) -> dict[str, d
     for entry in wo_entry_proc.stdout.decode("utf-8", errors="surrogateescape").split("\0"):
         if not entry:
             continue
+        if "\t" not in entry:
+            raise RuntimeError(f"unexpected git ls-tree entry for {base_ref}: {entry!r}")
         meta, name = entry.split("\t", 1)
         mode = meta.split()[0] if meta.split() else ""
         if mode == "120000":
@@ -876,14 +965,13 @@ def validate_wo_schema(
                         esc = check_symlink_escape(repo_root, op)
                         if esc:
                             errors.append(f"{name}: {esc}")
-            if tier != "Constitutional":
-                for op in owned:
-                    fo_hits = matched_founder_only_paths(op, repo_root=repo_root)
-                    if fo_hits:
-                        errors.append(
-                            f"{name}: FOUNDER-ONLY PATH REFUSED: '{op}' touches or encloses protected path(s) "
-                            f"{fo_hits}; requires authority_tier: Constitutional"
-                        )
+            for op in owned:
+                fo_hits = matched_founder_only_paths(op, repo_root=repo_root)
+                if fo_hits:
+                    errors.append(
+                        f"{name}: FOUNDER-ONLY PATH REFUSED: '{op}' touches or encloses protected path(s) "
+                        f"{fo_hits}; requires direct founder authorization/override; no self-declared work-order exception"
+                    )
             if station_valid and station in ACTIVE_LOCK_STATIONS and not owned:
                 errors.append(
                     f"{name}: active {station} Work Order must declare valid non-empty "
@@ -966,39 +1054,6 @@ def validate_work_orders(
     return errors, warnings
 
 
-def _wo_has_valid_constitutional_schema(wo: dict[str, Any]) -> bool:
-    """True iff `wo` satisfies required schema fields for a Constitutional diff cover."""
-    if any(k not in wo for k in REQUIRED):
-        return False
-    if not is_valid_wo_id(wo.get("id")):
-        return False
-    lane = wo.get("lane")
-    if not isinstance(lane, str) or lane not in VALID_LANES:
-        return False
-    station = wo.get("station")
-    if not isinstance(station, str) or station not in VALID_STATIONS:
-        return False
-    if wo.get("authority_tier") != "Constitutional":
-        return False
-    if _validate_schema_fields("<constitutional>", wo):
-        return False
-    if not is_valid_branch_name(wo.get("branch")):
-        return False
-    owned = wo.get("owned_paths")
-    if not isinstance(owned, list) or not owned or not all(isinstance(x, str) for x in owned):
-        return False
-    if any(is_invalid_repo_path(op) for op in owned):
-        return False
-    alch = wo.get("alchemy_checked")
-    if not isinstance(alch, list) or not alch or not all(_is_nonempty_clean_str(x) for x in alch):
-        return False
-    if not isinstance(wo.get("expires_utc"), str) or parse_utc(wo["expires_utc"]) is None:
-        return False
-    if not isinstance(wo.get("updated_utc"), str) or parse_utc(wo["updated_utc"]) is None:
-        return False
-    return has_distinct_three_sessions(wo)
-
-
 def check_base_work_order_protection(
     base_orders: dict[str, dict[str, Any]] | None,
     rel: str,
@@ -1024,7 +1079,7 @@ def check_base_work_order_protection(
     base_station = str(base_wo.get("station") or "").strip()
     if base_station not in ACTIVE_LOCK_STATIONS:
         return []
-    base_branch = str(base_wo.get("branch") or "").strip()
+    base_branch = base_wo.get("branch") if isinstance(base_wo.get("branch"), str) else ""
     base_id = str(base_wo.get("id") or PurePosixPath(rel).name)
     if branch_clean is None or base_branch == branch_clean:
         return []
@@ -1044,34 +1099,36 @@ def check_founder_only_diff(
     repo: str | None,
     min_station: str | None = None,
     required_paths: list[str] | None = None,
+    repo_root: Path | None = None,
+    validate_covering: bool = True,
 ) -> list[str]:
-    """Require a schema-valid Constitutional WO at >= max(S5, min_station) with 3 distinct normalized sessions."""
-    if min_station is not None and min_station not in STATION_RANK:
-        return [f"invalid --min-station '{min_station}' (expected one of {', '.join(STATION_RANK)})"]
-    min_rank = STATION_RANK[min_station] if min_station is not None else STATION_RANK["S5"]
-    floor_rank = max(STATION_RANK["S5"], min_rank)
-    allowed_stations = {st for st in FOUNDER_ONLY_REVIEWED_STATIONS if STATION_RANK[st] >= floor_rank}
-    floor_label = "/".join(st for st in ("S5", "S6", "DONE") if st in allowed_stations)
+    """Unconditionally refuse diffs touching or enclosing founder-only paths.
 
-    targets = list(dict.fromkeys([rel, *(required_paths or [])]))
-    for target in targets:
-        candidates = find_covering_work_orders(
-            orders, target, allowed_stations=allowed_stations, repo=repo
-        )
-        valid_const: list[tuple[Path, dict[str, Any]]] = []
-        for p, wo in candidates:
-            if branch_clean is not None and str(wo.get("branch") or "").strip() != branch_clean:
-                continue
-            if not _wo_has_valid_constitutional_schema(wo):
-                continue
-            valid_const.append((p, wo))
-        if not valid_const:
-            return [
-                f"FOUNDER-ONLY PATH REFUSED: '{rel}' requires a schema-valid Constitutional Work Order "
-                f"at {floor_label} with 3 distinct normalized sessions covering '{target}'"
-                + (f" on branch '{branch_clean}'" if branch_clean else "")
-            ]
-    return []
+    No self-declared Work Order (even `authority_tier: Constitutional` at S5/S6/DONE
+    with 3 distinct session IDs) can authorize modifying `FOUNDER_ONLY_PATHS` in CI.
+    Direct founder authorization/override is required outside self-declared YAML.
+    """
+    errors: list[str] = []
+    if min_station is not None and min_station not in STATION_RANK:
+        errors.append(f"invalid --min-station '{min_station}' (expected one of {', '.join(STATION_RANK)})")
+    protected = list(dict.fromkeys([*(required_paths or []), *matched_founder_only_paths(rel, repo_root=repo_root)]))
+    if not protected:
+        protected = [rel]
+    if validate_covering:
+        seen_paths: set[Path] = set()
+        for target in dict.fromkeys([rel, *protected]):
+            for p, wo in find_covering_work_orders(
+                orders, target, allowed_stations=ACTIVE_LOCK_STATIONS | {"DONE"}, repo=repo
+            ):
+                if p in seen_paths:
+                    continue
+                seen_paths.add(p)
+                errors.extend(validate_wo_schema(p.name, wo, repo_root=repo_root))
+    errors.append(
+        f"FOUNDER-ONLY PATH REFUSED: '{rel}' touches or encloses protected path(s) {protected}; "
+        "requires direct founder authorization/override; no self-declared work-order exception"
+    )
+    return errors
 
 
 def validate_new_work_order_self_cover(
@@ -1178,7 +1235,7 @@ def validate_new_work_order_self_cover(
                 f"{name}: newly added active Work Order repo '{wo.get('repo')}' does not match '{repo}'"
             )
     if branch_clean is not None and wo_station in ACTIVE_LOCK_STATIONS:
-        wo_branch = str(wo.get("branch") or "").strip()
+        wo_branch = wo.get("branch") if isinstance(wo.get("branch"), str) else ""
         if wo_branch != branch_clean:
             _add_err(
                 f"{name}: newly added active Work Order branch '{wo_branch or '<empty>'}' "
@@ -1192,7 +1249,7 @@ def validate_new_work_order_self_cover(
         repo=repo,
     )
     for p, o in covering:
-        o_branch = str(o.get("branch") or "").strip()
+        o_branch = o.get("branch") if isinstance(o.get("branch"), str) else ""
         o_station = str(o.get("station") or "").strip()
         o_id = str(o.get("id") or p.name)
         if branch_clean is not None and o_branch != branch_clean:
@@ -1282,8 +1339,8 @@ def validate_diff_coverage(
     self-covering when `added_files` is provided. Pre-existing active Work Orders
     loaded from `base_ref` (`base_orders`) cannot be modified, deleted, or evicted
     from another branch. Founder-only paths (case-insensitive and symlink-resolved)
-    require a schema-valid Constitutional Work Order at S5/S6/DONE with 3 distinct
-    normalized sessions.
+    are unconditionally refused in CI with no self-declared Work Order exception;
+    covering Work Orders still undergo full `validate_wo_schema()` validation.
     """
     now = now or datetime.now(timezone.utc)
     effective_root = repo_root if repo_root is not None else (wo_dir.parent if wo_dir.name == "work_orders" else None)
@@ -1313,9 +1370,22 @@ def validate_diff_coverage(
             continue
 
         if fo_hits:
+            for target in dict.fromkeys([rel, *fo_hits]):
+                for path, wo in find_covering_work_orders(
+                    orders, target, allowed_stations=ACTIVE_LOCK_STATIONS | {"DONE"}, repo=repo
+                ):
+                    if path not in validated_schema_paths:
+                        errors.extend(validate_wo_schema(path.name, wo, repo_root=effective_root))
+                        validated_schema_paths.add(path)
             errors.extend(
                 check_founder_only_diff(
-                    orders, rel, branch_clean=branch_clean, repo=repo, required_paths=fo_hits
+                    orders,
+                    rel,
+                    branch_clean=branch_clean,
+                    repo=repo,
+                    required_paths=fo_hits,
+                    repo_root=effective_root,
+                    validate_covering=False,
                 )
             )
             continue

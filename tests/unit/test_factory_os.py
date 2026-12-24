@@ -1003,16 +1003,24 @@ def test_founder_only_paths_hard_refused_in_locks_and_station_gate(tmp_path: Pat
         )
     )
 
-    # (e) Constitutional WO at S5 with 3 distinct normalized sessions passes; invisible dup fails.
-    _write_wo(
-        d_c2, "WO-9004", station="S5", authority_tier="Constitutional", branch="feat/gate",
-        owned_paths=["policy/consequence_gate.py"],
-        author_session="session-a", red_team_session="session-b", verifier_session="session-c",
-    )
-    assert check_work_order_locks.validate_diff_coverage(d_c2, ["policy/consequence_gate.py"], branch="feat/gate")[0] == []
-    assert check_station_gate.validate_diff_station_gates(
-        d_c2, ["policy/consequence_gate.py"], branch="feat/gate", min_station="S5"
-    ) == []
+    # (e) Unconditional founder-only refusal: even a self-declared Constitutional S5/S6/DONE WO
+    # with three distinct invented session names ("one", "two", "three") MUST fail both gates.
+    for st in ("S5", "S6", "DONE"):
+        _write_wo(
+            d_c2, "WO-9004", station=st, authority_tier="Constitutional", branch="feat/gate",
+            owned_paths=["policy/consequence_gate.py"],
+            author_session="one", red_team_session="two", verifier_session="three",
+        )
+        wo_errs_cwl = check_work_order_locks.validate_work_orders(d_c2)[0]
+        wo_errs_csg = check_station_gate.validate_station_gates(d_c2)
+        diff_errs_cwl = check_work_order_locks.validate_diff_coverage(
+            d_c2, ["policy/consequence_gate.py"], branch="feat/gate"
+        )[0]
+        diff_errs_csg = check_station_gate.validate_diff_station_gates(
+            d_c2, ["policy/consequence_gate.py"], branch="feat/gate", min_station=st
+        )
+        for errs in (wo_errs_cwl, wo_errs_csg, diff_errs_cwl, diff_errs_csg):
+            assert any("FOUNDER-ONLY PATH REFUSED" in e and "no self-declared work-order exception" in e for e in errs)
 
     _write_wo(
         d_c2, "WO-9004", station="S5", authority_tier="Constitutional", branch="feat/gate",
@@ -1341,7 +1349,8 @@ def test_med4_med5_med6_low7_low8_hardening(tmp_path: Path):
         )
         assert any("duplicate id" in e for e in sc_errs)
 
-    # MED 6: Constitutional S5 passes --min-station S5, fails S6/DONE; missing expires_utc fails diff-only mode.
+    # MED 6: Founder-only paths are unconditionally refused at S5/S6/DONE; preserve
+    # station-floor (S5 vs S6/DONE) and missing-expiry coverage on a non-founder-only path.
     d6 = tmp_path / "m6"
     d6.mkdir()
     _write_wo(
@@ -1349,27 +1358,42 @@ def test_med4_med5_med6_low7_low8_hardening(tmp_path: Path):
         owned_paths=["policy/consequence_gate.py"],
         author_session="s-a", red_team_session="s-b", verifier_session="s-c",
     )
+    for st in ("S5", "S6", "DONE"):
+        assert any(
+            "FOUNDER-ONLY PATH REFUSED" in e
+            for e in check_station_gate.validate_diff_station_gates(
+                d6, ["policy/consequence_gate.py"], branch="feat/const", min_station=st
+            )
+        )
+
+    d6_nf = tmp_path / "m6_nf"
+    d6_nf.mkdir()
+    _write_wo(
+        d6_nf, "WO-9402", station="S5", authority_tier="Constitutional", branch="feat/const-nf",
+        owned_paths=["greg/const_non_founder.py"],
+        author_session="s-a", red_team_session="s-b", verifier_session="s-c",
+    )
     assert check_station_gate.validate_diff_station_gates(
-        d6, ["policy/consequence_gate.py"], branch="feat/const", min_station="S5"
+        d6_nf, ["greg/const_non_founder.py"], branch="feat/const-nf", min_station="S5"
     ) == []
     assert check_station_gate.validate_diff_station_gates(
-        d6, ["policy/consequence_gate.py"], branch="feat/const", min_station="S6"
+        d6_nf, ["greg/const_non_founder.py"], branch="feat/const-nf", min_station="S6"
     )
     assert check_station_gate.validate_diff_station_gates(
-        d6, ["policy/consequence_gate.py"], branch="feat/const", min_station="DONE"
+        d6_nf, ["greg/const_non_founder.py"], branch="feat/const-nf", min_station="DONE"
     )
 
-    p_no_exp = d6 / "WO-9401.yaml"
+    p_no_exp = d6_nf / "WO-9402.yaml"
     data = yaml.safe_load(p_no_exp.read_text(encoding="utf-8"))
     del data["expires_utc"]
     p_no_exp.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     assert check_work_order_locks.main([
-        "--dir", str(d6), "--repo-root", str(tmp_path),
-        "--changed-files", "policy/consequence_gate.py", "--branch", "feat/const",
+        "--dir", str(d6_nf), "--repo-root", str(tmp_path),
+        "--changed-files", "greg/const_non_founder.py", "--branch", "feat/const-nf",
     ]) == 1
     assert check_station_gate.main([
-        "--dir", str(d6), "--repo-root", str(tmp_path),
-        "--changed-files", "policy/consequence_gate.py", "--branch", "feat/const", "--min-station", "S5",
+        "--dir", str(d6_nf), "--repo-root", str(tmp_path),
+        "--changed-files", "greg/const_non_founder.py", "--branch", "feat/const-nf", "--min-station", "S5",
     ]) == 1
 
     # LOW 7: invisible/blank fillers collapse and fail.
@@ -1780,17 +1804,37 @@ def test_schema_field_types_and_non_emptiness_enforced(tmp_path: Path):
         d.mkdir()
         _write_wo(
             d, "WO-9801", station="S5", authority_tier="Constitutional", branch="feat/const",
-            owned_paths=["policy/consequence_gate.py"],
+            owned_paths=["greg/const_schema.py"],
             author_session="s-a", red_team_session="s-b", verifier_session="s-c",
             **ov,
         )
         assert check_work_order_locks.validate_work_orders(d)[0], f"expected cwl error for {ov}"
         assert check_work_order_locks.validate_diff_coverage(
-            d, ["policy/consequence_gate.py"], branch="feat/const"
-        )[0], f"expected cwl constitutional diff refusal for {ov}"
+            d, ["greg/const_schema.py"], branch="feat/const"
+        )[0], f"expected cwl schema diff refusal for {ov}"
         assert check_station_gate.validate_diff_station_gates(
-            d, ["policy/consequence_gate.py"], branch="feat/const", min_station="S5"
-        ), f"expected csg constitutional diff refusal for {ov}"
+            d, ["greg/const_schema.py"], branch="feat/const", min_station="S5"
+        ), f"expected csg schema diff refusal for {ov}"
+        # Even with founder-only paths, the specific schema error is STILL emitted alongside refusal.
+        d_fo = tmp_path / f"schema_fo_{idx}"
+        d_fo.mkdir()
+        _write_wo(
+            d_fo, "WO-9801", station="S5", authority_tier="Constitutional", branch="feat/const",
+            owned_paths=["policy/consequence_gate.py"],
+            author_session="s-a", red_team_session="s-b", verifier_session="s-c",
+            **ov,
+        )
+        cwl_fo_errs = check_work_order_locks.validate_diff_coverage(
+            d_fo, ["policy/consequence_gate.py"], branch="feat/const"
+        )[0]
+        csg_fo_errs = check_station_gate.validate_diff_station_gates(
+            d_fo, ["policy/consequence_gate.py"], branch="feat/const", min_station="S5"
+        )
+        field_key = next(iter(ov))
+        assert any(field_key in e for e in cwl_fo_errs), (ov, cwl_fo_errs)
+        assert any(field_key in e for e in csg_fo_errs), (ov, csg_fo_errs)
+        assert any("FOUNDER-ONLY PATH REFUSED" in e for e in cwl_fo_errs)
+        assert any("FOUNDER-ONLY PATH REFUSED" in e for e in csg_fo_errs)
 
 
 def test_expired_s2_fails_closed_for_collisions_and_diff_cover(tmp_path: Path):
@@ -1987,10 +2031,23 @@ def test_parse_utc_strict_rfc3339(tmp_path: Path):
     d_const.mkdir()
     _write_wo(
         d_const, "WO-9911", station="S5", authority_tier="Constitutional", branch="feat/c",
+        owned_paths=["greg/const_ts.py"], author_session="a", red_team_session="b", verifier_session="c",
+        updated_utc="2026-12-24", expires_utc="2099-01-01",
+    )
+    cwl_ts_errs = check_work_order_locks.validate_diff_coverage(d_const, ["greg/const_ts.py"], branch="feat/c")[0]
+    assert any("updated_utc" in e for e in cwl_ts_errs)
+    assert any("expires_utc" in e for e in cwl_ts_errs)
+
+    d_const_fo = tmp_path / "naive_const_fo"
+    d_const_fo.mkdir()
+    _write_wo(
+        d_const_fo, "WO-9911", station="S5", authority_tier="Constitutional", branch="feat/c",
         owned_paths=["constitution/a.ucl"], author_session="a", red_team_session="b", verifier_session="c",
         updated_utc="2026-12-24", expires_utc="2099-01-01",
     )
-    assert check_work_order_locks.validate_diff_coverage(d_const, ["constitution/a.ucl"], branch="feat/c")[0]
+    cwl_fo_ts = check_work_order_locks.validate_diff_coverage(d_const_fo, ["constitution/a.ucl"], branch="feat/c")[0]
+    assert any("updated_utc" in e for e in cwl_fo_ts)
+    assert any("FOUNDER-ONLY PATH REFUSED" in e for e in cwl_fo_ts)
 
 
 def test_invisible_text_fields_and_strict_branch_allowlist(tmp_path: Path):
@@ -2013,11 +2070,13 @@ def test_invisible_text_fields_and_strict_branch_allowlist(tmp_path: Path):
         d, "WO-9920", station="S5", authority_tier="Constitutional", branch="feat/\u200bconst",
         title="\u200b", milestone="\u2800", base_ref="\u3164", product_delta="\ufeff",
         acceptance_commands=["\u180e"], alchemy_checked=["\U000e0100"],
-        owned_paths=["constitution/a.ucl"], author_session="a", red_team_session="b", verifier_session="c",
+        owned_paths=["greg/const_inv.py"], author_session="a", red_team_session="b", verifier_session="c",
     )
-    assert check_work_order_locks.validate_work_orders(d)[0]
-    assert check_work_order_locks.validate_diff_coverage(d, ["constitution/a.ucl"], branch="feat/\u200bconst")[0]
-    assert check_station_gate.validate_station_gates(d)
+    inv_errs = check_work_order_locks.validate_work_orders(d)[0]
+    assert any("title" in e for e in inv_errs)
+    assert any("branch" in e for e in inv_errs)
+    assert any("title" in e for e in check_work_order_locks.validate_diff_coverage(d, ["greg/const_inv.py"], branch="feat/\u200bconst")[0])
+    assert any("title" in e for e in check_station_gate.validate_station_gates(d))
 
     d_sp = tmp_path / "br_space"
     d_sp.mkdir()
@@ -2329,5 +2388,396 @@ def test_sync_fleet_contracts_hardlink_atomicity_surrogate_and_bom(tmp_path: Pat
     assert b1.count(b"\xef\xbb\xbf") == 1
 
 
+def test_founder_only_unconditional_refusal_all_paths_statuses_and_schema_parity(tmp_path: Path):
+    # Every FOUNDER_ONLY_PATHS entry (plus case-folded aliases) is unconditionally refused
+    # even with a self-declared Constitutional S5/S6 WO and invented sessions ("one", "two", "three").
+    repo = tmp_path / "fo_repo"
+    wo_dir = repo / "work_orders"
+    wo_dir.mkdir(parents=True)
+    _init_git_repo(repo)
+    for fp in (
+        "constitution/core.ucl",
+        "authority/roles.yaml",
+        "identity/organ-registry.yaml",
+        "policy/consequence_gate.py",
+        "governance/integrity/manifest.json",
+        "governance/integrity/founder-keys.json",
+        ".github/CODEOWNERS",
+    ):
+        p = repo / fp
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("# base\n", encoding="utf-8")
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "add founder-only fixtures")
+
+    # (a) M, A, D, T git statuses on founder-only paths all fail closed in both cwl and csg.
+    cases = [
+        ("mod_gate", lambda: (repo / "policy/consequence_gate.py").write_text("# edited\n", encoding="utf-8")),
+        ("add_const", lambda: (repo / "constitution/new.ucl").write_text("# added\n", encoding="utf-8")),
+        ("del_gate", lambda: (repo / "policy/consequence_gate.py").unlink()),
+        ("type_const", lambda: ((repo / "constitution/core.ucl").unlink(), (repo / "constitution/core.ucl").symlink_to("../README.md"))),
+    ]
+    for cname, mutate in cases:
+        br = f"feat/{cname}"
+        _git_cmd(repo, "checkout", "-q", "-b", br, "main")
+        mutate()
+        _write_wo(
+            wo_dir, "WO-9950", station="S5", authority_tier="Constitutional", branch=br,
+            owned_paths=list(check_work_order_locks.FOUNDER_ONLY_PATHS),
+            author_session="one", red_team_session="two", verifier_session="three",
+        )
+        _git_cmd(repo, "add", "-A")
+        _git_cmd(repo, "commit", "-q", "-m", cname)
+        assert check_work_order_locks.main([
+            "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+            "--branch", br, "--repo", "dababiyoda/uniimente-kernel",
+        ]) == 1
+        assert check_station_gate.main([
+            "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+            "--branch", br, "--repo", "dababiyoda/uniimente-kernel", "--min-station", "S5",
+        ]) == 1
+        _git_cmd(repo, "checkout", "-q", "main")
+
+    # (b) Direct diff coverage rejects all 7 FOUNDER_ONLY_PATHS + case-folded aliases unconditionally.
+    all_targets = [*check_work_order_locks.FOUNDER_ONLY_PATHS, "Policy/Consequence_Gate.py", "CONSTITUTION/x.ucl"]
+    for idx, target in enumerate(all_targets):
+        d = tmp_path / f"fo_all_{idx}"
+        d.mkdir()
+        _write_wo(
+            d, "WO-9951", station="S5", authority_tier="Constitutional", branch="feat/fo",
+            owned_paths=[target], author_session="one", red_team_session="two", verifier_session="three",
+        )
+        cwl_errs = check_work_order_locks.validate_diff_coverage(d, [target], branch="feat/fo")[0]
+        csg_errs = check_station_gate.validate_diff_station_gates(d, [target], branch="feat/fo", min_station="S5")
+        assert any("FOUNDER-ONLY PATH REFUSED" in e and "no self-declared work-order exception" in e for e in cwl_errs)
+        assert any("FOUNDER-ONLY PATH REFUSED" in e and "no self-declared work-order exception" in e for e in csg_errs)
+
+    # (c) C1-W5-1 parity: standalone diff-only mode STILL runs validate_wo_schema on covering WOs
+    # (catching lowercase wo-9999.yaml, .yml extension, and symlink-escaping extra owned_paths).
+    parity_repo = tmp_path / "fo_parity"
+    p_wo_dir = parity_repo / "work_orders"
+    p_wo_dir.mkdir(parents=True)
+    _init_git_repo(parity_repo)
+    (parity_repo / "scripts").mkdir()
+    (parity_repo / "scripts/esc").symlink_to("/etc/passwd")
+    (parity_repo / "constitution").mkdir()
+    (parity_repo / "constitution/a.ucl").write_text("# a\n", encoding="utf-8")
+
+    # Case 1: lowercase wo-9999.yaml
+    p_lower = _write_wo(
+        p_wo_dir, "WO-9999", station="S5", authority_tier="Constitutional", branch="feat/const",
+        owned_paths=["constitution"], author_session="one", red_team_session="two", verifier_session="three",
+    )
+    p_lower.rename(p_wo_dir / "wo-9999.yaml")
+    cwl_p1 = check_work_order_locks.validate_diff_coverage(
+        p_wo_dir, ["constitution/a.ucl"], branch="feat/const", repo_root=parity_repo
+    )[0]
+    csg_p1 = check_station_gate.validate_diff_station_gates(
+        p_wo_dir, ["constitution/a.ucl"], branch="feat/const", repo_root=parity_repo, min_station="S5"
+    )
+    assert any("canonical 'WO-*.yaml'" in e for e in cwl_p1)
+    assert any("canonical 'WO-*.yaml'" in e for e in csg_p1)
+    assert any("FOUNDER-ONLY PATH REFUSED" in e for e in cwl_p1)
+    assert any("FOUNDER-ONLY PATH REFUSED" in e for e in csg_p1)
+    (p_wo_dir / "wo-9999.yaml").unlink()
+
+    # Case 2: .yml extension
+    p_yml = _write_wo(
+        p_wo_dir, "WO-9999", station="S5", authority_tier="Constitutional", branch="feat/const",
+        owned_paths=["constitution"], author_session="one", red_team_session="two", verifier_session="three",
+    )
+    p_yml.rename(p_wo_dir / "WO-9999.yml")
+    cwl_p2 = check_work_order_locks.validate_diff_coverage(
+        p_wo_dir, ["constitution/a.ucl"], branch="feat/const", repo_root=parity_repo
+    )[0]
+    csg_p2 = check_station_gate.validate_diff_station_gates(
+        p_wo_dir, ["constitution/a.ucl"], branch="feat/const", repo_root=parity_repo, min_station="S5"
+    )
+    assert any("canonical 'WO-*.yaml'" in e for e in cwl_p2)
+    assert any("canonical 'WO-*.yaml'" in e for e in csg_p2)
+    (p_wo_dir / "WO-9999.yml").unlink()
+
+    # Case 3: canonical WO-9999.yaml with symlink-escaping sibling owned_path
+    _write_wo(
+        p_wo_dir, "WO-9999", station="S5", authority_tier="Constitutional", branch="feat/const",
+        owned_paths=["constitution", "scripts/esc"],
+        author_session="one", red_team_session="two", verifier_session="three",
+    )
+    cwl_p3 = check_work_order_locks.validate_diff_coverage(
+        p_wo_dir, ["constitution/a.ucl"], branch="feat/const", repo_root=parity_repo
+    )[0]
+    csg_p3 = check_station_gate.validate_diff_station_gates(
+        p_wo_dir, ["constitution/a.ucl"], branch="feat/const", repo_root=parity_repo, min_station="S5"
+    )
+    assert any("SYMLINK ESCAPE REFUSED" in e for e in cwl_p3)
+    assert any("SYMLINK ESCAPE REFUSED" in e for e in csg_p3)
 
 
+def test_parse_utc_overflow_and_yaml_merge_nan_set_rejected(tmp_path: Path):
+    # Item 2: RFC 3339 extreme offset boundaries return None instead of raising OverflowError.
+    for ts in ("0001-01-01T00:00:00+23:59", "9999-12-31T23:59:59-23:59"):
+        assert check_work_order_locks.parse_utc(ts) is None
+    d_ov = tmp_path / "ov"
+    d_ov.mkdir()
+    _write_wo(
+        d_ov, "WO-9960", station="S2", branch="feat/ov", owned_paths=["greg/ov.py"],
+        updated_utc="0001-01-01T00:00:00+23:59", expires_utc="9999-12-31T23:59:59-23:59",
+    )
+    assert check_work_order_locks.main(["--dir", str(d_ov), "--verify-all"]) == 1
+    assert check_station_gate.main(["--dir", str(d_ov), "--verify-all"]) == 1
+
+    # Item 3: UniqueKeySafeLoader rejects multiple `<<:` merge keys, pre-merge duplicates,
+    # explicit `!!float nan` keys, and duplicate/NaN items inside `!!set`.
+    with pytest.raises(yaml.constructor.ConstructorError, match="multiple YAML merge"):
+        check_work_order_locks.load_yaml_unique(
+            "a: &a\n  station: S1\nb: &b\n  station: S5\n<<: *a\n<<: *b\n"
+        )
+    with pytest.raises(yaml.constructor.ConstructorError, match="duplicate key"):
+        check_work_order_locks.load_yaml_unique(
+            "a: &a\n  y: 2\nwo:\n  x: 1\n  x: 2\n  <<: *a\n"
+        )
+    with pytest.raises(yaml.constructor.ConstructorError, match="NaN"):
+        check_work_order_locks.load_yaml_unique("!!float nan: 1\n!!float nan: 2\n")
+    with pytest.raises(yaml.constructor.ConstructorError, match="NaN"):
+        check_work_order_locks.load_yaml_unique(".nan: 1\n")
+    with pytest.raises(yaml.constructor.ConstructorError, match="duplicate key"):
+        check_work_order_locks.load_yaml_unique("x: !!set\n  ? a\n  ? a\n")
+    with pytest.raises(yaml.constructor.ConstructorError, match="duplicate key"):
+        check_work_order_locks.load_yaml_unique("x: !!set\n  ? 1\n  ? true\n")
+    with pytest.raises(yaml.constructor.ConstructorError, match="NaN"):
+        check_work_order_locks.load_yaml_unique("x: !!set\n  ? !!float nan\n")
+
+    # Single disjoint merge key still works cleanly.
+    merged = check_work_order_locks.load_yaml_unique("a: &a\n  x: 1\nwo:\n  <<: *a\n  y: 2\n")
+    assert merged["wo"] == {"x": 1, "y": 2}
+
+    # Real git-repo WO with duplicate `<<:` fails both cwl and csg --verify-all.
+    repo = tmp_path / "dup_merge_repo"
+    wo_dir = repo / "work_orders"
+    wo_dir.mkdir(parents=True)
+    _init_git_repo(repo)
+    base_wo_yaml = (
+        "a: &a\n  station: S1\n"
+        "b: &b\n  station: S5\n"
+        "<<: *a\n"
+        "<<: *b\n"
+        "id: WO-9961\n"
+        "title: Dup merge\n"
+        "milestone: Wave-1\n"
+        "lane: factory\n"
+        "repo: dababiyoda/uniimente-kernel\n"
+        "base_ref: main\n"
+        "branch: feat/dm\n"
+        "owned_paths: [greg/dm.py]\n"
+        "alchemy_checked: [none]\n"
+        "authority_tier: Standard\n"
+        "author_session: a1\n"
+        "red_team_session: b2\n"
+        "verifier_session: c3\n"
+        "product_delta: d\n"
+        "acceptance_commands: [pytest -q]\n"
+        "updated_utc: '2026-12-24T12:00:00Z'\n"
+        "expires_utc: '2099-12-24T12:00:00Z'\n"
+    )
+    (wo_dir / "WO-9961.yaml").write_text(base_wo_yaml, encoding="utf-8")
+    assert check_work_order_locks.main(["--dir", str(wo_dir), "--repo-root", str(repo), "--verify-all"]) == 1
+    assert check_station_gate.main(["--dir", str(wo_dir), "--repo-root", str(repo), "--verify-all"]) == 1
+
+    # All 12 real committed Work Orders continue to load cleanly.
+    assert len(check_work_order_locks.load_work_orders(ROOT / "work_orders", repo_root=ROOT)) == 12
+
+
+def test_wo_dir_confinement_no_abspath_collapse_and_branch_allowlist(tmp_path: Path):
+    # Item 5: `repo/sub/../work_orders` with symlinked `sub` must NOT be collapsed before symlink checks.
+    repo = tmp_path / "conf_repo"
+    (repo / "work_orders").mkdir(parents=True)
+    (repo / "real_sub/work_orders").mkdir(parents=True)
+    (repo / "real_sub/deep").mkdir(parents=True)
+    (repo / "sub").symlink_to("real_sub/deep")
+    _write_wo(repo / "work_orders", "WO-0002", station="S2", branch="feat/ok", owned_paths=["greg/ok.py"])
+    _write_wo(repo / "real_sub/work_orders", "WO-9999", station="S2", branch="feat/evil", owned_paths=["greg/evil.py"])
+
+    collapsed_dir = repo / "sub" / ".." / "work_orders"
+    with pytest.raises(ValueError, match="symlinked path component"):
+        check_work_order_locks.load_work_orders(collapsed_dir, repo_root=repo)
+    assert check_work_order_locks.main(["--dir", str(collapsed_dir), "--repo-root", str(repo), "--verify-all"]) == 1
+
+    # Real directory with `..` segment is also refused.
+    real_dotdot = repo / "real_sub" / ".." / "work_orders"
+    with pytest.raises(ValueError, match=r"'\.\.' segment"):
+        check_work_order_locks.load_work_orders(real_dotdot, repo_root=repo)
+
+    # Valid symlinked --repo-root still passes cleanly.
+    sym_root = tmp_path / "sym_root"
+    sym_root.symlink_to(repo)
+    assert check_work_order_locks.main(["--dir", str(sym_root / "work_orders"), "--repo-root", str(sym_root), "--verify-all"]) == 0
+
+    # Item 6: Leading '-' and 'HEAD' rejected by is_valid_branch_name().
+    for bad_br in ("-evil", "--help", "HEAD"):
+        assert not check_work_order_locks.is_valid_branch_name(bad_br), bad_br
+    d_br = tmp_path / "br_dash"
+    d_br.mkdir()
+    _write_wo(d_br, "WO-9970", station="S2", branch="-evil", owned_paths=["greg/d.py"])
+    assert check_work_order_locks.main(["--dir", str(d_br), "--verify-all"]) == 1
+    assert check_station_gate.main(["--dir", str(d_br), "--verify-all"]) == 1
+
+    # Branch `.strip()` consistency on YAML branch values.
+    base_orders = {
+        "work_orders/WO-9971.yaml": {
+            "id": "WO-9971", "station": "S2", "repo": "dababiyoda/uniimente-kernel", "branch": "feat/x ",
+        }
+    }
+    base_errs = check_work_order_locks.check_base_work_order_protection(
+        base_orders, "work_orders/WO-9971.yaml",
+        branch_clean="feat/x", repo="dababiyoda/uniimente-kernel", now=datetime.now(timezone.utc),
+    )
+    assert any("BASE WORK ORDER LOCK COLLISION" in e for e in base_errs)
+
+    sc_dir = tmp_path / "br_sc"
+    sc_dir.mkdir()
+    _write_wo(sc_dir, "WO-9972", station="S2", branch="feat/sc ", owned_paths=["greg/sc.py"])
+    sc_errs, _, _ = check_work_order_locks.validate_new_work_order_self_cover(
+        sc_dir, check_work_order_locks.load_work_orders(sc_dir), "work_orders/WO-9972.yaml",
+        branch_clean="feat/sc", repo="dababiyoda/uniimente-kernel", now=datetime.now(timezone.utc),
+    )
+    assert any("does not match PR branch" in e for e in sc_errs)
+
+
+def test_sync_fleet_contracts_rollback_double_fault_no_temp_leak(tmp_path: Path, monkeypatch, capsys):
+    # Item 4: Double os.replace failure (swap fails AND rollback replace fails) unlinks rb_tmp cleanly.
+    rb_dir = tmp_path / "rb_double"
+    rb_dir.mkdir()
+    (rb_dir / "AGENTS.md").write_bytes(b"# A orig\n")
+    (rb_dir / "CLAUDE.md").write_bytes(b"# C orig\n")
+    real_replace = sync_fleet_contracts.os.replace
+    calls = {"n": 0}
+
+    def double_fault_replace(src, dst):
+        calls["n"] += 1
+        if calls["n"] >= 2:
+            raise OSError(f"simulated replace failure #{calls['n']}")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(sync_fleet_contracts.os, "replace", double_fault_replace)
+    with pytest.raises(OSError, match="simulated replace failure #2"):
+        sync_fleet_contracts.sync_repo(rb_dir, "RAILSCOUT")
+    monkeypatch.setattr(sync_fleet_contracts.os, "replace", real_replace)
+    assert "WARN: rollback failed" in capsys.readouterr().err
+    assert not [p for p in rb_dir.iterdir() if p.name.startswith(".sync_fleet_")]
+
+
+def test_check_private_leaks_prefixes_bom_scope_special_files_and_stderr(tmp_path: Path, capsys):
+    root = tmp_path / "pl_repo"
+    (root / "secret_a/secret_b").mkdir(parents=True)
+    (root / "a").mkdir(parents=True)
+    _init_git_repo(root)
+
+    canary = "SYNTHCANARY7711XQ"
+    fake_tok = "ghp_" + "Qv8R" * 7
+
+    # Item 7 (W5-L1): cumulative directory prefixes catch & redact ^secret_a/secret_b$.
+    dl_dir = tmp_path / "dl_dir.txt"
+    dl_dir.write_text("^secret_a/secret_b$\n", encoding="utf-8")
+    (root / "secret_a/secret_b/clean.md").write_text("clean body\n", encoding="utf-8")
+    (root / "secret_a/secret_b/tok.md").write_text(f"token={fake_tok}\n", encoding="utf-8")
+
+    rc_clean = check_private_leaks.main([
+        "--root", str(root), "--paths", "secret_a/secret_b/clean.md", "--denylist-file", str(dl_dir),
+    ])
+    out_clean = capsys.readouterr().out
+    assert rc_clean == 1
+    assert "external_denylist_term[1]" in out_clean
+    assert "secret_a/secret_b" not in out_clean
+    assert "<redacted-path:" in out_clean
+
+    rc_tok = check_private_leaks.main([
+        "--root", str(root), "--paths", "secret_a/secret_b/tok.md", "--denylist-file", str(dl_dir),
+    ])
+    out_tok = capsys.readouterr().out
+    assert rc_tok == 1
+    assert "secret_a/secret_b" not in out_tok
+    assert fake_tok not in out_tok
+    assert "<redacted-path:" in out_tok
+
+    rc_walk = check_private_leaks.main([
+        "--root", str(root), "--paths", "secret_a", "--denylist-file", str(dl_dir),
+    ])
+    out_walk = capsys.readouterr().out
+    assert rc_walk == 1
+    assert "secret_a/secret_b" not in out_walk
+    assert fake_tok not in out_walk
+
+    # Item 8 (W5-L2): double-BOM denylist file and BOM-prefixed filename vs ^-anchor.
+    dl_dbom = tmp_path / "dl_dbom.txt"
+    dl_dbom.write_bytes(b"\xef\xbb\xbf\xef\xbb\xbf" + f"^{canary}\n".encode("utf-8"))
+    f_body = root / "dbom_hit.md"
+    f_body.write_text(f"{canary} rest\n", encoding="utf-8")
+    assert check_private_leaks.main([
+        "--root", str(root), "--paths", "dbom_hit.md", "--denylist-file", str(dl_dbom),
+    ]) == 1
+    assert "external_denylist_term[1]" in capsys.readouterr().out
+    f_body.unlink()
+
+    bom_name = f"\ufeff{canary}.md"
+    (root / bom_name).write_text("clean\n", encoding="utf-8")
+    assert check_private_leaks.main([
+        "--root", str(root), "--paths", bom_name, "--denylist-file", str(dl_dbom),
+    ]) == 1
+    out_bname = capsys.readouterr().out
+    assert "external_denylist_term[1]" in out_bname
+    assert canary not in out_bname
+    assert "<redacted-path:" in out_bname
+    (root / bom_name).unlink()
+
+    # Item 9 (W5-L3): `.git` skipped and in-repo `..` dir symlink does not widen above `--paths a`.
+    (root / "a/clean.md").write_text("clean\n", encoding="utf-8")
+    (root / "a/b").symlink_to("..")
+    (root / ".git/canary_in_git.txt").write_text(f"{canary}\n", encoding="utf-8")
+    (root / "sibling.md").write_text(f"{canary}\n", encoding="utf-8")
+    pats = check_private_leaks.load_denylist(dl_dbom)
+    assert check_private_leaks.scan_paths(root, ["a"], denylist_patterns=pats) == []
+    dot_findings = check_private_leaks.scan_paths(root, ["."], denylist_patterns=pats)
+    assert all(".git/" not in f for f in dot_findings)
+    assert any("sibling.md" in f for f in dot_findings)
+    (root / "a/b").unlink()
+    (root / ".git/canary_in_git.txt").unlink()
+    (root / "sibling.md").unlink()
+
+    # Item 9 (W5-L4): FIFO and Unix socket names checked without opening them.
+    fifo_name = f"{canary}.fifo"
+    os.mkfifo(root / fifo_name)
+    for scope in (["."], [fifo_name]):
+        res_fifo = check_private_leaks.scan_paths(root, scope, denylist_patterns=pats)
+        assert any("external_denylist_term[1]" in f and "(path)" in f for f in res_fifo), (scope, res_fifo)
+        assert all(canary not in f for f in res_fifo)
+    (root / fifo_name).unlink()
+
+    import socket
+    sock_name = f"{canary}.sock"
+    sock_path = root / sock_name
+    if len(str(sock_path).encode("utf-8")) < 104:
+        s_target = sock_path
+        s_root = root
+    else:
+        import tempfile
+        s_root = Path(tempfile.mkdtemp(prefix="cpl_"))
+        s_target = s_root / sock_name
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        srv.bind(str(s_target))
+        for scope in (["."], [sock_name]):
+            res_sock = check_private_leaks.scan_paths(s_root, scope, denylist_patterns=pats)
+            assert any("external_denylist_term[1]" in f and "(path)" in f for f in res_sock), (scope, res_sock)
+            assert all(canary not in f for f in res_sock)
+    finally:
+        srv.close()
+        if s_target.exists():
+            s_target.unlink()
+        if s_root != root:
+            s_root.rmdir()
+
+    # Auditor minor note: non-UTF-8 stderr error path uses _safe_ascii cleanly.
+    bad_dl = tmp_path / os.fsdecode(b"missing_\xff.txt")
+    rc_err = check_private_leaks.main(["--root", str(root), "--paths", "a/clean.md", "--denylist-file", str(bad_dl)])
+    assert rc_err == 1
+    assert "\\udcff" in capsys.readouterr().err or "\\xff" in capsys.readouterr().err

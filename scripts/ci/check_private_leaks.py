@@ -61,7 +61,7 @@ def load_denylist(path: Path) -> list[tuple[str, re.Pattern[str]]]:
     patterns: list[tuple[str, re.Pattern[str]]] = []
     idx = 0
     for lineno, raw_line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
-        entry = raw_line.strip()
+        entry = raw_line.strip().lstrip("\ufeff").strip()
         if not entry or entry.startswith("#"):
             continue
         idx += 1
@@ -87,17 +87,30 @@ def _path_digest(rel: str) -> str:
 def _match_path_labels(
     rel: str, active_denylist: list[tuple[str, re.Pattern[str]]]
 ) -> list[tuple[str, str]]:
-    """Match relative path, basename, and path segments against secrets and external denylist."""
+    """Match relative path, basename, cumulative directory prefixes, and segments against secrets and external denylist."""
     norm_rel = rel.replace("\\", "/")
-    candidates: list[str] = [rel]
+    base_candidates: list[str] = [rel]
     if norm_rel != rel:
-        candidates.append(norm_rel)
+        base_candidates.append(norm_rel)
     basename = PurePosixPath(norm_rel).name
-    if basename and basename not in candidates:
-        candidates.append(basename)
-    for part in norm_rel.split("/"):
-        if part and part not in candidates:
-            candidates.append(part)
+    if basename and basename not in base_candidates:
+        base_candidates.append(basename)
+    parts = [p for p in norm_rel.split("/") if p]
+    for i in range(1, len(parts)):
+        prefix = "/".join(parts[:i])
+        if prefix and prefix not in base_candidates:
+            base_candidates.append(prefix)
+    for part in parts:
+        if part and part not in base_candidates:
+            base_candidates.append(part)
+    # Include BOM-stripped variants so leading `\ufeff` cannot bypass `^`-anchored patterns.
+    candidates: list[str] = []
+    for cand in base_candidates:
+        if cand not in candidates:
+            candidates.append(cand)
+        stripped = cand.lstrip("\ufeff")
+        if stripped and stripped not in candidates:
+            candidates.append(stripped)
     matched: list[tuple[str, str]] = []
     seen_labels: set[str] = set()
     for cand in candidates:
@@ -273,6 +286,7 @@ def scan_paths(
         return cur, label, None, None
 
     def _walk_directory(start_dir: Path, fallback_label: str) -> None:
+        walk_root_real = Path(os.path.realpath(start_dir))
         queue: list[Path] = [start_dir]
         while queue:
             cur_root = queue.pop(0)
@@ -300,7 +314,7 @@ def scan_paths(
                 onerror=_on_walk_error,
                 followlinks=False,
             ):
-                dirnames[:] = sorted(d for d in dirnames if d != "__pycache__")
+                dirnames[:] = sorted(d for d in dirnames if d not in ("__pycache__", ".git"))
                 dp = Path(dirpath)
                 rel_dp = _format_rel(dp, fallback_label)
                 if rel_dp and rel_dp != ".":
@@ -316,12 +330,21 @@ def scan_paths(
                             else:
                                 try:
                                     d_real = Path(os.path.realpath(d_path))
-                                    d_real.relative_to(root_real)
+                                    d_rel_to_root = d_real.relative_to(root_real)
                                 except ValueError:
                                     findings.append(f"{_display_path(rel_d, active_denylist)}: ERROR: path escapes repository root")
                                 else:
                                     _check_symlink_target_str(d_path, rel_d)
-                                    if str(d_real) not in seen_dirs_real:
+                                    widens_above = (
+                                        d_real != walk_root_real
+                                        and walk_root_real.is_relative_to(d_real)
+                                    )
+                                    in_git_dir = ".git" in d_rel_to_root.parts
+                                    if (
+                                        not widens_above
+                                        and not in_git_dir
+                                        and str(d_real) not in seen_dirs_real
+                                    ):
                                         queue.append(d_real)
                     except OSError as exc:
                         findings.append(f"{_display_path(rel_d, active_denylist)}: ERROR: unreadable path ({type(exc).__name__})")
@@ -343,6 +366,9 @@ def scan_paths(
                             _check_symlink_target_str(x, rel_x)
                         if x.is_file():
                             _add_file(x)
+                        else:
+                            # Non-regular entries (FIFOs, sockets, devices): check path name without opening.
+                            _emit_path_findings(rel_x)
                     except OSError as exc:
                         findings.append(f"{_display_path(rel_x, active_denylist)}: ERROR: unreadable path ({type(exc).__name__})")
 
@@ -393,6 +419,10 @@ def scan_paths(
                 if rel_t and rel_t != ".":
                     _emit_path_findings(rel_t)
                 _walk_directory(p_abs, rel_t)
+            else:
+                # Non-regular targets (FIFOs, sockets, devices): check path name without opening.
+                if rel_t and rel_t != ".":
+                    _emit_path_findings(rel_t)
         except OSError as exc:
             findings.append(f"{_display_path(rel_t, active_denylist)}: ERROR: unreadable path ({type(exc).__name__})")
 
@@ -463,7 +493,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             denylist_patterns = load_denylist(denylist_path)
         except (OSError, ValueError) as exc:
-            print(f"ERROR: {exc}", file=sys.stderr)
+            print(f"ERROR: {_safe_ascii(str(exc))}", file=sys.stderr)
             return 1
     else:
         denylist_patterns = []
@@ -475,7 +505,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             statuses = get_changed_file_statuses_raw_from_git(args.root, args.base_ref)
         except RuntimeError as exc:
-            print(f"ERROR: {exc}", file=sys.stderr)
+            print(f"ERROR: {_safe_ascii(str(exc))}", file=sys.stderr)
             return 1
         seen_targets = set(targets)
         for st, raw_rel in statuses:

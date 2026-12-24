@@ -166,8 +166,8 @@ def validate_diff_station_gates(
     self-covering when `added_files` is provided. Pre-existing active Work Orders
     from `base_ref` (`base_orders`) cannot be modified, deleted, or evicted from
     another branch. Founder-only paths (case-insensitive and symlink-resolved)
-    require a schema-valid Constitutional Work Order at >= max(S5, min_station)
-    with 3 distinct normalized sessions.
+    are unconditionally refused in CI with no self-declared Work Order exception;
+    covering Work Orders still undergo full `validate_single_work_order()` validation.
     """
     errors: list[str] = []
     effective_root = repo_root if repo_root is not None else (wo_dir.parent if wo_dir.name == "work_orders" else None)
@@ -200,6 +200,13 @@ def validate_diff_station_gates(
             continue
 
         if fo_hits:
+            for target in dict.fromkeys([rel, *fo_hits]):
+                for path, wo in find_covering_work_orders(
+                    orders, target, allowed_stations=ACTIVE_LOCK_STATIONS | {"DONE"}, repo=repo
+                ):
+                    if path not in validated_paths:
+                        errors.extend(validate_single_work_order(path, wo, repo_root=effective_root))
+                        validated_paths.add(path)
             errors.extend(
                 check_founder_only_diff(
                     orders,
@@ -208,6 +215,8 @@ def validate_diff_station_gates(
                     repo=repo,
                     min_station=min_station,
                     required_paths=fo_hits,
+                    repo_root=effective_root,
+                    validate_covering=False,
                 )
             )
             continue

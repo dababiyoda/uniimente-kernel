@@ -565,6 +565,29 @@ def _event_tuple_key(payload) -> tuple[str, ...] | None:
         return None
 
 
+def organ_name(subject) -> str:
+    """One spelling per organ: the signed subject ``organ:daleobanks`` and an item's ``DALEOBANKS`` are the same."""
+    words = _folded_words(str(subject or ""))
+    return "".join(words[1:] if len(words) > 1 and words[0] == "organ" else words)
+
+
+def distinct_item_grades(journal, grades, *, not_in=()) -> list:
+    """The latest grade of each distinct artifact in ``grades`` (ledger order), without the artifacts graded in
+    ``not_in``. Grading one item five times is one piece of evidence, and so is one artifact queued five times."""
+    digests = {e.payload.get("item_id"): e.payload.get("artifact_sha256") for e in journal.replay("grading.item")}
+
+    def artifact(e):
+        item_id = e.payload.get("item_id")
+        return digests.get(item_id) or item_id
+
+    seen, latest = {artifact(e) for e in not_in}, {}
+    for e in grades:
+        if artifact(e) not in seen:
+            latest.pop(artifact(e), None)       # keep the order of the latest grades
+            latest[artifact(e)] = e
+    return list(latest.values())
+
+
 def _verified_run_positions(journal, tkey: tuple[str, ...]) -> list[int]:
     """Ledger positions of appraiser-VERIFIED receipted runs for ``tkey``."""
     from greg.missions import MissionBook
@@ -626,22 +649,19 @@ def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
     )
     reset_pos = max(last_drift_pos, last_demote_pos)
 
-    post_reset_grades = sorted(
-        ((pos.get(e.event_id, -1), e) for e in journal.replay("grading.graded")
-         if _event_tuple_key(e.payload) == tkey and pos.get(e.event_id, -1) > reset_pos),
-        key=lambda pair: pair[0],
-    )
-    post_grades = [e for _, e in post_reset_grades]
-    post_held_out = [e for e in post_grades if e.payload.get("held_out")]
+    # Only this organ's own graded work speaks for it: another organ's clean items must not clear its drift.
+    organ = organ_name(validated["subject"])
+    grades = [e for e in journal.replay("grading.graded")
+              if _event_tuple_key(e.payload) == tkey and organ_name(e.payload.get("organ")) == organ]
+    post_grades = [e for e in grades if pos.get(e.event_id, -1) > reset_pos]
+    post_held_out = distinct_item_grades(journal, [e for e in post_grades if e.payload.get("held_out")])
 
     if last_drift_pos >= 0:
-        after_drift = sorted(
-            ((pos.get(e.event_id, -1), e) for e in journal.replay("grading.graded")
-             if _event_tuple_key(e.payload) == tkey and pos.get(e.event_id, -1) > last_drift_pos),
-            key=lambda pair: pair[0],
-        )
-        drift_grades = [e for _, e in after_drift]
-        drift_held_out = [e for e in drift_grades if e.payload.get("held_out")]
+        # New work only: approving the rejected artifact again, or one item five times, remedies nothing.
+        drift_grades = [e for e in grades if pos.get(e.event_id, -1) > last_drift_pos]
+        drift_held_out = distinct_item_grades(
+            journal, [e for e in drift_grades if e.payload.get("held_out")],
+            not_in=[e for e in journal.replay("grading.graded") if pos.get(e.event_id, -1) <= last_drift_pos])
         if len(drift_held_out) < _GRAD_DRIFT_REMEDIATION_MIN:
             blockers.append(
                 f"active grading drift detected for tuple; requires at least {_GRAD_DRIFT_REMEDIATION_MIN} "
@@ -672,7 +692,7 @@ def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
                 f"held-out quality ({measured_ho:.4f})"
             )
     elif post_grades:
-        recent_all = post_grades[-_GRAD_WINDOW:]
+        recent_all = distinct_item_grades(journal, post_grades)[-_GRAD_WINDOW:]
         measured_all = sum(float(e.payload.get("quality_score", 0.0)) for e in recent_all) / len(recent_all)
         if measured_all < floor:
             blockers.append(
@@ -864,7 +884,19 @@ def apply_graduation(journal, body: dict, command_digest: str, *, envelope: dict
 
 
 def effective_graduations(journal) -> dict[tuple[str, ...], dict]:
-    """Fold autonomy.graduated, autonomy.regressed and grading.drift_detected chronologically (read-only)."""
+    """The stage of each tuple: the lowest one any organ holds on it (``organ_stages`` has them one by one)."""
+    lowest: dict[tuple[str, ...], dict] = {}
+    for (_, tkey), entry in organ_stages(journal).items():
+        if tkey not in lowest or entry["a_level"] < lowest[tkey]["a_level"]:
+            lowest[tkey] = entry
+    return lowest
+
+
+def organ_stages(journal) -> dict[tuple[str, tuple[str, ...]], dict]:
+    """(organ, tuple key) -> its stage: a chronological, read-only fold of the graduations and demotions.
+
+    A graduation raises only the organ it names. A demotion or drift lowers every organ on the tuple unless it names
+    one: the organ on a graded item is the submitter's word, and a wrong name must not shield the real one."""
     pos = journal.positions("")
     stream = []
     for ev_kind in ("autonomy.graduated", "autonomy.regressed", "grading.drift_detected"):
@@ -872,7 +904,7 @@ def effective_graduations(journal) -> dict[tuple[str, ...], dict]:
             stream.append((pos.get(e.event_id, -1), ev_kind, e))
     stream.sort(key=lambda item: item[0])
 
-    active: dict[tuple[str, ...], dict] = {}
+    active: dict[tuple[str, tuple[str, ...]], dict] = {}
     for _, ev_kind, e in stream:
         p = e.payload
         tkey = _event_tuple_key(p)
@@ -895,7 +927,8 @@ def effective_graduations(journal) -> dict[tuple[str, ...], dict]:
             lo, hi = STAGE_A_LEVEL_RANGE[stage]
             if not lo <= level <= hi:
                 continue
-            active[tkey] = {
+            active.pop(("", tkey), None)        # a demotion from before any organ held a stage here
+            active[(organ_name(p.get("subject")), tkey)] = {
                 "tuple": t_dict,
                 "stage": stage,
                 "a_level": level,
@@ -924,23 +957,25 @@ def effective_graduations(journal) -> dict[tuple[str, ...], dict]:
             level = p.get("target_a_level")
             if not isinstance(level, int) or isinstance(level, bool) or not lo <= level <= hi:
                 level = lo
-            prev = active.get(tkey)
-            if prev is not None and LEVELS.index(prev["stage"]) < LEVELS.index(stage):
-                stage, level = prev["stage"], prev["a_level"]
-            active[tkey] = {
-                **(prev or {"tuple": t_dict, "gate_bypass": False}),
-                "tuple": t_dict,
-                "stage": stage,
-                "a_level": level,
-                "a_level_name": A_LEVELS[level],
-                "status": "regressed",
-                "demoted_reason": p.get("why"),
-                "at": p.get("at"),
-            }
+            named = [k for k in active if k[1] == tkey
+                     and (not p.get("subject") or k[0] == organ_name(p["subject"]))]
+            for k in named or [("", tkey)]:
+                # never up: a demotion to a stage above the one held (or above none at all) changes no stage
+                prev = active.get(k) or {"tuple": t_dict, "gate_bypass": False, "stage": "SHADOW", "a_level": 0}
+                held = (prev["stage"], prev["a_level"]) if prev["a_level"] <= level else (stage, level)
+                active[k] = {
+                    **prev,
+                    "stage": held[0],
+                    "a_level": held[1],
+                    "a_level_name": A_LEVELS[held[1]],
+                    "status": "regressed",
+                    "demoted_reason": p.get("why"),
+                    "at": p.get("at"),
+                }
         elif ev_kind == "grading.drift_detected":
-            if tkey in active:
-                active[tkey] = {
-                    **active[tkey],
+            for k in [k for k in active if k[1] == tkey]:
+                active[k] = {
+                    **active[k],
                     "stage": "SHADOW",
                     "a_level": 0,
                     "a_level_name": A_LEVELS[0],
@@ -1033,14 +1068,14 @@ def finish_withdrawals(journal, book) -> list[str]:
 
 def graduation_report(journal) -> dict:
     """Read-only view of signed graduations and effective tuple stages alongside the A0-A8 ladder."""
-    eff = effective_graduations(journal)
+    stages = organ_stages(journal)
     return {
         "stage_a_level_range": {k: list(v) for k, v in STAGE_A_LEVEL_RANGE.items()},
         "max_grantable_a_level": A_MAX_GRANTABLE,
         "reserved_a_level": 9,
         "promotion_criteria": list(A_PROMOTION_CRITERIA),
         "severe_failures": list(A_SEVERE_FAILURES),
-        "effective": [eff[k] for k in sorted(eff)],
+        "effective": [stages[k] for k in sorted(stages)],
         "history": [e.payload for e in journal.replay("autonomy.graduated")],
         "gate_bypass": False,
     }

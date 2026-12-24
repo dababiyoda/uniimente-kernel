@@ -498,7 +498,7 @@ def critic_agreement(
     paired = agreed = false_approves = false_rejects = 0
     for item_id, grade in latest_grades.items():
         item = items[item_id]
-        if organ is not None and item.get("organ") != organ:
+        if organ is not None and _mod.organ_name(item.get("organ")) != _mod.organ_name(organ):
             continue
         if target_tkey is not None and _mod.tuple_key(item["tuple"]) != target_tkey:
             continue
@@ -600,7 +600,10 @@ def check_drift(
     window: int = DEFAULT_WINDOW,
     book=None,
 ) -> list[dict]:
-    """Detect quality/agreement drift per tuple and immediately demote to SHADOW (A0)."""
+    """Detect quality/agreement drift per organ and tuple; demote the tuple to SHADOW (A0) at once.
+
+    Each organ's grades are judged alone, so one organ's good work never hides another's drift. The demotion covers
+    every organ on the tuple (autonomy.organ_stages says why)."""
     from greg import autonomy as _mod
 
     q_floor = _validate_score("quality_floor", quality_floor)
@@ -612,10 +615,11 @@ def check_drift(
 
     filter_tkey = _mod.tuple_key(tuple_) if tuple_ is not None else None
     pos = journal.positions("")
-    tuples_seen: dict[tuple[str, ...], tuple[dict, str]] = {}
+    tuples_seen: dict[tuple, tuple[dict, str]] = {}
     for event in journal.replay(ITEM_EVENT):
         p = event.payload
-        if organ is not None and p.get("organ") != organ:
+        own = _mod.organ_name(p.get("organ"))
+        if organ is not None and own != _mod.organ_name(organ):
             continue
         tk = _mod._event_tuple_key(p)
         if tk is None:          # not a tuple: this runs every tick, so a bad record must not stop the body
@@ -623,33 +627,33 @@ def check_drift(
         t = dict(zip(_mod.TUPLE, tk))
         if filter_tkey is not None and tk != filter_tkey:
             continue
-        tuples_seen.setdefault(tk, (t, p.get("organ", "")))
+        tuples_seen.setdefault((tk, own), (t, p.get("organ", "")))
 
     alerts = []
-    for tk in sorted(tuples_seen):
-        t, organ_name = tuples_seen[tk]
+    for tk, own in sorted(tuples_seen):
+        t, organ_name = tuples_seen[tk, own]
         reset_pos = max(
             (pos.get(e.event_id, -1)
              for kind_name in ("autonomy.graduated", "autonomy.regressed")
              for e in journal.replay(kind_name)
-             if isinstance(e.payload.get("tuple"), dict) and _mod.tuple_key(e.payload["tuple"]) == tk),
+             if _mod._event_tuple_key(e.payload) == tk
+             and (not e.payload.get("subject") or _mod.organ_name(e.payload["subject"]) == own)),
             default=-1,
         )
         post_reset = sorted(
             ((pos.get(e.event_id, -1), e) for e in journal.replay(GRADED_EVENT)
-             if isinstance(e.payload.get("tuple"), dict)
-             and _mod.tuple_key(e.payload["tuple"]) == tk
+             if _mod._event_tuple_key(e.payload) == tk and _mod.organ_name(e.payload.get("organ")) == own
              and pos.get(e.event_id, -1) > reset_pos),
             key=lambda pair: pair[0],
         )
         grades = [e for _, e in post_reset]
         if not grades:
             continue
-        recent = grades[-window:]
+        recent = _mod.distinct_item_grades(journal, grades)[-window:]
         rolling_quality = sum(float(e.payload.get("quality_score", 0.0)) for e in recent) / len(recent)
         # Only verdicts since the reset, like the grades above: a disagreement that already demoted the tuple would
         # otherwise demote it again on every later grade, whatever its new work is worth.
-        agree = critic_agreement(journal, tuple_=t, held_out_only=True, since=reset_pos)
+        agree = critic_agreement(journal, organ=organ_name, tuple_=t, held_out_only=True, since=reset_pos)
         has_post_reset_held_out = any(e.payload.get("held_out") for e in grades)
 
         reasons = []
@@ -724,8 +728,8 @@ def desk_snapshot(journal: Journal, *, organ: str | None = None) -> dict:
         e.payload for e in journal.replay(DRIFT_EVENT)
         if organ is None or e.payload.get("organ") == organ
     ]
-    eff = _mod.effective_graduations(journal)
-    graduations = [eff[k] for k in sorted(eff)]
+    stages = _mod.organ_stages(journal)
+    graduations = [stages[k] for k in sorted(stages)]
     agreement = critic_agreement(journal, organ=organ, held_out_only=True)
 
     if organ is not None:
@@ -744,7 +748,7 @@ def desk_snapshot(journal: Journal, *, organ: str | None = None) -> dict:
         "calibration": calibration,
         "summary": {
             "pending": len(pending),
-            "graded": len(graded_events),
+            "graded": len(graded_ids),
             "drift_alerts": len(drift_alerts),
             "effective_graduations": len(graduations),
         },

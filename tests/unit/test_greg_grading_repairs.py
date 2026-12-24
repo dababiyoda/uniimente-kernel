@@ -286,3 +286,69 @@ def test_submitting_the_same_item_again_later_returns_the_first_record(tmp_path)
     with Body(world.home, clock=world.clock) as body:
         assert world.item(body, 1) == world.item(body, 1)
         assert len(body.journal.replay("grading.item")) == 1
+
+
+# -- each organ stands on its own work, counted item by item -----------------------------------------------------
+
+def _organs(body) -> dict:
+    return {g["subject"]: (g["stage"], g["status"]) for g in autonomy.graduation_report(body.journal)["effective"]}
+
+
+def test_a_graduation_raises_only_the_organ_it_names(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body, target_stage="SUPERVISED_CANARY", target_a_level=5)
+        world.graduate(body, subject="organ:wmi", **A8)
+        assert _organs(body) == {"organ:daleobanks": ("SUPERVISED_CANARY", "graduated"),
+                                 "organ:wmi": ("MANAGE_BY_EXCEPTION", "graduated")}
+        assert stage(body) == "SUPERVISED_CANARY"       # the view per tuple shows the lowest
+
+
+def test_another_organs_clean_work_does_not_clear_an_organs_drift(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body)
+        world.grade(body, world.item(body, "bad"), "reject")
+        for n in range(5):
+            world.grade(body, world.item(body, n, organ="WMI", producer_actor="organ:wmi"), "accept")
+        with pytest.raises(ValueError, match="active grading drift"):
+            world.graduate(body)
+        for n in range(5, 10):
+            world.grade(body, world.item(body, n), "accept")
+        world.graduate(body)
+        assert stage(body) == "BOUNDED_AUTONOMY"
+
+
+def test_one_organs_good_grades_do_not_hide_anothers_quality_drift(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body)
+        for n in range(6):
+            world.grade(body, world.item(body, n, organ="WMI", producer_actor="organ:wmi"), "accept")
+        world.grade(body, world.item(body, 7), "note", EDITS)
+        assert stage(body) == "SHADOW"
+
+
+@pytest.mark.parametrize("again", ["the rejected item", "one new item", "one artifact under five ids"])
+def test_drift_is_remedied_by_distinct_new_items_only(tmp_path, again):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body, **A8)
+        rejected = world.item(body, "bad")
+        world.grade(body, rejected, "reject")
+        one = world.item(body, "one")
+        for n in range(5):
+            event_id = {"the rejected item": rejected, "one new item": one}.get(again) or world.item(
+                body, f"copy {n}", artifact_sha256="sha256:same")
+            world.grade(body, event_id, "accept", f"ok {n}")
+        with pytest.raises(ValueError, match="active grading drift"):
+            world.graduate(body, **A8)
+        assert stage(body) == "SHADOW"
+
+
+def test_a_demotion_never_raises_a_stage(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        autonomy.demote_tuple(body.journal, BASE, reason="odd", evidence={}, now=world.clock(),
+                              target_stage="RECOMMENDER")
+        assert stage(body) == "SHADOW"

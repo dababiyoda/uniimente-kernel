@@ -1040,13 +1040,13 @@ def render_grading_desk(console: Console) -> bytes:
         out.append(f"<section><h2>Drift alerts</h2><ul>{alerts}</ul></section>")
     if snap["graduations"]:
         g_rows = "".join(
-            f"<tr><td>{_e(json.dumps(g['tuple'], ensure_ascii=False))}</td>"
+            f"<tr><td>{_e(g.get('subject') or '—')}</td><td>{_e(json.dumps(g['tuple'], ensure_ascii=False))}</td>"
             f"<td><span class=pill>{_e(g['stage'])} (A{_e(g['a_level'])})</span></td>"
             f"<td>{_e(g['status'])}</td><td>{_e(g.get('demoted_reason') or '—')}</td></tr>"
             for g in snap["graduations"]
         )
         out.append("<section><h2>Effective tuple stages</h2><table>"
-                   "<tr><th>Tuple</th><th>Stage</th><th>Status</th><th>Note</th></tr>"
+                   "<tr><th>Organ</th><th>Tuple</th><th>Stage</th><th>Status</th><th>Note</th></tr>"
                    + g_rows + "</table></section>")
     else:
         out.append("<section><h2>Effective tuple stages</h2><p class=muted>No graduated tuples yet.</p></section>")

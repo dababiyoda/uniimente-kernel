@@ -13,7 +13,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Area | Files | What it holds |
 |---|---:|---|
-| [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
+| [`(top)`](#doctrine-orders-and-top-level-references) | 32 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
 | [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 268 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
@@ -26,7 +26,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
 | [`incidents`](#incidents) | 1 |  |
-| Elsewhere (`*.md`) | 86 | READMEs and notes beside code |
+| Elsewhere (`*.md`) | 88 | READMEs and notes beside code |
 
 ## Doctrine, orders and top-level references
 
@@ -60,7 +60,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`SR001_ADOPTION_DECISION.md`](SR001_ADOPTION_DECISION.md) |  | SR-001 adoption decision — 2026-09-09 |
 
-### Other (21)
+### Other (22)
 
 | File | Date | Title |
 |---|---|---|
@@ -75,6 +75,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`OPEN_SOURCE_STACK.md`](OPEN_SOURCE_STACK.md) |  | Egregore: open-source-first AI and software |
 | [`OPEN_SOURCE_RESEARCH_LINE.md`](OPEN_SOURCE_RESEARCH_LINE.md) |  | Open-source research and business draft assembly |
 | [`GREG_LOCAL_START.md`](GREG_LOCAL_START.md) |  | GREG local development loop |
+| [`GRADED_CYCLE.md`](GRADED_CYCLE.md) |  | The graded practice cycle |
 | [`GOAL_GRAVITY.md`](GOAL_GRAVITY.md) |  | Goal Gravity: authorized goals as persistent attractors |
 | [`FOUNDRY_OMNIMORPH_V1.md`](FOUNDRY_OMNIMORPH_V1.md) |  | Advantage Foundry and OMNIMORPH v1 |
 | [`FOUNDER_INTENT_LEDGER.md`](FOUNDER_INTENT_LEDGER.md) |  | Founder Intent Ledger |
@@ -1130,9 +1131,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`tests/evidence/venture-case-convergence-2026-10-15/README.md`](../tests/evidence/venture-case-convergence-2026-10-15/README.md) | Section 16 venture case on the converged Mind — 2026-10-15 |
 | [`tests/evidence/venture-case-convergence-2026-10-15/memo-observational.md`](../tests/evidence/venture-case-convergence-2026-10-15/memo-observational.md) | Venture assessment — Does the accessible source corpus justify building a custom proof-to-settlement substrate now? |
 | [`tests/evidence/venture-case-convergence-2026-10-15/memo-randomized.md`](../tests/evidence/venture-case-convergence-2026-10-15/memo-randomized.md) | Venture assessment — Does the accessible source corpus justify building a custom proof-to-settlement substrate now? |
+| [`tests/fixtures/graded_cycle_signals/README.md`](../tests/fixtures/graded_cycle_signals/README.md) | SYNTHETIC signals |
 | [`tools/README.md`](../tools/README.md) | tools/ |
 | [`tools/collaboration_protocol/README.md`](../tools/collaboration_protocol/README.md) | tools/collaboration_protocol/ |
 | [`tools/redteam/README.md`](../tools/redteam/README.md) | tools/redteam/ |
 | [`twins/README.md`](../twins/README.md) | twins |
 | [`verifier/README.md`](../verifier/README.md) | Verifier index (append-only) |
+| [`work_orders/README.md`](../work_orders/README.md) | Work Orders (`work_orders/`) |
 | [`workflows/README.md`](../workflows/README.md) | workflows/ |

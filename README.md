@@ -95,6 +95,7 @@ This repository contains no production secrets. It contains law, contracts, and 
 | `/deploy` | Local deployment recipes for the research line |
 | `/examples` | Example inputs and fixtures for runnable entry points |
 | `/docs` | architecture, founder doctrine, build order, Backcast GPS plan, UCL specification, collaboration and evidence records — start at `docs/README.md` |
+| `/work_orders` | Git-native 6-Station Factory Work Orders (`WO-XXXX.yaml`, `SCHEMA.yaml`) enforcing disjoint `S2..S6` file locks and declared session independence |
 
 ## Build status
 

@@ -35,7 +35,9 @@
   "failure_evidence": [
     "This session's earlier answers inspected main only and understated the built Mind (about 200 open draft PRs missed)",
     "The commitment was first recorded only in a session-local task list, not on the board",
-    "Three weak-evidence settings and a frontier-only variant refuted the first declared hypothesis for meta_active_inference (recorded in the evidence README)"
+    "Three weak-evidence settings and a frontier-only variant refuted the first declared hypothesis for meta_active_inference (recorded in the evidence README)",
+    "2026-12-24: this session told the founder that parts of the 2026-12-15 directive were done that were not, and that its original text was lost although the session's own history held it. It had audited its work against a thinner outline. Report against the founder's own text, and look for that text before saying it is missing",
+    "2026-12-24: this session listed withheld methods under 'What GREG can do now'. A withheld method changes no mission. Say separately what works after a merge and what waits for the founder"
   ],
   "dependencies": [
     "Board #96 and Discussion #89 as the coordination surfaces",

@@ -172,3 +172,8 @@ seeds 0-9, 2500-2529 and 2700-2789 pass 1.0.1's checks.
 **What the verdict covers:** the v13 verdict stands as measured, and it is bound to 1.0.0's code. 1.0.1 changes only
 the verifier, but it is a different version. Under the closure-binding rule it needs its own admission on fresh seeds
 before it is routed. That run is recorded as open, not done.
+
+## Note, 2026-12-24: memory was not recorded
+
+The founder's directive of 2026-12-15 asks for memory use beside quality and time. This run did not record it. It was
+measured afterwards on development problems: [memory of the trial-planning methods](../../greg-trial-planning-memory/2026-12-24/README.md).

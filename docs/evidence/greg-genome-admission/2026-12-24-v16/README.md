@@ -54,3 +54,7 @@ competitor answers were scored by the same benchmark, not verified.
 - Synthetic problems only, with rates drawn from the declared priors. No natural workload was measured.
 - The author of these genomes also designed the benchmark and ran it. No independent party has reproduced it.
 - v15's findings about the two next-action methods stand; this run did not touch them.
+- Memory use was not recorded in this run. It was measured afterwards on development problems:
+  [memory of the trial-planning methods](../../greg-trial-planning-memory/2026-12-24/README.md).
+- Added 2026-12-24: nothing in GREG asks for trial planning by itself. Once the founder attaches a method, a mission still
+  has to ask for it.

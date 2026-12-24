@@ -105,3 +105,7 @@ The last exception is a finding, not code: the compiler does not read the pulls 
   its own admission.
 - Synthetic problems only, with rates and causes drawn from the declared priors. No natural workload was measured.
 - The author of these genomes also designed the benchmark and ran it. No independent party has reproduced it.
+- Memory use was not recorded in this run. It was measured afterwards on development problems:
+  [memory of the trial-planning methods](../../greg-trial-planning-memory/2026-12-24/README.md).
+- Added 2026-12-24: nothing in GREG asks for trial planning by itself. Once the founder attaches a method, a mission still
+  has to ask for it.

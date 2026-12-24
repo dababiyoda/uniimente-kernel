@@ -1,0 +1,134 @@
+{
+ "commit": "1fa780c2984b719eeca05c191bed3b9665e564f4",
+ "unit": "bytes",
+ "genomes": {
+  "bandit_exact_dp": {
+   "version": "1.1.0",
+   "development": {
+    "candidate": {
+     "median": 1712962,
+     "max": 3619510
+    },
+    "verifier": {
+     "median": 2435724,
+     "max": 5840544
+    },
+    "baseline": {
+     "median": 605624,
+     "max": 1402280
+    },
+    "competitor": {
+     "median": 653602,
+     "max": 1858114
+    }
+   },
+   "largest": {
+    "2 options, 38 trials": {
+     "candidate": 23770857,
+     "verifier": 35623440,
+     "baseline": 9259130,
+     "competitor": 10099869
+    },
+    "3 options, 17 trials": {
+     "candidate": 10620614,
+     "verifier": 13780672,
+     "baseline": 919574,
+     "competitor": 944409
+    }
+   }
+  },
+  "meta_active_inference_learning": {
+   "version": "1.1.0",
+   "development": {
+    "candidate": {
+     "median": 510009,
+     "max": 1358672
+    },
+    "verifier": {
+     "median": 767460,
+     "max": 2122872
+    },
+    "baseline": {
+     "median": 454490,
+     "max": 1250921
+    },
+    "competitor": {
+     "median": 529590,
+     "max": 1354659
+    }
+   },
+   "largest": {
+    "2 options, 38 trials": {
+     "candidate": 10096933,
+     "verifier": 15674888,
+     "baseline": 9257082,
+     "competitor": 10084954
+    },
+    "3 options, 17 trials": {
+     "candidate": 667050,
+     "verifier": 1408104,
+     "baseline": 917782,
+     "competitor": 939467
+    }
+   }
+  },
+  "bandit_gittins_next": {
+   "version": "1.0.0",
+   "development": {
+    "candidate": {
+     "median": 508856,
+     "max": 918650
+    },
+    "verifier": {
+     "median": 7062490,
+     "max": 12603733
+    },
+    "baseline": {
+     "median": 373108,
+     "max": 500576
+    },
+    "competitor": {
+     "median": 12959334,
+     "max": 13110067
+    }
+   },
+   "largest": {
+    "64 options, 200 trials left": {
+     "candidate": 11027090,
+     "verifier": 860432,
+     "baseline": 18738,
+     "competitor": 12568740
+    }
+   }
+  },
+  "meta_active_inference_probe": {
+   "version": "1.0.0",
+   "development": {
+    "candidate": {
+     "median": 352580,
+     "max": 435637
+    },
+    "verifier": {
+     "median": 1938680,
+     "max": 6120024
+    },
+    "baseline": {
+     "median": 377236,
+     "max": 459568
+    },
+    "competitor": {
+     "median": 1472430,
+     "max": 1568346
+    }
+   },
+   "largest": {
+    "12 options, 32 causes, 1000 trials left": {
+     "candidate": 25492,
+     "verifier": 15632,
+     "baseline": 22030,
+     "competitor": 1150614
+    }
+   }
+  }
+ }
+}

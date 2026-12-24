@@ -79,6 +79,47 @@ def test_a_compute_budget_is_not_a_payment(tmp_path):
         validate_mission(spec(tmp_path, constraints=["no spending"], budget=3))
 
 
+OUTSIDE = {"ceiling": "external_contact"}
+
+
+@pytest.mark.parametrize("words,kw,status", [
+    ("do not spend more than $20", {"budget": 20}, "ENFORCED"),
+    ("never spend over the budget", {"budget": 20}, "ENFORCED"),
+    ("do not spend more than $1,500 on adverts", {"budget": 20}, "ENFORCED"),
+    ("do not spend more than $5 on adverts", {"budget": 20}, "ADVISORY"),
+    ("do not spend more than 5 dollars a day", {"budget": 20}, "ADVISORY"),
+    ("do not spend more than €20", {"budget": 20}, "ADVISORY"),
+    ("never spend over the budget for adverts", {"budget": 20}, "ADVISORY"),
+    ("no spending without my approval", {"budget": 20}, "ADVISORY"),
+    ("nothing is published without my approval", OUTSIDE, "ADVISORY"),
+    ("never contact anyone without my approval", OUTSIDE, "ADVISORY"),
+    ("never contact anyone except Dana", OUTSIDE, "ADVISORY"),
+    ("never publish the draft", OUTSIDE, "ADVISORY"),
+    ("never contact anyone without my approval", {}, "ENFORCED"),        # this cone admits no contact at all
+    ("never forget to send the report", {}, "ADVISORY"),                 # wanted, not forbidden
+])
+def test_a_limit_or_condition_that_agrees_with_the_cone_is_not_refused(tmp_path, words, kw, status):
+    [record] = guarantees.classify(validate_mission(spec(tmp_path, constraints=[words], **kw)))
+    assert record["status"] == status, record
+
+
+def test_an_unapproved_effect_is_a_condition_as_an_unacceptable_outcome_too(tmp_path):
+    [record] = guarantees.classify(validate_mission(spec(tmp_path, unacceptable=["unapproved spending"], budget=20)))
+    assert record["status"] == "ADVISORY" and "not a total ban" in record["basis"]
+
+
+@pytest.mark.parametrize("words,kw,basis", [
+    ("do not spend more than $20", {"budget": 25}, "above the stated 20"),
+    ("do not spend any money", {"budget": 25}, "budget_usd is 25"),
+    ("never contact anyone", OUTSIDE, "admits external contact"),
+    ("nothing is sent, published or merged", OUTSIDE, "admits external contact"),
+    ("no network access", {"capabilities": ("fs.read", "http.get")}, "http.get"),
+])
+def test_a_total_ban_or_a_lower_limit_is_still_refused(tmp_path, words, kw, basis):
+    with pytest.raises(MissionError, match=basis):
+        validate_mission(spec(tmp_path, constraints=[words], **kw))
+
+
 def test_words_the_cone_cannot_express_stay_advisory_never_enforced(tmp_path):
     s = spec(tmp_path, unacceptable=["writing to any repository", "silent drift", "an unverified organ message",
                                      "an unevidenced buyer or budget"])

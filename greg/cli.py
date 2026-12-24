@@ -1292,6 +1292,11 @@ def main(argv=None) -> int:
                 if Layout(home).ledger.exists():
                     with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                         data = {"sample": compute.sample(where), **compute.status(journal)}
+                        if data["bottleneck"]:
+                            from greg import compute_options
+                            resource = data["bottleneck"]["resource"]
+                            data["options"] = compute_options.facts(journal, resource, compute.ask_state(
+                                journal, resource), Layout(home).home)
                 else:
                     data = {"sample": compute.sample(where), "reality_status": "NO_BODY_LEDGER"}
                 print(json.dumps(data, indent=1))

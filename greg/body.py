@@ -1682,7 +1682,7 @@ class Body:
                     if active % telemetry_every == 1:
                         with self._turn:
                             compute.record_telemetry(self.journal, self.layout.home)
-                            compute.recommend(self.journal)
+                            compute.recommend(self.journal, self.layout.home)
                             bottlenecks.recommend(self.journal, now=self.clock())
                             presence.recommend(self.journal, now=self.clock(),
                                                platform_hint="chromeos" if doctor.is_crostini() else None)

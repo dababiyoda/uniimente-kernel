@@ -781,3 +781,13 @@ def test_a_goals_ask_for_mcp_act_shows_its_exact_reach(tmp_path, fast):
     reach = asked[0]["authority_requested"]
     assert reach["may_write"] == [str(out)] and reach["may_reach"] == ["api.example.com:443 through the relay"]
     assert reach["credentials"] == ["mcp:scribe"]
+
+
+def test_a_goal_field_greg_cannot_hold_is_refused_not_dropped():
+    from greg import goal_gravity
+    from greg.missions import MissionError
+    body = GOAL()
+    goal_gravity._spec(body, "d")                                 # the same goal without it is accepted
+    body["goal"] = {**body["goal"], "constraints": ["never contact anyone"], "unacceptable_outcomes": ["spending"]}
+    with pytest.raises(MissionError, match="cannot hold constraints, unacceptable_outcomes"):
+        goal_gravity._spec(body, "d")

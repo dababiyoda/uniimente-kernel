@@ -105,10 +105,14 @@ EXECUTED_ON_GREG = {
                                      "receding-horizon expected-free-energy policy selection (risk plus epistemic "
                                      "value, horizon 2) on declared fault-diagnosis generative models, scored "
                                      "against the exact DP optimum; admission evidence decides its status"),
-    "cortex.collective.ecology_market": (("cognition.collective_ecology_bidding",),
+    "cortex.collective.ecology_market": (("cognition.collective_ecology_bidding",
+                                          "cognition.collective_ecology_dynamics"),
                                          "species bid optimistic success claims discounted by a proper-scoring "
                                          "reputation; a budgeted greedy auction allocates runs and restarts on a "
-                                         "simulated world; admission evidence decides its status. It does not replace "
+                                         "simulated world; niche occupancy and protected diversity run as per-niche "
+                                         "replicator dynamics with immigration, crowding, colonisation, migration, "
+                                         "invasion and extinction over a drifting simulated task stream; admission "
+                                         "evidence decides their status. Neither replaces "
                                          "the Competency Compiler's settled competence "
                                          "(greg.cognition.compiler._settled_competence, _settled_inhibition), which "
                                          "re-ranks methods by settled outcomes without a market"),

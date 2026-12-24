@@ -16,7 +16,7 @@ edits the reviewed record. It becomes, explicitly and traceably:
 """
 from __future__ import annotations
 
-from greg import anchor, asks, compounding, sop
+from greg import anchor, asks, compounding, sop, ventures
 from greg.journal import Journal, iso, utcnow
 from provenance.ledger import sha256_json
 
@@ -42,7 +42,7 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
                    pending=(), kill_conditions: list | None = None) -> dict:
     events, previous = _window(journal)
     by = lambda kind: [e.payload for e in events if e.type == "greg." + kind]
-    all_events = journal.replay()
+    all_events, fresh = journal.replay(), {e.event_id for e in events}
     missions = {e.payload["mission_id"]: e.payload["spec"] for e in all_events if e.type == "greg.mission.registered"}
     touched = sorted({e.payload.get("mission_id") for e in events if e.payload.get("mission_id") in missions})
     actions = by("mission.action")
@@ -104,6 +104,7 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
         "q5_what_changed_in_reality": {
             "setpoints_reached": by("mission.setpoint"), "missions_achieved": by("mission.achieved"),
             "checks_passing": sorted({(o["mission_id"], o["check_id"]) for o in observations if o["passed"]}),
+            "venture_verdicts": [c for c in ventures.changes(journal) if c["event_id"] in fresh],
             "note": "changes are re-observed through read-only sensors; worker claims are not counted"},
         "q6_what_failed": failures + [{"deficit_route": r} for r in by("genesis.route")
                                       if "failed" in r["result"] or "cannot verify" in r["result"]]

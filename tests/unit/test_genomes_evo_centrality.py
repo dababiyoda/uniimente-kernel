@@ -58,7 +58,8 @@ def test_genomes_validate_with_declared_identity():
         g = x.genome
         assert isinstance(g, IntelligenceGenome) and g.validate() is g
         assert (g.layer, g.operation, g.epistemic_class, g.evidence_type, g.dependency) == SPEC[family]
-        assert g.buildability == "BUILDABLE_NOW" and g.standalone_decision and g.version == "1.0.0"
+        assert g.buildability == "BUILDABLE_NOW" and g.standalone_decision
+        assert g.version == ("1.1.0" if family == "evo_ga_factored" else "1.0.0")
         assert g.authority_ceiling == g.consequence_limit == "read_only"
         assert "INTENT-20261007-POLYINTELLIGENCE-MIND-CONTINUATION" in g.lineage
         assert g.baseline and g.competitor and x.subregion is not None and x.competitor_deployable
@@ -161,6 +162,49 @@ def test_ga_arms_answer_with_a_true_fitness_and_the_ga_spends_exactly_its_budget
     assert _fitness(_factored(data)[1], out["bits"]) == out["fitness"]
     if arm == "solve":
         assert item.solve(data, BUDGET)["certificate"]["evaluations_used"] == data["evaluations"]
+
+
+def test_ga_1_1_0_is_genetic_local_search_and_keeps_1_0_0_reachable():
+    """1.1.0 changes the mechanism (memetic: every individual climbed to a local optimum with the baseline's
+    accounting) and keeps 1.0.0's generational GA as ga_solve_v100, in lineage, with its declaration."""
+    item = ITEMS["evo_ga_factored"]
+    assert item.genome.version == "1.1.0"
+    assert any("ga_solve_v100" in x and "EXPERIMENTAL in admission v7" in x for x in item.genome.lineage)
+    declaration = item.notes["version_1_1_0_declaration"]
+    assert "written before 1.1.0 was implemented or run" in declaration and "19-10-1" in declaration
+    data, truth = dev("evo_ga_factored", 2)
+    new, old = item.solve(data, BUDGET), evolutionary.ga_solve_v100(data, BUDGET)
+    assert "genetic local search" in new["certificate"]["method"] and new["certificate"]["climbs"] >= 2
+    assert "generational GA" in old["certificate"]["method"] and "climbs" not in old["certificate"]
+    for out in (new, old):
+        assert _ok("evo_ga_factored", data, out["output"], out["certificate"])
+        assert out["certificate"]["evaluations_used"] == data["evaluations"]
+
+
+def test_ga_1_1_0_spends_exactly_a_small_budget_and_climbs_to_a_local_optimum():
+    """A budget of k evaluations is spent exactly (k = 1, a few, one full climb's worth); with a budget of one
+    random start plus two full passes on a tiny landscape the answer is 1-flip locally optimal."""
+    from greg.cognition.genomes.evolutionary import _factored, _fitness
+    data, _ = dev("evo_ga_factored", 0)
+    n = _factored(data)[0]
+    for k in (1, 7, n + 3):
+        small = ITEMS["evo_ga_factored"].solve({**data, "evaluations": k}, BUDGET)
+        assert small["certificate"]["evaluations_used"] == k
+        assert _ok("evo_ga_factored", {**data, "evaluations": k}, small["output"], small["certificate"])
+    tiny = {"num_bits": 6, "factors": [{"vars": [i, (i + 1) % 6], "table": [3, 0, 1, 5]} for i in range(6)],
+            "evaluations": 1 + 6 * 8, "seed": 4}
+    out = ITEMS["evo_ga_factored"].solve(tiny, BUDGET)["output"]
+    factors = _factored(tiny)[1]
+    for i in range(6):
+        bits = list(out["bits"])
+        bits[i] ^= 1
+        assert _fitness(factors, bits) <= out["fitness"]
+
+
+def test_ga_1_1_0_is_deterministic_per_seed():
+    data, _ = dev("evo_ga_factored", 3)
+    a = ITEMS["evo_ga_factored"].solve(data, BUDGET)
+    assert a == ITEMS["evo_ga_factored"].solve(copy.deepcopy(data), BUDGET)
 
 
 def test_adjacent_dynamic_program_matches_brute_force():

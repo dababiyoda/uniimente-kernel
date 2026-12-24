@@ -496,7 +496,6 @@ MUTANTS = [
  ('the ask tells the founder a metered "not executed" books nothing', 'greg/missions.py',
   'return recommendation, {answer: booking["cost_usd"] for answer, booking in books.items()}',
   'return recommendation, {answer: booking["cost_usd"] * (answer == "reconcile_executed") for answer, booking in books.items()}',
-  'return recommendation, {**{a: b["cost_usd"] for a, b in books.items()}, "reconcile_not_executed": 0.0}',
   'test_an_interrupted_paid_worker_reconciled_not_executed_books_its_cap_and_the_budget_bounds_a_rerun',
   RECONCILIATION),
  ('a not-executed booking is not folded into spend', 'greg/missions.py',
@@ -583,6 +582,26 @@ MUTANTS = [
   'if key_id(new_hex) in {e.payload["device_key_id"] for e in self.journal.replay("device.enrolled")}:',
   'if key_id(new_hex) in self.device_keys():',
   'test_the_founder_key_never_rotates_to_a_device_key_so_its_old_tokens_stay_dead[True]', REDELEGATION),
+ ('evidence inside the pull interval is dropped', 'greg/goal_gravity.py',
+  '                if mission is not None and _news_to(mission, signals):',
+  '                if False:',
+  'test_evidence_inside_the_minute_is_acted_on_when_the_minute_is_up_and_once', 'tests/unit/test_greg_goal_gravity_owed_pull.py'),
+ ("a mission's own reading owes another look", 'greg/goal_gravity.py',
+  '                if mission is not None and _news_to(mission, signals):',
+  '                if mission is not None:',
+  'test_evidence_inside_the_minute_is_acted_on_when_the_minute_is_up_and_once', 'tests/unit/test_greg_goal_gravity_owed_pull.py'),
+ ('an owed pull ignores its due time', 'greg/goal_gravity.py',
+  'datetime.fromisoformat(m.owed_pull["due"].replace("Z", "+00:00")) <= at \\\n',
+  'True \\\n',
+  'test_an_owed_pull_outlives_a_restart', 'tests/unit/test_greg_goal_gravity_owed_pull.py'),
+ ('a revoked goal is still owed its pull', 'greg/goal_gravity.py',
+  'if (m.pull is not None or m.owed_pull is not None) and mid not in live',
+  'if m.pull is not None and mid not in live',
+  'test_a_revoked_goal_is_owed_nothing', 'tests/unit/test_greg_goal_gravity_owed_pull.py'),
+ ('a founder pause keeps an owed pull', 'greg/missions.py',
+  '                m.pull = m.owed_pull = None\n            if data["state"] in',
+  '                m.pull = None\n            if data["state"] in',
+  'test_a_founder_pause_ends_an_owed_pull', 'tests/unit/test_greg_goal_gravity_owed_pull.py'),
  ('founder_facts honours a rotation to a revoked device key', 'greg/goal_gravity.py',
   'if new in devices or new in facts.revoked:',
   'if new in devices:',
@@ -620,6 +639,10 @@ MUTANTS = [
 
 def main():
     bad = 0
+    malformed = [m[0] for m in MUTANTS if len(m) not in (5, 6) or not m[4].startswith('test_')]   # two merged entries, say
+    if malformed:
+        print('MALFORMED', malformed)
+        return 1
     with tempfile.TemporaryDirectory(prefix='greg-residual-mutants-') as temp:
         repo = Path(temp) / 'repo'
         shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns('.git', '__pycache__', '.pytest_cache'))

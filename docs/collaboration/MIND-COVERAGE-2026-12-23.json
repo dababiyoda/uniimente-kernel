@@ -1,0 +1,1783 @@
+{
+ "schema": "mind-coverage-delta/2",
+ "date": "2026-12-23",
+ "prior": "docs/collaboration/MIND-COVERAGE-2026-12-18.json",
+ "trace": "docs/evidence/greg-mind-exercise/2026-12-23/trace.json",
+ "trace_head": "sha256:b022dddb1d7445512d16581d43f7a71673e2a726148b6656fcdd04bae168370c",
+ "signer": "TEST FOUNDER KEY, not Alfonso",
+ "reality": "temporary body in a container; no founder use; VEPMC 0; no VPL claim; not a benchmark",
+ "layers": {
+  "1": {
+   "source_label": "PRIMITIVE / BASAL INTELLIGENCE",
+   "items": [
+    {
+     "id": "L1.deterministic_reflexes",
+     "requirement": "deterministic reflexes",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.state_machine",
+     "requirement": "state-machine intelligence",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.local_sensing",
+     "requirement": "local sensing",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.threshold_control",
+     "requirement": "threshold control",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.homeostatic_controllers",
+     "requirement": "homeostatic controllers",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.anomaly_response",
+     "requirement": "anomaly response",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.associative_microcircuits",
+     "requirement": "associative microcircuits",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L1.simple_adaptive_filters",
+     "requirement": "simple adaptive filters",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.local_error_correction",
+     "requirement": "local error correction",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.rule_based_classification",
+     "requirement": "rule-based classification",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.feedback_control",
+     "requirement": "feedback control",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.bounded_memory",
+     "requirement": "bounded memory",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.hysteresis",
+     "requirement": "hysteresis",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.rate_control",
+     "requirement": "rate control",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.resource_regulation",
+     "requirement": "resource regulation",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.pid",
+     "requirement": "evaluate PID",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.finite_state_control",
+     "requirement": "evaluate finite-state control",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.bayesian_filters",
+     "requirement": "evaluate simple Bayesian filters",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.exponential_smoothing",
+     "requirement": "evaluate exponential smoothing",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.kalman",
+     "requirement": "evaluate Kalman-family estimators",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.bandits",
+     "requirement": "evaluate lightweight bandits",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.associative_networks",
+     "requirement": "evaluate associative networks",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L1.eval.small_local_learners",
+     "requirement": "evaluate small local learners",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    }
+   ],
+   "counts": {
+    "BENCHMARKED": 2,
+    "ADMITTED": 21
+   }
+  },
+  "2": {
+   "source_label": "DISTRIBUTED / COLLECTIVE INTELLIGENCE",
+   "items": [
+    {
+     "id": "L2.hive_quorum",
+     "requirement": "Hive / quorum intelligence (alternatives, evidence accumulation, recruitment, cross-inhibition, threshold)",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L2.ant_stigmergy",
+     "requirement": "Ant / stigmergic intelligence (route search, exploration, workflow routing, path discovery)",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L2.slime_mold",
+     "requirement": "Slime-mold / adaptive-network intelligence",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L2.flock",
+     "requirement": "Flock / local-coordination intelligence",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L2.immune",
+     "requirement": "Immune intelligence (recognition, tolerance, decoupling, quarantine, challenge, incident memory, recoupling)",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L2.ecological",
+     "requirement": "Ecological intelligence (diversity, niches, succession, extinction, rare-niche preservation)",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L2.market",
+     "requirement": "Market / resource-allocation intelligence",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L2.human_collective",
+     "requirement": "Human collective intelligence (typed human sources, no majority vote)",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    }
+   ],
+   "counts": {
+    "ADMITTED": 8
+   }
+  },
+  "3": {
+   "source_label": "SOLVER / MACRO-COGNITIVE INTELLIGENCE",
+   "items": [
+    {
+     "id": "L3.semantic",
+     "requirement": "Semantic intelligence (LLM interpretation, hypotheses, translation, synthesis, ontology, qualitative)",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "needs a language model; none is configured and none was called"
+    },
+    {
+     "id": "L3.fermi",
+     "requirement": "Fermi / reference-class estimation",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.bayesian",
+     "requirement": "Bayesian intelligence (priors, likelihood, posterior, calibration, sequential evidence)",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.causal",
+     "requirement": "Causal intelligence (DAGs, confounding, intervention, counterfactual, identification, discriminating evidence)",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.sim.monte_carlo",
+     "requirement": "Monte Carlo",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.sim.bootstrap",
+     "requirement": "bootstrap",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.sim.scenario",
+     "requirement": "scenario simulation",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.sim.uncertainty_propagation",
+     "requirement": "uncertainty propagation",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.sim.stochastic_processes",
+     "requirement": "stochastic processes",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.sim.rare_event",
+     "requirement": "rare-event estimation",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.con.smt",
+     "requirement": "SMT",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.con.sat",
+     "requirement": "SAT",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.con.cpsat",
+     "requirement": "CP-SAT",
+     "status_2026_12_18": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L3.con.csp",
+     "requirement": "CSP",
+     "status_2026_12_18": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L3.con.integer_programming",
+     "requirement": "integer programming",
+     "status_2026_12_18": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L3.con.mip",
+     "requirement": "mixed-integer optimization",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.con.exact_combinatorial",
+     "requirement": "exact or bounded combinatorial solvers",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.opt.linear",
+     "requirement": "linear optimization",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "result.objective_value",
+      "value_digest": "sha256:d0436c33cdcd6e0201c68a68a0d30e24cf80ca271b0726d4396783592f6471d4"
+     }
+    },
+    {
+     "id": "L3.opt.nonlinear",
+     "requirement": "nonlinear optimization",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.opt.convex",
+     "requirement": "convex optimization",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.opt.integer",
+     "requirement": "integer optimization",
+     "status_2026_12_18": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L3.opt.assignment",
+     "requirement": "assignment",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.opt.matching",
+     "requirement": "matching",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.opt.knapsack",
+     "requirement": "knapsack",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.opt.packing",
+     "requirement": "packing",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.opt.scheduling",
+     "requirement": "scheduling",
+     "status_2026_12_18": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L3.opt.routing",
+     "requirement": "routing",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.opt.resource_allocation",
+     "requirement": "resource allocation",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.shortest_path",
+     "requirement": "shortest path",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.mincut_maxflow",
+     "requirement": "min-cut / max-flow",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.centrality",
+     "requirement": "centrality",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.reachability",
+     "requirement": "reachability",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.matching",
+     "requirement": "matching (graph)",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.community_topology",
+     "requirement": "community / topology analysis",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.control_point",
+     "requirement": "control-point and dependency analysis",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.dag",
+     "requirement": "DAG reasoning",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.critical_path",
+     "requirement": "critical path",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.dp",
+     "requirement": "dynamic programming",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.or.queueing",
+     "requirement": "queueing",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.or.scheduling",
+     "requirement": "scheduling (OR)",
+     "status_2026_12_18": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L3.or.inventory",
+     "requirement": "inventory",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.or.capacity",
+     "requirement": "capacity",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.or.allocation",
+     "requirement": "allocation",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.or.network_optimization",
+     "requirement": "network optimization",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.or.stochastic_optimization",
+     "requirement": "stochastic optimization",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.or.decision_analysis",
+     "requirement": "decision analysis",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.ctl.feedback",
+     "requirement": "feedback control (L3)",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.ctl.mpc",
+     "requirement": "model-predictive control",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.ctl.state_estimation",
+     "requirement": "state estimation",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.ctl.robust",
+     "requirement": "robust control",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.search.bnb",
+     "requirement": "branch and bound",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.search.beam",
+     "requirement": "beam search",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.search.astar",
+     "requirement": "A*",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.search.tree",
+     "requirement": "tree search",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.search.mcts",
+     "requirement": "Monte Carlo tree search",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.search.heuristic",
+     "requirement": "heuristic search",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.search.iterative_deepening",
+     "requirement": "iterative deepening",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.evo.ga",
+     "requirement": "genetic algorithms",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.evo.es",
+     "requirement": "evolutionary strategies",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.evo.program_mutation",
+     "requirement": "program mutation",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.evo.quality_diversity",
+     "requirement": "quality-diversity",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.evo.novelty",
+     "requirement": "novelty search",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.evo.hyperheuristics",
+     "requirement": "hyperheuristics",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.info.entropy",
+     "requirement": "entropy",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.info.mutual_information",
+     "requirement": "mutual information",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.info.information_gain",
+     "requirement": "information gain",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.info.voi",
+     "requirement": "value of information",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.info.mdl",
+     "requirement": "compression / minimum description",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.info.experiment_selection",
+     "requirement": "experiment selection",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.game.strategic",
+     "requirement": "strategic interaction / best responses / equilibrium",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.game.repeated",
+     "requirement": "repeated games",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.game.bargaining",
+     "requirement": "bargaining models",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.game.commitment",
+     "requirement": "credible commitment analysis",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.mechanism_design",
+     "requirement": "mechanism-design intelligence",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.formal.theorem_proving",
+     "requirement": "theorem proving / proof assistants",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.formal.model_checking",
+     "requirement": "model checking",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.formal.temporal_logic",
+     "requirement": "temporal logic",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.formal.type_level",
+     "requirement": "type-level guarantees",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.formal.property_based",
+     "requirement": "property-based testing",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.formal.exhaustive_state",
+     "requirement": "exhaustive state exploration",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.adv.counterexamples",
+     "requirement": "counterexamples / falsification",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.adv.strongest_opposing",
+     "requirement": "strongest opposing case / steelman",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "split-claim",
+      "ledger_seq": 276,
+      "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
+      "path": "operator_analyses.steelmanning",
+      "value_digest": "sha256:aaeba61e0c0d1a9c1f5dbf0e188016fa27aafa6834db5133db98303e6d80bfab"
+     }
+    },
+    {
+     "id": "L3.adv.red_team",
+     "requirement": "red-team / abuse-case / exploit-path search",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "the rule-based verifier ran, but nothing searched for abuse cases or exploit paths; the Foundry half is not reachable from a mission"
+    },
+    {
+     "id": "L3.adv.assumption_attacks",
+     "requirement": "assumption attacks",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "demand-model",
+      "ledger_seq": 300,
+      "ledger_hash": "sha256:ac94c122131e41fa1ccf0878f0a7464030dbe43fbccec7fdb0768aa4424c4952",
+      "path": "selected_receipt.evaluator_result.findings.1",
+      "value_digest": "sha256:fcc7f330e94fe6d5abfbbffeb107b215fbfdd69c0fba4090c19f5e4a441187c9"
+     }
+    },
+    {
+     "id": "L3.cf.decisions_policies",
+     "requirement": "counterfactual decisions / policies / sequences",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.cf.architectures_stress",
+     "requirement": "alternative architectures and stress scenarios",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.fc.time_series",
+     "requirement": "time-series forecasting",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.fc.judgmental",
+     "requirement": "judgmental forecasting",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.fc.reference_class",
+     "requirement": "reference-class forecasts",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "verifier-rate",
+      "ledger_seq": 324,
+      "ledger_hash": "sha256:6183b9de07189d1400aba70b036d5b0bad5f897b3622424ff8d13083a2360e31",
+      "path": "method_or_composition_selected",
+      "value_digest": "sha256:0cadf0f5d4118397cd6cb40b2bcb200c9ab3e93026010be8ff44855c5137d39b"
+     }
+    },
+    {
+     "id": "L3.fc.probabilistic_event",
+     "requirement": "probabilistic event forecasts",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.fc.scenario",
+     "requirement": "scenario forecasts",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.fc.calibration",
+     "requirement": "forecast calibration",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.human_adjudication",
+     "requirement": "Human/expert adjudication: THIS REQUIRES QUALIFIED HUMAN JUDGMENT",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "the question reached the human route, but a test key signed the answer; no person judged"
+    }
+   ],
+   "counts": {
+    "INTEGRATED": 3,
+    "BENCHMARKED": 18,
+    "ADMITTED": 62,
+    "EXERCISED": 10
+   }
+  },
+  "3.mental_models": {
+   "source_label": "Section 6 mental models as executable operators",
+   "items": [
+    {
+     "id": "MM.first_principles",
+     "requirement": "first principles",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "operator_analyses.first_principles",
+      "value_digest": "sha256:489555704382fce692431c4dc1a0a6c7e5c2a11dfe5e7c6fd98dfc55bf952eb1"
+     }
+    },
+    {
+     "id": "MM.inversion",
+     "requirement": "inversion",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "dissent.3",
+      "value_digest": "sha256:bdcc88df286d08afc4795338dc618cb84701b08ee59102e240342178273d0ec4"
+     }
+    },
+    {
+     "id": "MM.reference_class",
+     "requirement": "reference classes",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "verifier-rate",
+      "ledger_seq": 324,
+      "ledger_hash": "sha256:6183b9de07189d1400aba70b036d5b0bad5f897b3622424ff8d13083a2360e31",
+      "path": "method_or_composition_selected",
+      "value_digest": "sha256:0cadf0f5d4118397cd6cb40b2bcb200c9ab3e93026010be8ff44855c5137d39b"
+     }
+    },
+    {
+     "id": "MM.bayesian_updating",
+     "requirement": "Bayesian updating",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "verifier-rate",
+      "ledger_seq": 324,
+      "ledger_hash": "sha256:6183b9de07189d1400aba70b036d5b0bad5f897b3622424ff8d13083a2360e31",
+      "path": "operator_analyses.bayesian_updating",
+      "value_digest": "sha256:1562444d2ebac69660d7eebddd131160d401151c1e69394c66b4bd4fcc665719"
+     }
+    },
+    {
+     "id": "MM.fermi_decomposition",
+     "requirement": "Fermi decomposition",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "paid-runners",
+      "ledger_seq": 288,
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
+      "path": "operator_analyses.fermi_decomposition",
+      "value_digest": "sha256:11da56ff695bb2a3e1b19ed8910e9ad6d492ba9403d24f7aaf1688d92933d51a"
+     }
+    },
+    {
+     "id": "MM.sensitivity_analysis",
+     "requirement": "sensitivity analysis",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "paid-runners",
+      "ledger_seq": 288,
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
+      "path": "sensitivity.inputs",
+      "value_digest": "sha256:50d8225060c8ee05af7833577359e057d7e9c6fdc36579c423365ec8edcee04d"
+     }
+    },
+    {
+     "id": "MM.expected_value",
+     "requirement": "expected value",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "split-claim",
+      "ledger_seq": 276,
+      "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
+      "path": "operator_analyses.expected_value",
+      "value_digest": "sha256:25ba270024babdddb70bb50be66a7d03100b2a486c6bbda00c2b5697e663080c"
+     }
+    },
+    {
+     "id": "MM.value_of_information",
+     "requirement": "value of information",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "pilot-split",
+      "ledger_seq": 336,
+      "ledger_hash": "sha256:4923ea5593a5ab7ccb64c846e55255d08065ad701541b50089a1479d82250813",
+      "path": "method_or_composition_selected",
+      "value_digest": "sha256:89bb58694f6a92d2ddb8d69cd3456f158049a0d2ed2007bb54f0992d560bedd3"
+     }
+    },
+    {
+     "id": "MM.opportunity_cost",
+     "requirement": "opportunity cost",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "split-claim",
+      "ledger_seq": 276,
+      "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
+      "path": "operator_analyses.opportunity_cost",
+      "value_digest": "sha256:61515294165f59fc530acfecea556ef076c171a703028d32842813e495af70c1"
+     }
+    },
+    {
+     "id": "MM.optionality",
+     "requirement": "optionality",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "pilot-split",
+      "ledger_seq": 336,
+      "ledger_hash": "sha256:4923ea5593a5ab7ccb64c846e55255d08065ad701541b50089a1479d82250813",
+      "path": "operator_analyses.optionality",
+      "value_digest": "sha256:04b42ee51b028199966b5b0ac643838d81e8f52aed5dd025e114941c008527e5"
+     }
+    },
+    {
+     "id": "MM.reversibility",
+     "requirement": "reversibility",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "release-check",
+      "ledger_seq": 312,
+      "ledger_hash": "sha256:c3a8befd2d50ff54ce0de11349e35a1c73d5185c759aa4693594e48c76eba59e",
+      "path": "requirements.3",
+      "value_digest": "sha256:b5387c6262963df14badda35b607a5e41cbfd6f0a85d410896e263ea72f68384"
+     }
+    },
+    {
+     "id": "MM.anti_ruin",
+     "requirement": "anti-ruin boundaries",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "paid-runners",
+      "ledger_seq": 288,
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
+      "path": "requirements.3",
+      "value_digest": "sha256:50e6cb66085720617992c6bd90a32971dfce9c4999edab637f62be6e00eb69d9"
+     }
+    },
+    {
+     "id": "MM.premortem",
+     "requirement": "premortem",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "dissent.2",
+      "value_digest": "sha256:931dcaf69fad8b7ea56d71674dd8c906dd10105e0b1b0edc0c5d52ed828c3366"
+     }
+    },
+    {
+     "id": "MM.counterfactuals",
+     "requirement": "counterfactuals",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "split-claim",
+      "ledger_seq": 276,
+      "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
+      "path": "operator_analyses.counterfactuals",
+      "value_digest": "sha256:ffbf4172c7507fff97453dfec395316195c8d620e5afe1929b09ce940cb3d226"
+     }
+    },
+    {
+     "id": "MM.steelmanning",
+     "requirement": "steelmanning",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "split-claim",
+      "ledger_seq": 276,
+      "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
+      "path": "operator_analyses.steelmanning",
+      "value_digest": "sha256:aaeba61e0c0d1a9c1f5dbf0e188016fa27aafa6834db5133db98303e6d80bfab"
+     }
+    },
+    {
+     "id": "MM.falsification",
+     "requirement": "falsification",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "requirements.1",
+      "value_digest": "sha256:2cbc2eb73f91b8c65cb87850752f9143b17b3014e260a2f8bfa8c3b225ced1d0"
+     }
+    },
+    {
+     "id": "MM.constraint_analysis",
+     "requirement": "constraint analysis",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "operator_analyses.constraint_analysis",
+      "value_digest": "sha256:c88a4083bf278cc9a9052913603bb1f3d32b5bf892e56123e78d778620b14240"
+     }
+    },
+    {
+     "id": "MM.bottleneck",
+     "requirement": "bottleneck analysis",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "import-cut",
+      "ledger_seq": 252,
+      "ledger_hash": "sha256:4ed92af5e7484b6dd1bf5c8d5d14a6198f90d9a7b672ee9b1051faa8e1b8fa25",
+      "path": "method_or_composition_selected",
+      "value_digest": "sha256:caba674992a0a2a646c06c6e8afb866f9ebdc58ef689524eed0c1e657ed2ef35"
+     }
+    },
+    {
+     "id": "MM.systems_thinking",
+     "requirement": "systems thinking",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "duration-control",
+      "ledger_seq": 372,
+      "ledger_hash": "sha256:0e3a096a8d1222b618f7b769ef1d61fc555563e2b659b88e00ae282117d004a4",
+      "path": "operator_analyses.systems_thinking",
+      "value_digest": "sha256:3e1215f6b5b753d35490ad204533675fc31df1a1ef7a465b1f3f27ca1baffa92"
+     }
+    },
+    {
+     "id": "MM.second_order_effects",
+     "requirement": "second-order effects",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "requirements.2",
+      "value_digest": "sha256:012bc76fc88a27e68b4e9b4ba80ff34580cd0d23cc350012ac433a9221e32fc9"
+     }
+    },
+    {
+     "id": "MM.feedback_loops",
+     "requirement": "feedback loops",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "duration-control",
+      "ledger_seq": 372,
+      "ledger_hash": "sha256:0e3a096a8d1222b618f7b769ef1d61fc555563e2b659b88e00ae282117d004a4",
+      "path": "method_or_composition_selected",
+      "value_digest": "sha256:742112d08cae10e20f8e9e2764ec0ad99db8f998aa3b9ae6a5e95442dbd91e30"
+     }
+    },
+    {
+     "id": "MM.game_theory",
+     "requirement": "game theory",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "gate-inspection",
+      "ledger_seq": 348,
+      "ledger_hash": "sha256:1e3b8c71387b28fd8a53403d1389c4bc40a6e5366d071b7b90dada75e2d4a407",
+      "path": "method_or_composition_selected",
+      "value_digest": "sha256:72ec5c668620c1931628369dc66b1dfebb3ef53ec9aa4be58ef39d18adc13e53"
+     }
+    },
+    {
+     "id": "MM.mechanism_design",
+     "requirement": "mechanism design",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "slot-allocation",
+      "ledger_seq": 360,
+      "ledger_hash": "sha256:6333b9c7d864dd514661226573afaa678a70cedc78ef4387deba352be7c79d5e",
+      "path": "method_or_composition_selected",
+      "value_digest": "sha256:782801155135583b5f213bc128827a4549183d0ed9c3da1f562030d6e10e5e4c"
+     }
+    },
+    {
+     "id": "MM.control_point_analysis",
+     "requirement": "control-point analysis",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "import-cut",
+      "ledger_seq": 252,
+      "ledger_hash": "sha256:4ed92af5e7484b6dd1bf5c8d5d14a6198f90d9a7b672ee9b1051faa8e1b8fa25",
+      "path": "operator_analyses.control_point_analysis",
+      "value_digest": "sha256:a7c3f435ec71fede5840a510d2435d567d21fcaca5944224723cc10afef7b3e2"
+     }
+    },
+    {
+     "id": "MM.dependency_analysis",
+     "requirement": "dependency analysis",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "import-cut",
+      "ledger_seq": 252,
+      "ledger_hash": "sha256:4ed92af5e7484b6dd1bf5c8d5d14a6198f90d9a7b672ee9b1051faa8e1b8fa25",
+      "path": "operator_analyses.dependency_analysis",
+      "value_digest": "sha256:f1c5b913227d2c831882119994a30604e55bce541b3ebbc7ba06184ec8a762f8"
+     }
+    },
+    {
+     "id": "MM.backcasting",
+     "requirement": "backcasting",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "pilot-split",
+      "ledger_seq": 336,
+      "ledger_hash": "sha256:4923ea5593a5ab7ccb64c846e55255d08065ad701541b50089a1479d82250813",
+      "path": "operator_analyses.backcasting",
+      "value_digest": "sha256:0f720ed2f7f4158bea29872a3725169ee2afb57ae8aa2a64ec36c90a3cf8a0e5"
+     }
+    },
+    {
+     "id": "MM.weakest_link_reasoning",
+     "requirement": "weakest-link reasoning",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "verifier-rate",
+      "ledger_seq": 324,
+      "ledger_hash": "sha256:6183b9de07189d1400aba70b036d5b0bad5f897b3622424ff8d13083a2360e31",
+      "path": "operator_analyses.weakest_link_reasoning",
+      "value_digest": "sha256:d4bb832862e9547c48a68c0e66c32b32efdb6b7be10451269106d01e02e2e362"
+     }
+    },
+    {
+     "id": "MM.marginal_analysis",
+     "requirement": "marginal analysis",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "operator_analyses.marginal_analysis",
+      "value_digest": "sha256:92967ee9e4b074a10f2212b72e290e9e900d1a98a3b6e187cd12821d7234ed97"
+     }
+    },
+    {
+     "id": "MM.pareto_analysis",
+     "requirement": "Pareto analysis",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "requirements.3",
+      "value_digest": "sha256:758c5e94be5f2963c42eb74ccbdb9ecb4dd35999e6a50ccc4b24552d348e8813"
+     }
+    },
+    {
+     "id": "MM.power_law_reasoning",
+     "requirement": "power-law reasoning",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "operator_analyses.power_law_reasoning",
+      "value_digest": "sha256:84c3cd4293ea56efd88e04f01820bf5ccb50ac4b086a7638d7fce884a10fa9f1"
+     }
+    },
+    {
+     "id": "MM.portfolio_concentration",
+     "requirement": "portfolio/concentration reasoning",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "operator_analyses.portfolio_concentration",
+      "value_digest": "sha256:d13fa9e870ccd383557aed4e68a8edfc55660a1c05994e41c664bd59a4586c99"
+     }
+    },
+    {
+     "id": "MM.asymmetry_analysis",
+     "requirement": "asymmetry analysis",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "paid-runners",
+      "ledger_seq": 288,
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
+      "path": "operator_analyses.asymmetry_analysis",
+      "value_digest": "sha256:6db980506dac73958a9ad293a3351e61cd9e4a1f84f75681bd52146dead3b74e"
+     }
+    },
+    {
+     "id": "MM.regenerative_impact_analysis",
+     "requirement": "regenerative-impact analysis",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "slot-allocation",
+      "ledger_seq": 360,
+      "ledger_hash": "sha256:6333b9c7d864dd514661226573afaa678a70cedc78ef4387deba352be7c79d5e",
+      "path": "operator_analyses.regenerative_impact_analysis",
+      "value_digest": "sha256:a738d252b47fbfc55384d9f0bb33b1cefe5f462663511b42f3c9f4da4e78a619"
+     }
+    }
+   ],
+   "counts": {
+    "EXERCISED": 33
+   }
+  },
+  "4": {
+   "source_label": "DEVELOPMENTAL / MORPHOGENETIC INTELLIGENCE",
+   "items": [
+    {
+     "id": "L4.local_competent_units",
+     "requirement": "local competent units",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.bounded_membranes",
+     "requirement": "bounded membranes",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.local_signaling",
+     "requirement": "local signaling",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.shared_target_states",
+     "requirement": "shared target states",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.error_gradients",
+     "requirement": "error gradients",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.distributed_repair",
+     "requirement": "distributed repair",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.differentiation",
+     "requirement": "differentiation",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.organ_formation",
+     "requirement": "tissue/organ formation",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "Genesis formed one function, not an organ; the item stays a precursor"
+    },
+    {
+     "id": "L4.topology_change",
+     "requirement": "topology change",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.alternative_path_recovery",
+     "requirement": "alternative-path recovery",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.constraint_release",
+     "requirement": "constraint-release experimentation",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.evolutionary_recombination",
+     "requirement": "evolutionary recombination",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.capability_formation",
+     "requirement": "capability formation",
+     "status_2026_12_18": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L4.developmental_lineage",
+     "requirement": "developmental lineage",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L4.unscripted_structural_search",
+     "requirement": "unscripted but bounded structural search",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.now.target_fields",
+     "requirement": "computational target fields",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.now.cellular_automata",
+     "requirement": "cellular automata",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.now.graph_diffusion",
+     "requirement": "graph diffusion",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L4.now.evolutionary_topology_search",
+     "requirement": "evolutionary topology search",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.now.simulated_repair",
+     "requirement": "simulated repair",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.now.alternative_structural_pathways",
+     "requirement": "alternative structural pathways",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    }
+   ],
+   "counts": {
+    "INTEGRATED": 1,
+    "BENCHMARKED": 2,
+    "ADMITTED": 17,
+    "EXERCISED": 1
+   }
+  },
+  "5": {
+   "source_label": "META-INTELLIGENCE / INSTITUTIONAL COLLECTIVE COGNITION",
+   "items": [
+    {
+     "id": "L5.loop.observe_to_geometry",
+     "requirement": "observe discrepancy -> characterize geometry -> decompose epistemic requirements -> uncertainty -> consequence class",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "paid-runners",
+      "ledger_seq": 288,
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
+      "path": "geometry",
+      "value_digest": "sha256:3dcffb1b8390f526fc0a3f9ffac0c00b031b28cbe32f9ba507bfd9db7cb0755f"
+     }
+    },
+    {
+     "id": "L5.loop.recruit_compose",
+     "requirement": "recruit candidates -> compose complementary intelligences",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.loop.independent_first_pass",
+     "requirement": "preserve independent first-pass outputs",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "two-views",
+      "ledger_seq": 203,
+      "ledger_hash": "sha256:7630b580c6eabb94857d2683d56803724adbb4fd65c393959a9c8b67c9759396",
+      "path": "metaconsensus.questions",
+      "value_digest": "sha256:f3836c42ea11548b79dc6febce707696e13db147b45002b60c2977b02bfe3fa3"
+     }
+    },
+    {
+     "id": "L5.loop.inhibit_weak_routes",
+     "requirement": "inhibit weak routes",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "gate-inspection",
+      "ledger_seq": 348,
+      "ledger_hash": "sha256:1e3b8c71387b28fd8a53403d1389c4bc40a6e5366d071b7b90dada75e2d4a407",
+      "path": "methods_rejected.0",
+      "value_digest": "sha256:a7ad0611cf4c350a7e854b23f1e0a887ba388e2d3ea8282c30703d2170188847"
+     }
+    },
+    {
+     "id": "L5.loop.dissent",
+     "requirement": "preserve dissent",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "two-views",
+      "ledger_seq": 203,
+      "ledger_hash": "sha256:7630b580c6eabb94857d2683d56803724adbb4fd65c393959a9c8b67c9759396",
+      "path": "metaconsensus.dissent",
+      "value_digest": "sha256:057bb9c91fca163d3ebb11f9d450f251f1595a63b021a71c83cf6fd5165437cc"
+     }
+    },
+    {
+     "id": "L5.loop.evaluators_typed_evidence",
+     "requirement": "select evaluators -> produce typed evidence",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.loop.compare_alternatives",
+     "requirement": "compare alternatives",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "gate-inspection",
+      "ledger_seq": 348,
+      "ledger_hash": "sha256:1e3b8c71387b28fd8a53403d1389c4bc40a6e5366d071b7b90dada75e2d4a407",
+      "path": "methods_considered",
+      "value_digest": "sha256:8c63470d31e588a679e9e9ada83ba1f51ffda70ae32f25363997f1f79fd0da4f"
+     }
+    },
+    {
+     "id": "L5.loop.authority_gate",
+     "requirement": "request authority where required -> act through existing Gate",
+     "status_2026_12_18": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L5.loop.observe_outcome_credit",
+     "requirement": "observe real outcome -> attribute credit and error -> update competence",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "methods were credited from an independent re-derivation; no real-world outcome was observed"
+    },
+    {
+     "id": "L5.loop.residual_gap_genesis",
+     "requirement": "detect residual gap -> build/acquire -> test independently -> add to repertoire",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "area-to-job",
+      "ledger_seq": 384,
+      "ledger_hash": "sha256:b59111cfe2ad5e9c1e6d2002ecc3f6f59d6898cf798a799203982071c7f80299",
+      "path": "method_or_composition_selected",
+      "value_digest": "sha256:8aa37a4ddea96a0ed965b82f7f21ddb226e36958d232fd33e7774536fd0b3edc"
+     }
+    },
+    {
+     "id": "L5.problem_geometry",
+     "requirement": "machine-readable ProblemGeometry (section 9)",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "geometry",
+      "value_digest": "sha256:6455cfdb5a9c2cd3f3f1eb701e6f8c61d0ec897f40ddc91dd5aa6e226a4fc9be"
+     }
+    },
+    {
+     "id": "L5.epistemic_vs_authority",
+     "requirement": "epistemic routing separate from authority routing (section 10)",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "paid-runners",
+      "ledger_seq": 288,
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
+      "path": "authority_state",
+      "value_digest": "sha256:cb96dc5fc234f7fd6995f3ca1d1e4405c40b05881b0018a3a5d13ce0586c84ab"
+     }
+    },
+    {
+     "id": "L5.high_risk_rule",
+     "requirement": "high consequence raises requirements; never routes to SMT (section 11)",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "paid-runners",
+      "ledger_seq": 288,
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
+      "path": "requirements.1",
+      "value_digest": "sha256:9020ba8aaea42cb612103d31635a0fe987df555f5a1d694e8615d828e272f135"
+     }
+    },
+    {
+     "id": "L5.cognitive_receipts",
+     "requirement": "cognitive receipts with the 29 section-12 fields",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "receipt_id",
+      "value_digest": "sha256:ca28528e17b940c57e5b7f928649e63f268d6e951b07b8851b83891a7e49d232"
+     }
+    },
+    {
+     "id": "L5.p6_composition_gate",
+     "requirement": "Step A: P6 composition lift with a natural family",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.p4_retest",
+     "requirement": "Step B: one decisive P4 retest",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.p8_protected_evolution",
+     "requirement": "Step C: P8 protected evolutionary cognition",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.genome_library",
+     "requirement": "Section 14: executable IntelligenceGenome library",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L5.admission_rule",
+     "requirement": "Section 15: admission rule with seven outcomes",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.vpl",
+     "requirement": "Section 16: Verified Polyintelligence Lift and its tracked metrics",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.leverage_compiler",
+     "requirement": "Section 17: lawful asymmetric advantage compiler (generation, not only ranking)",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "`foundry.lawful_leverage` has no mission capability: only read-only CLI commands and tests call it"
+    },
+    {
+     "id": "L5.asymmetric_objective",
+     "requirement": "Section 18: eligibility gates before a vector objective",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "`foundry.lawful_leverage` has no mission capability: only read-only CLI commands and tests call it"
+    },
+    {
+     "id": "L5.goal_gravity",
+     "requirement": "Section 19: Goal Gravity / Infinite Goal Chase",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "missions were ordered and a deficit asked for its attach, but the goal loop itself (`greg.gravity.step`) runs only from the read-only CLI and no persistent goal was signed"
+    },
+    {
+     "id": "L5.asymmetry_production_line",
+     "requirement": "Section 20: every closed cycle leaves a durable asset",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "`foundry.lawful_leverage` has no mission capability: only read-only CLI commands and tests call it"
+    },
+    {
+     "id": "L5.antifragility",
+     "requirement": "Section 21: resilience and evidence-gated antifragility",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "routing credits a failure only after measured learning from it; nothing failed in the run"
+    },
+    {
+     "id": "L5.immune",
+     "requirement": "Section 22: truthful immune system (drift, scope, privilege pressure, quarantine, recoupling, decoupling)",
+     "status_2026_12_18": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L5.community",
+     "requirement": "Section 23: community intelligence through typed evidence",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "served by a Mission Control projection; no community evidence entered a mission"
+    },
+    {
+     "id": "L5.new_intelligence",
+     "requirement": "Section 24: generate new intelligence when necessary",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "Genesis acquired an installed algorithm; it generated no new intelligence"
+    },
+    {
+     "id": "L5.buildability",
+     "requirement": "Section 25: BUILDABLE_NOW / EXPERIMENTAL_NOW / FRONTIER_RESEARCH / SCIENCE_FICTION_DESCENDANT",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "area-to-job/deficit",
+      "ledger_seq": 165,
+      "ledger_hash": "sha256:157c5a42205ede13aa34826dc5ff4f2eefd601c8c76f41ed33e7871e29575b6d",
+      "path": "capability_deficit.buildability",
+      "value_digest": "sha256:0704c4c4ea21ede69c356de1d5f83e6c860b1906619412f3a39b447b9ee4fd8b"
+     }
+    },
+    {
+     "id": "L5.metrics_distinct",
+     "requirement": "Section 27: VPL and VEPMC kept distinct",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "served by a Mission Control projection, not by a mission"
+    },
+    {
+     "id": "L5.reality_ledger",
+     "requirement": "Section 31.17 reality ledger",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "EXERCISED",
+     "exercised_by": {
+      "step": "shard-suite",
+      "ledger_seq": 264,
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "reality_ledger",
+      "value_digest": "sha256:2aeb1b39098a5ce07e4e35db353a67ce3693e7500411a815f864781f9e5214d9"
+     }
+    },
+    {
+     "id": "L5.interp.meniscus",
+     "requirement": "Section 2: meniscus as the verified-envelope frontier with margins",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "`foundry.lawful_leverage` has no mission capability: only read-only CLI commands and tests call it"
+    },
+    {
+     "id": "L5.interp.shield",
+     "requirement": "Section 2: impermeable shield as layered prevention/recovery",
+     "status_2026_12_18": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.interp.deterrence",
+     "requirement": "Section 2: lawful deterrence only",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "a CI question has no misconduct to deter; a staged case would not be a real use"
+    },
+    {
+     "id": "L5.interp.victim_protection",
+     "requirement": "Section 2: victim protection first-class",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "a CI question has no affected person; a staged case would not be a real use"
+    },
+    {
+     "id": "L5.interp.collateral_vector",
+     "requirement": "Section 2: collateral harm as a vector, hard constraints first",
+     "status_2026_12_18": "INTEGRATED",
+     "status": "INTEGRATED",
+     "not_exercised_because": "no request declared harm to anyone, so the vector was empty on every receipt"
+    }
+   ],
+   "counts": {
+    "INTEGRATED": 13,
+    "BENCHMARKED": 8,
+    "ADMITTED": 2,
+    "EXERCISED": 13
+   }
+  }
+ },
+ "exercised": [
+  "L3.opt.linear",
+  "L3.adv.strongest_opposing",
+  "L3.adv.assumption_attacks",
+  "L3.fc.reference_class",
+  "MM.first_principles",
+  "MM.inversion",
+  "MM.reference_class",
+  "MM.bayesian_updating",
+  "MM.fermi_decomposition",
+  "MM.sensitivity_analysis",
+  "MM.expected_value",
+  "MM.value_of_information",
+  "MM.opportunity_cost",
+  "MM.optionality",
+  "MM.reversibility",
+  "MM.anti_ruin",
+  "MM.premortem",
+  "MM.counterfactuals",
+  "MM.steelmanning",
+  "MM.falsification",
+  "MM.constraint_analysis",
+  "MM.bottleneck",
+  "MM.systems_thinking",
+  "MM.second_order_effects",
+  "MM.feedback_loops",
+  "MM.game_theory",
+  "MM.mechanism_design",
+  "MM.control_point_analysis",
+  "MM.dependency_analysis",
+  "MM.backcasting",
+  "MM.weakest_link_reasoning",
+  "MM.marginal_analysis",
+  "MM.pareto_analysis",
+  "MM.power_law_reasoning",
+  "MM.portfolio_concentration",
+  "MM.asymmetry_analysis",
+  "MM.regenerative_impact_analysis",
+  "L5.loop.observe_to_geometry",
+  "L5.loop.independent_first_pass",
+  "L5.loop.inhibit_weak_routes",
+  "L5.loop.dissent",
+  "L5.loop.compare_alternatives",
+  "L5.loop.residual_gap_genesis",
+  "L5.problem_geometry",
+  "L5.epistemic_vs_authority",
+  "L5.high_risk_rule",
+  "L5.cognitive_receipts",
+  "L5.buildability",
+  "L5.reality_ledger"
+ ],
+ "still_integrated": [
+  "L3.semantic",
+  "L3.adv.red_team",
+  "L3.human_adjudication",
+  "L4.organ_formation",
+  "L5.loop.observe_outcome_credit",
+  "L5.leverage_compiler",
+  "L5.asymmetric_objective",
+  "L5.goal_gravity",
+  "L5.asymmetry_production_line",
+  "L5.antifragility",
+  "L5.community",
+  "L5.new_intelligence",
+  "L5.metrics_distinct",
+  "L5.interp.meniscus",
+  "L5.interp.deterrence",
+  "L5.interp.victim_protection",
+  "L5.interp.collateral_vector"
+ ]
+}

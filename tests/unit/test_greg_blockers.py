@@ -460,6 +460,147 @@ def test_the_block_lifts_once_every_sensor_is_read_only(tmp_path):
         assert (body.engine.book.missions[mid].blocker or {}).get("type") != "no_strategy"
 
 
+# The next five tests are from claude/mu-e-w4-20261223 (session_01PEaK7HUWUCp5NGKJBrdK8p), which found that holding the
+# blocker had stopped the mission's readable checks, hidden a changed cause and hidden a missing capability.
+
+def history(home, mid):
+    with observe(home, actor="spiffe://uniimente.internal/greg/test-reader") as journal:
+        return [(e.type.split(".", 1)[1], (e.payload.get("blocker") or e.payload.get("resolved")).get("why"))
+                for e in journal.replay("mission.") if e.type in ("greg.mission.blocked", "greg.mission.unblocked")
+                and e.payload["mission_id"] == mid]
+
+
+def two_implementations(tmp_path, monkeypatch, consequence_class):
+    """A function-bound sensor whose first attached implementation writes; ``test.other`` also implements it."""
+    import dataclasses
+
+    from greg.capabilities import BUILTINS
+    manifest, _adapter = BUILTINS["fs.list"]
+    other = dataclasses.replace(manifest, capability_id="test.other", function=BUILTINS["fs.write"][0].function,
+                                consequence_class=consequence_class,
+                                retry_safe=False)
+    monkeypatch.setitem(BUILTINS, "test.other", (other, _adapter))
+    home, key, body_id, data = make_body(tmp_path)
+    (data / "d").mkdir()
+    check = {"check_id": "listed", "description": "d", "predicate": {"op": "exists", "field": "entries"},
+             "sensor": {"function": other.function, "params": {"path": str(data / "d")}, "target": "fs:d"}}
+    clock = Clock()
+    drop(home, signed(key, body_id, "MISSION", mission("m:two", checks=[check], strategies=[],
+                                                          capabilities=["fs.write", "test.other"])))
+    ticks(home, clock, 1)
+    return home, key, body_id, clock, "m:two"
+
+
+def test_a_no_strategy_blocker_that_holds_is_reevaluated_every_tick_without_a_block_unblock_pair(tmp_path):
+    """Re-evaluation does not stop: a readable check before the unreadable one is still observed at every tick. The
+    ledger holds the one block, not a pair per tick, and the record keeps its first recording time."""
+    home, key, body_id, data = make_body(tmp_path)
+    (data / "n.txt").write_text("ready")
+    write = {"check_id": "z", "description": "d", "predicate": {"op": "exists", "field": "path"},
+             "sensor": {"capability": "fs.write", "params": {"relative_path": "s.txt", "content": "x"},
+                        "target": "workspace:s.txt"}}
+    drop(home, signed(key, body_id, "MISSION", mission(
+        "m:stuck", checks=[note_check("a", data / "n.txt", "ready"), write], strategies=[],
+        capabilities=["fs.read", "fs.write"])))
+    clock = Clock()
+
+    def observed():
+        with observe(home, actor="spiffe://uniimente.internal/greg/test-reader") as journal:
+            return [e.payload["check_id"] for e in journal.replay("mission.observed")]
+    ticks(home, clock, 1)
+    [first] = records(home)
+    assert observed() == ["a"]
+    with Body(home, clock=clock) as body:
+        for _ in range(4):
+            [result] = body.tick()["missions"]
+            assert result["state"] == "BLOCKED" and result["blocker"]["type"] == "no_strategy"
+            clock.advance(60)
+    assert observed() == ["a"] * 5
+    assert history(home, "m:stuck") == [("mission.blocked", "sensor fs.write is not read-only")]
+    assert records(home) == [first]
+
+
+def test_a_no_strategy_blocker_clears_once_reevaluation_finds_a_readable_sensor(tmp_path, monkeypatch):
+    home, key, body_id, clock, mid = two_implementations(tmp_path, monkeypatch, "read_only")
+    assert [r["why"] for r in records(home)] == ["sensor fs.write is not read-only"]
+    drop(home, signed(key, body_id, "CAPABILITY_DETACH", {"capability_id": "fs.write"}))
+    with Body(home, clock=clock) as body:
+        body.ingest_inbox()
+        assert body.engine.book.missions[mid].blocker["type"] == "no_strategy"       # held in the fold until the tick
+    assert records(home) == []                                                       # and the next tick lifts it
+    ticks(home, clock, 2)
+    assert records(home) == []
+    assert [kind for kind, _why in history(home, mid)] == ["mission.blocked", "mission.unblocked"]
+    with observe(home, actor="spiffe://uniimente.internal/greg/test-reader") as journal:
+        assert [e.payload["passed"] for e in journal.replay("mission.observed")][:1] == [True]
+
+
+@pytest.mark.parametrize("detached", ["fs.write", "fs.list"])
+def test_a_no_strategy_blocker_gives_way_to_the_missing_capability_observed_first(tmp_path, detached):
+    """The unreadable sensor itself gone, or the sensor of an earlier check gone while the unreadable one stays: the
+    next observation reports the missing capability first, so the no_strategy blocker is lifted, on the record."""
+    home, key, body_id, data = make_body(tmp_path)
+    (data / "d").mkdir()
+    checks = [{"check_id": "a", "description": "d", "predicate": {"op": "exists", "field": "entries"},
+               "sensor": {"capability": "fs.list", "params": {"path": str(data / "d")}, "target": "fs:d"}},
+              {"check_id": "z", "description": "d", "predicate": {"op": "exists", "field": "path"},
+               "sensor": {"capability": "fs.write", "params": {"relative_path": "s.txt", "content": "x"},
+                          "target": "workspace:s.txt"}}]
+    drop(home, signed(key, body_id, "MISSION", mission("m:gone", checks=checks, strategies=[],
+                                                          capabilities=["fs.list", "fs.write"])))
+    clock = Clock()
+    ticks(home, clock, 1)
+    assert [r["kind"] for r in records(home)] == ["no_strategy"]
+    drop(home, signed(key, body_id, "CAPABILITY_DETACH", {"capability_id": detached}))
+    ticks(home, clock, 2)
+    [record] = records(home)
+    complete(record)
+    assert record["kind"] == "capability"
+    assert [kind for kind, _why in history(home, "m:gone")] == ["mission.blocked", "mission.unblocked",
+                                                                "mission.blocked"]
+
+
+def test_another_unreadable_sensor_is_a_new_blocker_and_returning_to_the_first_is_too(tmp_path, monkeypatch):
+    """The cause is compared, not only its type: were one no_strategy blocker written over another without an
+    unblock, returning to the first would be deduplicated on the journal and the record would name the wrong
+    sensor."""
+    home, key, body_id, clock, mid = two_implementations(tmp_path, monkeypatch, "internal_write")
+    seen = [r["why"] for r in records(home)]
+    for command in ("CAPABILITY_DETACH", "CAPABILITY_ATTACH"):
+        drop(home, signed(key, body_id, command, {"capability_id": "fs.write"}))
+        ticks(home, clock, 3)
+        [record] = records(home)
+        seen.append(record["why"])
+    a, b = "sensor fs.write is not read-only", "sensor test.other is not read-only"
+    assert seen == [a, b, a]
+    assert history(home, mid) == [("mission.blocked", a), ("mission.unblocked", a), ("mission.blocked", b),
+                                  ("mission.unblocked", b), ("mission.blocked", a)]
+
+
+def test_a_ledger_holding_the_old_pair_per_tick_folds_as_it_did_and_gains_no_more_pairs(tmp_path):
+    """An older body recorded an unblock and a new block at every tick. Its ledger is read as before (the fold is
+    not changed), its last block is the one listed, and further ticks add nothing to it."""
+    from greg.missions import MissionBook
+    home, key, body_id, clock, mid = unobservable_sensor(tmp_path)
+    with Body(home, clock=clock) as body:
+        for _ in range(3):                                             # what the old tick recorded, by the same writers
+            m = body.engine.book.missions[mid]
+            blocker = m.blocker
+            body.engine._unblock(m, "re-evaluate strategies at cadence")
+            body.engine._block(m, blocker)
+            body.engine.book.rebuild()
+    old = history(home, mid)
+    assert [kind for kind, _why in old] == ["mission.blocked"] + ["mission.unblocked", "mission.blocked"] * 3
+    with observe(home, actor="spiffe://uniimente.internal/greg/test-reader") as journal:
+        assert MissionBook(journal).missions[mid].blocker == {"type": "no_strategy",
+                                                              "why": "sensor fs.write is not read-only"}
+        last = [e for e in journal.replay("mission.blocked") if e.payload["mission_id"] == mid][-1]
+    ticks(home, clock, 3)
+    assert history(home, mid) == old
+    [record] = records(home)
+    assert record["source_event"] == last.event_id and record["since"] == last.occurred_at
+
+
 def test_a_revised_mission_clears_the_block(tmp_path):
     """The next move the record names: a signed revision with a read-only sensor supersedes the stuck mission."""
     home, key, body_id, clock, mid = unobservable_sensor(tmp_path)

@@ -239,7 +239,7 @@ reviewers' probes in this worktree. Each fix has a regression test that fails on
 
 - **Update, 2026-12-23: the next limitation is closed; its text is kept as written.** The engine never looked at the
   blocker's cause, so an unobservable mission recorded a block and an unblock at every tick (21 and 20 rows in 21
-  ticks, measured on `4227a8ac`). `MissionEngine._unobservable` now re-checks the cause: the block stays one retained
+  ticks, measured on `4227a8ac`). `MissionEngine._reevaluate_no_strategy` now re-checks the cause: the block stays one retained
   fact, is listed, and lifts once every check's sensor is read-only.
 - **An unpaused no_strategy blocker is never listed.** The engine's rule treats it as resolved at every tick. The
   next tick lifts it and re-observes, and blocks again while the sensor is still not read-only. The scope requires
@@ -284,3 +284,8 @@ morning report and Mission Control. This covers every blocker type except an unp
 `no_strategy`. Under a pause or hold, a record says so first and names what lifts it. A surface that cannot
 compute the records says why instead of crashing or showing none. Before this change, an outage back-off showed
 only as `lifted_by: "outage"` and named no authority.
+
+**Correction, later on 2026-12-23.** The first version held the block by not observing at all. That stopped the
+mission's readable checks, kept naming the old sensor after the cause changed, and hid a missing capability. Another
+session found this by running its tests on that code (#96, comment 8000525334). The blocker is now kept while the
+mission observes, by that session's method; its five tests are in `tests/unit/test_greg_blockers.py`.

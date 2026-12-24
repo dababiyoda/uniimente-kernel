@@ -151,9 +151,8 @@ def test_a_binary_is_held_only_on_a_known_uncleared_license():
     assert licensing.attach_check(Manifest(licensing.STRONG_COPYLEFT))[0] is True
 
 
-def test_on_a_body_without_dpkg_the_card_says_the_license_was_not_readable(monkeypatch):
-    import shutil
-    monkeypatch.setattr(shutil, "which", lambda name: None)
+def test_on_a_body_without_dpkg_the_card_says_the_license_was_not_readable(monkeypatch, tmp_path):
+    monkeypatch.setattr(licensing.owning_package, "__defaults__", (tmp_path / "info", tmp_path / "diversions"))
     assert licensing.system_binary("/usr/bin/pdftotext") is None
     assert "not readable" in genesis_mod._binary_license("/usr/bin/pdftotext")["license"]
 

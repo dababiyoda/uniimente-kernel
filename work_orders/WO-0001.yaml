@@ -15,6 +15,7 @@ owned_paths:
 - .github/workflows/repository-review.yml
 - .github/workflows/tier1-fast-pr.yml
 - .github/workflows/tier2-merge-gate.yml
+- .github/workflows/pr-base-gate.yml
 - .github/workflows/user-supervisor.yml
 - .github/workflows/factory-retro.yml
 - work_orders/WO-0001.yaml

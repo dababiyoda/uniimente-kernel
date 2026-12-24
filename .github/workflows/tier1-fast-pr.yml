@@ -3,7 +3,8 @@ name: Tier 1 · Fast PR Gate (<5 min)
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  workflow_dispatch:
+  # No workflow_dispatch: without a PR there is no diff to judge, yet the run would be green
+  # under the same job name on the same commit.
 
 permissions:
   contents: read
@@ -29,7 +30,7 @@ jobs:
       - name: Work Order schema, S2 file-lock collisions and PR diff coverage
         env:
           BASE_REF: ${{ github.base_ref }}
-          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.event.pull_request.head.label }}
           REPO_NAME: ${{ github.repository }}
         run: |
           python scripts/ci/check_work_order_locks.py --verify-all
@@ -40,7 +41,7 @@ jobs:
       - name: Station independence gate (S2 != S3 != S4) and PR diff coverage (>= S2)
         env:
           BASE_REF: ${{ github.base_ref }}
-          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.event.pull_request.head.label }}
           REPO_NAME: ${{ github.repository }}
         run: |
           python scripts/ci/check_station_gate.py --verify-all

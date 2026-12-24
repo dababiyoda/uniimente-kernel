@@ -61,7 +61,8 @@ After each grade the command says what your grades show, always with the counts.
 
 **To accept a proposal**, add `--form NAME` (the command prints it) to your next run. That puts the name inside the
 mission that gets signed. **To refuse**, do nothing. After a change the old layout is tested against the new one, and the
-command suggests going back if the new one is rejected more often. `--form` with the old name also goes back at any time.
+command suggests going back if the new one is rejected more often. That easier rule undoes a new layout once; a layout you
+already left must pass the full test again. `--form` with the old name also goes back at any time.
 `--form` works only on a signal that has no brief yet. If there was none, the command says that nothing changed.
 
 ## What it will not do

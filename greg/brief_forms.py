@@ -115,8 +115,9 @@ def choose_challenger(rows: list[dict]) -> str | None:
 def judge(rows: list[dict], *, reverting: bool = False) -> tuple[bool, dict]:
     """May this challenger be proposed? Later signals only.
 
-    Going back to the form that was replaced is the safe direction, so it needs only fewer rejects. A new form also
-    needs a record that a coin would give at most one time in twenty."""
+    Undoing the adoption of a new form is the safe direction, so it needs only fewer rejects. Any other change,
+    including to a form that was already abandoned, also needs a record that a coin would give at most one time in
+    twenty."""
     if any(row["phase"] != "later" for row in rows):
         raise ValueError("only later (held-out) signals may score a challenger")
     c = counts(rows)
@@ -133,6 +134,8 @@ def learn(rows: list[dict], current: str) -> dict:
     while split and rows[split - 1]["current"] == current:
         split -= 1
     here, previous = rows[split:], rows[split - 1]["current"] if split else None
+    # Only the adoption of a form never used before can be undone. After going back, the abandoned form is no undo.
+    undo = previous if all(r["current"] != current for r in rows[:split]) else None
     fit = [r for r in here if r["phase"] == "fit"]
     later = [r for r in here if r["phase"] == "later"]
     state = {"current": current, "graded_signals": sum(bool(r["grades"]) for r in rows), "fit": counts(fit),
@@ -151,12 +154,12 @@ def learn(rows: list[dict], current: str) -> dict:
     if challenger is None:
         return {**state, "says": "Null result: no other form did better than the current one on the first signals. "
                                  "Nothing is proposed."}
-    good, tally = judge(later, reverting=challenger == previous)
+    good, tally = judge(later, reverting=challenger == undo)
     state.update(challenger=challenger, later=tally)
     if good:
-        state["proposal"] = {"form": challenger, "instead_of": current, "going_back": challenger == previous,
+        state["proposal"] = {"form": challenger, "instead_of": current, "going_back": challenger == undo,
                              "counts": tally, "items": [i for r in later if _paired(r) for i in r["items"]]}
-        if challenger == previous:
+        if challenger == undo:
             return {**state, "says": f"SUGGESTION TO GO BACK: {challenger}, the form used before {current}. {current} was "
                                      f"rejected {tally['rejects_current']} times and {challenger} "
                                      f"{tally['rejects_challenger']} times on {tally['signals']} later signals. This is "

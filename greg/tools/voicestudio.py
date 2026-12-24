@@ -160,17 +160,25 @@ def _validate_base64_audio(encoded: Any, field_name: str) -> dict[str, Any]:
 
 
 def _reported_error(result: Any) -> str | None:
-    """VoiceStudio reports a failed call as ordinary text: a JSON object with an ``error`` key (its mcp_server.py)."""
-    value = result
-    if isinstance(value, dict) and "error" not in value:
-        value = value.get("result", value.get("text"))
-    if type(value) is str and value.lstrip().startswith("{"):
-        try:
-            value = json.loads(value)
-        except ValueError:
-            return None
-    if isinstance(value, dict) and value.get("error"):
-        return f"VoiceStudio reported: {value['error']}"
+    """VoiceStudio reports a failed call as ordinary text: a JSON object with an ``error`` key (its mcp_server.py).
+
+    MCP carries that text in ``content[]`` items and again in ``structuredContent.result``; every place is read."""
+    places = [result]
+    if isinstance(result, dict):
+        content, structured = result.get("content"), result.get("structuredContent")
+        places += [result.get("result"), result.get("text"), structured]
+        if isinstance(structured, dict):
+            places.append(structured.get("result"))
+        if isinstance(content, (list, tuple)):
+            places += [item.get("text") for item in content if isinstance(item, dict)]
+    for value in places:
+        if type(value) is str and value.lstrip().startswith("{"):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                continue
+        if isinstance(value, dict) and value.get("error"):
+            return f"VoiceStudio reported: {value['error']}"
     return None
 
 

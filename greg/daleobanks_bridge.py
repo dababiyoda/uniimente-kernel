@@ -25,7 +25,8 @@ Capabilities:
                           none of the six detected kinds of change (directive section 16, the media case).
                           ``verdict`` counts every finding and is the one to require before publishing.
                           ``internal_verdict`` leaves out ``style_findings`` (EthicsGuard and Critic word rules for
-                          public posts) and is only for a text that stays with the founder.
+                          public posts) and is only for a text that stays with the founder: a mission with a
+                          publish action that reads it is refused (missions.validate_mission).
   ``daleobanks.publish``  external_contact: one publish request through DALEOBANKS's gate
   ``daleobanks.outcome``  read_only sensor: projection of this mission's canonical publish receipts
 """

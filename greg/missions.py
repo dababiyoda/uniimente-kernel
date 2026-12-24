@@ -91,6 +91,10 @@ NOT_ANSWERABLE = {"SCOPE_RENEWAL": "an expired mandate is not renewed by a decis
                   "CRASH_LOOP_HOLD": "a crash-loop hold is not lifted by a decision: sign BODY_RESUME (or BODY_STOP)"}
 
 
+# What asks for a public post, by capability or by function (greg/daleobanks_bridge.py).
+PUBLISH_ACTIONS = {"daleobanks.publish", "media.publish_request"}
+
+
 class MissionError(ValueError):
     """Malformed or conflicting mission input. Retained as data, never executed."""
 
@@ -137,6 +141,12 @@ def validate_mission(spec: dict) -> dict:
             if source not in actions or source == strategy["action_id"]:
                 raise MissionError(f"strategy {strategy['action_id']} consumes inline input from unknown or own "
                                    f"action {source!r}")
+    acts = [a for s in spec["strategies"] for a in (s, s.get("compensate", {}))]
+    if any(PUBLISH_ACTIONS & {a.get("capability"), a.get("function")} for a in acts):
+        for check in spec["success_checks"]:
+            if check["predicate"].get("field") == "internal_verdict":
+                raise MissionError(f"check {check['check_id']} reads internal_verdict, which leaves out DALEOBANKS's "
+                                   "rules for public posts; a mission that can publish must require verdict")
     _acyclic_bindings(spec["strategies"])
     _validate_appraised_handoffs(spec)
     by_id = {s["action_id"]: s for s in spec["strategies"]}

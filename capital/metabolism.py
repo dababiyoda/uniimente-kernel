@@ -1367,6 +1367,7 @@ def _evaluate_recorded(
 
     by_treasury = treasury_debts is not None
     organ_id = metrics.organ_id.strip()
+    metrics = replace(metrics, organ_id=organ_id)  # one name from here on, in the fingerprint too
     cycle = (evaluated_at.strip() or None) if type(evaluated_at) is str else None
     adapter = _StoreAdapter(ledger)
     inputs = _sha256_json({f.name: _safe_str(getattr(metrics, f.name))

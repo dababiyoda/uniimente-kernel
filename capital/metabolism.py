@@ -1478,7 +1478,9 @@ def evaluate_organ(
                 reason = f"recovered_to_thriving:{healthy_count + 1}/{pol.recovery_hysteresis_cycles}"
             else:
                 next_healthy = (healthy_count + 1) if healthy else 0
-                next_deficit = (deficit_count + 1) if deficit_pressure else 0
+                # One cycle without a deficit works off one deficit, not all of them: resetting to
+                # zero let an organ lose money forever by breaking even every third cycle.
+                next_deficit = (deficit_count + 1) if deficit_pressure else max(0, deficit_count - 1)
                 if cap_exceeded and not deficit_pressure:
                     reason = "budget_cap_exceeded"
                 elif marginal_band and not deficit_pressure:
@@ -1487,16 +1489,17 @@ def evaluate_organ(
                     reason = "conserving_local_only"
 
         elif current_state == MetabolicState.HIBERNATING:
-            if redesign_failures >= pol.apoptosis_redesign_window_cycles:
-                next_state = MetabolicState.APOPTOSIS
-                recommend_harvest = True
-                reason = f"apoptosis_redesign_window_exhausted:{redesign_failures}/{pol.apoptosis_redesign_window_cycles}"
-            elif healthy and (healthy_count + 1) >= pol.recovery_hysteresis_cycles:
+            # Recovery first: an organ that has just recovered is not ended by old redesign failures.
+            if healthy and (healthy_count + 1) >= pol.recovery_hysteresis_cycles:
                 next_state = MetabolicState.CONSERVING
                 next_healthy = 0
                 next_deficit = 0
                 next_redesign = 0
                 reason = f"recovered_one_step_to_conserving:{healthy_count + 1}/{pol.recovery_hysteresis_cycles}"
+            elif redesign_failures >= pol.apoptosis_redesign_window_cycles:
+                next_state = MetabolicState.APOPTOSIS
+                recommend_harvest = True
+                reason = f"apoptosis_redesign_window_exhausted:{redesign_failures}/{pol.apoptosis_redesign_window_cycles}"
             else:
                 next_healthy = (healthy_count + 1) if healthy else 0
                 next_deficit = (deficit_count + 1) if deficit_pressure else 0

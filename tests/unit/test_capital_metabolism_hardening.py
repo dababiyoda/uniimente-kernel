@@ -190,3 +190,38 @@ def test_nothing_in_a_metabolic_decision_is_named_as_an_approval():
     """The evaluator proposes limits. Only the Consequence Gate authorises, so no field may read as if it had."""
     names = [k for k in evaluate_organ(_metrics()).to_dict() if "approv" in k or "authori" in k or "grant" in k]
     assert names == []
+
+
+# ---------------------------------------------------------------------------
+# Hysteresis
+# ---------------------------------------------------------------------------
+
+def _cycle(decision, **overrides):
+    return evaluate_organ(_metrics(current_state=decision.state, **decision.next_counters, **overrides))
+
+
+def test_breaking_even_every_third_cycle_does_not_postpone_hibernation_forever():
+    d = evaluate_organ(_metrics(settled_revenue_usd="0", burn_usd="400"))
+    for i in range(1, 12):
+        rest = i % 3 == 2
+        d = _cycle(d, settled_revenue_usd="1" if rest else "0", burn_usd="1" if rest else "400")
+        if d.state.value == "HIBERNATING":
+            break
+    assert d.state.value == "HIBERNATING"
+
+
+def test_one_isolated_deficit_is_still_forgiven():
+    d = evaluate_organ(_metrics(settled_revenue_usd="0", burn_usd="400"))
+    assert d.next_counters["consecutive_deficit_cycles"] == 1
+    d = _cycle(d)
+    assert d.next_counters["consecutive_deficit_cycles"] == 0
+
+
+def test_an_organ_that_completes_recovery_is_not_ended_by_old_redesign_failures():
+    d = evaluate_organ(_metrics(current_state="HIBERNATING", consecutive_healthy_cycles=1,
+                                consecutive_redesign_failures=2))
+    assert (d.state.value, d.next_counters["consecutive_redesign_failures"]) == ("CONSERVING", 0)
+    # Still in deficit with the redesign window used up: this one does end.
+    d = evaluate_organ(_metrics(current_state="HIBERNATING", settled_revenue_usd="0",
+                                consecutive_redesign_failures=2))
+    assert d.state.value == "APOPTOSIS"

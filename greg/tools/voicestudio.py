@@ -19,7 +19,7 @@ import base64
 import os
 import re
 import stat
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -43,10 +43,12 @@ from greg.tools.contracts import (
 
 MAX_INPUT_BYTES = 200 * 1024 * 1024  # 200 MiB exact
 MAX_ENCODED_BASE64_BYTES = ((MAX_INPUT_BYTES + 2) // 3) * 4
+MAX_RAW_BASE64_CHARS = MAX_ENCODED_BASE64_BYTES + ((MAX_ENCODED_BASE64_BYTES + 63) // 64) * 2 + 1024
 DEFAULT_PORT = 3900
 RECOMMENDED_OUTPUT_MODE = "files"
 FORBIDDEN_HTTP_ROUTES = ("telephony_twilio", "calls", "auth", "marketplace")
 SPEECH_FORMATS = ("wav", "ogg", "opus")
+ALLOWED_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 VERIFIED_TOOLS = (
     "generate_speech",
     "list_voices",
@@ -60,13 +62,26 @@ VERIFIED_TOOLS = (
 )
 MCP_RESOURCES = ("voice://{profile_id}", "history://recent")
 
-_BASE64_RE = re.compile(r"^[A-Za-z0-9+/]*={0,2}$")
+_BASE64_RE = re.compile(r"^[A-Za-z0-9+/]*={0,2}$", re.ASCII)
+_B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+_ASCII_WS_DELETE = str.maketrans("", "", " \t\r\n")
+_PROFILE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$", re.ASCII)
 _DECODE_VALIDATE_THRESHOLD = 16 * 1024 * 1024  # Validate padding bits directly above 16 MiB
 
 
 def _validate_base64_audio(encoded: Any, field_name: str) -> dict[str, Any]:
     """Validate base64 audio input without decoding oversized payloads into memory."""
-    if type(encoded) is not str or not encoded.strip():
+    if type(encoded) is not str:
+        raise ToolAdapterError(
+            f"{field_name} must be a non-empty base64 string",
+            error_code="INVALID_BASE64",
+        )
+    if len(encoded) > MAX_RAW_BASE64_CHARS:
+        raise ToolAdapterError(
+            f"{field_name} exceeds bounded raw base64 length ({MAX_RAW_BASE64_CHARS} chars)",
+            error_code="INPUT_TOO_LARGE",
+        )
+    if not encoded.strip():
         raise ToolAdapterError(
             f"{field_name} must be a non-empty base64 string",
             error_code="INVALID_BASE64",
@@ -76,7 +91,12 @@ def _validate_base64_audio(encoded: Any, field_name: str) -> dict[str, Any]:
             f"{field_name} contains forbidden NUL byte",
             error_code="INVALID_BASE64",
         )
-    compact = "".join(encoded.split())
+    if not encoded.isascii():
+        raise ToolAdapterError(
+            f"{field_name} must contain ASCII RFC 4648 base64 characters only",
+            error_code="INVALID_BASE64",
+        )
+    compact = encoded.translate(_ASCII_WS_DELETE)
     if not compact or len(compact) % 4 != 0 or not _BASE64_RE.fullmatch(compact):
         raise ToolAdapterError(
             f"{field_name} is not valid RFC 4648 base64",
@@ -99,6 +119,18 @@ def _validate_base64_audio(encoded: Any, field_name: str) -> dict[str, Any]:
             f"{field_name} decoded size {decoded_len} exceeds MAX_INPUT_BYTES ({MAX_INPUT_BYTES} bytes)",
             error_code="INPUT_TOO_LARGE",
         )
+    # Check canonical zero padding bits uniformly for ALL sizes (both <= 16 MiB and > 16 MiB).
+    if padding == 1:
+        if _B64_ALPHABET.index(compact[-2]) & 0x03:
+            raise ToolAdapterError(
+                f"{field_name} has invalid base64 padding bits",
+                error_code="INVALID_BASE64",
+            )
+    elif padding == 2 and _B64_ALPHABET.index(compact[-3]) & 0x0F:
+        raise ToolAdapterError(
+            f"{field_name} has invalid base64 padding bits",
+            error_code="INVALID_BASE64",
+        )
     if decoded_len <= _DECODE_VALIDATE_THRESHOLD:
         try:
             decoded = base64.b64decode(compact, validate=True)
@@ -113,30 +145,21 @@ def _validate_base64_audio(encoded: Any, field_name: str) -> dict[str, Any]:
                 error_code="INPUT_TOO_LARGE",
             )
         decoded_len = len(decoded)
-    else:
-        # Verify canonical non-zero padding bits strictly without allocating 200+ MiB.
-        if padding == 1:
-            alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-            if alphabet.index(compact[-2]) & 0x03:
-                raise ToolAdapterError(
-                    f"{field_name} has invalid base64 padding bits",
-                    error_code="INVALID_BASE64",
-                )
-        elif padding == 2:
-            alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-            if alphabet.index(compact[-3]) & 0x0F:
-                raise ToolAdapterError(
-                    f"{field_name} has invalid base64 padding bits",
-                    error_code="INVALID_BASE64",
-                )
     return {"lane": "base64", "decoded_bytes": decoded_len}
 
 
 def _check_regular_file_size(path: Path) -> int:
-    """Open an existing file with ``O_NOFOLLOW`` and confirm regular file <= ``MAX_INPUT_BYTES``."""
-    flags = os.O_RDONLY | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0)
+    """Open an existing file with ``O_NOFOLLOW | O_NONBLOCK`` and confirm regular file <= ``MAX_INPUT_BYTES``."""
+    flags = (
+        os.O_RDONLY
+        | os.O_CLOEXEC
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
     try:
         fd = os.open(path, flags)
+    except TimeoutError:
+        raise
     except OSError as exc:
         raise ToolAdapterError(
             f"cannot safely open audio file: {exc.strerror or type(exc).__name__}",
@@ -168,11 +191,25 @@ class VoiceStudioAdapter(BaseToolAdapter):
         self,
         *,
         base_path: str | Path | None = None,
+        python_path: str | Path | None = None,
+        server_root: str | Path | None = None,
+        writable_paths: Iterable[str | Path] | None = None,
+        allowed_loopback_hosts: Iterable[str] | None = None,
         transport: Callable[..., Any] | None = None,
         now_fn: Callable[[], datetime] | None = None,
     ) -> None:
         super().__init__()
         self._base_path = str(base_path) if base_path is not None else None
+        self._python_path = str(python_path) if python_path is not None else None
+        self._server_root = str(server_root) if server_root is not None else None
+        self._writable_paths = (
+            tuple(str(p) for p in writable_paths) if writable_paths is not None else None
+        )
+        self._allowed_loopback_hosts = (
+            tuple(str(h) for h in allowed_loopback_hosts)
+            if allowed_loopback_hosts is not None
+            else None
+        )
         self._transport = transport
         self._now_fn = now_fn
 
@@ -291,6 +328,19 @@ class VoiceStudioAdapter(BaseToolAdapter):
                 else max_fuel
             )
 
+            if action == "generate_speech":
+                if "steps" in actual_params and type(actual_params["steps"]) is not int:
+                    raise ToolAdapterError(
+                        "steps must be strictly an integer",
+                        error_code="INVALID_PARAMS",
+                    )
+                pid = actual_params.get("profile_id")
+                if pid is not None and (type(pid) is not str or not _PROFILE_ID_RE.fullmatch(pid)):
+                    raise ToolAdapterError(
+                        "profile_id must match ^[A-Za-z0-9_-]{1,64}$",
+                        error_code="INVALID_PARAMS",
+                    )
+
             audio_meta: dict[str, Any] | None = None
             if action == "transcribe":
                 audio_meta = self._validate_single_audio_lane(
@@ -307,13 +357,12 @@ class VoiceStudioAdapter(BaseToolAdapter):
                     must_exist=not run_dry,
                 )
 
-            mission_id = ""
-            if context is not None and isinstance(context, dict):
-                raw_mid = context.get("mission_id", "")
-                mission_id = raw_mid if type(raw_mid) is str else ""
-            elif context is not None:
-                raw_mid = getattr(context, "mission_id", "")
-                mission_id = raw_mid if type(raw_mid) is str else ""
+            if context is None:
+                mission_id: Any = ""
+            elif isinstance(context, dict):
+                mission_id = context.get("mission_id", "")
+            else:
+                mission_id = getattr(context, "mission_id", "")
 
             consequence_class = action_spec["consequence_class"]
             scope_digest = compute_scope_digest(
@@ -325,14 +374,15 @@ class VoiceStudioAdapter(BaseToolAdapter):
             )
             now = self._now_fn() if self._now_fn is not None else None
 
-            # clone_voice ALWAYS requires explicit Gate approval + consent attestation,
-            # even when dry_run=True.
+            # clone_voice ALWAYS requires explicit Gate approval, consent attestation,
+            # and external contact approval, even when dry_run=True.
             if action == "clone_voice":
                 verify_gate_approval(
                     gate,
                     expected_scope=scope_digest,
                     consequence_class="external_contact",
                     requires_consent=True,
+                    requires_external_contact=True,
                     now=now,
                 )
             elif not run_dry and consequence_class != "read_only":
@@ -376,12 +426,29 @@ class VoiceStudioAdapter(BaseToolAdapter):
             call_params = {
                 k: v for k, v in actual_params.items() if k not in ("timeout_s", "fuel_limit")
             }
+            if audio_meta is not None and "resolved_path" in audio_meta:
+                call_params["resolved_path"] = audio_meta["resolved_path"]
+                if action == "transcribe":
+                    call_params["audio_path"] = audio_meta["resolved_path"]
+                elif action == "clone_voice":
+                    call_params["ref_audio_path"] = audio_meta["resolved_path"]
+
+            raw_base = self._effective_base_path()
+            base_resolved = (
+                os.path.realpath(raw_base)
+                if raw_base and Path(raw_base).is_absolute() and Path(os.path.realpath(raw_base)).is_dir()
+                else None
+            )
+            mcp_env: dict[str, str] = {"OMNIVOICE_MCP_OUTPUT_MODE": RECOMMENDED_OUTPUT_MODE}
+            if base_resolved is not None:
+                mcp_env["OMNIVOICE_MCP_BASE_PATH"] = base_resolved
+
             if self._transport is not None:
                 raw_result = self._transport(
                     action,
                     call_params,
                     timeout_s=effective_timeout,
-                    env={"OMNIVOICE_MCP_OUTPUT_MODE": RECOMMENDED_OUTPUT_MODE},
+                    env=mcp_env,
                 )
                 return self._ok_envelope(
                     action=action,
@@ -402,18 +469,142 @@ class VoiceStudioAdapter(BaseToolAdapter):
                     confinement=confinement_info,
                 )
 
+            if not self._python_path or not self._server_root:
+                return self._error_envelope(
+                    action=action,
+                    dry_run=False,
+                    error=(
+                        "live mcp_tools invocation requires explicit python_path and server_root "
+                        "configured inside context.read_roots"
+                    ),
+                    error_code="MCP_LIVE_CONFIG_REQUIRED",
+                    failure_class="policy",
+                    secrets=secrets,
+                    confinement=confinement_info,
+                )
+            py_path_obj = Path(self._python_path)
+            srv_root_obj = Path(self._server_root)
+            if not py_path_obj.is_absolute() or not srv_root_obj.is_absolute():
+                return self._error_envelope(
+                    action=action,
+                    dry_run=False,
+                    error="python_path and server_root must be absolute paths inside context.read_roots",
+                    error_code="MCP_LIVE_CONFIG_REQUIRED",
+                    failure_class="policy",
+                    secrets=secrets,
+                    confinement=confinement_info,
+                )
+            read_roots_real = [Path(os.path.realpath(r)) for r in context.read_roots]
+            srv_root_real = Path(os.path.realpath(srv_root_obj))
+            py_real = Path(os.path.realpath(py_path_obj))
+            if not any(srv_root_real.is_relative_to(root) for root in read_roots_real):
+                return self._error_envelope(
+                    action=action,
+                    dry_run=False,
+                    error=f"server_root {srv_root_real} is outside context.read_roots",
+                    error_code="EXECUTABLE_OUTSIDE_ROOT",
+                    failure_class="policy",
+                    secrets=secrets,
+                    confinement=confinement_info,
+                )
+            if not py_real.is_relative_to(srv_root_real) or not any(
+                py_real.is_relative_to(root) for root in read_roots_real
+            ):
+                return self._error_envelope(
+                    action=action,
+                    dry_run=False,
+                    error=f"python_path {py_real} must reside inside server_root {srv_root_real} and context.read_roots",
+                    error_code="EXECUTABLE_OUTSIDE_ROOT",
+                    failure_class="policy",
+                    secrets=secrets,
+                    confinement=confinement_info,
+                )
+
             from greg import mcp_tools
 
-            mcp_params = {
+            # Note: greg.mcp_tools only forwards credential handles from secrets/secret_files,
+            # not arbitrary non-secret env vars; env metadata is attached for transparency/mocks.
+            confinement_info["mcp_env_note"] = (
+                "greg.mcp_tools forwards credential handles only (not arbitrary non-secret env vars); "
+                "OMNIVOICE_MCP_OUTPUT_MODE/BASE_PATH must be configured on the external server process"
+            )
+            mcp_params: dict[str, Any] = {
                 "server": "voicestudio",
                 "tool": action,
-                "root": str(context.read_roots[0]) if context.read_roots else str(context.workspace),
-                "command": ["/usr/bin/python3", "-m", "backend.mcp_server"],
+                "root": str(srv_root_real),
+                "command": [str(py_real), "-m", "backend.mcp_server"],
                 "arguments": call_params,
+                "env": mcp_env,
             }
             if consequence_class == "read_only":
                 raw_result = mcp_tools.call(mcp_params, context)
             else:
+                writable: list[str] = []
+                if self._writable_paths is not None:
+                    for raw_w in self._writable_paths:
+                        w_path = Path(raw_w)
+                        if not w_path.is_absolute():
+                            return self._error_envelope(
+                                action=action,
+                                dry_run=False,
+                                error=f"writable path must be absolute: {raw_w}",
+                                error_code="MCP_LIVE_SCOPE_REQUIRED",
+                                failure_class="policy",
+                                secrets=secrets,
+                                confinement=confinement_info,
+                            )
+                        w_real = Path(os.path.realpath(w_path))
+                        if not any(w_real.is_relative_to(root) for root in read_roots_real) or not w_real.exists():
+                            return self._error_envelope(
+                                action=action,
+                                dry_run=False,
+                                error=f"writable path must exist inside context.read_roots: {w_real}",
+                                error_code="MCP_LIVE_SCOPE_REQUIRED",
+                                failure_class="policy",
+                                secrets=secrets,
+                                confinement=confinement_info,
+                            )
+                        writable.append(str(w_real))
+                elif (
+                    action == "generate_speech"
+                    and base_resolved is not None
+                    and any(Path(base_resolved).is_relative_to(root) for root in read_roots_real)
+                ):
+                    writable.append(base_resolved)
+
+                hosts: list[str] = []
+                if self._allowed_loopback_hosts is not None:
+                    for host in self._allowed_loopback_hosts:
+                        norm_h = host.strip().lower()
+                        if norm_h not in ALLOWED_LOOPBACK_HOSTS:
+                            return self._error_envelope(
+                                action=action,
+                                dry_run=False,
+                                error=f"non-loopback host refused for VoiceStudio mcp.act: {host!r}",
+                                error_code="LOOPBACK_REFUSED",
+                                failure_class="policy",
+                                secrets=secrets,
+                                confinement=confinement_info,
+                            )
+                        hosts.append(norm_h)
+
+                if not writable and not hosts:
+                    return self._error_envelope(
+                        action=action,
+                        dry_run=False,
+                        error=(
+                            "live mcp_tools.act requires explicit writable path inside context.read_roots "
+                            "(or OMNIVOICE_MCP_BASE_PATH for generate_speech) or explicit loopback hosts scope"
+                        ),
+                        error_code="MCP_LIVE_SCOPE_REQUIRED",
+                        failure_class="policy",
+                        secrets=secrets,
+                        confinement=confinement_info,
+                    )
+                if writable:
+                    mcp_params["writable"] = writable
+                if hosts:
+                    mcp_params["hosts"] = hosts
                 raw_result = mcp_tools.act(mcp_params, context)
             return self._ok_envelope(
                 action=action,
@@ -437,7 +628,7 @@ class VoiceStudioAdapter(BaseToolAdapter):
                 dry_run=safe_dry_run,
                 error=str(exc),
                 error_code="MCP_CAPABILITY_REFUSED",
-                failure_class=exc.failure_class or "transient",
+                failure_class=exc.failure_class if exc.failure_class is not None else "policy",
                 secrets=secrets,
             )
         except Exception as exc:  # noqa: BLE001 — adapter boundary returns scrubbed error envelope

@@ -16,6 +16,8 @@
   "security_notice": "Local offline CLI wrapper only (isolate_network=true via greg.capabilities.run_isolated). Always forces HYPERFRAMES_NO_TELEMETRY=1, DO_NOT_TRACK=1, HYPERFRAMES_NO_UPDATE_CHECK=1 and empty scratch CWD to prevent .env auto-loading. Hard-denies publish, cloud, lambda, cloudrun, auth and non-allowlisted commands.",
   "metadata": {
     "cli_entrypoint": "packages/cli/bin/hyperframes.mjs",
+    "command_loaders_count": 48,
+    "extended_denied_note": "packages/cli/src/cli.ts:122-173 has 48 commandLoaders (21 allowed + 5 hard-denied + 22 extended-denied); batchrender is not in upstream commandLoaders and is kept denied as defense-in-depth.",
     "read_only_commands": [
       "lint",
       "check",

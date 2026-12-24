@@ -27,7 +27,6 @@ from typing import Any
 from greg.capabilities import CapabilityError, InvocationContext
 from greg.tools.contracts import (
     DEFAULT_BWRAP_PATHS,
-    DEFAULT_NODE_PATHS,
     BaseToolAdapter,
     GateApproval,
     ToolAdapterError,
@@ -118,6 +117,7 @@ class ReaAdapter(BaseToolAdapter):
         self,
         *,
         target_root: str | Path | None = None,
+        server_root: str | Path | None = None,
         sandbox_probe: Callable[[], dict[str, Any] | bool] | None = None,
         docker_sandbox: AirGappedDockerSandbox | None = None,
         transport: Callable[..., Any] | None = None,
@@ -126,6 +126,7 @@ class ReaAdapter(BaseToolAdapter):
     ) -> None:
         super().__init__()
         self._target_root = str(target_root) if target_root is not None else None
+        self._server_root = str(server_root) if server_root is not None else None
         self._sandbox_probe = sandbox_probe
         self._docker_sandbox = docker_sandbox
         self._transport = transport
@@ -135,12 +136,9 @@ class ReaAdapter(BaseToolAdapter):
     def _probe_node(self) -> str | None:
         if self._node_version_probe is not None:
             return self._node_version_probe()
-        node_bin = (
-            find_executable((self._node_path,))
-            if self._node_path is not None
-            else find_executable(DEFAULT_NODE_PATHS)
-        )
-        return probe_node_version(node_bin)
+        if self._node_path is not None:
+            return probe_node_version(self._node_path)
+        return probe_node_version(None)
 
     def _sandbox_status(self) -> dict[str, Any]:
         bwrap_path = find_executable(DEFAULT_BWRAP_PATHS)
@@ -191,8 +189,20 @@ class ReaAdapter(BaseToolAdapter):
         node_ok = is_node_compatible(node_ver)
         sb = self._sandbox_status()
         ok = bool(node_ok and sb["sandbox_ready"])
-        status = "ready" if ok else ("sandbox_unavailable" if not sb["sandbox_ready"] else "runtime_mismatch")
-        return {
+        error_msg: str | None = None
+        if node_ver is None and self._node_path is not None:
+            status = "node_not_found"
+            error_msg = f"configured node_path not found or not executable: {self._node_path}"
+        elif not sb["sandbox_ready"]:
+            status = "sandbox_unavailable"
+        elif node_ver is None:
+            status = "node_not_found"
+            error_msg = "node binary not found or version probe failed"
+        elif not node_ok:
+            status = "runtime_mismatch"
+        else:
+            status = "ready"
+        result = {
             "ok": ok,
             "status": status,
             "tool_id": self.tool_id,
@@ -210,6 +220,9 @@ class ReaAdapter(BaseToolAdapter):
             "security_notice": SECURITY_NOTICE,
             "runtime_note": self._manifest["runtime_note"],
         }
+        if error_msg is not None:
+            result["error"] = error_msg
+        return result
 
     def invoke(
         self,
@@ -280,11 +293,16 @@ class ReaAdapter(BaseToolAdapter):
                 "rea_allow_unconfined_env_ignored": bool(os.environ.get("REA_ALLOW_UNCONFINED")),
             }
 
+            cmd_args = (
+                ["scripts/rea.mjs", "mcp", "doctor"]
+                if action == "doctor"
+                else ["scripts/rea.mjs", "mcp"]
+            )
             if run_dry:
                 payload: dict[str, Any] = {
                     "mode": "dry_run_stub",
                     "action": action,
-                    "entrypoint": "scripts/rea.mjs mcp",
+                    "entrypoint": " ".join(cmd_args),
                     "startup_policy": dict(MCP_STARTUP_POLICY),
                     "timeout_s": effective_timeout,
                     "fuel_limit": effective_fuel,
@@ -322,6 +340,33 @@ class ReaAdapter(BaseToolAdapter):
                     confinement=confinement_info,
                 )
 
+            node_ver = self._probe_node()
+            if node_ver is None:
+                return self._error_envelope(
+                    action=action,
+                    dry_run=False,
+                    error=(
+                        f"configured node_path not found or not executable: {self._node_path}"
+                        if self._node_path is not None
+                        else "node binary not found or version probe failed"
+                    ),
+                    error_code="NODE_NOT_FOUND",
+                    failure_class="transient",
+                    secrets=secrets,
+                    confinement=confinement_info,
+                )
+            if not is_node_compatible(node_ver):
+                return self._error_envelope(
+                    action=action,
+                    dry_run=False,
+                    error=f"host Node {node_ver} does not satisfy required {REQUIRED_NODE_RANGE}",
+                    error_code="RUNTIME_MISMATCH",
+                    failure_class="transient",
+                    payload={"host_node": node_ver, "required_node": REQUIRED_NODE_RANGE},
+                    secrets=secrets,
+                    confinement=confinement_info,
+                )
+
             call_params = {
                 k: v for k, v in actual_params.items() if k not in ("timeout_s", "fuel_limit")
             }
@@ -344,6 +389,20 @@ class ReaAdapter(BaseToolAdapter):
                     confinement=confinement_info,
                 )
 
+            if sb["sandbox_mode"] == "air-gapped-docker":
+                return self._error_envelope(
+                    action=action,
+                    dry_run=False,
+                    error=(
+                        "air-gapped Docker sandbox descriptor is valid, but no Docker execution transport "
+                        "is configured; refusing to fall through to bwrap-only greg.mcp_tools.call"
+                    ),
+                    error_code="DOCKER_TRANSPORT_REQUIRED",
+                    failure_class="transient",
+                    secrets=secrets,
+                    confinement=confinement_info,
+                )
+
             if not isinstance(context, InvocationContext):
                 return self._error_envelope(
                     action=action,
@@ -355,13 +414,64 @@ class ReaAdapter(BaseToolAdapter):
                     confinement=confinement_info,
                 )
 
+            if not self._node_path or not self._server_root:
+                return self._error_envelope(
+                    action=action,
+                    dry_run=False,
+                    error=(
+                        "live mcp_tools.call requires explicit node_path and server_root "
+                        "configured inside context.read_roots"
+                    ),
+                    error_code="MCP_LIVE_CONFIG_REQUIRED",
+                    failure_class="policy",
+                    secrets=secrets,
+                    confinement=confinement_info,
+                )
+            node_path_obj = Path(self._node_path)
+            srv_root_obj = Path(self._server_root)
+            if not node_path_obj.is_absolute() or not srv_root_obj.is_absolute():
+                return self._error_envelope(
+                    action=action,
+                    dry_run=False,
+                    error="node_path and server_root must be absolute paths inside context.read_roots",
+                    error_code="MCP_LIVE_CONFIG_REQUIRED",
+                    failure_class="policy",
+                    secrets=secrets,
+                    confinement=confinement_info,
+                )
+            read_roots_real = [Path(os.path.realpath(r)) for r in context.read_roots]
+            srv_root_real = Path(os.path.realpath(srv_root_obj))
+            node_real = Path(os.path.realpath(node_path_obj))
+            if not any(srv_root_real.is_relative_to(root) for root in read_roots_real):
+                return self._error_envelope(
+                    action=action,
+                    dry_run=False,
+                    error=f"server_root {srv_root_real} is outside context.read_roots",
+                    error_code="EXECUTABLE_OUTSIDE_ROOT",
+                    failure_class="policy",
+                    secrets=secrets,
+                    confinement=confinement_info,
+                )
+            if not node_real.is_relative_to(srv_root_real) or not any(
+                node_real.is_relative_to(root) for root in read_roots_real
+            ):
+                return self._error_envelope(
+                    action=action,
+                    dry_run=False,
+                    error=f"node_path {node_real} must reside inside server_root {srv_root_real} and context.read_roots",
+                    error_code="EXECUTABLE_OUTSIDE_ROOT",
+                    failure_class="policy",
+                    secrets=secrets,
+                    confinement=confinement_info,
+                )
+
             from greg import mcp_tools
 
             mcp_params = {
                 "server": "rea",
                 "tool": action,
-                "root": str(context.read_roots[0]) if context.read_roots else str(context.workspace),
-                "command": [self._node_path or "/usr/bin/node", "scripts/rea.mjs", "mcp"],
+                "root": str(srv_root_real),
+                "command": [str(node_real), *cmd_args],
                 "arguments": call_params,
             }
             result = mcp_tools.call(mcp_params, context)
@@ -387,7 +497,7 @@ class ReaAdapter(BaseToolAdapter):
                 dry_run=safe_dry_run,
                 error=str(exc),
                 error_code="SANDBOX_REQUIRED" if exc.failure_class == "transient" else "MCP_CAPABILITY_REFUSED",
-                failure_class=exc.failure_class or "transient",
+                failure_class=exc.failure_class if exc.failure_class is not None else "policy",
                 secrets=secrets,
             )
         except Exception as exc:  # noqa: BLE001 — adapter boundary returns scrubbed error envelope

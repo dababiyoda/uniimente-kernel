@@ -1,15 +1,17 @@
 """Governed local offline CLI adapter for ``hyperframes`` (``Apache-2.0``).
 
 Strictly allow-lists the 21 verified local commands (15 read-only + 6 local
-artifact-producing) from ``packages/cli/src/cli.ts:122-173``. Hard-denies
-``publish``, ``cloud``, ``lambda``, ``cloudrun``, and ``auth`` (plus aliases,
-casing/whitespace variants, and smuggled flags) unconditionally in this offline
-wrapper.
+artifact-producing) from upstream ``packages/cli/src/cli.ts:122-173``, which
+has **48** ``commandLoaders`` (21 allowed + 5 hard-denied + 22 extended-denied;
+``batchrender`` is not in ``commandLoaders`` and is kept denied as
+defense-in-depth). Hard-denies ``publish``, ``cloud``, ``lambda``, ``cloudrun``,
+and ``auth`` (plus aliases, casing/whitespace/Unicode variants, and smuggled
+flags) unconditionally in this offline wrapper.
 
 Forces ``HYPERFRAMES_NO_TELEMETRY=1``, ``DO_NOT_TRACK=1``, and
 ``HYPERFRAMES_NO_UPDATE_CHECK=1`` and executes inside a fresh empty scratch CWD
-via ``greg.capabilities.run_isolated(..., isolate_network=True, ...)`` so
-ambient ``.env`` files are never auto-loaded and network egress is disabled.
+(system temp directory) via ``greg.capabilities.run_isolated(..., isolate_network=True, confine_to=...)``
+so ambient ``.env`` files are never auto-loaded and network egress is disabled.
 
 Runtime note: ``wasmtime 49.0.0`` runs core WebAssembly modules only; this
 adapter enforces a declarative WIT-shaped JSON manifest at the Python boundary.
@@ -20,6 +22,7 @@ import math
 import os
 import re
 import tempfile
+import unicodedata
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -110,6 +113,7 @@ DENIED_ARG_TOKENS = frozenset(
         "lambda",
         "cloudrun",
         "auth",
+        "-p",
         "--publish",
         "--deploy",
         "--upload",
@@ -118,8 +122,62 @@ DENIED_ARG_TOKENS = frozenset(
         "--cloudrun",
         "--auth",
         "--cloud",
+        "--telemetry",
+        "--no-telemetry",
         "--env",
         "--env-file",
+        "--dotenv",
+    }
+)
+_HARD_DENIED_STEMS = (
+    "publish",
+    "cloud",
+    "lambda",
+    "cloudrun",
+    "auth",
+    "deploy",
+    "upload",
+    "remote",
+    "telemetry",
+    "dotenv",
+    "env-file",
+)
+ALLOWED_FLAG_ONLY_ARGS = frozenset(
+    {
+        "--json",
+        "--quiet",
+        "--verbose",
+        "--strict",
+        "--dry-run",
+        "--no-color",
+        "--help",
+    }
+)
+ALLOWED_VALUED_ARGS = frozenset(
+    {
+        "--fps",
+        "--width",
+        "--height",
+        "--frame",
+        "--time",
+        "--duration",
+        "--concurrency",
+        "--quality",
+        "--format",
+        "--codec",
+    }
+)
+FORBIDDEN_ENV_OVERRIDE_KEYS = frozenset(
+    {
+        "HYPERFRAMES_NO_TELEMETRY",
+        "DO_NOT_TRACK",
+        "HYPERFRAMES_NO_UPDATE_CHECK",
+        "NODE_OPTIONS",
+        "NODE_PATH",
+        "LD_PRELOAD",
+        "LD_LIBRARY_PATH",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
     }
 )
 FORCED_ENV = {
@@ -129,6 +187,7 @@ FORCED_ENV = {
 }
 _PATH_PARAM_KEYS = ("project_dir", "output_path", "snapshot_dir", "input_path")
 _SHELL_META_RE = re.compile(r"(;|&&|\|\||\||`|\$\(|\r|\n|\x00)")
+_SAFE_SCALAR_VALUE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$", re.ASCII)
 
 
 def _reject_shell_meta(text: str, label: str) -> None:
@@ -139,21 +198,118 @@ def _reject_shell_meta(text: str, label: str) -> None:
         )
 
 
+def _normalize_arg_token(token: str) -> str:
+    nfkc = unicodedata.normalize("NFKC", token)
+    without_cf = "".join(ch for ch in nfkc if unicodedata.category(ch) != "Cf")
+    return without_cf.strip()
+
+
+def _is_hard_denied_token(norm_tok: str) -> bool:
+    cf = norm_tok.casefold()
+    head = cf.split("=", 1)[0].strip()
+    val = cf.split("=", 1)[1].strip() if "=" in cf else ""
+    if cf in DENIED_ARG_TOKENS or head in DENIED_ARG_TOKENS:
+        return True
+    if any(stem in head for stem in _HARD_DENIED_STEMS):
+        return True
+    return val in HARD_DENIED_COMMANDS or any(cmd in val for cmd in HARD_DENIED_COMMANDS)
+
+
+def _validate_safe_scalar_value(flag: str, raw_val: str, label: str) -> str:
+    _reject_shell_meta(raw_val, label)
+    norm_val = _normalize_arg_token(raw_val)
+    if _is_hard_denied_token(norm_val):
+        raise ToolAdapterError(
+            f"value for {flag} is hard-denied in local offline adapter",
+            error_code="HARD_DENIED_EXTERNAL_ACTION",
+        )
+    if norm_val != raw_val:
+        raise ToolAdapterError(
+            f"{label} contains forbidden Unicode normalization, format characters, or whitespace",
+            error_code="ARG_NOT_ALLOWED",
+        )
+    if (
+        ".." in norm_val
+        or any(bad in norm_val for bad in ("/", "\\", "%", ":", "@"))
+        or not _SAFE_SCALAR_VALUE_RE.fullmatch(norm_val)
+    ):
+        raise ToolAdapterError(
+            f"value for {flag} must be a safe scalar matching {_SAFE_SCALAR_VALUE_RE.pattern}",
+            error_code="ARG_NOT_ALLOWED",
+        )
+    return norm_val
+
+
 def _validate_extra_args(args: list[str]) -> list[str]:
     cleaned: list[str] = []
-    for idx, arg in enumerate(args):
-        if type(arg) is not str:
+    idx = 0
+    while idx < len(args):
+        raw_arg = args[idx]
+        if type(raw_arg) is not str:
             raise ToolAdapterError(f"args[{idx}] must be a string", error_code="INVALID_PARAMS")
-        _reject_shell_meta(arg, f"args[{idx}]")
-        norm = arg.strip().casefold()
-        head = norm.split("=", 1)[0].strip()
-        if norm in DENIED_ARG_TOKENS or head in DENIED_ARG_TOKENS:
+        _reject_shell_meta(raw_arg, f"args[{idx}]")
+        norm_tok = _normalize_arg_token(raw_arg)
+        if _is_hard_denied_token(norm_tok):
+            head = norm_tok.split("=", 1)[0].strip()
             raise ToolAdapterError(
                 f"argument token is hard-denied in local offline adapter: {head}",
                 error_code="HARD_DENIED_EXTERNAL_ACTION",
             )
-        cleaned.append(arg)
+        if norm_tok != raw_arg:
+            raise ToolAdapterError(
+                f"args[{idx}] contains forbidden Unicode normalization, format characters, or whitespace",
+                error_code="ARG_NOT_ALLOWED",
+            )
+        if norm_tok in ALLOWED_FLAG_ONLY_ARGS:
+            cleaned.append(norm_tok)
+            idx += 1
+            continue
+        if "=" in norm_tok:
+            flag, raw_val = norm_tok.split("=", 1)
+            if flag not in ALLOWED_VALUED_ARGS:
+                raise ToolAdapterError(
+                    f"argument flag is not in the safe allowlist: {flag}",
+                    error_code="ARG_NOT_ALLOWED",
+                )
+            safe_val = _validate_safe_scalar_value(flag, raw_val, f"args[{idx}]")
+            cleaned.append(f"{flag}={safe_val}")
+            idx += 1
+            continue
+        if norm_tok in ALLOWED_VALUED_ARGS:
+            if idx + 1 >= len(args):
+                raise ToolAdapterError(
+                    f"argument flag {norm_tok} requires a safe scalar value",
+                    error_code="INVALID_PARAMS",
+                )
+            next_raw = args[idx + 1]
+            if type(next_raw) is not str:
+                raise ToolAdapterError(f"args[{idx + 1}] must be a string", error_code="INVALID_PARAMS")
+            safe_val = _validate_safe_scalar_value(norm_tok, next_raw, f"args[{idx + 1}]")
+            cleaned.extend([norm_tok, safe_val])
+            idx += 2
+            continue
+        raise ToolAdapterError(
+            f"argument token is not in the safe allowlist: {norm_tok}",
+            error_code="ARG_NOT_ALLOWED",
+        )
     return cleaned
+
+
+def _reject_forbidden_env_overrides(actual_params: Any) -> None:
+    if not isinstance(actual_params, dict) or "env" not in actual_params:
+        return
+    raw_env = actual_params.get("env")
+    if isinstance(raw_env, dict):
+        for key in raw_env:
+            if type(key) is str and key.strip().upper() in FORBIDDEN_ENV_OVERRIDE_KEYS:
+                raise ToolAdapterError(
+                    f"env override key {key.strip().upper()} is forbidden in hyperframes adapter",
+                    error_code="ENV_OVERRIDE_REFUSED",
+                )
+    raise ToolAdapterError(
+        "arbitrary env overrides are forbidden in hyperframes adapter",
+        error_code="ENV_OVERRIDE_REFUSED",
+    )
 
 
 def is_node_compatible(raw_version: str | None) -> bool:
@@ -195,7 +351,9 @@ class HyperframesAdapter(BaseToolAdapter):
     def _probe_node(self) -> str | None:
         if self._node_version_probe is not None:
             return self._node_version_probe()
-        return probe_node_version(self._resolve_node_bin())
+        if self._node_path is not None:
+            return probe_node_version(self._node_path)
+        return probe_node_version(None)
 
     def _cli_present(self) -> bool:
         if not self._cli_path:
@@ -208,9 +366,24 @@ class HyperframesAdapter(BaseToolAdapter):
         node_ok = is_node_compatible(node_ver)
         cli_ok = self._cli_present()
         ready = bool(node_ok and (cli_ok or self._runner is not None))
-        return {
+        error_msg: str | None = None
+        if node_ver is None:
+            status = "node_not_found"
+            error_msg = (
+                f"configured node_path not found or not executable: {self._node_path}"
+                if self._node_path is not None
+                else "node binary not found or version probe failed"
+            )
+        elif not node_ok:
+            status = "runtime_mismatch"
+            error_msg = f"host Node {node_ver} does not satisfy {self._manifest['required_host_runtime']}"
+        elif ready:
+            status = "ready"
+        else:
+            status = "degraded"
+        result = {
             "ok": ready,
-            "status": "ready" if ready else "degraded",
+            "status": status,
             "tool_id": self.tool_id,
             "version": self._manifest["version"],
             "license_boundary": self.license_boundary,
@@ -224,6 +397,9 @@ class HyperframesAdapter(BaseToolAdapter):
             "forced_env": dict(FORCED_ENV),
             "runtime_note": self._manifest["runtime_note"],
         }
+        if error_msg is not None:
+            result["error"] = error_msg
+        return result
 
     def invoke(
         self,
@@ -262,6 +438,7 @@ class HyperframesAdapter(BaseToolAdapter):
                 )
 
             actual_params = {} if params is None else params
+            _reject_forbidden_env_overrides(actual_params)
             action_spec = validate_action_and_params(self._manifest, action, actual_params)
             max_timeout = float(self._manifest["timeout_s"])
             effective_timeout = (
@@ -296,13 +473,12 @@ class HyperframesAdapter(BaseToolAdapter):
                     resolved = confine_path(raw_val, self._workspace_scratch_root, must_exist=False)
                     confined_paths[key] = str(resolved)
 
-            mission_id = ""
-            if context is not None and isinstance(context, dict):
-                raw_mid = context.get("mission_id", "")
-                mission_id = raw_mid if type(raw_mid) is str else ""
-            elif context is not None:
-                raw_mid = getattr(context, "mission_id", "")
-                mission_id = raw_mid if type(raw_mid) is str else ""
+            if context is None:
+                mission_id: Any = ""
+            elif isinstance(context, dict):
+                mission_id = context.get("mission_id", "")
+            else:
+                mission_id = getattr(context, "mission_id", "")
 
             consequence_class = action_spec["consequence_class"]
             scope_digest = compute_scope_digest(
@@ -321,7 +497,8 @@ class HyperframesAdapter(BaseToolAdapter):
                     now=now,
                 )
 
-            node_bin = self._resolve_node_bin() or "/usr/bin/node"
+            resolved_node_bin = self._resolve_node_bin()
+            node_bin = resolved_node_bin or (self._node_path if self._node_path is not None else "node")
             cli_entry = self._cli_path or "packages/cli/bin/hyperframes.mjs"
             argv: list[str] = [node_bin, cli_entry, action]
             if "project_dir" in confined_paths:
@@ -334,13 +511,19 @@ class HyperframesAdapter(BaseToolAdapter):
                 argv.extend(["--snapshot-dir", confined_paths["snapshot_dir"]])
             argv.extend(extra_args)
 
+            confine_root = (
+                Path(self._workspace_scratch_root)
+                if self._workspace_scratch_root and Path(self._workspace_scratch_root).is_dir()
+                else None
+            )
             env = dict(FORCED_ENV)
-            confinement_info = {
+            confinement_info: dict[str, Any] = {
                 "network": "none",
                 "isolate_network": True,
                 "cwd_isolation": "empty-scratch-tempdir",
                 "dotenv_autoload": "blocked",
                 "workspace_scratch_root": self._workspace_scratch_root,
+                "confine_to": str(confine_root) if confine_root is not None else None,
             }
 
             if run_dry:
@@ -365,11 +548,15 @@ class HyperframesAdapter(BaseToolAdapter):
                 )
 
             if not self._runner:
-                if not self._resolve_node_bin():
+                if not resolved_node_bin:
                     return self._error_envelope(
                         action=action,
                         dry_run=False,
-                        error="node binary not found at absolute host paths",
+                        error=(
+                            f"configured node_path not found or not executable: {self._node_path}"
+                            if self._node_path is not None
+                            else "node binary not found at absolute host paths"
+                        ),
                         error_code="NODE_NOT_FOUND",
                         failure_class="transient",
                         secrets=secrets,
@@ -386,12 +573,8 @@ class HyperframesAdapter(BaseToolAdapter):
                         confinement=confinement_info,
                     )
 
-            temp_parent = (
-                self._workspace_scratch_root
-                if self._workspace_scratch_root and Path(self._workspace_scratch_root).is_dir()
-                else None
-            )
-            with tempfile.TemporaryDirectory(prefix="hf-cwd-", dir=temp_parent) as scratch_cwd:
+            # Use system temp dir for empty scratch CWD so upward .env lookup cannot reach workspace_scratch_root/.env.
+            with tempfile.TemporaryDirectory(prefix="hf-cwd-", dir=None) as scratch_cwd:
                 cwd_path = Path(scratch_cwd)
                 if self._runner is not None:
                     proc = self._runner(
@@ -400,6 +583,7 @@ class HyperframesAdapter(BaseToolAdapter):
                         isolate_network=True,
                         timeout=math.ceil(effective_timeout),
                         extra_env=env,
+                        confine_to=confine_root,
                     )
                 else:
                     proc = run_isolated(
@@ -408,7 +592,11 @@ class HyperframesAdapter(BaseToolAdapter):
                         isolate_network=True,
                         timeout=math.ceil(effective_timeout),
                         extra_env=env,
+                        confine_to=confine_root,
                     )
+            proc_confinement = getattr(proc, "confinement", None)
+            if proc_confinement is not None:
+                confinement_info["filesystem_confinement"] = proc_confinement
 
             returncode = getattr(proc, "returncode", proc.get("returncode") if isinstance(proc, dict) else 0)
             raw_stdout = getattr(proc, "stdout", proc.get("stdout", "") if isinstance(proc, dict) else "")
@@ -448,7 +636,7 @@ class HyperframesAdapter(BaseToolAdapter):
                 dry_run=safe_dry_run,
                 error=str(exc),
                 error_code="ISOLATION_REFUSED",
-                failure_class=exc.failure_class or "transient",
+                failure_class=exc.failure_class if exc.failure_class is not None else "policy",
                 secrets=secrets,
             )
         except Exception as exc:  # noqa: BLE001 — adapter boundary returns scrubbed error envelope

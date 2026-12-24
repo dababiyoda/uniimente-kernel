@@ -29,12 +29,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
-from urllib.parse import unquote
+from urllib.parse import quote, quote_plus, unquote
 
 from jsonschema import Draft202012Validator
 from jsonschema import exceptions as jsonschema_exceptions
 
-from greg.capabilities import run_isolated
+from greg.capabilities import CapabilityError, run_isolated
 from greg.mcp_tools import MAX_RESULT_BYTES as MCP_MAX_RESULT_BYTES
 from greg.mcp_tools import _scrub, _without_credentials
 
@@ -67,6 +67,8 @@ DEFAULT_BWRAP_PATHS = ("/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap")
 SECRET_ENV_NAMES = (
     "OPENAI_API_KEY",
     "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
     "GOOGLE_MAPS_API_KEY",
     "CESIUM_ION_TOKEN",
     "GITHUB_TOKEN",
@@ -81,10 +83,16 @@ TOKEN_PREFIX_PATTERNS = (
     re.compile(r"sk-[A-Za-z0-9_-]{12,}"),
     re.compile(r"ghp_[A-Za-z0-9]{12,}"),
     re.compile(r"gho_[A-Za-z0-9]{12,}"),
+    re.compile(r"github_pat_[A-Za-z0-9_]{12,}"),
+    re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"hf_[A-Za-z0-9]{12,}"),
     re.compile(r"AIza[A-Za-z0-9_-]{12,}"),
-    re.compile(r"\bBearer\s+[A-Za-z0-9._-]{8,}", re.IGNORECASE),
+    re.compile(r"\bBearer(?:%20|\s+)[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE),
     re.compile(r"AKIA[0-9A-Z]{16}"),
 )
+_TRUNCATED_SUFFIX = "...[truncated]"
+_MAX_ACTION_BYTES = 512
+_MIN_SECRET_LEN = 4
 
 _ACTION_SPEC_SCHEMA = {
     "type": "object",
@@ -160,7 +168,10 @@ MANIFEST_SCHEMA = {
 _MANIFEST_VALIDATOR = Draft202012Validator(MANIFEST_SCHEMA)
 _MANIFEST_DIR = Path(__file__).resolve().parent / "manifests"
 _ENCODED_TRAVERSAL_MARKERS = ("%2e", "%2f", "%5c")
-_NODE_VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-+][A-Za-z0-9.-]+)?$")
+_NODE_VERSION_RE = re.compile(
+    r"^v?([0-9]+)\.([0-9]+)\.([0-9]+)(?:\+[0-9A-Za-z.-]+)?$",
+    re.ASCII,
+)
 
 
 class ToolAdapterError(ValueError):
@@ -249,6 +260,32 @@ def canonical_json(value: Any) -> str:
     )
 
 
+def _validate_scope_value(value: Any, path: str = "$") -> None:
+    if value is None or type(value) in (bool, int, str):
+        return
+    if type(value) is float:
+        if not math.isfinite(value):
+            raise ToolAdapterError(f"non-finite float at {path}", error_code="INVALID_NUMBER")
+        return
+    if type(value) is dict:
+        for k, v in value.items():
+            if type(k) is not str:
+                raise ToolAdapterError(
+                    f"scope dict key at {path} must be strictly a str, got {type(k).__name__}",
+                    error_code="INVALID_SCOPE",
+                )
+            _validate_scope_value(v, f"{path}.{k}")
+        return
+    if type(value) in (list, tuple):
+        for idx, item in enumerate(value):
+            _validate_scope_value(item, f"{path}[{idx}]")
+        return
+    raise ToolAdapterError(
+        f"non-JSON-serializable value at {path}: {type(value).__name__}",
+        error_code="INVALID_SCOPE",
+    )
+
+
 def compute_scope_digest(
     tool_id: str,
     action: str,
@@ -267,16 +304,24 @@ def compute_scope_digest(
         raise ToolAdapterError("invalid consequence_class", error_code="INVALID_SCOPE")
     if type(mission_id) is not str:
         raise ToolAdapterError("mission_id must be a string", error_code="INVALID_SCOPE")
-    _assert_finite(params)
-    canonical = canonical_json(
-        {
-            "action": action,
-            "consequence_class": consequence_class,
-            "mission_id": mission_id,
-            "params": params,
-            "tool_id": tool_id,
-        }
-    )
+    _validate_scope_value(params)
+    try:
+        canonical = canonical_json(
+            {
+                "action": action,
+                "consequence_class": consequence_class,
+                "mission_id": mission_id,
+                "params": params,
+                "tool_id": tool_id,
+            }
+        )
+    except ToolAdapterError:
+        raise
+    except (TypeError, ValueError) as exc:
+        raise ToolAdapterError(
+            f"scope payload is not JSON-serializable: {exc}",
+            error_code="INVALID_SCOPE",
+        ) from exc
     return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -325,6 +370,11 @@ def verify_gate_approval(
         raise ToolAdapterError(
             "Gate approval requires a non-empty approved_by identity",
             error_code="GATE_MISSING_APPROVER",
+        )
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in gate.approved_by):
+        raise ToolAdapterError(
+            "Gate approval approved_by must not contain control characters",
+            error_code="GATE_INVALID_APPROVER",
         )
     if type(gate.consequence_class) is not str or gate.consequence_class not in CONSEQUENCE_CLASSES:
         raise ToolAdapterError(
@@ -560,15 +610,24 @@ def confine_path(
     if not root_real.is_dir():
         raise ToolAdapterError("confinement root does not exist or is not a directory", error_code="ROOT_INVALID")
 
+    root_norm = Path(os.path.normpath(str(root_path)))
     path_obj = Path(raw_path)
-    candidate = path_obj if path_obj.is_absolute() else (root_real / path_obj)
-    norm_candidate = Path(os.path.normpath(str(candidate)))
-    if not norm_candidate.is_relative_to(root_real):
-        raise ToolAdapterError("path escapes confinement root", error_code="PATH_ESCAPE")
+    if path_obj.is_absolute():
+        norm_candidate = Path(os.path.normpath(str(path_obj)))
+        if norm_candidate.is_relative_to(root_real):
+            rel_parts = norm_candidate.relative_to(root_real).parts
+        elif root_norm != root_real and norm_candidate.is_relative_to(root_norm):
+            rel_parts = norm_candidate.relative_to(root_norm).parts
+        else:
+            raise ToolAdapterError("path escapes confinement root", error_code="PATH_ESCAPE")
+    else:
+        norm_candidate = Path(os.path.normpath(str(root_real / path_obj)))
+        if not norm_candidate.is_relative_to(root_real):
+            raise ToolAdapterError("path escapes confinement root", error_code="PATH_ESCAPE")
+        rel_parts = norm_candidate.relative_to(root_real).parts
 
     # Walk every existing component beneath root_real using lstat so parent-dir and
-    # leaf symlinks are detected before realpath resolves them away.
-    rel_parts = norm_candidate.relative_to(root_real).parts
+    # leaf symlinks inside the root are detected before realpath resolves them away.
     cursor = root_real
     for part in rel_parts:
         cursor = cursor / part
@@ -583,7 +642,7 @@ def confine_path(
             if not allow_symlinks:
                 raise ToolAdapterError("symlinks are refused inside confinement root", error_code="PATH_SYMLINK_REFUSED")
 
-    resolved = Path(os.path.realpath(norm_candidate))
+    resolved = Path(os.path.realpath(root_real.joinpath(*rel_parts)))
     if not resolved.is_relative_to(root_real):
         raise ToolAdapterError("resolved path escapes confinement root", error_code="PATH_ESCAPE")
     if not allow_root and resolved == root_real:
@@ -612,20 +671,31 @@ def parse_node_version(raw: str | None) -> tuple[int, int, int] | None:
     return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
 
 
-def probe_node_version(node_path: str | None = None) -> str | None:
-    """Probe the local Node binary version inside an isolated no-network command."""
-    node_bin = node_path if node_path is not None else find_executable(DEFAULT_NODE_PATHS)
+def probe_node_version(node_path: str | Path | None = None) -> str | None:
+    """Probe the local Node binary version inside an isolated no-network command.
+
+    When ``node_path`` is explicitly supplied (non-``None``), never falls back
+    to ``DEFAULT_NODE_PATHS``.
+    """
+    node_bin = str(node_path) if node_path is not None else find_executable(DEFAULT_NODE_PATHS)
     if not node_bin:
         return None
     if not (Path(node_bin).is_absolute() and os.path.isfile(node_bin) and os.access(node_bin, os.X_OK)):
         return None
-    with tempfile.TemporaryDirectory(prefix="greg-node-probe-") as scratch:
-        proc = run_isolated(
-            [node_bin, "-v"],
-            cwd=Path(scratch),
-            isolate_network=True,
-            timeout=5,
-        )
+    try:
+        with tempfile.TemporaryDirectory(prefix="greg-node-probe-") as scratch:
+            proc = run_isolated(
+                [node_bin, "-v"],
+                cwd=Path(scratch),
+                isolate_network=True,
+                timeout=5,
+            )
+    except (CapabilityError, OSError, TimeoutError, ValueError):
+        return None
+    except Exception as exc:
+        if type(exc).__name__ == "TimeoutExpired":
+            return None
+        raise
     if proc.returncode != 0:
         return None
     raw_out = proc.stdout or b""
@@ -633,15 +703,30 @@ def probe_node_version(node_path: str | None = None) -> str | None:
     return text.strip() or None
 
 
+def _truncate_utf8(text: str, max_bytes: int) -> str:
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+    suffix_bytes = _TRUNCATED_SUFFIX.encode("utf-8")
+    budget = max(0, max_bytes - len(suffix_bytes))
+    return encoded[:budget].decode("utf-8", errors="ignore") + _TRUNCATED_SUFFIX
+
+
 def collect_secrets(context: Any = None, extra_secrets: Iterable[str] = ()) -> tuple[str, ...]:
-    """Collect candidate secret values solely as in-memory redaction needles."""
+    """Collect candidate secret values solely as in-memory redaction needles.
+
+    Note: ``greg.capabilities.SecretBroker`` instances on ``InvocationContext.secrets``
+    are intentionally not bulk-resolved here (each handle requires audited ``resolve()``);
+    callers passing resolved values must include them via ``extra_secrets`` or match
+    ``TOKEN_PREFIX_PATTERNS``.
+    """
     found: list[str] = []
     seen: set[str] = set()
 
     def _add(item: Any) -> None:
         if type(item) is str:
             stripped = item.strip()
-            if len(stripped) >= 4 and stripped not in seen:
+            if len(stripped) >= _MIN_SECRET_LEN and stripped not in seen:
                 seen.add(stripped)
                 found.append(stripped)
 
@@ -649,11 +734,7 @@ def collect_secrets(context: Any = None, extra_secrets: Iterable[str] = ()) -> t
         _add(value)
 
     if context is not None:
-        raw_secrets = None
-        if isinstance(context, dict):
-            raw_secrets = context.get("secrets")
-        else:
-            raw_secrets = getattr(context, "secrets", None)
+        raw_secrets = context.get("secrets") if isinstance(context, dict) else getattr(context, "secrets", None)
         if isinstance(raw_secrets, dict):
             for val in raw_secrets.values():
                 _add(val)
@@ -669,6 +750,41 @@ def collect_secrets(context: Any = None, extra_secrets: Iterable[str] = ()) -> t
     return tuple(found)
 
 
+def _expand_secret_needles(secrets: Iterable[str]) -> list[str]:
+    """Build deduplicated longest-first redaction needles (len >= 4) including variants."""
+    needles: set[str] = set()
+
+    def _add_with_variants(candidate: str) -> None:
+        if len(candidate) < _MIN_SECRET_LEN:
+            return
+        needles.add(candidate)
+        for variant in (
+            quote(candidate, safe=""),
+            quote_plus(candidate),
+            json.dumps(candidate, ensure_ascii=True)[1:-1],
+            json.dumps(candidate, ensure_ascii=False)[1:-1],
+        ):
+            if len(variant) >= _MIN_SECRET_LEN:
+                needles.add(variant)
+
+    for secret in secrets:
+        if type(secret) is not str:
+            continue
+        stripped = secret.strip()
+        if len(stripped) < _MIN_SECRET_LEN:
+            continue
+        _add_with_variants(stripped)
+        collapsed = " ".join(secret.split())
+        if len(collapsed) >= _MIN_SECRET_LEN:
+            _add_with_variants(collapsed)
+        for line in secret.splitlines():
+            line_stripped = line.strip()
+            if len(line_stripped) >= _MIN_SECRET_LEN:
+                _add_with_variants(line_stripped)
+
+    return sorted(needles, key=len, reverse=True)
+
+
 def _redact_token_prefixes(text: str) -> str:
     cleaned = text
     for pattern in TOKEN_PREFIX_PATTERNS:
@@ -677,35 +793,42 @@ def _redact_token_prefixes(text: str) -> str:
 
 
 def scrub_text(text: Any, secrets: Iterable[str] = ()) -> str:
-    """Scrub secret values, short tokens, and known token prefixes from text/errors."""
-    secret_tuple = tuple(s for s in secrets if type(s) is str and s.strip())
-    raw = str(text)
-    cleaned = _scrub(raw, secret_tuple) if secret_tuple else raw
-    for secret in sorted(secret_tuple, key=len, reverse=True):
-        needle = secret.strip()
-        if len(needle) >= 6:
-            cleaned = cleaned.replace(needle, "[credential]")
+    """Scrub secret values (len >= 4), lines, encoded variants, and known token prefixes."""
+    secret_tuple = tuple(s for s in secrets if type(s) is str and len(s.strip()) >= _MIN_SECRET_LEN)
+    expanded_needles = _expand_secret_needles(secret_tuple)
+    cleaned = str(text)
+    for needle in expanded_needles:
+        cleaned = cleaned.replace(needle, "[credential]")
+    if secret_tuple:
+        cleaned = _scrub(cleaned, secret_tuple)
     return _redact_token_prefixes(cleaned)
 
 
 def scrub_value(value: Any, secrets: Iterable[str] = ()) -> Any:
     """Recursively scrub credentials from dict keys, values, lists, tuples, and exceptions."""
-    secret_tuple = tuple(s for s in secrets if type(s) is str and s.strip())
-    short_needles = sorted({s.strip() for s in secret_tuple if len(s.strip()) >= 6}, key=len, reverse=True)
+    secret_tuple = tuple(s for s in secrets if type(s) is str and len(s.strip()) >= _MIN_SECRET_LEN)
+    expanded_needles = _expand_secret_needles(secret_tuple)
 
     def _clean(item: Any) -> Any:
         if isinstance(item, BaseException):
             return f"{type(item).__name__}: {scrub_text(str(item), secret_tuple)}"
         if isinstance(item, str):
-            text = _without_credentials(item, secret_tuple) if secret_tuple else item
-            for needle in short_needles:
+            text = item
+            for needle in expanded_needles:
                 text = text.replace(needle, "[credential]")
+            if secret_tuple:
+                text = _without_credentials(text, secret_tuple)
             return _redact_token_prefixes(text)
         if isinstance(item, dict):
             cleaned_dict: dict[str, Any] = {}
             for k, v in item.items():
-                clean_key = _clean(str(k) if not isinstance(k, str) else k)
-                cleaned_dict[str(clean_key)] = _clean(v)
+                base_key = str(_clean(str(k) if not isinstance(k, str) else k))
+                clean_key = base_key
+                suffix = 2
+                while clean_key in cleaned_dict:
+                    clean_key = f"[credential#{suffix}]" if base_key == "[credential]" else f"{base_key}#{suffix}"
+                    suffix += 1
+                cleaned_dict[clean_key] = _clean(v)
             return cleaned_dict
         if isinstance(item, (list, tuple)):
             return [_clean(elem) for elem in item]
@@ -740,7 +863,12 @@ def build_envelope(
     scrubbed_payload = scrub_value(payload, all_secrets)
     encoded_payload = canonical_json(scrubbed_payload).encode("utf-8")
     final_ok = bool(ok)
-    final_error = scrub_text(error, all_secrets) if error is not None else None
+    scrubbed_action = _truncate_utf8(scrub_text(action, all_secrets), _MAX_ACTION_BYTES)
+    final_error = (
+        _truncate_utf8(scrub_text(error, all_secrets), max_result_bytes)
+        if error is not None
+        else None
+    )
     final_error_code = error_code
     final_failure_class = failure_class
 
@@ -762,7 +890,7 @@ def build_envelope(
         "result_sha256": "sha256:" + hashlib.sha256(encoded_payload).hexdigest(),
         "payload": scrubbed_payload,
         "tool_id": tool_id,
-        "action": action,
+        "action": scrubbed_action,
     }
     if license_boundary is not None:
         envelope["license_boundary"] = license_boundary
@@ -773,7 +901,35 @@ def build_envelope(
     if final_failure_class is not None:
         envelope["failure_class"] = final_failure_class
     if confinement is not None:
-        envelope["confinement"] = scrub_value(confinement, all_secrets)
+        scrubbed_confinement = scrub_value(confinement, all_secrets)
+        encoded_confinement = canonical_json(scrubbed_confinement).encode("utf-8")
+        if len(encoded_confinement) > max_result_bytes:
+            scrubbed_confinement = {
+                "actual_bytes": len(encoded_confinement),
+                "max_result_bytes": max_result_bytes,
+                "truncated": True,
+            }
+        envelope["confinement"] = scrubbed_confinement
+
+    # Keep total serialized envelope bounded against max_result_bytes when error/confinement inflate it.
+    if len(canonical_json(envelope).encode("utf-8")) > max_result_bytes and "confinement" in envelope:
+        orig_conf_bytes = len(canonical_json(envelope["confinement"]).encode("utf-8"))
+        if orig_conf_bytes > 128:
+            envelope["confinement"] = {
+                "actual_bytes": orig_conf_bytes,
+                "max_result_bytes": max_result_bytes,
+                "truncated": True,
+            }
+    if "error" in envelope:
+        for _ in range(4):
+            total_bytes = len(canonical_json(envelope).encode("utf-8"))
+            if total_bytes <= max_result_bytes:
+                break
+            err_bytes = len(envelope["error"].encode("utf-8"))
+            overflow = total_bytes - max_result_bytes
+            if err_bytes <= len(_TRUNCATED_SUFFIX):
+                break
+            envelope["error"] = _truncate_utf8(envelope["error"], max(len(_TRUNCATED_SUFFIX), err_bytes - overflow - 16))
     return envelope
 
 

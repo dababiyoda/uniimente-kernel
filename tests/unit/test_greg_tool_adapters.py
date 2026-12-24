@@ -1,15 +1,23 @@
 """Deterministic unit and security tests for ``greg.tools`` (``WO-0011``)."""
 from __future__ import annotations
 
-import base64
 import hashlib
+import json
 import os
+import signal
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import quote, quote_plus
 
 import pytest
 
+from greg.capabilities import (
+    CapabilityError,
+    CapabilityManifest,
+    InvocationContext,
+    SecretBroker,
+)
 from greg.tools import (
     MAX_RESULT_BYTES,
     MCP_STARTUP_POLICY,
@@ -37,6 +45,7 @@ from greg.tools import (
     validate_manifest,
     verify_gate_approval,
 )
+from greg.tools.contracts import parse_node_version, probe_node_version
 from greg.tools.gods_eye_view import (
     ALLOWED_ENDPOINTS as GEV_ALLOWED_ENDPOINTS,
 )
@@ -62,6 +71,7 @@ from greg.tools.hyperframes import (
     READ_ONLY_COMMANDS as HF_READ_ONLY_COMMANDS,
 )
 from greg.tools.rea import SECURITY_NOTICE as REA_SECURITY_NOTICE
+from greg.tools.rea import is_node_compatible as rea_node_ok
 from greg.tools.voicestudio import (
     FORBIDDEN_HTTP_ROUTES as VS_FORBIDDEN_ROUTES,
 )
@@ -518,12 +528,16 @@ def test_voicestudio_clone_voice_always_gated_and_live_secret_scrub(tmp_path):
 
     def fake_transport(action, params, *, timeout_s, env):
         assert env["OMNIVOICE_MCP_OUTPUT_MODE"] == "files"
+        assert env["OMNIVOICE_MCP_BASE_PATH"] == os.path.realpath(base)
+        if action == "clone_voice":
+            assert params["resolved_path"] == str(sample.resolve())
+            assert params["ref_audio_path"] == str(sample.resolve())
         return {"action": action, "echo": f"ok {secret}"}
 
     adapter = VoiceStudioAdapter(base_path=base, transport=fake_transport)
     clone_params = {"name": "demo", "ref_audio_path": "ref.wav"}
 
-    # Refused even in dry_run=True without GateApproval + consent_attested=True
+    # Refused even in dry_run=True without GateApproval + consent_attested=True + external_contact_approved=True
     r_none = adapter.invoke("clone_voice", clone_params, dry_run=True)
     assert r_none["ok"] is False and r_none["error_code"] == "GATE_APPROVAL_REQUIRED"
 
@@ -534,7 +548,25 @@ def test_voicestudio_clone_voice_always_gated_and_live_secret_scrub(tmp_path):
     r_nc = adapter.invoke("clone_voice", clone_params, dry_run=True, gate=no_consent)
     assert r_nc["ok"] is False and r_nc["error_code"] == "GATE_CONSENT_REQUIRED"
 
-    with_consent = _approval("voicestudio", "clone_voice", clone_params, "external_contact", consent_attested=True)
+    no_ext = _approval(
+        "voicestudio",
+        "clone_voice",
+        clone_params,
+        "external_contact",
+        consent_attested=True,
+        external_contact_approved=False,
+    )
+    r_ne = adapter.invoke("clone_voice", clone_params, dry_run=True, gate=no_ext)
+    assert r_ne["ok"] is False and r_ne["error_code"] == "GATE_EXTERNAL_CONTACT_REQUIRED"
+
+    with_consent = _approval(
+        "voicestudio",
+        "clone_voice",
+        clone_params,
+        "external_contact",
+        consent_attested=True,
+        external_contact_approved=True,
+    )
     r_ok_dry = adapter.invoke("clone_voice", clone_params, dry_run=True, gate=with_consent)
     _assert_envelope(r_ok_dry, ok=True, dry_run=True)
 
@@ -637,13 +669,15 @@ def test_hyperframes_path_confinement_scratch_cwd_and_run_isolated(tmp_path, mon
 
     captured: dict = {}
 
-    def fake_run_isolated(argv, *, cwd, isolate_network, timeout, extra_env):
+    def fake_run_isolated(argv, *, cwd, isolate_network, timeout, extra_env, confine_to=None):
         captured["argv"] = argv
+        captured["cwd"] = Path(cwd)
         captured["cwd_entries"] = list(Path(cwd).iterdir())
         captured["isolate_network"] = isolate_network
         captured["timeout"] = timeout
         captured["extra_env"] = extra_env
-        return SimpleNamespace(returncode=0, stdout="ok", stderr="")
+        captured["confine_to"] = confine_to
+        return SimpleNamespace(returncode=0, stdout="ok", stderr="", confinement={"filesystem": "none"})
 
     cli_file = tmp_path / "hyperframes.mjs"
     cli_file.write_text("// stub")
@@ -664,7 +698,11 @@ def test_hyperframes_path_confinement_scratch_cwd_and_run_isolated(tmp_path, mon
     _assert_envelope(live_res, ok=True, dry_run=False)
     assert captured["isolate_network"] is True
     assert captured["cwd_entries"] == []  # Empty scratch CWD avoids auto-loading .env
+    assert not captured["cwd"].is_relative_to(scratch)  # Outside scratch avoids parent-dir .env walk
+    assert not captured["cwd"].exists()  # Cleaned up automatically by TemporaryDirectory
+    assert captured["confine_to"] == scratch
     assert captured["extra_env"] == HF_FORCED_ENV
+    assert live_res["confinement"]["filesystem_confinement"] == {"filesystem": "none"}
 
 
 # ---------------------------------------------------------------------------
@@ -886,4 +924,492 @@ def test_rea_security_notice_startup_policy_and_unconfined_hard_refusal(tmp_path
     res_bwrap = bwrap_ok.invoke("list_tools", {}, dry_run=False)
     _assert_envelope(res_bwrap, ok=True, dry_run=False)
     assert res_bwrap["payload"]["sandbox_mode"] == "bwrap"
-    assert base64.b64encode(b"ok").decode() == "b2s="
+
+
+# ---------------------------------------------------------------------------
+# Remediation Regression Tests (C1/C2/R1/R2)
+# ---------------------------------------------------------------------------
+
+
+def _make_ctx(workspace: Path, read_roots: tuple[Path, ...], *, target: str) -> InvocationContext:
+    manifest = CapabilityManifest(
+        capability_id="mcp.test",
+        version="1.0.0",
+        provider="greg-builtin",
+        function="test",
+        description="test manifest",
+        route="mcp",
+        consequence_class="external_contact",
+        inputs={},
+        outputs={},
+        target_prefix="mcp:",
+        network="none",
+        filesystem="read-scoped",
+        strengthens=("consequence-gate",),
+    )
+    return InvocationContext(
+        workspace=workspace,
+        read_roots=read_roots,
+        secrets=SecretBroker(workspace / "secrets.json"),
+        manifest=manifest,
+        target=target,
+    )
+
+
+def test_contracts_action_scrub_short_multiline_variants_collision_and_truncation(tmp_path):
+    # Action scrubbing across all 4 adapters (string token, custom secret, non-string repr)
+    tok_sk = "sk" + "-" + "ActionLeakToken123456789"
+    custom = "myK9xPqR7vTz"
+    ctx_secrets = {"secrets": {"k": custom}}
+
+    class _SecretRepr:
+        def __repr__(self) -> str:
+            return f"BadAction({custom})"
+
+    for adp in (
+        ReaAdapter(target_root=tmp_path),
+        VoiceStudioAdapter(base_path=tmp_path),
+        HyperframesAdapter(workspace_scratch_root=tmp_path),
+        GodsEyeViewAdapter(),
+    ):
+        env_tok = adp.invoke(tok_sk, {}, dry_run=True, context=ctx_secrets)
+        assert tok_sk not in env_tok["action"] and "[credential]" in env_tok["action"]
+        env_custom = adp.invoke(custom, {}, dry_run=True, context=ctx_secrets)
+        assert custom not in env_custom["action"] and "[credential]" in env_custom["action"]
+        env_repr = adp.invoke(_SecretRepr(), {}, dry_run=True, context=ctx_secrets)  # type: ignore[arg-type]
+        assert custom not in env_repr["action"] and "[credential]" in env_repr["action"]
+
+    # Unified >= 4 char scrubbing in action, payload, and error
+    env_short = build_envelope(
+        ok=False,
+        dry_run=True,
+        payload={"pin": "pin=1234", "five": "x s3cr5 y"},
+        tool_id="rea",
+        action="act-s3cr5",
+        error="bad 1234 s3cr5",
+        secrets=("1234", "s3cr5"),
+    )
+    assert "1234" not in canonical_json(env_short)
+    assert "s3cr5" not in canonical_json(env_short)
+
+    # Multi-line secrets (short line <16 + alpha-only >=16 line) scrubbed in BOTH payload and error
+    ml_secret = "HEADERLINEONLY\nALPHAONLYFIRSTSECRETLINEABCDEF\nBodyPart987654"
+    for piece in ("HEADERLINEONLY", "ALPHAONLYFIRSTSECRETLINEABCDEF", "BodyPart987654"):
+        assert piece not in canonical_json(scrub_value({"k": piece}, (ml_secret,)))
+        assert piece not in scrub_text(f"err {piece}", (ml_secret,))
+
+    # URL-encoded, JSON-escaped, and whitespace-collapsed secret variants
+    special = 'sec"val\\end\nnextline99'
+    url_secret = "my/secret+tok=99"
+    ws_secret = "alpha   beta\tgamma"
+    json_escaped_line1 = json.dumps('sec"val\\end')[1:-1]
+    assert url_secret not in scrub_value({"u": quote(url_secret, safe="")}, (url_secret,))["u"]
+    assert quote(url_secret, safe="") not in scrub_text(quote(url_secret, safe=""), (url_secret,))
+    assert quote_plus(url_secret) not in scrub_value({"u": quote_plus(url_secret)}, (url_secret,))["u"]
+    assert json_escaped_line1 not in scrub_value({"j": json.dumps(special)}, (special,))["j"]
+    assert json_escaped_line1 not in scrub_text(f'err "{json_escaped_line1}\\nnextline99"', (special,))
+    assert "alpha beta gamma" not in scrub_value({"w": "alpha beta gamma"}, (ws_secret,))["w"]
+
+    # Additional token prefixes (dynamically assembled)
+    dyn_tokens = (
+        "github" + "_pat_" + "11ABCDEF0123456789xyz",
+        "xox" + "b-" + "1234567890-abcdef",
+        "hf" + "_" + "AbCdEfGhIjKlMnOpQr",
+        "Bearer" + "%20" + "AbCdEfGh12345678",
+        "sk" + "-" + "AbCdEfGhIjKlMnOpQr",
+        "ghp" + "_" + "1234567890abcdef",
+        "gho" + "_" + "abcdef1234567890",
+    )
+    for tok in dyn_tokens:
+        assert scrub_text(tok) == "[credential]"
+        assert scrub_value({"t": tok}) == {"t": "[credential]"}
+
+    # Colliding secret dict keys do not overwrite
+    t1 = "sk" + "-" + "FirstSecretKeyValue12345"
+    t2 = "ghp" + "_" + "SecondSecretKeyValue6789"
+    cleaned_dict = scrub_value({t1: "first", t2: "second"})
+    assert cleaned_dict == {"[credential]": "first", "[credential#2]": "second"}
+
+    # Oversized error and confinement truncated so total envelope <= MAX_RESULT_BYTES
+    huge_err_env = build_envelope(
+        ok=False,
+        dry_run=True,
+        payload={},
+        tool_id="rea",
+        action="doctor",
+        error="e" * (MAX_RESULT_BYTES + 1000),
+    )
+    assert huge_err_env["error"].endswith("...[truncated]")
+    assert len(canonical_json(huge_err_env).encode("utf-8")) <= MAX_RESULT_BYTES
+
+    huge_conf_env = build_envelope(
+        ok=True,
+        dry_run=True,
+        payload={},
+        tool_id="rea",
+        action="doctor",
+        confinement={"blob": "c" * (MAX_RESULT_BYTES * 2)},
+    )
+    assert huge_conf_env["confinement"]["truncated"] is True
+    assert len(canonical_json(huge_conf_env).encode("utf-8")) <= MAX_RESULT_BYTES
+
+
+def test_contracts_semver_node_probe_gate_scope_and_symlinked_root(tmp_path, monkeypatch):
+    # Pre-release & Arabic-Indic digits rejected; build metadata allowed
+    assert parse_node_version("v24.14.0+build.1") == (24, 14, 0)
+    assert parse_node_version("v24.14.0-rc.1") is None
+    assert parse_node_version("v26.0.0-alpha.1") is None
+    assert parse_node_version("v\u0662\u0664.\u0661\u0664.\u0660") is None
+    assert gev_node_ok("v24.14.0-rc.1") is False
+    assert gev_node_ok("v26.0.0-alpha.1") is False
+    assert gev_node_ok("v\u0662\u0664.\u0661\u0664.\u0660") is False
+    assert rea_node_ok("v22.19.0-beta.1") is False
+
+    # Explicit missing/relative/non-executable node_path NEVER falls back to DEFAULT_NODE_PATHS
+    nonexec = tmp_path / "node_nonexec"
+    nonexec.write_text("#!/bin/sh\n")
+    nonexec.chmod(0o644)
+    for bad_node in ("/nonexistent/node", "relative/node", str(nonexec), ""):
+        assert probe_node_version(bad_node) is None
+    for adp in (
+        HyperframesAdapter(node_path="/nonexistent/node"),
+        GodsEyeViewAdapter(node_path="/nonexistent/node"),
+        ReaAdapter(node_path="/nonexistent/node"),
+    ):
+        hc = adp.healthcheck()
+        assert hc["ok"] is False
+        assert hc["status"] == "node_not_found"
+        assert hc["host_node"] is None
+        assert "node_path" in hc["error"]
+
+    # probe_node_version handles CapabilityError cleanly
+    def _raise_cap(*a, **kw):
+        raise CapabilityError("no seccomp", failure_class="transient")
+
+    real_node = tmp_path / "fake_node"
+    real_node.write_text("#!/bin/sh\n")
+    real_node.chmod(0o755)
+    monkeypatch.setattr("greg.tools.contracts.run_isolated", _raise_cap)
+    assert probe_node_version(real_node) is None
+
+    # GateApproval rejects control chars in approved_by
+    scope = compute_scope_digest("voicestudio", "generate_speech", {"text": "hi"}, "internal_write")
+    for bad_approver in ("admin\nFAKE", "admin\rFAKE", "admin\x00", "admin\t1"):
+        with pytest.raises(ToolAdapterError) as exc_info:
+            verify_gate_approval(
+                GateApproval(scope, "internal_write", bad_approver, expires_at=FUTURE_ISO),
+                expected_scope=scope,
+                consequence_class="internal_write",
+                now=NOW,
+            )
+        assert exc_info.value.error_code == "GATE_INVALID_APPROVER"
+
+    # compute_scope_digest rejects non-JSON-serializable values, non-str dict keys, and non-str mission_id
+    with pytest.raises(ValueError):
+        compute_scope_digest("rea", "doctor", {"bad": object()}, "read_only")
+    with pytest.raises(ToolAdapterError):
+        compute_scope_digest("rea", "doctor", {1: "v"}, "read_only")  # type: ignore[dict-item]
+    with pytest.raises(ToolAdapterError):
+        compute_scope_digest("rea", "doctor", {}, "read_only", mission_id=12345)  # type: ignore[arg-type]
+
+    # Adapters must not silently coerce non-string mission_id to ""
+    hf = HyperframesAdapter(workspace_scratch_root=tmp_path, node_version_probe=lambda: "v22.23.5")
+    assert hf.invoke("lint", {}, context={"mission_id": 12345})["error_code"] == "INVALID_SCOPE"
+    vs = VoiceStudioAdapter(base_path=tmp_path)
+    assert vs.invoke("list_voices", {}, context={"mission_id": 12345})["error_code"] == "INVALID_SCOPE"
+
+    # confine_path supports symlinked root spelling while refusing symlinks inside root pointing outside
+    real_root = tmp_path / "real_root"
+    real_root.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("nope")
+    good = real_root / "a.txt"
+    good.write_text("ok")
+    (real_root / "evil_link").symlink_to(outside)
+    sym_root = tmp_path / "sym_root"
+    sym_root.symlink_to(real_root)
+    assert confine_path(str(sym_root / "a.txt"), sym_root, must_exist=True) == good.resolve()
+    with pytest.raises(ToolAdapterError):
+        confine_path(str(sym_root / "evil_link"), sym_root, must_exist=False)
+
+
+def test_hyperframes_strict_args_allowlist_unicode_env_and_manifest_count(tmp_path):
+    adapter = HyperframesAdapter(workspace_scratch_root=tmp_path, node_version_probe=lambda: "v22.23.5")
+    assert adapter.manifest()["metadata"]["command_loaders_count"] == 48
+
+    # Safe allowlisted flags and scalars pass
+    ok = adapter.invoke(
+        "render",
+        {"args": ["--json", "--strict", "--fps", "30", "--width=1920", "--height", "1080", "--quality", "high", "--format=mp4", "--codec", "h264"]},
+        dry_run=True,
+    )
+    _assert_envelope(ok, ok=True, dry_run=True)
+
+    # Path overrides, unknown flags, traversal, and Unicode smuggling all refused
+    blocked_args = [
+        ["--output", "/etc/evil.mp4"],
+        ["--output=/etc/evil.mp4"],
+        ["-o", "/etc/evil.mp4"],
+        ["--project-dir=/etc"],
+        ["--input=/etc/passwd"],
+        ["--config=/tmp/bad.json"],
+        ["-p"],
+        ["--publish-to=https://evil.example"],
+        ["--upload-url=https://evil.example"],
+        ["--deploy-target=aws"],
+        ["--lambda-arn=arn:aws:lambda:x"],
+        ["--cloud-region=us-east-1"],
+        ["--auth-token=abc"],
+        ["--dotenv", "/tmp/.env"],
+        ["--no-telemetry=false"],
+        ["--telemetry"],
+        ["--require", "/tmp/evil.js"],
+        ["--eval", "process.exit(0)"],
+        ["--mode=publish"],
+        ["--target=cloud"],
+        ["--pub\u200blish"],
+        ["--\uff50\uff55\uff42\uff4c\uff49\uff53\uff48"],
+        ["../escape"],
+        ["--fps", "../escape"],
+    ]
+    for bad in blocked_args:
+        res = adapter.invoke("lint", {"args": bad}, dry_run=True)
+        assert res["ok"] is False, f"expected refusal for args={bad!r}"
+
+    # Dangerous env override keys refused explicitly
+    for key in (
+        "HYPERFRAMES_NO_TELEMETRY",
+        "DO_NOT_TRACK",
+        "HYPERFRAMES_NO_UPDATE_CHECK",
+        "NODE_OPTIONS",
+        "NODE_PATH",
+        "LD_PRELOAD",
+        "LD_LIBRARY_PATH",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+    ):
+        res = adapter.invoke("lint", {"env": {key: "0"}}, dry_run=True)
+        assert res["ok"] is False and res["error_code"] == "ENV_OVERRIDE_REFUSED"
+
+
+def test_voicestudio_fifo_base64_bounds_and_live_mcp_tools(tmp_path, monkeypatch):
+    base = tmp_path / "vs_base"
+    base.mkdir()
+    fifo = base / "trap.fifo"
+    os.mkfifo(fifo)
+
+    adapter = VoiceStudioAdapter(base_path=base)
+
+    class _Alarm(BaseException):
+        pass
+
+    def _on_alarm(signum, frame):
+        raise _Alarm("FIFO open blocked!")
+
+    old_handler = signal.signal(signal.SIGALRM, _on_alarm)
+    signal.alarm(2)
+    try:
+        res_fifo = adapter.invoke("transcribe", {"audio_path": "trap.fifo"}, dry_run=True)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old_handler)
+    assert res_fifo["ok"] is False and res_fifo["error_code"] == "PATH_NOT_REGULAR_FILE"
+
+    # TimeoutError raised during os.open must NOT be swallowed by except OSError
+    real_clip = base / "clip.wav"
+    real_clip.write_bytes(b"RIFF")
+    orig_open = os.open
+
+    def _timeout_open(path, flags, *args, **kwargs):
+        if Path(path) == real_clip.resolve():
+            raise TimeoutError("simulated open timeout")
+        return orig_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr("greg.tools.voicestudio.os.open", _timeout_open)
+    res_to = adapter.invoke("transcribe", {"audio_path": "clip.wav"}, dry_run=True)
+    assert res_to["ok"] is False and res_to["error_code"] == "ADAPTER_ERROR"
+    assert "TimeoutError" in res_to["error"]
+    monkeypatch.setattr("greg.tools.voicestudio.os.open", orig_open)
+
+    # Base64 hardening: non-ASCII, vertical tab, NBSP, non-canonical padding bits <= 16 MiB
+    for bad_b64 in ("YQ\u00a0==", "YQ\x0b==", "YR==", "YQB=", "\u00e9Q=="):
+        assert adapter.invoke("transcribe", {"audio_base64": bad_b64})["error_code"] == "INVALID_BASE64"
+
+    # generate_speech tightened bounds: speed 0.5..2.0, strict int steps, profile_id charset
+    assert adapter.invoke("generate_speech", {"text": "hi", "speed": 0.5})["ok"] is True
+    assert adapter.invoke("generate_speech", {"text": "hi", "speed": 2.0})["ok"] is True
+    assert adapter.invoke("generate_speech", {"text": "hi", "speed": 0.4})["error_code"] == "INVALID_PARAMS"
+    assert adapter.invoke("generate_speech", {"text": "hi", "speed": 2.1})["error_code"] == "INVALID_PARAMS"
+    assert adapter.invoke("generate_speech", {"text": "hi", "steps": 1.0})["error_code"] == "INVALID_PARAMS"
+    assert adapter.invoke("generate_speech", {"text": "hi", "profile_id": "../../etc/passwd"})["error_code"] == "INVALID_PARAMS"
+    assert adapter.invoke("generate_speech", {"text": "hi", "profile_id": "voice_01-a"})["ok"] is True
+
+    # Live InvocationContext checks
+    srv_root = tmp_path / "srv"
+    srv_root.mkdir()
+    py_bin = srv_root / "python3"
+    py_bin.write_text("#!/bin/sh\n")
+    py_bin.chmod(0o755)
+    ctx = _make_ctx(tmp_path, (srv_root, base), target="mcp:voicestudio")
+
+    bare_vs = VoiceStudioAdapter(base_path=base)
+    assert bare_vs.invoke("list_voices", {}, dry_run=False, context=ctx)["error_code"] == "MCP_LIVE_CONFIG_REQUIRED"
+
+    outside_vs = VoiceStudioAdapter(base_path=base, python_path="/usr/bin/python3", server_root=srv_root)
+    assert outside_vs.invoke("list_voices", {}, dry_run=False, context=ctx)["error_code"] == "EXECUTABLE_OUTSIDE_ROOT"
+
+    configured_vs = VoiceStudioAdapter(base_path=base, python_path=py_bin, server_root=srv_root)
+    design_params = {"name": "s1", "description": "calm"}
+    design_gate = _approval("voicestudio", "design_voice", design_params, "internal_write")
+    no_scope = configured_vs.invoke("design_voice", design_params, dry_run=False, context=ctx, gate=design_gate)
+    assert no_scope["ok"] is False and no_scope["error_code"] == "MCP_LIVE_SCOPE_REQUIRED"
+
+    captured_calls: list[tuple[str, dict]] = []
+
+    def fake_mcp_call(params, c):
+        captured_calls.append(("call", params))
+        return {"ok": True}
+
+    def fake_mcp_act(params, c):
+        captured_calls.append(("act", params))
+        return {"ok": True}
+
+    monkeypatch.setattr("greg.mcp_tools.call", fake_mcp_call)
+    monkeypatch.setattr("greg.mcp_tools.act", fake_mcp_act)
+
+    ro_res = configured_vs.invoke("list_voices", {}, dry_run=False, context=ctx)
+    _assert_envelope(ro_res, ok=True, dry_run=False)
+    assert captured_calls[-1][0] == "call"
+    assert captured_calls[-1][1]["command"][0] == str(py_bin.resolve())
+    assert captured_calls[-1][1]["env"]["OMNIVOICE_MCP_OUTPUT_MODE"] == "files"
+    assert captured_calls[-1][1]["env"]["OMNIVOICE_MCP_BASE_PATH"] == os.path.realpath(base)
+
+    gs_params = {"text": "hello"}
+    gs_gate = _approval("voicestudio", "generate_speech", gs_params, "internal_write")
+    act_res = configured_vs.invoke("generate_speech", gs_params, dry_run=False, context=ctx, gate=gs_gate)
+    _assert_envelope(act_res, ok=True, dry_run=False)
+    assert captured_calls[-1][0] == "act"
+    assert captured_calls[-1][1]["writable"] == [os.path.realpath(base)]
+
+    # CapabilityError failure_class preserved (None -> "policy", not coerced to "transient")
+    def _cap_perm(params, c):
+        raise CapabilityError("permanent refusal")
+
+    monkeypatch.setattr("greg.mcp_tools.call", _cap_perm)
+    perm_res = configured_vs.invoke("list_voices", {}, dry_run=False, context=ctx)
+    assert perm_res["ok"] is False and perm_res["failure_class"] == "policy"
+
+
+def test_gods_eye_view_env_allowlist_query_params_ipv6_dot_and_url_scrub(monkeypatch):
+    for name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "LLM_PROVIDER", "llm_provider"):
+        monkeypatch.delenv(name, raising=False)
+
+    # Non-secret env values ("ollama", "template", "127.0.0.1") must NOT be corrupted to [credential]
+    tok_env_secret = "myTok9876Secret"
+    adp = GodsEyeViewAdapter(
+        env={"LLM_PROVIDER": "ollama", "BASE_HOST": "127.0.0.1", "CUSTOM_SECRET_TOKEN": tok_env_secret},
+        node_version_probe=lambda: "v24.14.0",
+        http_get=lambda url, **kw: {"status": 200, "headers": {}, "body": {"provider": "ollama", "tok": tok_env_secret}},
+    )
+    res_ok = adp.invoke("get_public_feed", {"endpoint": "/api/celestrak", "llm_provider": "ollama"}, dry_run=False)
+    _assert_envelope(res_ok, ok=True, dry_run=False)
+    assert res_ok["confinement"]["llm_provider"] == "ollama"
+    assert res_ok["confinement"]["base_url"] == "http://127.0.0.1:4173"
+    assert res_ok["payload"]["body"]["provider"] == "ollama"
+    assert res_ok["payload"]["body"]["tok"] == "[credential]"
+
+    # Provider allowlist across BOTH self._env and os.environ (case-insensitive, no masking)
+    assert GodsEyeViewAdapter(env={"LLM_PROVIDER": "anthropic"}).invoke("get_public_feed", {"endpoint": "/api/celestrak"})["error_code"] == "PAID_PROVIDER_REFUSED"
+    assert GodsEyeViewAdapter(env={"llm_provider": "openai"}).invoke("get_public_feed", {"endpoint": "/api/celestrak"})["error_code"] == "PAID_PROVIDER_REFUSED"
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    assert GodsEyeViewAdapter(env={"LLM_PROVIDER": "template"}).invoke("get_public_feed", {"endpoint": "/api/celestrak"})["error_code"] == "PAID_PROVIDER_REFUSED"
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+
+    # Case-insensitive paid API keys in env and os.environ
+    for kname in ("openai_api_key", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        assert GodsEyeViewAdapter(env={kname: "fake-val-1234"}).invoke("get_public_feed", {"endpoint": "/api/celestrak"})["error_code"] == "PAID_KEY_REFUSED"
+        monkeypatch.setenv(kname, "fake-val-5678")
+        assert GodsEyeViewAdapter().invoke("get_public_feed", {"endpoint": "/api/celestrak"})["error_code"] == "PAID_KEY_REFUSED"
+        monkeypatch.delenv(kname, raising=False)
+
+    # Blocked query_params keys (case-insensitive)
+    bare = GodsEyeViewAdapter(node_version_probe=lambda: "v24.14.0")
+    for qp_key in ("llm_provider", "LLM_PROVIDER", "provider", "model", "realtime", "api_key", "openai_api_key", "anthropic_api_key", "gemini_api_key", "google_api_key", "token", "access_token", "auth"):
+        r = bare.invoke("get_public_feed", {"endpoint": "/api/celestrak", "query_params": {qp_key: "x"}})
+        assert r["ok"] is False, f"expected refusal for query_params key {qp_key}"
+
+    # Malformed IPv6 URL [::1.] handled cleanly (no raw ValueError)
+    with pytest.raises(ToolAdapterError) as exc_info:
+        validate_loopback_url("http://[::1.]:4173")
+    assert exc_info.value.error_code == "LOOPBACK_REFUSED"
+    bad_ipv6 = GodsEyeViewAdapter(base_url="http://[::1.]:4173", node_version_probe=lambda: "v24.14.0")
+    assert bad_ipv6.healthcheck()["status"] == "loopback_refused"
+    assert bad_ipv6.invoke("get_public_feed", {"endpoint": "/api/celestrak"})["error_code"] == "LOOPBACK_REFUSED"
+
+    # URL-encoded held secret scrubbed in dry_run payload.url
+    url_secret = "my/secret+tok=99"
+    scrubbed_url_res = bare.invoke(
+        "get_public_feed",
+        {"endpoint": "/api/celestrak", "query_params": {"q": url_secret}},
+        dry_run=True,
+        context={"secrets": [url_secret]},
+    )
+    assert url_secret not in scrubbed_url_res["payload"]["url"]
+    assert quote_plus(url_secret) not in scrubbed_url_res["payload"]["url"]
+    assert quote(url_secret, safe="") not in scrubbed_url_res["payload"]["url"]
+    assert "[credential]" in scrubbed_url_res["payload"]["url"]
+
+
+def test_rea_doctor_command_docker_transport_required_and_live_node_check(tmp_path, monkeypatch):
+    srv_root = tmp_path / "rea_srv"
+    srv_root.mkdir()
+    node_bin = srv_root / "node"
+    node_bin.write_text("#!/bin/sh\n")
+    node_bin.chmod(0o755)
+    ctx = _make_ctx(tmp_path, (srv_root,), target="mcp:rea")
+
+    # doctor dry_run entrypoint includes "doctor"
+    doc_dry = ReaAdapter(target_root=tmp_path, node_version_probe=lambda: "v22.23.5").invoke("doctor", {}, dry_run=True)
+    assert doc_dry["payload"]["entrypoint"] == "scripts/rea.mjs mcp doctor"
+
+    # Valid AirGappedDockerSandbox without transport refuses DOCKER_TRANSPORT_REQUIRED (no bwrap fallthrough)
+    docker_no_tx = ReaAdapter(
+        target_root=tmp_path,
+        docker_sandbox=AirGappedDockerSandbox(),
+        node_version_probe=lambda: "v22.23.5",
+    )
+    res_docker_no_tx = docker_no_tx.invoke("list_tools", {}, dry_run=False, context=ctx)
+    assert res_docker_no_tx["ok"] is False
+    assert res_docker_no_tx["error_code"] == "DOCKER_TRANSPORT_REQUIRED"
+    assert res_docker_no_tx["failure_class"] == "transient"
+
+    # Incompatible Node refused on live invoke
+    bad_node_live = ReaAdapter(
+        target_root=tmp_path,
+        docker_sandbox=AirGappedDockerSandbox(),
+        transport=lambda *a, **kw: {"ok": True},
+        node_version_probe=lambda: "v20.11.0",
+    )
+    assert bad_node_live.invoke("list_tools", {}, dry_run=False)["error_code"] == "RUNTIME_MISMATCH"
+
+    # Live bwrap mcp_tools.call checks explicit node_path/server_root and passes doctor subcommand
+    bare_bwrap = ReaAdapter(target_root=tmp_path, sandbox_probe=lambda: True, node_version_probe=lambda: "v22.23.5")
+    assert bare_bwrap.invoke("doctor", {}, dry_run=False, context=ctx)["error_code"] == "MCP_LIVE_CONFIG_REQUIRED"
+
+    captured: list[dict] = []
+
+    def fake_mcp_call(params, c):
+        captured.append(params)
+        return {"doctor": "ok"}
+
+    monkeypatch.setattr("greg.mcp_tools.call", fake_mcp_call)
+    bwrap_live = ReaAdapter(
+        target_root=tmp_path,
+        server_root=srv_root,
+        node_path=node_bin,
+        sandbox_probe=lambda: True,
+        node_version_probe=lambda: "v22.23.5",
+    )
+    res_doc_live = bwrap_live.invoke("doctor", {}, dry_run=False, context=ctx)
+    _assert_envelope(res_doc_live, ok=True, dry_run=False)
+    assert captured[-1]["command"] == [str(node_bin.resolve()), "scripts/rea.mjs", "mcp", "doctor"]

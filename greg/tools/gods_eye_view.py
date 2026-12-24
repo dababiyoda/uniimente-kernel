@@ -24,13 +24,12 @@ from typing import Any
 from urllib.parse import unquote, urlencode, urlsplit
 
 from greg.tools.contracts import (
-    DEFAULT_NODE_PATHS,
+    SECRET_ENV_NAMES,
     BaseToolAdapter,
     GateApproval,
     ToolAdapterError,
     check_fuel_limit,
     collect_secrets,
-    find_executable,
     parse_node_version,
     probe_node_version,
     reject_encoded_traversal,
@@ -42,6 +41,33 @@ from greg.tools.contracts import (
 DEFAULT_BASE_URL = "http://127.0.0.1:4173"
 REQUIRED_NODE_RANGE = ">=24.14.0 <25 || >=26 <27"
 ALLOWED_LLM_PROVIDERS = frozenset({"template", "ollama"})
+_ALLOWED_ENV_LLM_PROVIDERS = frozenset({"", "template", "ollama"})
+_PAID_API_KEY_ENV_NAMES = frozenset(
+    {
+        "openai_api_key",
+        "anthropic_api_key",
+        "gemini_api_key",
+        "google_api_key",
+    }
+)
+_BLOCKED_QUERY_PARAM_KEYS = frozenset(
+    {
+        "llm_provider",
+        "provider",
+        "model",
+        "realtime",
+        "api_key",
+        "openai_api_key",
+        "anthropic_api_key",
+        "gemini_api_key",
+        "google_api_key",
+        "token",
+        "access_token",
+        "auth",
+    }
+)
+_SECRET_KEY_MARKERS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL", "AUTH")
+_SECRET_ENV_NAMES_UPPER = frozenset(name.upper() for name in SECRET_ENV_NAMES)
 BLOCKED_PREFIXES = ("/api/setup", "/api/realtime", "/api/openai", "/api/google")
 
 ALLOWED_ENDPOINTS = frozenset(
@@ -90,7 +116,13 @@ def validate_loopback_url(base_url: Any) -> str:
     if any(ch in base_url for ch in ("\\", "@", "?", "#", "%")):
         raise ToolAdapterError("base_url contains forbidden characters (userinfo/query/fragment/encoding)", error_code="LOOPBACK_REFUSED")
 
-    parts = urlsplit(base_url)
+    try:
+        parts = urlsplit(base_url)
+    except ValueError as exc:
+        raise ToolAdapterError(
+            f"malformed base_url: {exc}",
+            error_code="LOOPBACK_REFUSED",
+        ) from exc
     scheme = parts.scheme.lower()
     if scheme not in ("http", "https"):
         raise ToolAdapterError("base_url scheme must be http or https", error_code="LOOPBACK_REFUSED")
@@ -164,8 +196,15 @@ def validate_endpoint(endpoint: Any) -> str:
     return endpoint
 
 
+def _is_secret_env_name(name: str) -> bool:
+    upper = name.strip().upper()
+    if upper in _SECRET_ENV_NAMES_UPPER:
+        return True
+    return any(marker in upper for marker in _SECRET_KEY_MARKERS)
+
+
 def _check_no_paid_opt_in(params: dict[str, Any], env: dict[str, str] | None) -> str:
-    """Reject realtime=True, LLM_PROVIDER=openai, and OPENAI_API_KEY anywhere."""
+    """Reject realtime opt-in, non-allowlisted LLM providers, and paid API keys everywhere."""
     if "realtime" in params:
         rt = params["realtime"]
         if type(rt) is not bool or rt is not False:
@@ -178,51 +217,68 @@ def _check_no_paid_opt_in(params: dict[str, Any], env: dict[str, str] | None) ->
     if type(provider_raw) is not str:
         raise ToolAdapterError("llm_provider must be a string", error_code="PAID_PROVIDER_REFUSED")
     provider = provider_raw.strip().casefold()
-    if provider == "openai" or provider not in ALLOWED_LLM_PROVIDERS:
+    if provider not in ALLOWED_LLM_PROVIDERS:
         raise ToolAdapterError(
             f"llm_provider {provider!r} is refused; only loopback 'template' or 'ollama' allowed",
             error_code="PAID_PROVIDER_REFUSED",
         )
 
-    env_provider = (env or {}).get("LLM_PROVIDER", os.environ.get("LLM_PROVIDER", ""))
-    if type(env_provider) is str and env_provider.strip().casefold() == "openai":
-        raise ToolAdapterError(
-            "LLM_PROVIDER=openai is refused in read-only adapter",
-            error_code="PAID_PROVIDER_REFUSED",
-        )
+    # Check BOTH self._env AND os.environ independently and case-insensitively so
+    # adapter env cannot mask a paid provider or key in os.environ.
+    for source_label, mapping in (("adapter env", env or {}), ("environment variable", os.environ)):
+        for raw_key, raw_val in mapping.items():
+            if type(raw_key) is not str:
+                continue
+            low_k = raw_key.strip().casefold()
+            if low_k == "llm_provider":
+                if type(raw_val) is not str:
+                    raise ToolAdapterError(
+                        f"LLM_PROVIDER in {source_label} must be a string",
+                        error_code="PAID_PROVIDER_REFUSED",
+                    )
+                norm_val = raw_val.strip().casefold()
+                if norm_val not in _ALLOWED_ENV_LLM_PROVIDERS:
+                    raise ToolAdapterError(
+                        f"LLM_PROVIDER={norm_val!r} in {source_label} is refused; "
+                        "only '', 'template', or 'ollama' allowed",
+                        error_code="PAID_PROVIDER_REFUSED",
+                    )
+            elif low_k in _PAID_API_KEY_ENV_NAMES and raw_val:
+                raise ToolAdapterError(
+                    f"{raw_key} in {source_label} is refused in read-only gods-eye-view adapter",
+                    error_code="PAID_KEY_REFUSED",
+                )
 
     for key in params:
-        if type(key) is str and key.strip().casefold() == "openai_api_key":
+        if type(key) is str and key.strip().casefold() in _PAID_API_KEY_ENV_NAMES:
             raise ToolAdapterError(
-                "OPENAI_API_KEY is refused in read-only adapter",
+                f"{key} is refused in read-only adapter",
                 error_code="PAID_KEY_REFUSED",
             )
     query_params = params.get("query_params")
     if isinstance(query_params, dict):
-        for key, val in query_params.items():
-            if type(key) is str:
-                low_k = key.strip().casefold()
-                if low_k == "openai_api_key":
+        for key in query_params:
+            if type(key) is not str:
+                raise ToolAdapterError(
+                    "query_params keys must be strings",
+                    error_code="INVALID_PARAMS",
+                )
+            low_k = key.strip().casefold()
+            if low_k in _BLOCKED_QUERY_PARAM_KEYS:
+                if low_k == "realtime":
                     raise ToolAdapterError(
-                        "OPENAI_API_KEY query parameter is refused",
-                        error_code="PAID_KEY_REFUSED",
-                    )
-                if low_k == "realtime" and str(val).strip().casefold() not in ("false", "0", ""):
-                    raise ToolAdapterError(
-                        "realtime query parameter opt-in is refused",
+                        "realtime query parameter is refused",
                         error_code="PAID_REALTIME_REFUSED",
                     )
-
-    if env is not None and env.get("OPENAI_API_KEY"):
-        raise ToolAdapterError(
-            "OPENAI_API_KEY in adapter env is refused",
-            error_code="PAID_KEY_REFUSED",
-        )
-    if os.environ.get("OPENAI_API_KEY"):
-        raise ToolAdapterError(
-            "OPENAI_API_KEY environment variable is refused in read-only gods-eye-view adapter",
-            error_code="PAID_KEY_REFUSED",
-        )
+                if low_k in ("llm_provider", "provider", "model"):
+                    raise ToolAdapterError(
+                        f"{key} query parameter is refused in read-only adapter",
+                        error_code="PAID_PROVIDER_REFUSED",
+                    )
+                raise ToolAdapterError(
+                    f"{key} query parameter is refused in read-only adapter",
+                    error_code="PAID_KEY_REFUSED",
+                )
     return provider
 
 
@@ -269,12 +325,9 @@ class GodsEyeViewAdapter(BaseToolAdapter):
     def _probe_node(self) -> str | None:
         if self._node_version_probe is not None:
             return self._node_version_probe()
-        node_bin = (
-            find_executable((self._node_path,))
-            if self._node_path is not None
-            else find_executable(DEFAULT_NODE_PATHS)
-        )
-        return probe_node_version(node_bin)
+        if self._node_path is not None:
+            return probe_node_version(self._node_path)
+        return probe_node_version(None)
 
     def healthcheck(self) -> dict[str, Any]:
         node_ver = self._probe_node()
@@ -289,14 +342,23 @@ class GodsEyeViewAdapter(BaseToolAdapter):
             loopback_err = str(exc)
 
         ok = bool(node_ok and loopback_ok)
-        if not node_ok:
+        error_msg: str | None = None
+        if node_ver is None:
+            status = "node_not_found"
+            error_msg = (
+                f"configured node_path not found or not executable: {self._node_path}"
+                if self._node_path is not None
+                else "node binary not found or version probe failed"
+            )
+        elif not node_ok:
             status = "runtime_mismatch"
         elif not loopback_ok:
             status = "loopback_refused"
+            error_msg = loopback_err
         else:
             status = "ready"
 
-        return {
+        result = {
             "ok": ok,
             "status": status,
             "tool_id": self.tool_id,
@@ -312,6 +374,9 @@ class GodsEyeViewAdapter(BaseToolAdapter):
             "allowed_endpoints_count": len(ALLOWED_ENDPOINTS),
             "runtime_note": self._manifest["runtime_note"],
         }
+        if error_msg is not None:
+            result["error"] = error_msg
+        return result
 
     def invoke(
         self,
@@ -323,7 +388,11 @@ class GodsEyeViewAdapter(BaseToolAdapter):
         gate: GateApproval | None = None,
     ) -> dict[str, Any]:
         del gate  # Strictly read-only adapter; no write/external actions exist.
-        extra_env_secrets = list(self._env.values()) if self._env else []
+        extra_env_secrets = [
+            val
+            for key, val in (self._env or {}).items()
+            if type(key) is str and _is_secret_env_name(key) and type(val) is str
+        ]
         secrets = collect_secrets(context, extra_secrets=extra_env_secrets)
         safe_dry_run = dry_run if type(dry_run) is bool else True
         try:

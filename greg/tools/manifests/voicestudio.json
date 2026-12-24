@@ -69,9 +69,9 @@
         "properties": {
           "text": {"type": "string", "minLength": 1},
           "language": {"type": ["string", "null"]},
-          "profile_id": {"type": ["string", "null"]},
+          "profile_id": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,64}$"},
           "instruct": {"type": ["string", "null"]},
-          "speed": {"type": "number", "minimum": 0.25, "maximum": 4.0},
+          "speed": {"type": "number", "minimum": 0.5, "maximum": 2.0},
           "steps": {"type": "integer", "minimum": 1, "maximum": 200},
           "format": {"type": "string", "enum": ["wav", "ogg", "opus"]},
           "timeout_s": {"type": "number", "exclusiveMinimum": 0},

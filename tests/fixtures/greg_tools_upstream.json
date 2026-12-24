@@ -1,0 +1,1105 @@
+{
+ "gods_eye_view": {
+  "commit": "f3282e8ecad501d0a47b38c4f6449021343f96f3",
+  "routes": {
+   "/api/adsbdb": {
+    "exact": [],
+    "kinds": [
+     "route",
+     "type"
+    ],
+    "patterns": [
+     "^[0-9a-f]{6}$",
+     "^[A-Z0-9]{2,8}$"
+    ],
+    "post_only": false
+   },
+   "/api/adsblol/mil": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/adsblol/trace": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [
+     "^[0-9a-f~]{6,7}$"
+    ],
+    "post_only": false
+   },
+   "/api/ais-live": {
+    "exact": [
+     "/track"
+    ],
+    "kinds": [
+     "off",
+     "timeout"
+    ],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/cctv": {
+    "exact": [
+     "/health",
+     "/sources"
+    ],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/celestrak": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [
+     "^[a-z0-9-]+$"
+    ],
+    "post_only": false
+   },
+   "/api/firms": {
+    "exact": [
+     "/status"
+    ],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/gbfs": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/geocode": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/google/nearby-places": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/google/text-search": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/launches": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/military-installations": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/openai/hud-summary": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/opensky": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/opensky-track": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/overpass": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": true
+   },
+   "/api/radio": {
+    "exact": [
+     "/stations"
+    ],
+    "kinds": [],
+    "patterns": [],
+    "post_only": true
+   },
+   "/api/realtime/debug-log": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/realtime/token": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/regional-brief": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/route": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/terrain/heights": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/tomtom": {
+    "exact": [
+     "/status"
+    ],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   },
+   "/api/weather-effects": {
+    "exact": [],
+    "kinds": [],
+    "patterns": [],
+    "post_only": false
+   }
+  }
+ },
+ "hyperframes": {
+  "commands": {
+   "beats": {
+    "dir": {
+     "required": false,
+     "type": "positional"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    }
+   },
+   "benchmark": {
+    "dir": {
+     "required": false,
+     "type": "positional"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "runs": {
+     "required": false,
+     "type": "string"
+    }
+   },
+   "capture": {
+    "capture-budget": {
+     "required": false,
+     "type": "string"
+    },
+    "index": {
+     "required": false,
+     "type": "string"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "list": {
+     "required": false,
+     "type": "boolean"
+    },
+    "max-screenshots": {
+     "required": false,
+     "type": "string"
+    },
+    "output": {
+     "required": false,
+     "type": "string"
+    },
+    "skip-assets": {
+     "required": false,
+     "type": "boolean"
+    },
+    "skip-vision": {
+     "required": false,
+     "type": "boolean"
+    },
+    "timeout": {
+     "required": false,
+     "type": "string"
+    },
+    "url": {
+     "required": false,
+     "type": "positional"
+    },
+    "video": {
+     "required": false,
+     "type": "string"
+    },
+    "video-url": {
+     "required": false,
+     "type": "string"
+    }
+   },
+   "check": {
+    "at": {
+     "required": false,
+     "type": "string"
+    },
+    "at-transitions": {
+     "required": false,
+     "type": "boolean"
+    },
+    "browser-gpu": {
+     "required": false,
+     "type": "boolean"
+    },
+    "caption-zone": {
+     "required": false,
+     "type": "string"
+    },
+    "collapse-static": {
+     "required": false,
+     "type": "boolean"
+    },
+    "contrast": {
+     "required": false,
+     "type": "boolean"
+    },
+    "dir": {
+     "required": false,
+     "type": "positional"
+    },
+    "frame-check": {
+     "required": false,
+     "type": "string"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "layout": {
+     "required": false,
+     "type": "string"
+    },
+    "max-issues": {
+     "required": false,
+     "type": "string"
+    },
+    "max-transition-samples": {
+     "required": false,
+     "type": "string"
+    },
+    "proxy": {
+     "required": false,
+     "type": "boolean"
+    },
+    "samples": {
+     "required": false,
+     "type": "string"
+    },
+    "snapshots": {
+     "required": false,
+     "type": "boolean"
+    },
+    "strict": {
+     "required": false,
+     "type": "boolean"
+    },
+    "timeout": {
+     "required": false,
+     "type": "string"
+    },
+    "tolerance": {
+     "required": false,
+     "type": "string"
+    }
+   },
+   "compare": {
+    "at": {
+     "required": false,
+     "type": "string"
+    },
+    "cols": {
+     "required": false,
+     "type": "string"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "labels": {
+     "required": false,
+     "type": "string"
+    },
+    "out": {
+     "required": false,
+     "type": "string"
+    },
+    "path": {
+     "required": false,
+     "type": "positional"
+    },
+    "timeout": {
+     "required": false,
+     "type": "string"
+    }
+   },
+   "compositions": {
+    "dir": {
+     "required": false,
+     "type": "positional"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    }
+   },
+   "doctor": {
+    "json": {
+     "required": false,
+     "type": "boolean"
+    }
+   },
+   "grade-compare": {
+    "baseline": {
+     "required": false,
+     "type": "boolean"
+    },
+    "for": {
+     "required": true,
+     "type": "string"
+    },
+    "grades": {
+     "required": false,
+     "type": "string"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "luts": {
+     "required": false,
+     "type": "string"
+    },
+    "out": {
+     "required": false,
+     "type": "string"
+    },
+    "project": {
+     "required": false,
+     "type": "string"
+    },
+    "timeout": {
+     "required": false,
+     "type": "string"
+    }
+   },
+   "history": {
+    "dir": {
+     "required": false,
+     "type": "string"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "limit": {
+     "required": false,
+     "type": "string"
+    },
+    "since": {
+     "required": false,
+     "type": "string"
+    },
+    "who": {
+     "required": false,
+     "type": "string"
+    }
+   },
+   "info": {
+    "dir": {
+     "required": false,
+     "type": "positional"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    }
+   },
+   "init": {
+    "agent": {
+     "required": false,
+     "type": "boolean"
+    },
+    "audio": {
+     "required": false,
+     "type": "string"
+    },
+    "example": {
+     "required": false,
+     "type": "string"
+    },
+    "language": {
+     "required": false,
+     "type": "string"
+    },
+    "model": {
+     "required": false,
+     "type": "string"
+    },
+    "name": {
+     "required": false,
+     "type": "positional"
+    },
+    "non-interactive": {
+     "required": false,
+     "type": "boolean"
+    },
+    "resolution": {
+     "required": false,
+     "type": "string"
+    },
+    "skill": {
+     "required": false,
+     "type": "string"
+    },
+    "skip-skills": {
+     "required": false,
+     "type": "boolean"
+    },
+    "skip-transcribe": {
+     "required": false,
+     "type": "boolean"
+    },
+    "tailwind": {
+     "required": false,
+     "type": "boolean"
+    },
+    "template": {
+     "required": false,
+     "type": "string"
+    },
+    "video": {
+     "required": false,
+     "type": "string"
+    },
+    "video-legacy": {
+     "required": false,
+     "type": "string"
+    }
+   },
+   "inspect": {
+    "at": {
+     "required": false,
+     "type": "string"
+    },
+    "at-transitions": {
+     "required": false,
+     "type": "boolean"
+    },
+    "collapse-static": {
+     "required": false,
+     "type": "boolean"
+    },
+    "dir": {
+     "required": false,
+     "type": "positional"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "max-issues": {
+     "required": false,
+     "type": "string"
+    },
+    "max-transition-samples": {
+     "required": false,
+     "type": "string"
+    },
+    "samples": {
+     "required": false,
+     "type": "string"
+    },
+    "strict": {
+     "required": false,
+     "type": "boolean"
+    },
+    "timeout": {
+     "required": false,
+     "type": "string"
+    },
+    "tolerance": {
+     "required": false,
+     "type": "string"
+    }
+   },
+   "keyframes": {
+    "angle": {
+     "required": false,
+     "type": "string"
+    },
+    "fit": {
+     "required": false,
+     "type": "boolean"
+    },
+    "from": {
+     "required": false,
+     "type": "string"
+    },
+    "ghost": {
+     "required": false,
+     "type": "boolean"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "layout": {
+     "required": false,
+     "type": "string"
+    },
+    "runtime": {
+     "required": false,
+     "type": "string"
+    },
+    "samples": {
+     "required": false,
+     "type": "string"
+    },
+    "selector": {
+     "required": false,
+     "type": "string"
+    },
+    "shot": {
+     "required": false,
+     "type": "string"
+    },
+    "target": {
+     "required": false,
+     "type": "positional"
+    },
+    "to": {
+     "required": false,
+     "type": "string"
+    }
+   },
+   "layout": {
+    "at": {
+     "required": false,
+     "type": "string"
+    },
+    "at-transitions": {
+     "required": false,
+     "type": "boolean"
+    },
+    "collapse-static": {
+     "required": false,
+     "type": "boolean"
+    },
+    "dir": {
+     "required": false,
+     "type": "positional"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "max-issues": {
+     "required": false,
+     "type": "string"
+    },
+    "max-transition-samples": {
+     "required": false,
+     "type": "string"
+    },
+    "samples": {
+     "required": false,
+     "type": "string"
+    },
+    "strict": {
+     "required": false,
+     "type": "boolean"
+    },
+    "timeout": {
+     "required": false,
+     "type": "string"
+    },
+    "tolerance": {
+     "required": false,
+     "type": "string"
+    }
+   },
+   "lint": {
+    "dir": {
+     "required": false,
+     "type": "positional"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "verbose": {
+     "required": false,
+     "type": "boolean"
+    }
+   },
+   "media-treatment": {
+    "all": {
+     "required": false,
+     "type": "boolean"
+    },
+    "analyze": {
+     "required": false,
+     "type": "boolean"
+    },
+    "apply": {
+     "required": false,
+     "type": "boolean"
+    },
+    "capabilities": {
+     "required": false,
+     "type": "boolean"
+    },
+    "capability": {
+     "required": false,
+     "type": "string"
+    },
+    "clear": {
+     "required": false,
+     "type": "boolean"
+    },
+    "dry-run": {
+     "required": false,
+     "type": "boolean"
+    },
+    "file": {
+     "required": false,
+     "type": "string"
+    },
+    "grading": {
+     "required": false,
+     "type": "string"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "project": {
+     "required": false,
+     "type": "string"
+    },
+    "selector": {
+     "required": false,
+     "type": "string"
+    },
+    "selector-index": {
+     "required": false,
+     "type": "string"
+    }
+   },
+   "normalize-audio": {
+    "dir": {
+     "required": false,
+     "type": "positional"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "lufs": {
+     "required": false,
+     "type": "string"
+    },
+    "reference": {
+     "required": false,
+     "type": "string"
+    },
+    "target": {
+     "required": true,
+     "type": "string"
+    },
+    "tolerance": {
+     "required": false,
+     "type": "string"
+    },
+    "write": {
+     "required": false,
+     "type": "boolean"
+    }
+   },
+   "render": {
+    "batch": {
+     "required": false,
+     "type": "string"
+    },
+    "batch-concurrency": {
+     "required": false,
+     "type": "string"
+    },
+    "batch-fail-fast": {
+     "required": false,
+     "type": "boolean"
+    },
+    "best-effort": {
+     "required": false,
+     "type": "boolean"
+    },
+    "browser-gpu": {
+     "required": false,
+     "type": "boolean"
+    },
+    "browser-timeout": {
+     "required": false,
+     "type": "string"
+    },
+    "composition": {
+     "required": false,
+     "type": "string"
+    },
+    "crf": {
+     "required": false,
+     "type": "string"
+    },
+    "debug": {
+     "required": false,
+     "type": "boolean"
+    },
+    "dir": {
+     "required": false,
+     "type": "positional"
+    },
+    "docker": {
+     "required": false,
+     "type": "boolean"
+    },
+    "experimental-fast-capture": {
+     "required": false,
+     "type": "boolean"
+    },
+    "format": {
+     "required": false,
+     "type": "string"
+    },
+    "fps": {
+     "required": false,
+     "type": "string"
+    },
+    "frames-cache-dir": {
+     "required": false,
+     "type": "string"
+    },
+    "gif-loop": {
+     "required": false,
+     "type": "string"
+    },
+    "gpu": {
+     "required": false,
+     "type": "boolean"
+    },
+    "hdr": {
+     "required": false,
+     "type": "boolean"
+    },
+    "hls-segment-seconds": {
+     "required": false,
+     "type": "string"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "keep-segments": {
+     "required": false,
+     "type": "boolean"
+    },
+    "lint-verbose": {
+     "required": false,
+     "type": "boolean"
+    },
+    "low-memory-mode": {
+     "required": false,
+     "type": "boolean"
+    },
+    "max-concurrent-renders": {
+     "required": false,
+     "type": "string"
+    },
+    "output": {
+     "required": false,
+     "type": "string"
+    },
+    "page-side-compositing": {
+     "required": false,
+     "type": "boolean"
+    },
+    "player-ready-timeout": {
+     "required": false,
+     "type": "string"
+    },
+    "protocol-timeout": {
+     "required": false,
+     "type": "string"
+    },
+    "quality": {
+     "required": false,
+     "type": "string"
+    },
+    "quiet": {
+     "required": false,
+     "type": "boolean"
+    },
+    "resolution": {
+     "required": false,
+     "type": "string"
+    },
+    "resume": {
+     "required": false,
+     "type": "boolean"
+    },
+    "sdr": {
+     "required": false,
+     "type": "boolean"
+    },
+    "skill": {
+     "required": false,
+     "type": "string"
+    },
+    "strict": {
+     "required": false,
+     "type": "boolean"
+    },
+    "strict-all": {
+     "required": false,
+     "type": "boolean"
+    },
+    "strict-variables": {
+     "required": false,
+     "type": "boolean"
+    },
+    "variables": {
+     "required": false,
+     "type": "string"
+    },
+    "variables-file": {
+     "required": false,
+     "type": "string"
+    },
+    "video-bitrate": {
+     "required": false,
+     "type": "string"
+    },
+    "video-frame-format": {
+     "required": false,
+     "type": "string"
+    },
+    "vp9-cpu-used": {
+     "required": false,
+     "type": "string"
+    },
+    "workers": {
+     "required": false,
+     "type": "string"
+    }
+   },
+   "snapshot": {
+    "against": {
+     "required": false,
+     "type": "string"
+    },
+    "angle": {
+     "required": false,
+     "type": "string"
+    },
+    "at": {
+     "required": false,
+     "type": "string"
+    },
+    "browser-gpu": {
+     "required": false,
+     "type": "boolean"
+    },
+    "describe": {
+     "required": false,
+     "type": "string"
+    },
+    "dir": {
+     "required": false,
+     "type": "positional"
+    },
+    "end": {
+     "required": false,
+     "type": "boolean"
+    },
+    "frames": {
+     "required": false,
+     "type": "string"
+    },
+    "output": {
+     "required": false,
+     "type": "string"
+    },
+    "proxy": {
+     "required": false,
+     "type": "boolean"
+    },
+    "timeout": {
+     "required": false,
+     "type": "string"
+    },
+    "zoom": {
+     "required": false,
+     "type": "string"
+    },
+    "zoom-scale": {
+     "required": false,
+     "type": "string"
+    }
+   },
+   "timeline": {
+    "dir": {
+     "required": false,
+     "type": "positional"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    }
+   },
+   "validate": {
+    "contrast": {
+     "required": false,
+     "type": "boolean"
+    },
+    "dir": {
+     "required": false,
+     "type": "positional"
+    },
+    "json": {
+     "required": false,
+     "type": "boolean"
+    },
+    "timeout": {
+     "required": false,
+     "type": "string"
+    }
+   }
+  },
+  "commit": "46f6cb356785bed79e1ce7b79d7e7accc697786a"
+ },
+ "rea": {
+  "adapter_action_names_declared": [],
+  "commit": "0c6852b392b34319a6fd2c6dffcac10cee51ab94",
+  "doctor_is_a_report": true,
+  "layout_needs_env": "REA_PWNTOOLS_PYTHON",
+  "mcp_mode": [
+   "--mcp",
+   "mcp"
+  ],
+  "script": "scripts/rea.mjs",
+  "tools": {
+   "inspect_binary_layout": [
+    "path"
+   ]
+  }
+ },
+ "voicestudio": {
+  "commit": "06c6e077f0fc35149efefc3561e9be5ae835d916",
+  "reports_errors_as_text": true,
+  "tools": {
+   "check_health": {
+    "arguments": [],
+    "required": [],
+    "uses_backend": true
+   },
+   "clone_voice": {
+    "arguments": [
+     "name",
+     "ref_audio_base64",
+     "ref_text",
+     "instruct",
+     "language",
+     "ref_audio_path"
+    ],
+    "required": [
+     "name"
+    ],
+    "uses_backend": true
+   },
+   "describe_voice": {
+    "arguments": [
+     "description"
+    ],
+    "required": [
+     "description"
+    ],
+    "uses_backend": true
+   },
+   "design_voice": {
+    "arguments": [
+     "name",
+     "description",
+     "language"
+    ],
+    "required": [
+     "name",
+     "description"
+    ],
+    "uses_backend": true
+   },
+   "generate_speech": {
+    "arguments": [
+     "text",
+     "language",
+     "profile_id",
+     "instruct",
+     "speed",
+     "steps",
+     "format"
+    ],
+    "required": [
+     "text"
+    ],
+    "uses_backend": true
+   },
+   "list_languages": {
+    "arguments": [],
+    "required": [],
+    "uses_backend": false
+   },
+   "list_personalities": {
+    "arguments": [],
+    "required": [],
+    "uses_backend": true
+   },
+   "list_voices": {
+    "arguments": [],
+    "required": [],
+    "uses_backend": true
+   },
+   "transcribe": {
+    "arguments": [
+     "audio_base64",
+     "audio_path",
+     "language"
+    ],
+    "required": [],
+    "uses_backend": true
+   }
+  }
+ }
+}

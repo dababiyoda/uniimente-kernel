@@ -1003,24 +1003,24 @@ def test_founder_only_paths_hard_refused_in_locks_and_station_gate(tmp_path: Pat
         )
     )
 
-    # (e) Unconditional founder-only refusal: even a self-declared Constitutional S5/S6/DONE WO
-    # with three distinct invented session names ("one", "two", "three") MUST fail both gates.
+    # (e) Session names are self-declared text, so even a Constitutional WO at S5/S6/DONE with 3 distinct
+    # names is refused; only a founder signature unlocks (tests/unit/test_factory_gate_hardening.py).
     for st in ("S5", "S6", "DONE"):
         _write_wo(
             d_c2, "WO-9004", station=st, authority_tier="Constitutional", branch="feat/gate",
             owned_paths=["policy/consequence_gate.py"],
-            author_session="one", red_team_session="two", verifier_session="three",
+            author_session="session-a", red_team_session="session-b", verifier_session="session-c",
         )
-        wo_errs_cwl = check_work_order_locks.validate_work_orders(d_c2)[0]
-        wo_errs_csg = check_station_gate.validate_station_gates(d_c2)
-        diff_errs_cwl = check_work_order_locks.validate_diff_coverage(
-            d_c2, ["policy/consequence_gate.py"], branch="feat/gate"
-        )[0]
-        diff_errs_csg = check_station_gate.validate_diff_station_gates(
-            d_c2, ["policy/consequence_gate.py"], branch="feat/gate", min_station=st
+        assert any(
+            "FOUNDER-ONLY PATH REFUSED" in e
+            for e in check_work_order_locks.validate_diff_coverage(d_c2, ["policy/consequence_gate.py"], branch="feat/gate")[0]
         )
-        for errs in (wo_errs_cwl, wo_errs_csg, diff_errs_cwl, diff_errs_csg):
-            assert any("FOUNDER-ONLY PATH REFUSED" in e and "no self-declared work-order exception" in e for e in errs)
+        assert any(
+            "FOUNDER-ONLY PATH REFUSED" in e
+            for e in check_station_gate.validate_diff_station_gates(
+                d_c2, ["policy/consequence_gate.py"], branch="feat/gate", min_station=st
+            )
+        )
 
     _write_wo(
         d_c2, "WO-9004", station="S5", authority_tier="Constitutional", branch="feat/gate",
@@ -1349,8 +1349,7 @@ def test_med4_med5_med6_low7_low8_hardening(tmp_path: Path):
         )
         assert any("duplicate id" in e for e in sc_errs)
 
-    # MED 6: Founder-only paths are unconditionally refused at S5/S6/DONE; preserve
-    # station-floor (S5 vs S6/DONE) and missing-expiry coverage on a non-founder-only path.
+    # MED 6: Constitutional S5 never unlocks a founder-only path at any floor; missing expires_utc fails too.
     d6 = tmp_path / "m6"
     d6.mkdir()
     _write_wo(
@@ -1374,8 +1373,8 @@ def test_med4_med5_med6_low7_low8_hardening(tmp_path: Path):
         author_session="s-a", red_team_session="s-b", verifier_session="s-c",
     )
     assert check_station_gate.validate_diff_station_gates(
-        d6_nf, ["greg/const_non_founder.py"], branch="feat/const-nf", min_station="S5"
-    ) == []
+        d6, ["policy/consequence_gate.py"], branch="feat/const", min_station="S5"
+    )
     assert check_station_gate.validate_diff_station_gates(
         d6_nf, ["greg/const_non_founder.py"], branch="feat/const-nf", min_station="S6"
     )

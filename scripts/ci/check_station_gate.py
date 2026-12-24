@@ -41,11 +41,13 @@ from check_work_order_locks import (
     check_duplicate_work_order_ids,
     check_founder_only_diff,
     find_covering_work_orders,
+    founder_authorized_paths,
     get_changed_file_statuses_raw_from_git,
     get_changed_file_statuses_from_git,  # noqa: F401 - re-exported shared helper
     get_changed_files_from_git,  # noqa: F401 - re-exported shared helper
     is_canonical_work_order_yaml_path,
     is_invalid_repo_path,
+    is_own_release,
     is_valid_repo_slug,
     is_work_order_yaml_path,
     load_work_orders,
@@ -155,6 +157,7 @@ def validate_diff_station_gates(
     base_orders: dict[str, dict[str, Any]] | None = None,
     typechanged_files: set[str] | None = None,
     raw_paths_by_norm: dict[str, list[str]] | None = None,
+    founder_authorized: set[str] | None = None,
 ) -> list[str]:
     """Validate that every changed file maps to valid Work Order(s) at station >= S2.
 
@@ -165,9 +168,9 @@ def validate_diff_station_gates(
     schema-valid, non-colliding regular-file `work_orders/WO-*.yaml` files are
     self-covering when `added_files` is provided. Pre-existing active Work Orders
     from `base_ref` (`base_orders`) cannot be modified, deleted, or evicted from
-    another branch. Founder-only paths (case-insensitive and symlink-resolved)
-    are unconditionally refused in CI with no self-declared Work Order exception;
-    covering Work Orders still undergo full `validate_single_work_order()` validation.
+    another branch; the owning branch may release its own. Founder-only paths
+    (case-insensitive, symlink-resolved, and anything that shadows the Gate) are
+    refused unless they are in `founder_authorized`.
     """
     errors: list[str] = []
     effective_root = repo_root if repo_root is not None else (wo_dir.parent if wo_dir.name == "work_orders" else None)
@@ -200,29 +203,13 @@ def validate_diff_station_gates(
             continue
 
         if fo_hits:
-            for target in dict.fromkeys([rel, *fo_hits]):
-                for path, wo in find_covering_work_orders(
-                    orders, target, allowed_stations=ACTIVE_LOCK_STATIONS | {"DONE"}, repo=repo
-                ):
-                    if path not in validated_paths:
-                        errors.extend(validate_single_work_order(path, wo, repo_root=effective_root))
-                        validated_paths.add(path)
-            errors.extend(
-                check_founder_only_diff(
-                    orders,
-                    rel,
-                    branch_clean=branch_clean,
-                    repo=repo,
-                    min_station=min_station,
-                    required_paths=fo_hits,
-                    repo_root=effective_root,
-                    validate_covering=False,
-                )
-            )
-            continue
+            fo_errs = check_founder_only_diff(rel, fo_hits, founder_authorized)
+            if fo_errs:
+                errors.extend(fo_errs)
+                continue
 
         base_errs = check_base_work_order_protection(
-            base_orders, rel, branch_clean=branch_clean, repo=repo, now=now
+            base_orders, rel, branch_clean=branch_clean, deleted=not (wo_dir / rel.split("/")[-1]).is_file()
         )
         if base_errs:
             errors.extend(base_errs)
@@ -251,6 +238,11 @@ def validate_diff_station_gates(
                         f"STATION TOO LOW: '{rel}' is covered by {m_wo.get('id', m_path.name)} at station '{m_station}', "
                         f"which is below required minimum '{min_station or 'S2'}'"
                     )
+            continue
+
+        own_path, own = next(((p, wo) for p, wo in orders if f"work_orders/{p.name}" == rel), (None, None))
+        if is_own_release(base_orders, own, rel, branch_clean=branch_clean):
+            errors.extend(validate_single_work_order(own_path, own, repo_root=effective_root))
             continue
 
         if is_work_order_yaml_path(rel) and not is_canonical_work_order_yaml_path(rel):
@@ -371,6 +363,9 @@ def main(argv: list[str] | None = None) -> int:
                 elif st == "T":
                     typechanged_files.add(raw_path)
         changed_count = len(changed)
+        founder_authorized = (
+            founder_authorized_paths(args.repo_root, args.base_ref, changed) if args.base_ref is not None else set()
+        )
         if not changed:
             print("NOTE: empty diff (0 changed files); diff station gate check satisfied")
         else:
@@ -386,6 +381,7 @@ def main(argv: list[str] | None = None) -> int:
                     base_orders=base_orders,
                     typechanged_files=typechanged_files,
                     raw_paths_by_norm=raw_paths_by_norm,
+                    founder_authorized=founder_authorized,
                 )
             )
 

@@ -18,6 +18,7 @@ from capital.treasury import (
     TreasuryError,
     load_waterfall,
 )
+from provenance.ledger import EvidenceLedger
 
 
 class _Sink:
@@ -244,3 +245,110 @@ def test_unknown_reserves_hold_every_tier_behind_the_reserve_floor():
     funded = allocate_regenerative("500", {"founder_distributions": "500.00"}, payment_proven=True,
                                    reserve_months="6")
     assert funded.allocated == {"founder_distributions": Decimal("500.00")}
+
+
+# ---------------------------------------------------------------------------
+# One surplus is spent once
+# ---------------------------------------------------------------------------
+
+_REQS = {"hard_survival_bills": "100.00", "founder_distributions": "400.00"}
+_PAID = dict(payment_proven=True, reserve_months="6")
+
+
+def _ledger(path=None) -> EvidenceLedger:
+    return EvidenceLedger("sha256:" + "0" * 64, path)
+
+
+def _types(ledger) -> list[str]:
+    return [r.payload.get("type") or r.record_type for r in ledger.records]
+
+
+@pytest.mark.parametrize("name", [{"evaluated_at": "2026-12-24T17:00:00Z"}, {"surplus_id": "settlement-7"}])
+def test_the_same_surplus_replayed_is_booked_once(name):
+    ledger = _ledger()
+    t = RegenerativeTreasury(ledger)
+    first = t.allocate_regenerative("500.00", _REQS, **_PAID, **name)
+    again = t.allocate_regenerative("500.00", _REQS, **_PAID, **name)
+    assert t.balance("founder_distributions") == 400.0 and t.balance("surplus") == -500.0
+    assert _types(ledger).count("metabolism.waterfall_allocated") == 1
+    assert _types(ledger).count("treasury.posted") == 2
+    assert again.postings == first.postings
+
+
+def test_a_retry_with_a_later_clock_is_still_the_same_named_surplus():
+    ledger = _ledger()
+    t = RegenerativeTreasury(ledger)
+    for at in ("T1", "T2"):
+        t.allocate_regenerative("500.00", _REQS, **_PAID, surplus_id="s1", evaluated_at=at)
+    assert t.balance("surplus") == -500.0
+    assert _types(ledger).count("metabolism.waterfall_allocated") == 1
+
+
+class _FailsOnce:
+    """Append-only store that fails on the n-th treasury posting, once."""
+
+    def __init__(self, inner, n):
+        self.inner, self.left = inner, n
+
+    def append(self, record_type, payload):
+        if payload.get("type") == "treasury.posted":
+            self.left -= 1
+            if self.left == 0:
+                raise OSError("disk full")
+        return self.inner.append(record_type, payload)
+
+
+def test_a_retry_after_a_failed_posting_books_only_what_is_missing():
+    ledger = _ledger()
+    t = RegenerativeTreasury(_FailsOnce(ledger, 2))
+    with pytest.raises(OSError):
+        t.allocate_regenerative("500.00", _REQS, **_PAID, evaluated_at="T1")
+    assert t.balance("surplus") == -100.0
+    t.allocate_regenerative("500.00", _REQS, **_PAID, evaluated_at="T1")
+    assert t._balances == {"hard_survival_bills": 100.0, "founder_distributions": 400.0, "surplus": -500.0}
+    assert _types(ledger).count("treasury.posted") == 2
+
+
+def test_a_retry_after_a_restart_does_not_write_a_posting_the_ledger_already_has():
+    ledger = _ledger()
+    crashed = RegenerativeTreasury(_FailsOnce(ledger, 2))
+    with pytest.raises(OSError):
+        crashed.allocate_regenerative("500.00", _REQS, **_PAID, surplus_id="s1")
+    restarted = RegenerativeTreasury(ledger)
+    restarted.allocate_regenerative("500.00", _REQS, **_PAID, surplus_id="s1")
+    assert restarted._balances == {"hard_survival_bills": 100.0, "founder_distributions": 400.0, "surplus": -500.0}
+    assert _types(ledger).count("treasury.posted") == 2
+    assert _types(ledger).count("metabolism.waterfall_allocated") == 1
+
+
+def test_a_surplus_name_cannot_be_reused_for_other_money():
+    ledger = _ledger()
+    t = RegenerativeTreasury(ledger)
+    t.allocate_regenerative("500.00", _REQS, **_PAID, surplus_id="s1")
+    before = len(ledger.records)
+    for treasury in (t, RegenerativeTreasury(ledger)):
+        with pytest.raises(TreasuryError, match="already allocated"):
+            treasury.allocate_regenerative("900.00", _REQS, **_PAID, surplus_id="s1")
+    assert len(ledger.records) == before and t.balance("surplus") == -500.0
+
+
+def test_a_founder_stop_does_not_use_up_the_surplus():
+    t = RegenerativeTreasury(_ledger())
+    stopped = t.allocate_regenerative("500.00", _REQS, **_PAID, surplus_id="s1", founder_stop_active=True)
+    assert stopped.allocated == {} and t._postings == []
+    t.allocate_regenerative("500.00", _REQS, **_PAID, surplus_id="s1")
+    assert t.balance("surplus") == -500.0
+
+
+def test_unnamed_calls_stay_separate_surpluses():
+    t = RegenerativeTreasury(_ledger())
+    for _ in range(2):
+        t.allocate_regenerative("500.00", _REQS, **_PAID)
+    assert t.balance("surplus") == -1000.0
+
+
+def test_an_identical_event_with_a_cycle_time_is_recorded_once_on_a_plain_ledger():
+    ledger = _ledger()
+    for _ in range(2):
+        evaluate_organ(_metrics(settled_revenue_usd="0"), ledger=ledger, evaluated_at="T1")
+    assert _types(ledger).count("metabolism.state_changed") == 1

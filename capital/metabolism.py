@@ -845,8 +845,26 @@ class _StoreAdapter:
                 event_key = _sha256_json({"kind": kind, "payload": clean_payload, "occurrence": occurrence})
             self._store.record(kind, clean_payload, key=event_key)
         else:
-            self._store.append("event", {"type": kind, **clean_payload})
+            event = {"type": kind, **clean_payload}
+            if idempotent and any(_canonical_json(seen) == _canonical_json(event) for seen in self.events(type=kind)):
+                return event
+            self._store.append("event", event)
         return {"type": kind, **clean_payload}
+
+    def events(self, **where: Any) -> list[dict[str, Any]]:
+        """Recorded events whose fields equal ``where``, oldest first, each as {"type": kind, **payload}.
+
+        A write-only sink has nothing to read back, so it gives an empty list.
+        """
+        if self._mode == "journal":
+            rows = [{**ev.payload, "type": ev.type.removeprefix("greg.")} for ev in self._store.replay("metabolism.")]
+        elif callable(getattr(self._store, "select", None)):
+            return [dict(rec.payload) for rec in self._store.select("event", **where)]
+        elif callable(getattr(self._store, "by_type", None)):
+            rows = [dict(rec.payload) for rec in self._store.by_type("event")]
+        else:
+            return []
+        return [row for row in rows if all(k in row and row[k] == v for k, v in where.items())]
 
     def verify_chain(self) -> tuple[bool, str] | None:
         raw = self._raw_ledger()
@@ -1827,11 +1845,12 @@ def _emit_allocation_events(
     policy_version: str,
     founder_stop_active: bool,
     evaluated_at: str | None = None,
+    surplus_id: str | None = None,
 ) -> None:
     """Emit durable stop/shortfall/allocation events for a single computed result."""
     if ledger is None:
         return
-    idempotent = evaluated_at is not None
+    idempotent = evaluated_at is not None or surplus_id is not None
     if founder_stop_active:
         stop_payload: dict[str, Any] = {
             "organ_id": "treasury",
@@ -1842,6 +1861,8 @@ def _emit_allocation_events(
         }
         if evaluated_at is not None:
             stop_payload["evaluated_at"] = evaluated_at
+        if surplus_id is not None:
+            stop_payload["surplus_id"] = surplus_id
         _emit_if_store(ledger, "metabolism.stop_honored", stop_payload, idempotent=idempotent)
         return
 
@@ -1854,6 +1875,8 @@ def _emit_allocation_events(
         }
         if evaluated_at is not None:
             stopped_payload["evaluated_at"] = evaluated_at
+        if surplus_id is not None:
+            stopped_payload["surplus_id"] = surplus_id
         _emit_if_store(ledger, "metabolism.waterfall_stopped", stopped_payload, idempotent=idempotent)
 
     alloc_payload: dict[str, Any] = {
@@ -1867,6 +1890,8 @@ def _emit_allocation_events(
     }
     if evaluated_at is not None:
         alloc_payload["evaluated_at"] = evaluated_at
+    if surplus_id is not None:
+        alloc_payload["surplus_id"] = surplus_id
     _emit_if_store(ledger, "metabolism.waterfall_allocated", alloc_payload, idempotent=idempotent)
 
 

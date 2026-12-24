@@ -139,6 +139,8 @@ class RegenerativeTreasury:
         self._balances: dict[str, float] = {}
         self._decimal_balances: dict[str, Decimal] = {}
         self._debts: dict[str, RegenerativeDebt] = {}
+        # One entry per identified surplus: what it was allocated to, and the tiers already posted.
+        self._surpluses: dict[str, tuple[dict, dict[str, Posting]]] = {}
 
     @staticmethod
     def _validate_legacy_amount(
@@ -314,12 +316,18 @@ class RegenerativeTreasury:
         return allocation
 
     def _post_with_decimal(self, *, debit: str, credit: str, amount_usd: float,
-                           amount_dec: Decimal, memo: str) -> Posting:
+                           amount_dec: Decimal, memo: str,
+                           surplus_key: str | None = None,
+                           on_ledger: bool = False) -> Posting:
         p = Posting(posting_id=str(uuid.uuid4()), debit=debit, credit=credit,
                     amount_usd=amount_usd, memo=memo)
-        self.ledger.append("event", {"type": "treasury.posted", "debit": debit,
-                                     "credit": credit, "amount_usd": p.amount_usd,
-                                     "memo": memo})
+        if not on_ledger:
+            event = {"type": "treasury.posted", "debit": debit,
+                     "credit": credit, "amount_usd": p.amount_usd,
+                     "memo": memo}
+            if surplus_key is not None:
+                event["surplus_key"] = surplus_key
+            self.ledger.append("event", event)
         old_debit = self._decimal_balances.get(debit, Decimal(0))
         old_credit = self._decimal_balances.get(credit, Decimal(0))
         with _decimal_ctx(_exact_sum_prec((old_debit, old_credit, amount_dec))):
@@ -417,6 +425,19 @@ class RegenerativeTreasury:
                                      "debt_id": debt_id, "evidence": evidence})
         return debt
 
+    def _recorded_allocation(self, key: str, field: str, value: str) -> dict | None:
+        """What this surplus was allocated to the first time, from memory or else from the ledger."""
+        from .metabolism import _StoreAdapter
+
+        if key in self._surpluses:
+            return self._surpluses[key][0]
+        rows = [r for r in _StoreAdapter(self.ledger).events(**{field: value})
+                if r["type"] == "metabolism.waterfall_allocated"
+                and (field == "surplus_id" or "surplus_id" not in r)]
+        if not rows:
+            return None
+        return {k: rows[0][k] for k in ("surplus_usd", "allocated", "unallocated_usd")}
+
     def allocate_regenerative(
         self,
         surplus_usd,
@@ -433,8 +454,14 @@ class RegenerativeTreasury:
         founder_stop_active: bool = False,
         post_to_books: bool = True,
         evaluated_at: str | None = None,
+        surplus_id: str | None = None,
     ):
-        """Delegate surplus allocation to the 7-tier regenerative waterfall."""
+        """Delegate surplus allocation to the 7-tier regenerative waterfall.
+
+        One surplus is spent once. ``surplus_id`` names it, or ``evaluated_at`` when no id is given.
+        Calling again with the same name finishes an interrupted run and books nothing twice; the
+        same name with a different amount or allocation is refused. A call with neither is a new surplus.
+        """
         from dataclasses import replace
 
         from .metabolism import (
@@ -443,6 +470,7 @@ class RegenerativeTreasury:
             _enforce_sovereign_invariant,
             _require_non_blank_str,
             _snapshot_mapping,
+            _StoreAdapter,
         )
         from .metabolism import (
             allocate_regenerative as _allocate_regenerative,
@@ -496,6 +524,11 @@ class RegenerativeTreasury:
             if evaluated_at is not None
             else None
         )
+        surplus_name = (
+            _require_non_blank_str(surplus_id, field_name="surplus_id")
+            if surplus_id is not None
+            else None
+        )
 
         # 4. Compute allocation EXACTLY ONCE on snapshotted plain dicts with ledger=None.
         pol = _load_metabolic_policy(self.policy_path)
@@ -517,6 +550,28 @@ class RegenerativeTreasury:
             evaluated_at=eval_ts,
         )
 
+        # A stopped call allocates nothing, so it must not use up the surplus's name.
+        key: str | None = None
+        done: dict[str, Posting] = {}
+        on_ledger: set[str] = set()
+        first_time = True
+        if not founder_stop_active and (surplus_name or eval_ts):
+            field, value = ("surplus_id", surplus_name) if surplus_name else ("evaluated_at", eval_ts)
+            key = f"{field}:{value}"
+            content = {k: result.to_dict()[k] for k in ("surplus_usd", "allocated", "unallocated_usd")}
+            recorded = self._recorded_allocation(key, field, value)
+            if recorded is not None and recorded != content:
+                raise TreasuryError(
+                    f"surplus {key} is already allocated as {recorded}, not {content}; "
+                    "a different surplus needs its own surplus_id"
+                )
+            first_time = recorded is None
+            done = self._surpluses.get(key, ({}, {}))[1]
+            on_ledger = {
+                r["debit"] for r in _StoreAdapter(self.ledger).events(surplus_key=key)
+                if r["type"] == "treasury.posted"
+            }
+
         # 5. Validate exact float64 cent bounds and cumulative projected balances BEFORE
         # emitting any ledger event or mutating books.
         planned_postings: list[tuple[str, float, Decimal]] = []
@@ -524,7 +579,7 @@ class RegenerativeTreasury:
             with _decimal_ctx():
                 projected = dict(self._decimal_balances)
                 for tier, amount in result.allocated.items():
-                    if amount <= Decimal(0):
+                    if amount <= Decimal(0) or tier in done:
                         continue
                     if tier == "surplus":
                         raise MetabolismError("tier name 'surplus' collides with credit account")
@@ -557,26 +612,28 @@ class RegenerativeTreasury:
                     planned_postings.append((tier, float(amount), amount))
 
         # 6. Emit events for that SINGLE result and post to books.
-        _emit_allocation_events(
-            self.ledger,
-            result,
-            policy_version=pol.version,
-            founder_stop_active=founder_stop_active,
-            evaluated_at=eval_ts,
-        )
-        postings: list[Posting] = []
-        if post_to_books:
-            for tier, amount_f, amount_dec in planned_postings:
-                postings.append(
-                    self._post_with_decimal(
-                        debit=tier,
-                        credit="surplus",
-                        amount_usd=amount_f,
-                        amount_dec=amount_dec,
-                        memo=f"regenerative waterfall v2 allocation to {tier}",
-                    )
-                )
-        return replace(result, postings=tuple(postings))
+        if first_time:
+            _emit_allocation_events(
+                self.ledger,
+                result,
+                policy_version=pol.version,
+                founder_stop_active=founder_stop_active,
+                evaluated_at=eval_ts,
+                surplus_id=surplus_name,
+            )
+        if key is not None:
+            self._surpluses[key] = (content, done)
+        for tier, amount_f, amount_dec in planned_postings:
+            done[tier] = self._post_with_decimal(
+                debit=tier,
+                credit="surplus",
+                amount_usd=amount_f,
+                amount_dec=amount_dec,
+                memo=f"regenerative waterfall v2 allocation to {tier}",
+                surplus_key=key,
+                on_ledger=tier in on_ledger,
+            )
+        return replace(result, postings=tuple(done[t] for t in result.allocated if t in done))
 
     def evaluate_organ(self, metrics, *, evaluated_at: str | None = None):
         """Evaluate an organ's metabolic state against this treasury's policy and ledger."""

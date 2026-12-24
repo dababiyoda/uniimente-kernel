@@ -968,6 +968,13 @@ def _submit_graduate_form(console: Console, form: dict) -> Path:
     return console.sign("AUTONOMY_GRADUATE", body)
 
 
+def _stage_evidence(g: dict) -> str:
+    seen = g.get("journal_evidence") or {}
+    if not seen.get("held_out_items") and not seen.get("verified_runs"):
+        return "attested only: this body has no graded held-out item and no verified run behind it"
+    return f"{seen['held_out_items']} graded held-out items, {seen['verified_runs']} verified runs"
+
+
 def render_grading_desk(console: Console) -> bytes:
     """Read-only Founder Grading Desk over Journal state; writes drop signed inbox commands only."""
     snap = _grading_snapshot(console)
@@ -1044,14 +1051,15 @@ def render_grading_desk(console: Console) -> bytes:
         g_rows = "".join(
             f"<tr><td>{_e(g.get('subject') or '—')}</td><td>{_e(json.dumps(g['tuple'], ensure_ascii=False))}</td>"
             f"<td><span class=pill>{_e(g['stage'])} (A{_e(g['a_level'])})</span></td>"
-            f"<td>{_e(g['status'])}</td><td>{_e(g.get('demoted_reason') or '—')}</td>"
+            f"<td>{_e(g['status'])}</td><td>{_e(g.get('demoted_reason') or _stage_evidence(g))}</td>"
             "<td>" + ("" if g["stage"] == "SHADOW" else _form(
                 console, "/grading/graduate", {"payload_json": json.dumps(
                     {"tuple": g["tuple"], "target_stage": "SHADOW", "subject": g.get("subject") or ""})},
                 "Take this stage away", cls="danger", disabled=not can)) + "</td></tr>"
             for g in snap["graduations"]
         )
-        out.append("<section><h2>Effective tuple stages</h2><table>"
+        out.append("<section><h2>Effective tuple stages</h2>"
+                   "<p class=muted>A stage is a label: it changes nothing the Consequence Gate allows.</p><table>"
                    "<tr><th>Organ</th><th>Tuple</th><th>Stage</th><th>Status</th><th>Note</th><th></th></tr>"
                    + g_rows + "</table></section>")
     else:

@@ -1,7 +1,7 @@
-"""Regressions for the Founder Grading Desk and stage ladder: every test here fails on the code it was written against.
+"""Regressions for the Founder Grading Desk and the stage ladder, plus pins that a stage stays a label.
 
-A stage is a label (greg/autonomy.py): the harm these tests rule out is a founder reject that has no effect, a label
-the evidence refutes, and a founder who cannot take the label away."""
+What they rule out: a founder reject that has no effect, a stage the evidence refutes, and a founder who cannot take
+a stage away. The two tests under "a stage is a label" pin what already held."""
 from __future__ import annotations
 
 import html
@@ -15,10 +15,12 @@ import sys
 import pytest
 
 from autonomy import levels as a_levels
+from foundry.systems import seed
 from greg import autonomy, grading
 from greg.body import Body
 from greg.console import Console, _submit_graduate_form, render_grading_desk
 from greg.founder import sign_command
+from greg.recovery import restore_body
 from tests.greg_fixtures import Clock, drop, make_body, mission, note_check, signed, workspace, write_strategy
 
 BASE = {"capability": "fs.write", "action_class": "internal_write", "target_pattern": "workspace:*",
@@ -100,7 +102,6 @@ import os, sys
 from datetime import datetime
 from pathlib import Path
 from greg.body import Body
-from greg.console import Console, _submit_graduate_form, render_grading_desk
 from greg.journal import Journal
 from tests.greg_fixtures import Clock
 real = Journal.record
@@ -473,3 +474,90 @@ def test_a_chosen_stage_that_differs_from_the_payload_is_not_signed(tmp_path):
     with pytest.raises(ValueError, match="was chosen"):
         _submit_graduate_form(console, {"target_stage": "SHADOW", "payload_json": json.dumps(graduation(**A8))})
     assert "<select" not in render_grading_desk(console).decode()       # no control that the pasted payload overrides
+
+
+# -- a stage the evidence, the clock or a restore no longer supports ------------------------------------------------
+
+def test_a_failed_run_of_the_tuple_itself_demotes_it(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body, **A8)
+        _failing_run(world, body)
+        body.tick()
+        assert stage(body) == "SHADOW"
+        demoted = [e for e in body.journal.replay("autonomy.regressed") if e.payload.get("target_stage")]
+        assert len(demoted) == 1 and demoted[0].payload["evidence"]["kind"] == "ineffective"
+
+
+def test_a_stage_ends_with_its_signed_duration_and_leaves_the_approvals_alone(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.standing_approval(body)
+        world.graduate(body, duration="1 day")
+        world.clock.advance(23 * 3600)
+        body.tick()
+        assert stage(body) == "BOUNDED_AUTONOMY"
+        world.clock.advance(2 * 3600)
+        body.tick()
+        assert stage(body) == "SHADOW" and stands(body)
+        with pytest.raises(ValueError, match="so that it can end"):
+            world.graduate(body, duration="until further notice")
+
+
+def test_no_stage_outlives_a_restore_from_backup(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body, **A8)
+    made = seed.make_seed(world.home, tmp_path / "store")
+    world.clock.advance(60)
+    new = tmp_path / "new" / "body"
+    new.parent.mkdir()
+    restore_body(tmp_path / "store", made["seed"], new, clock=world.clock)
+    with Body(new, clock=world.clock) as body:
+        assert stage(body) == "SHADOW"
+        world.graduate(body)                        # signed after the restore: it counts again
+        assert stage(body) == "BOUNDED_AUTONOMY"
+
+
+@pytest.mark.parametrize("verifier", ["Alfonso Lopez", "ALFONSO  LOPEZ", "Alfonso Lopez Jr"])
+def test_the_authorizer_is_not_the_independent_verifier(verifier):
+    with pytest.raises(ValueError, match="independent_verifier may not be the person"):
+        autonomy.validate_graduation(graduation(authorized_by="Alfonso Lopez", independent_verifier=verifier))
+
+
+def test_a_stage_with_nothing_behind_it_in_the_journal_says_so(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body, **A8)
+        [entry] = autonomy.graduation_report(body.journal)["effective"]
+        assert entry["journal_evidence"] == {"held_out_items": 0, "verified_runs": 0}
+    assert "attested only" in render_grading_desk(Console(world.home, key=world.key)).decode()
+
+
+# -- a stage is a label --------------------------------------------------------------------------------------------
+
+def test_no_code_but_the_ladder_its_desk_and_its_console_page_reads_a_stage():
+    """Connecting a stage to what may run is a founder decision: a new reader of it has to come past this test."""
+    root = Path(__file__).resolve().parents[2]
+    readers = {str(p.relative_to(root)) for p in root.rglob("*.py")
+               if p.relative_to(root).parts[0] != "tests" and re.search(r"\b(effective_graduations|organ_stages|graduation_report)\b|autonomy\.graduated",
+                            p.read_text(encoding="utf-8"))}
+    assert readers == {"greg/autonomy.py", "greg/grading.py"}
+    assert "label with no effect on what the Gate allows" in autonomy.__doc__
+
+
+@pytest.mark.parametrize("staged", [False, True])
+def test_the_highest_stage_asks_for_the_same_approval_as_none(tmp_path, staged):
+    world = World(tmp_path)
+    ws = workspace(world.home, "m:gate")
+    with Body(world.home, clock=world.clock) as body:
+        if staged:
+            world.graduate(body, **A8)
+        body.apply(signed(world.key, world.body_id, "MISSION", mission(
+            "m:gate", checks=[note_check("c", ws / "c.txt", "ok")],
+            strategies=[write_strategy("w", "c.txt", "ok", ["c"])], capabilities=["fs.read"]), now=world.clock()))
+        for _ in range(4):
+            body.tick()
+            world.clock.advance(1)
+        assert [r["kind"] for r in body.engine.book.requests.values()] == ["APPROVAL"]
+        assert body.journal.replay("mission.action") == [] and not (ws / "c.txt").exists()

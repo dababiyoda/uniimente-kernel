@@ -18,6 +18,8 @@ Safety invariants:
   the floor, held-out critic false approvals, or held-out disagreement emits
   ``grading.drift_detected`` and demotes the tuple back to ``SHADOW`` (``A0``),
   withdrawing matching standing unpaid approvals when ``book`` is provided.
+* A stage is a label (greg/autonomy.py): no grade here, good or bad, changes what
+  the Consequence Gate allows. Connecting the two is a founder decision.
 """
 from __future__ import annotations
 
@@ -382,6 +384,7 @@ def settle(journal: Journal, *, now, book=None) -> None:
             except ValueError:
                 continue        # refused when it was applied too (its text is not a string): nothing was accepted
     check_drift(journal, now=now, book=book)
+    _mod.lower_unearned(journal, now, book)
     _mod.finish_withdrawals(journal, book)
 
 

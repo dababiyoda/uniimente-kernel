@@ -17,7 +17,7 @@ import time
 
 import pytest
 
-from greg import workers
+from greg import worker_isolation, workers
 from tests.greg_fixtures import drop, make_body, signed
 from tests.integration import test_greg_worker_midflight_kill as work
 
@@ -109,6 +109,43 @@ def test_a_program_that_cannot_start_is_still_an_error(tmp_path):
         raise RuntimeError("confinement failed")
     with pytest.raises(subprocess.SubprocessError):
         run(tmp_path, "print('ran')", preexec_fn=refuses)
+
+
+@pytest.fixture
+def enveloped(tmp_path, monkeypatch):
+    """The default envelope for one program. Its ``bwrap`` is a stand-in that runs what follows ``--`` and nothing else,
+    so this needs no namespaces; the preparation, the limits and the parent check are the real ones. The real bubblewrap
+    runs under this supervision in tests/unit/test_greg_worker_isolation.py."""
+    bwrap = tmp_path / "bin" / "bwrap"
+    bwrap.parent.mkdir()
+    bwrap.write_text('#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n')
+    bwrap.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bwrap.parent}:{os.environ['PATH']}")
+    clone = tmp_path / "order" / "clone"
+    clone.mkdir(parents=True)
+
+    def prepared(source: str) -> dict:
+        envelope = worker_isolation.prepare_worker([sys.executable, "-c", source], clone, 30, "acceptance-tests",
+                                                   reviewed=True, network=False, source_env={})
+        assert envelope["evidence"]["mechanism"] == "bubblewrap"
+        return {"args": envelope["argv"], "cwd": clone, "env": envelope["env"], "preexec_fn": envelope["preexec_fn"]}
+    return prepared
+
+
+def test_a_worker_in_the_envelope_runs_under_its_keeper(enveloped, number):
+    """Found by CI's systemd job on 2026-12-24: the envelope ends a worker whose parent is not the Body, the keeper is
+    that parent, and every worker in the default envelope was killed before its first instruction."""
+    start = enveloped(detached(number) + "; print('reported')")
+    done = workers.supervised_run(start.pop("args"), timeout=30, text=True, **start)
+    assert done.returncode == 0 and done.stdout == "reported\n" and sleeping(number) == []
+
+
+def test_a_worker_in_the_envelope_never_runs_when_its_parent_died_first(enveloped):
+    """The parent-death signal reaches a worker only from a parent that dies after the worker asked for it."""
+    start = enveloped("open('ran', 'w').close()")
+    start["preexec_fn"].parent = os.getppid()                 # any process that is not the one starting the worker
+    assert subprocess.run(start.pop("args"), timeout=30, **start).returncode == -signal.SIGKILL
+    assert not (start["cwd"] / "ran").exists()
 
 
 def test_stopping_one_worker_leaves_another_alone(tmp_path, number):

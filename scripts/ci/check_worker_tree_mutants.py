@@ -3,6 +3,7 @@ from mutation_harness import run
 
 TESTS = "tests/integration/test_greg_worker_tree.py"
 WORKERS = "greg/workers.py"
+ENVELOPE = "greg/worker_isolation.py"
 MUTANTS = [
     (WORKERS, 'no keeper',
      'preexec_fn=_keep(os.getpid(), preexec_fn) if kept else preexec_fn',
@@ -31,6 +32,12 @@ MUTANTS = [
     (WORKERS, 'the keeper dies before it has reaped the worker',
      'kept = root in _KEEPERS\n',
      'kept = False\n'),
+    (WORKERS, 'the envelope is not told that the keeper is the parent',
+     '            preexec_fn.parent = os.getpid()  ',
+     '            pass  '),
+    (ENVELOPE, 'an enveloped worker runs although its parent died first',
+     'if os.getppid() != preexec.parent:',
+     'if False:'),
 ]
 
 if __name__ == "__main__":

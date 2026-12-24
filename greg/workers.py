@@ -331,6 +331,8 @@ def _keep(body: int, preexec_fn):
         held = libc.prctl(36, 1, 0, 0, 0) == 0            # PR_SET_CHILD_SUBREAPER
         if not held or os.getppid() != body:
             os._exit(127)
+        if hasattr(preexec_fn, "parent"):                 # the envelope ends a worker that starts under another parent
+            preexec_fn.parent = os.getpid()               # in this process's copy only, never the Body's
         leader = os.fork()
         if leader == 0:
             if preexec_fn is not None:

@@ -182,6 +182,8 @@ def test_a_running_body_reads_the_price_file_in_its_own_home(tmp_path, monkeypat
     monkeypatch.setattr(compute, "sample", lambda _home: dict(busy))      # this host's own load must not decide
     with Body(home) as body:
         window(body.journal, "2026-10-30T00:00", **CPU)
+    # An awake goal keeps the turn active; a body with nothing live measures nothing (directive section 29).
+    monkeypatch.setattr(Body, "tick", lambda self: {"missions": [], "gravity": {}})
     Body(home, clock=Clock()).run(tick_seconds=0, max_ticks=1, telemetry_every=2)
     with Body(home) as body:
         ask = compute_asks(body.journal)[-1]

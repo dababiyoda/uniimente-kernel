@@ -29,6 +29,8 @@ owned_paths:
 - scripts/ci/check_private_leaks.py
 - scripts/ci/select_tests_for_diff.py
 - tests/unit/test_factory_os.py
+- scripts/ci/check_authority_singleton.py
+- tests/unit/test_factory_gate_hardening.py
 - README.md
 - docs/README.md
 alchemy_checked:

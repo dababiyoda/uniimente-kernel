@@ -5,7 +5,8 @@ on:
     types: [labeled, synchronize, reopened]
   push:
     branches: [main, claude/greg-full-machine-completion-whgiee]
-  workflow_dispatch:
+  # No workflow_dispatch: without a PR there is no diff to judge, yet the run would be green
+  # under the same job name on the same commit.
 
 permissions:
   contents: read
@@ -21,7 +22,8 @@ concurrency:
 
 jobs:
   merge_gate:
-    name: "Tier 2 · STOP Cleanup, Factory OS & Core Integrity"
+    # A push run judges no diff, so it must not report under the PR check's name.
+    name: ${{ github.event_name == 'push' && 'Tier 2 · push run, no PR diff judged' || 'Tier 2 · STOP Cleanup, Factory OS & Core Integrity' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     if: >-
@@ -43,7 +45,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
-          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.event.pull_request.head.label }}
           REPO_NAME: ${{ github.repository }}
         run: |
           python scripts/ci/check_work_order_locks.py --verify-all

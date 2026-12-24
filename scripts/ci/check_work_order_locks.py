@@ -756,8 +756,20 @@ def get_changed_file_statuses_raw_from_git(repo_root: Path, base_ref: str) -> li
     """Return (status, raw_path) pairs from `git diff --name-status --no-renames -z <base_ref>...HEAD`.
 
     Preserves exact POSIX filename bytes (leading/trailing whitespace and literal backslashes)
-    without calling `_norm()`.
+    without calling `_norm()`. Refuses submodules: `.gitmodules` can set `ignore = all`,
+    which hides them from a plain diff, and their content is never in the tree we judge.
     """
+    tree = subprocess.run(
+        ["git", "-c", "core.quotepath=false", "-C", str(repo_root), "ls-tree", "-r", "-z", "HEAD"],
+        capture_output=True,
+        check=False,
+    )
+    if tree.returncode != 0:
+        raise RuntimeError(f"git ls-tree HEAD failed: {tree.stderr.decode('utf-8', errors='replace').strip()}")
+    links = [e.split(b"\t", 1)[1].decode("utf-8", errors="replace")
+             for e in tree.stdout.split(b"\0") if e.startswith(b"160000 ")]
+    if links:
+        raise RuntimeError(f"SUBMODULE REFUSED: gitlink entries {links!r}")
     proc = subprocess.run(
         [
             "git",
@@ -768,6 +780,7 @@ def get_changed_file_statuses_raw_from_git(repo_root: Path, base_ref: str) -> li
             "diff",
             "--name-status",
             "--no-renames",
+            "--ignore-submodules=none",
             "-z",
             f"{base_ref}...HEAD",
         ],

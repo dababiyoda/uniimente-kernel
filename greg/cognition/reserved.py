@@ -39,8 +39,13 @@ EXECUTED_ON_GREG = {
                                 "linear MPC, and finite-horizon tube MPC (LQR ancillary feedback, exact error-reach "
                                 "tightening) robust to a declared disturbance box on a declared linear model; no "
                                 "terminal invariant set and no real plant"),
-    "cortex.sequential.bandit": (("cognition.basal_bandit", "cognition.sequential"),
-                                 "Thompson sampling and finite-horizon MDP backward induction"),
+    "cortex.sequential.bandit": (("cognition.basal_bandit", "cognition.sequential", "cognition.bandit_exact_dp",
+                                  "cognition.bandit_gittins_next"),
+                                 "Thompson sampling, finite-horizon MDP backward induction, exact finite-horizon "
+                                 "Beta-Bernoulli bandit policies and finite-horizon Gittins index choice among many "
+                                 "independent options; admission evidence decides each status; "
+                                 "cognition.meta_active_inference_learning also plans finite-horizon Beta-Bernoulli "
+                                 "bandits by expected free energy (Layer 5, under cortex.meta.active_inference)"),
     "cortex.pattern.anomaly": (("cognition.pattern", "cognition.basal_cusum_detect"),
                                "population z-score anomalies (descriptive only) and two-sided CUSUM mean-shift "
                                "detection on a supplied numeric stream with a declared in-control model "
@@ -101,10 +106,13 @@ EXECUTED_ON_GREG = {
                                            "strong centralized baseline with replication (the P10 exit) is not met"),
     "cortex.developmental.mica_field": (("cognition.develop_repair",),
                                         "sink-potential waves and local adoption rules on a simulated lattice"),
-    "cortex.meta.active_inference": (("cognition.meta_active_inference",),
+    "cortex.meta.active_inference": (("cognition.meta_active_inference", "cognition.meta_active_inference_learning",
+                                      "cognition.meta_active_inference_probe"),
                                      "receding-horizon expected-free-energy policy selection (risk plus epistemic "
-                                     "value, horizon 2) on declared fault-diagnosis generative models, scored "
-                                     "against the exact DP optimum; admission evidence decides its status"),
+                                     "value, horizon 2) on declared fault-diagnosis generative models (known model) "
+                                     "and on Beta-Bernoulli bandits (model learned from trials), each scored against "
+                                     "the exact DP optimum; and one-step expected free energy about the best option, "
+                                     "scaled by the pulls left, for options that share a hidden cause; admission evidence decides each status"),
     "cortex.collective.ecology_market": (("cognition.collective_ecology_bidding",
                                           "cognition.collective_ecology_dynamics"),
                                          "species bid optimistic success claims discounted by a proper-scoring "

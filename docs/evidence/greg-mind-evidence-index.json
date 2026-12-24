@@ -65,6 +65,119 @@
    },
    "version": "1.0.0"
   },
+  "bandit_exact_dp": {
+   "code": {
+    "closure_members": {
+     "greg/cognition/genomes/active_inference_learning.py::MAX_ARMS": "sha256:2bc39698d64451d63d606a949784f93e5ce061f99337334646d5d7ba002b745e",
+     "greg/cognition/genomes/active_inference_learning.py::MAX_HORIZON": "sha256:d60c6e46e90aab3cb1cc9c53b7191cd9f5340389a9e1aa6878c5915135a4a142",
+     "greg/cognition/genomes/active_inference_learning.py::MAX_STATES": "sha256:c1c1690eaafe673c63bb929c607b08332447f235d86bcbf4e897c86f544df55f",
+     "greg/cognition/genomes/active_inference_learning.py::MIN_ARMS": "sha256:2bc39698d64451d63d606a949784f93e5ce061f99337334646d5d7ba002b745e",
+     "greg/cognition/genomes/active_inference_learning.py::_key": "sha256:b8b085cdf06c1a8c9be94d3c8b93d16c7e4d378f20738d0ff2bc9abffd8d4df6",
+     "greg/cognition/genomes/active_inference_learning.py::_model": "sha256:d3483cfc83661f8456b13a24892d8007d661ae82c407a501ad66536f106a1de7",
+     "greg/cognition/genomes/active_inference_learning.py::pack": "sha256:13d71a8e22b9c5c73f9dc19da0988187b7d66bf6d4da71cf3977f4817a35ffb3",
+     "greg/cognition/genomes/bandits.py::_Clock": "sha256:0c3f46e2557a34a4f42b77b77208a8b5377c1af6adfdbbb1e3ac1c835554cc5c",
+     "greg/cognition/genomes/bandits.py::_late": "sha256:c351614036729540cf370023eb24695688b9dae9bae06836827010aaf2175804",
+     "greg/cognition/genomes/bandits.py::_layer": "sha256:08cb09a5fcc8963223c49d94bccddb04a6bf39238c59493ab86343c38d994c65",
+     "greg/cognition/genomes/bandits.py::dp_solve": "sha256:9da522143d3bd866a2f2f0fa4e4f6ead9904516eb2b7676edfae845ccbf8c2d5",
+     "greg/cognition/genomes/contract.py::GenomeError": "sha256:52e14aeef5deb1d61a5fd29c49e9bf051c9858046e08335c95921a242cdcbf3e",
+     "greg/cognition/genomes/contract.py::answer": "sha256:d8785786fb45e388d25b584f19db70773f1d03897ffd4264c38ddc4e8d76abb7",
+     "greg/cognition/genomes/contract.py::finite": "sha256:1d8420fc918c0f1376a817332575834eefd9d86533f9be134dde960ffacc6479"
+    },
+    "closure_sha256": "sha256:a73ec47e3d9d14346e26757edc69d1450b9b18bba3ac499c89f97d8c976cfd8f",
+    "function": "greg/cognition/genomes/bandits.py::dp_solve"
+   },
+   "competitor": "expected-free-energy planner (library family meta_active_inference_learning)",
+   "evidence": "docs/evidence/greg-genome-admission/2026-12-24-v16/results.json#genomes.bandit_exact_dp",
+   "history": [
+    {
+     "run": "2026-12-23-v15",
+     "status": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0"
+    },
+    {
+     "run": "2026-12-24-v16",
+     "status": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.1.0"
+    }
+   ],
+   "median_seconds": 0.046032,
+   "status": "DEFAULT_FOR_GEOMETRY",
+   "subregions_vs_competitor": {
+    "three_arms": {
+     "losses": 0,
+     "n": 10,
+     "p_better": 0.000977,
+     "p_worse": 1.0,
+     "ties": 0,
+     "wins": 10
+    },
+    "two_arms": {
+     "losses": 0,
+     "n": 20,
+     "p_better": 1e-06,
+     "p_worse": 1.0,
+     "ties": 0,
+     "wins": 20
+    }
+   },
+   "version": "1.1.0"
+  },
+  "bandit_gittins_next": {
+   "code": {
+    "closure_members": {
+     "greg/cognition/genomes/bandits.py::MAX_CAMPAIGNS": "sha256:0bbe257aa11299e6b0b1e74dbd4429966be97fb5a4473c414a379a012342b4b3",
+     "greg/cognition/genomes/bandits.py::MAX_INDEX_ARMS": "sha256:32d8c4415895d03418bef4b7dca411f5856983042cf5e784fdd4619eb305b17c",
+     "greg/cognition/genomes/bandits.py::MAX_INDEX_HORIZON": "sha256:32d8c4415895d03418bef4b7dca411f5856983042cf5e784fdd4619eb305b17c",
+     "greg/cognition/genomes/bandits.py::MAX_PAST": "sha256:6789b6f405a649a5f9d2e210854ad3ffdf3fc1f2ae971845691ed2e7f90953df",
+     "greg/cognition/genomes/bandits.py::TIE": "sha256:4fd3b187f63f21edd3ea9cba8d6441bae26ed55445a86ae1b162583ee1ab823f",
+     "greg/cognition/genomes/bandits.py::_Clock": "sha256:0c3f46e2557a34a4f42b77b77208a8b5377c1af6adfdbbb1e3ac1c835554cc5c",
+     "greg/cognition/genomes/bandits.py::_by_state": "sha256:083359d3069bf28e0973b47193e1522c68986e69b112d6e2cc736a106b5dbd6b",
+     "greg/cognition/genomes/bandits.py::_campaigns": "sha256:5b74023eefec1a0d395fe340be4d07b2b3d8aba88530ef46b4e69394689b85ea",
+     "greg/cognition/genomes/bandits.py::_gittins": "sha256:44178f978af12131880ad827854dda2ac3ba33be3acb2df1a89c72df1de8d771",
+     "greg/cognition/genomes/bandits.py::_index_model": "sha256:79e68cdcb9b89ba3f24e86fa9c7f7a99b38e7ed503539cfb28cbd5796ac499cf",
+     "greg/cognition/genomes/bandits.py::_index_rule": "sha256:4b0de6bb200d4801de94b06752454b36ffe4e26f64ab64d9acd3f66429f043a8",
+     "greg/cognition/genomes/bandits.py::_late": "sha256:c351614036729540cf370023eb24695688b9dae9bae06836827010aaf2175804",
+     "greg/cognition/genomes/bandits.py::_run": "sha256:04841cb3e7834230301c5ce569c1ed69eb9247dcfcde1a7061ad03f2a335237f",
+     "greg/cognition/genomes/bandits.py::index_solve": "sha256:524976ec5da0f7a532121e3f54698f922558522cd6f03b001d48c4b327b81ca3",
+     "greg/cognition/genomes/contract.py::GenomeError": "sha256:52e14aeef5deb1d61a5fd29c49e9bf051c9858046e08335c95921a242cdcbf3e",
+     "greg/cognition/genomes/contract.py::answer": "sha256:d8785786fb45e388d25b584f19db70773f1d03897ffd4264c38ddc4e8d76abb7",
+     "greg/cognition/genomes/contract.py::bounded_int": "sha256:0dbf539071a00ce139a03a623c785be33860ddd71946075a7590473707c8bb42",
+     "greg/cognition/genomes/contract.py::finite": "sha256:1d8420fc918c0f1376a817332575834eefd9d86533f9be134dde960ffacc6479"
+    },
+    "closure_sha256": "sha256:e387b4679d667cdd6029d44274ebc9e371a0c4cee380a860c692293b03f6076b",
+    "function": "greg/cognition/genomes/bandits.py::index_solve"
+   },
+   "competitor": "expected free energy with information about each option's rate, scaled by the square root of the pulls left",
+   "evidence": "docs/evidence/greg-genome-admission/2026-12-23-v15/results.json#genomes.bandit_gittins_next",
+   "history": [
+    {
+     "run": "2026-12-23-v15",
+     "status": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0"
+    }
+   ],
+   "median_seconds": 0.251928,
+   "status": "DEFAULT_FOR_GEOMETRY",
+   "subregions_vs_competitor": {
+    "over_6_options": {
+     "losses": 2,
+     "n": 15,
+     "p_better": 0.003693,
+     "p_worse": 0.999512,
+     "ties": 0,
+     "wins": 13
+    },
+    "up_to_6_options": {
+     "losses": 6,
+     "n": 15,
+     "p_better": 0.303619,
+     "p_worse": 0.849121,
+     "ties": 0,
+     "wins": 9
+    }
+   },
+   "version": "1.0.0"
+  },
   "basal_bandit": {
    "code": {
     "closure_members": {
@@ -4794,6 +4907,138 @@
    },
    "version": "1.0.0"
   },
+  "meta_active_inference_learning": {
+   "code": {
+    "closure_members": {
+     "greg/cognition/genomes/active_inference_learning.py::HORIZON": "sha256:eebbf1814f7a868be8789f3b3babfdd24b478119d6b05e25439cd3d35c045276",
+     "greg/cognition/genomes/active_inference_learning.py::MAX_ARMS": "sha256:2bc39698d64451d63d606a949784f93e5ce061f99337334646d5d7ba002b745e",
+     "greg/cognition/genomes/active_inference_learning.py::MAX_HORIZON": "sha256:d60c6e46e90aab3cb1cc9c53b7191cd9f5340389a9e1aa6878c5915135a4a142",
+     "greg/cognition/genomes/active_inference_learning.py::MAX_STATES": "sha256:c1c1690eaafe673c63bb929c607b08332447f235d86bcbf4e897c86f544df55f",
+     "greg/cognition/genomes/active_inference_learning.py::MIN_ARMS": "sha256:2bc39698d64451d63d606a949784f93e5ce061f99337334646d5d7ba002b745e",
+     "greg/cognition/genomes/active_inference_learning.py::PREFERENCE_RATIO": "sha256:493cb880018a29dad707e607460c171927ae382fdb1087045f16b8cbfedaacb7",
+     "greg/cognition/genomes/active_inference_learning.py::_Clock": "sha256:91f01ea866b5d9a906875233d186cc8b5568fc090e3f072be32da8ccc634e0d1",
+     "greg/cognition/genomes/active_inference_learning.py::_arm_value": "sha256:d5ee49114073594bb99f6bdf4aabe13abd497a2f9429d1bd428035b5fff3b2ce",
+     "greg/cognition/genomes/active_inference_learning.py::_best": "sha256:44dccde42b395ffff1c007baa63ad33d4976a202dc5ba71a381fb630786909b4",
+     "greg/cognition/genomes/active_inference_learning.py::_beta_entropy": "sha256:64b6c4e888d92bd2ac8a1f32a949c6a692282935552bb6b75608fa83eb094907",
+     "greg/cognition/genomes/active_inference_learning.py::_digamma": "sha256:fc3c745759b0a0e69cd8840496496d891da6268c066c1fc311bf6d1e11561942",
+     "greg/cognition/genomes/active_inference_learning.py::_expand": "sha256:5752eab389cffaafa02e69c02588869314658bf66b93f215a59f9f25cea930e9",
+     "greg/cognition/genomes/active_inference_learning.py::_gain": "sha256:d4562f796084a2b41a2d76919295a1016fe40dc705c6d77ab855b1e1faa9d508",
+     "greg/cognition/genomes/active_inference_learning.py::_key": "sha256:b8b085cdf06c1a8c9be94d3c8b93d16c7e4d378f20738d0ff2bc9abffd8d4df6",
+     "greg/cognition/genomes/active_inference_learning.py::_lam": "sha256:85d4305173298bef1133870710dce426fd511cab732fadda86b789c66023f9be",
+     "greg/cognition/genomes/active_inference_learning.py::_model": "sha256:d3483cfc83661f8456b13a24892d8007d661ae82c407a501ad66536f106a1de7",
+     "greg/cognition/genomes/active_inference_learning.py::_plan": "sha256:e23b892895086e6a815cff5722e0a04c09f045088fc4b093930aa224c508d824",
+     "greg/cognition/genomes/active_inference_learning.py::_post": "sha256:e8e49bd9b23a670fea5b49c4ef9eed9f3984d93b0143c7a3d7606c12a7f524d7",
+     "greg/cognition/genomes/active_inference_learning.py::_step": "sha256:2d89f25227268fe1463b9011db374918701b6de5ebd63e7dd02ae44385857374",
+     "greg/cognition/genomes/active_inference_learning.py::pack": "sha256:13d71a8e22b9c5c73f9dc19da0988187b7d66bf6d4da71cf3977f4817a35ffb3",
+     "greg/cognition/genomes/active_inference_learning.py::solve": "sha256:10e21d058f30e42ebfc6f2722bf6b0669a932782775fe2d628f23231ab7287b4",
+     "greg/cognition/genomes/contract.py::GenomeError": "sha256:52e14aeef5deb1d61a5fd29c49e9bf051c9858046e08335c95921a242cdcbf3e",
+     "greg/cognition/genomes/contract.py::answer": "sha256:d8785786fb45e388d25b584f19db70773f1d03897ffd4264c38ddc4e8d76abb7",
+     "greg/cognition/genomes/contract.py::finite": "sha256:1d8420fc918c0f1376a817332575834eefd9d86533f9be134dde960ffacc6479"
+    },
+    "closure_sha256": "sha256:2315bde02447b97d6714e1b214bde21c49e7e8f89f85c1a5a266b049451db5dc",
+    "function": "greg/cognition/genomes/active_inference_learning.py::solve"
+   },
+   "competitor": "limited-lookahead Bayesian decision theory, horizon 2, pure expected reward (the exact active-inference ablation without the epistemic term); selected over the finite-horizon knowledge gradient by dev regret to the DP optimum",
+   "evidence": "docs/evidence/greg-genome-admission/2026-12-24-v16/results.json#genomes.meta_active_inference_learning",
+   "history": [
+    {
+     "run": "2026-12-15-v13",
+     "status": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0"
+    },
+    {
+     "run": "2026-12-23-v15",
+     "status": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.1"
+    },
+    {
+     "run": "2026-12-24-v16",
+     "status": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.1.0"
+    }
+   ],
+   "median_seconds": 0.069041,
+   "status": "DEFAULT_FOR_GEOMETRY",
+   "subregions_vs_competitor": {
+    "three_arms": {
+     "losses": 3,
+     "n": 10,
+     "p_better": 0.253906,
+     "p_worse": 0.910156,
+     "ties": 1,
+     "wins": 6
+    },
+    "two_arms": {
+     "losses": 0,
+     "n": 20,
+     "p_better": 1e-06,
+     "p_worse": 1.0,
+     "ties": 0,
+     "wins": 20
+    }
+   },
+   "version": "1.1.0"
+  },
+  "meta_active_inference_probe": {
+   "code": {
+    "closure_members": {
+     "greg/cognition/genomes/bandits.py::INFORMATION_WEIGHT": "sha256:02476f72e68e1aefb39793839d3de261b4737e2b260aa6e309bc09c098d88437",
+     "greg/cognition/genomes/bandits.py::LN_PREFERENCE": "sha256:4c747e4ed1a1ec315bbabebeb5a932b9a182e7f4a975ede35ac0fa58e262bd04",
+     "greg/cognition/genomes/bandits.py::MAX_CAMPAIGNS": "sha256:0bbe257aa11299e6b0b1e74dbd4429966be97fb5a4473c414a379a012342b4b3",
+     "greg/cognition/genomes/bandits.py::MAX_HYPOTHESES": "sha256:91a829bcb6d354e53fb8b5e7a542306fdf8d698a60ac5e0e2210fe830ab3a4ec",
+     "greg/cognition/genomes/bandits.py::MAX_PAST": "sha256:6789b6f405a649a5f9d2e210854ad3ffdf3fc1f2ae971845691ed2e7f90953df",
+     "greg/cognition/genomes/bandits.py::MAX_PROBE_ARMS": "sha256:91a829bcb6d354e53fb8b5e7a542306fdf8d698a60ac5e0e2210fe830ab3a4ec",
+     "greg/cognition/genomes/bandits.py::MAX_PROBE_HORIZON": "sha256:91a829bcb6d354e53fb8b5e7a542306fdf8d698a60ac5e0e2210fe830ab3a4ec",
+     "greg/cognition/genomes/bandits.py::TIE": "sha256:4fd3b187f63f21edd3ea9cba8d6441bae26ed55445a86ae1b162583ee1ab823f",
+     "greg/cognition/genomes/bandits.py::_Clock": "sha256:0c3f46e2557a34a4f42b77b77208a8b5377c1af6adfdbbb1e3ac1c835554cc5c",
+     "greg/cognition/genomes/bandits.py::_best_option_information": "sha256:09e52b2232e60254c9a1087230ca30ccbfc2e71b9025505dc048a3f0f5a4d6be",
+     "greg/cognition/genomes/bandits.py::_campaigns": "sha256:5b74023eefec1a0d395fe340be4d07b2b3d8aba88530ef46b4e69394689b85ea",
+     "greg/cognition/genomes/bandits.py::_h2": "sha256:39fa85d8fd2b33511cb5b2ae2ebdff3bfde1cab571b7952b4418c518e8dd0d18",
+     "greg/cognition/genomes/bandits.py::_late": "sha256:c351614036729540cf370023eb24695688b9dae9bae06836827010aaf2175804",
+     "greg/cognition/genomes/bandits.py::_probe_efe": "sha256:6c4ce16edbe1561f1aeac6476fa226705f0a265d3c8bbfbd2ce5361c74ffe682",
+     "greg/cognition/genomes/bandits.py::_probe_model": "sha256:9a2b27f0b5bff19aa351a7786182b7324e92cc6e80a8a95792acdee6ab6f0cb2",
+     "greg/cognition/genomes/bandits.py::_probe_rule": "sha256:501ffb52e55a640fa7f5c7bc60a152f5919f415da9c447fe0a8fef59497f7d9c",
+     "greg/cognition/genomes/bandits.py::_run": "sha256:04841cb3e7834230301c5ce569c1ed69eb9247dcfcde1a7061ad03f2a335237f",
+     "greg/cognition/genomes/bandits.py::probe_solve": "sha256:c3ef9279f40232f0420a424b27cd78f670a71982154c028891a9d69527dc7c0e",
+     "greg/cognition/genomes/contract.py::GenomeError": "sha256:52e14aeef5deb1d61a5fd29c49e9bf051c9858046e08335c95921a242cdcbf3e",
+     "greg/cognition/genomes/contract.py::answer": "sha256:d8785786fb45e388d25b584f19db70773f1d03897ffd4264c38ddc4e8d76abb7",
+     "greg/cognition/genomes/contract.py::bounded_int": "sha256:0dbf539071a00ce139a03a623c785be33860ddd71946075a7590473707c8bb42",
+     "greg/cognition/genomes/contract.py::finite": "sha256:1d8420fc918c0f1376a817332575834eefd9d86533f9be134dde960ffacc6479"
+    },
+    "closure_sha256": "sha256:4fdb71c0faa02bae08f0f4f256a21bfcf52d97123feb602b1a03b51227354b7b",
+    "function": "greg/cognition/genomes/bandits.py::probe_solve"
+   },
+   "competitor": "deterministic information-directed sampling (least squared regret per nat about the best option)",
+   "evidence": "docs/evidence/greg-genome-admission/2026-12-23-v15/results.json#genomes.meta_active_inference_probe",
+   "history": [
+    {
+     "run": "2026-12-23-v15",
+     "status": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0"
+    }
+   ],
+   "median_seconds": 0.014294,
+   "status": "DEFAULT_FOR_GEOMETRY",
+   "subregions_vs_competitor": {
+    "over_40_pulls": {
+     "losses": 2,
+     "n": 11,
+     "p_better": 0.032715,
+     "p_worse": 0.994141,
+     "ties": 0,
+     "wins": 9
+    },
+    "up_to_40_pulls": {
+     "losses": 7,
+     "n": 19,
+     "p_better": 0.179642,
+     "p_worse": 0.916466,
+     "ties": 0,
+     "wins": 12
+    }
+   },
+   "version": "1.0.0"
+  },
   "meta_global_workspace": {
    "code": {
     "closure_members": {
@@ -7992,9 +8237,24 @@
    "source_commit": "0493e7067474b8d5ee3a54d70eaf89361d656e4a"
   },
   {
+   "path": "docs/evidence/greg-genome-admission/2026-12-15-v13/results.json",
+   "sha256": "sha256:d1bb85ab932d645397480449ff440ff1e363ffe65d449097216b3024ce730126",
+   "source_commit": "08be437c8c74792ea92094245a61bb5fd7ca30e8"
+  },
+  {
    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/results.json",
    "sha256": "sha256:01b831e343c56dbd179f434f1ce18d8e1eb5b675e8f2bccd97018b6b7428068a",
    "source_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700"
+  },
+  {
+   "path": "docs/evidence/greg-genome-admission/2026-12-23-v15/results.json",
+   "sha256": "sha256:0180e93a660964320076b58937e500e366f1b85cdfdbc24f1bcfd06028d604bf",
+   "source_commit": "886af7ae938a97c16edf4d1d70e2588db0c951f7"
+  },
+  {
+   "path": "docs/evidence/greg-genome-admission/2026-12-24-v16/results.json",
+   "sha256": "sha256:6a81cec379f4cafe86c99ed50736d1f7eb742b2b3382d8414a31e111cb1197e8",
+   "source_commit": "2514f8a9eb1e4bf60b3f6980b1a49ff6b210e24b"
   },
   {
    "path": "docs/evidence/greg-genome-admission/2026-10-14/results.json",

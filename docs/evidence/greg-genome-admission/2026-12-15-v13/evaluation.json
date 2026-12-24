@@ -1,0 +1,2638 @@
+{
+ "best_single": "candidate",
+ "stump": {
+  "mean_regret": 0.0005076316782110223,
+  "feature": "horizon",
+  "threshold": 24,
+  "at_or_below": "candidate",
+  "above": "knowledge_gradient"
+ },
+ "comparisons": {
+  "routed": {
+   "vs": "candidate",
+   "wins": 6,
+   "losses": 1,
+   "ties": 53,
+   "p_one_sided": 0.0625,
+   "mean_regret": 0.00043980009693874984,
+   "best_single_mean": 0.000582208940834113,
+   "lift": false
+  },
+  "majority": {
+   "vs": "candidate",
+   "wins": 41,
+   "losses": 0,
+   "ties": 19,
+   "p_one_sided": 4.547473508864641e-13,
+   "mean_regret": 0.0005796008176033521,
+   "best_single_mean": 0.000582208940834113,
+   "lift": true
+  }
+ },
+ "rows": [
+  {
+   "seed": 2800,
+   "condition": "long_horizon",
+   "features": {
+    "horizon": 34,
+    "arms": 2,
+    "prior_mass": 2.5,
+    "mean_gap": 0.16666666666666663,
+    "pulls_per_mass": 13.6
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.002572200759979888,
+     "seconds": 0.6901883650000116
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0006659697930887172,
+     "seconds": 0.09665349399998036
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.003982468886543052,
+     "seconds": 0.1580504860000076
+    },
+    "greedy": {
+     "regret_per_T": 0.011103756079428914,
+     "seconds": 0.06181844299999284
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.004100020629868591,
+     "seconds": 3.268325277999992
+    },
+    "majority": {
+     "regret_per_T": 0.002571541988480419,
+     "seconds": 0.9028542579999908
+    },
+    "routed": {
+     "regret_per_T": 0.0006659697930887172,
+     "seconds": 0.09665349399998036,
+     "picked": "knowledge_gradient"
+    }
+   }
+  },
+  {
+   "seed": 2801,
+   "condition": "strong_priors",
+   "features": {
+    "horizon": 19,
+    "arms": 2,
+    "prior_mass": 32.5,
+    "mean_gap": 0.04636100386100389,
+    "pulls_per_mass": 0.5846153846153846
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 1.6969969906679544e-05,
+     "seconds": 0.022149484999999913
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.00029807364338654976,
+     "seconds": 0.005683606000019381
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 4.666203742158771e-05,
+     "seconds": 0.0035408990000007634
+    },
+    "greedy": {
+     "regret_per_T": 0.00010723836456630478,
+     "seconds": 0.001523578000018233
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0008212624608142941,
+     "seconds": 0.08992474400000106
+    },
+    "majority": {
+     "regret_per_T": 1.6969969906679544e-05,
+     "seconds": 0.023493288999986817
+    },
+    "routed": {
+     "regret_per_T": 1.6969969906679544e-05,
+     "seconds": 0.022149484999999913,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2802,
+   "condition": "weak_priors",
+   "features": {
+    "horizon": 19,
+    "arms": 2,
+    "prior_mass": 1.75,
+    "mean_gap": 0.16666666666666669,
+    "pulls_per_mass": 10.857142857142858
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0009058819556621432,
+     "seconds": 0.06955215799999337
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.008124679938754747,
+     "seconds": 0.010248359999991408
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.002299540651078683,
+     "seconds": 0.01177587099999755
+    },
+    "greedy": {
+     "regret_per_T": 0.009383134448204688,
+     "seconds": 0.0058422190000158025
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0032747556440078916,
+     "seconds": 0.22990776000000324
+    },
+    "majority": {
+     "regret_per_T": 0.0008903631045513961,
+     "seconds": 0.08152868700000226
+    },
+    "routed": {
+     "regret_per_T": 0.0009058819556621432,
+     "seconds": 0.06955215799999337,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2803,
+   "condition": "near_identical_arms",
+   "features": {
+    "horizon": 24,
+    "arms": 2,
+    "prior_mass": 2.0,
+    "mean_gap": 0.0030000000000000027,
+    "pulls_per_mass": 12.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0015223483914928633,
+     "seconds": 0.2008920370000169
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0011104339333449786,
+     "seconds": 0.026277042999993228
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0018087580425009502,
+     "seconds": 0.03579365300001314
+    },
+    "greedy": {
+     "regret_per_T": 0.003612100681144259,
+     "seconds": 0.015369273000004569
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0027756026572848627,
+     "seconds": 0.7274444779999953
+    },
+    "majority": {
+     "regret_per_T": 0.0015169297770506833,
+     "seconds": 0.23156183500000793
+    },
+    "routed": {
+     "regret_per_T": 0.0015223483914928633,
+     "seconds": 0.2008920370000169,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2804,
+   "condition": "separated_arms",
+   "features": {
+    "horizon": 21,
+    "arms": 2,
+    "prior_mass": 2.1095,
+    "mean_gap": 0.5156732762505634,
+    "pulls_per_mass": 9.954965631666271
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0004880417892380082,
+     "seconds": 0.038703249999997524
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0007360648630133479,
+     "seconds": 0.008916239999990694
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0007371460477524614,
+     "seconds": 0.0085416789999897
+    },
+    "greedy": {
+     "regret_per_T": 0.0014490437070664019,
+     "seconds": 0.0021879559999717912
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0015056680413153398,
+     "seconds": 0.1770844199999999
+    },
+    "majority": {
+     "regret_per_T": 0.00048789572224712465,
+     "seconds": 0.05533088200002112
+    },
+    "routed": {
+     "regret_per_T": 0.0004880417892380082,
+     "seconds": 0.038703249999997524,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2805,
+   "condition": "three_arms_native",
+   "features": {
+    "horizon": 13,
+    "arms": 3,
+    "prior_mass": 4.333333333333333,
+    "mean_gap": 0.16666666666666669,
+    "pulls_per_mass": 3.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0007946052726272621,
+     "seconds": 0.02182896000002188
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.00030560534877643875,
+     "seconds": 0.0026564650000011625
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0010869104679706117,
+     "seconds": 0.003335628000002089
+    },
+    "greedy": {
+     "regret_per_T": 0.006044744865850254,
+     "seconds": 0.0006678860000022269
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.004119007429042886,
+     "seconds": 0.07254604600001358
+    },
+    "majority": {
+     "regret_per_T": 0.000782992953322634,
+     "seconds": 0.02738410000000613
+    },
+    "routed": {
+     "regret_per_T": 0.0007946052726272621,
+     "seconds": 0.02182896000002188,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2806,
+   "condition": "misspecified_uninformative_truth",
+   "features": {
+    "horizon": 22,
+    "arms": 2,
+    "prior_mass": 4.5,
+    "mean_gap": 0.09999999999999998,
+    "pulls_per_mass": 4.888888888888889
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.00039466854548564356,
+     "seconds": 0.09421609999998282,
+     "true_value": 19.265051460148342
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0019756723623983227,
+     "seconds": 0.012668163000000732,
+     "true_value": 18.646735751468665
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0005872459960168638,
+     "seconds": 0.021452754999984336,
+     "true_value": 19.2636669183014
+    },
+    "greedy": {
+     "regret_per_T": 0.001578264248423525,
+     "seconds": 0.008414544999993723,
+     "true_value": 19.22838614648296
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0018100528969246068,
+     "seconds": 0.3460118140000077,
+     "true_value": 19.294382699492406
+    },
+    "majority": {
+     "regret_per_T": 0.00039400519007496115,
+     "seconds": 0.1288961879999988,
+     "true_value": 19.265051361485924
+    },
+    "routed": {
+     "regret_per_T": 0.00039466854548564356,
+     "seconds": 0.09421609999998282,
+     "true_value": 19.265051460148342,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2807,
+   "condition": "misspecified_overconfident_prior",
+   "features": {
+    "horizon": 19,
+    "arms": 2,
+    "prior_mass": 40.0,
+    "mean_gap": 0.5282706218914268,
+    "pulls_per_mass": 0.475
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 3.739698609263685e-16,
+     "seconds": 0.005080606999996462,
+     "true_value": 4.844983097124035
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 3.739698609263685e-16,
+     "seconds": 0.0007351200000016433,
+     "true_value": 4.844983097124035
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 3.739698609263685e-16,
+     "seconds": 0.001461669999997639,
+     "true_value": 4.844983097124035
+    },
+    "greedy": {
+     "regret_per_T": 3.739698609263685e-16,
+     "seconds": 0.0005962950000082401,
+     "true_value": 4.844983097124035
+    },
+    "bayes_ucb": {
+     "regret_per_T": 3.739698609263685e-16,
+     "seconds": 0.02008967400001893,
+     "true_value": 4.844983097124035
+    },
+    "majority": {
+     "regret_per_T": 3.739698609263685e-16,
+     "seconds": 0.006180847000024414,
+     "true_value": 4.844983097124035
+    },
+    "routed": {
+     "regret_per_T": 3.739698609263685e-16,
+     "seconds": 0.005080606999996462,
+     "true_value": 4.844983097124035,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2808,
+   "condition": "short_horizon",
+   "features": {
+    "horizon": 6,
+    "arms": 2,
+    "prior_mass": 4.0,
+    "mean_gap": 0.25,
+    "pulls_per_mass": 1.5
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0,
+     "seconds": 0.000758718000014369
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0001060649999828911
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0,
+     "seconds": 0.00014066299999626608
+    },
+    "greedy": {
+     "regret_per_T": 0.0,
+     "seconds": 7.716400000390422e-05
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0005555555555554944,
+     "seconds": 0.0026467570000079377
+    },
+    "majority": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0009908069999937652
+    },
+    "routed": {
+     "regret_per_T": 0.0,
+     "seconds": 0.000758718000014369,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2809,
+   "condition": "long_horizon",
+   "features": {
+    "horizon": 36,
+    "arms": 2,
+    "prior_mass": 4.0,
+    "mean_gap": 0.06666666666666671,
+    "pulls_per_mass": 9.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.002887863267794444,
+     "seconds": 0.7543828640000072
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.001774279099758284,
+     "seconds": 0.11649691699997788
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0035217882058698655,
+     "seconds": 0.164178727999996
+    },
+    "greedy": {
+     "regret_per_T": 0.005852916316847651,
+     "seconds": 0.05946059900000478
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.003546634235059681,
+     "seconds": 3.079751966999993
+    },
+    "majority": {
+     "regret_per_T": 0.002885815239366707,
+     "seconds": 1.024904547999995
+    },
+    "routed": {
+     "regret_per_T": 0.001774279099758284,
+     "seconds": 0.11649691699997788,
+     "picked": "knowledge_gradient"
+    }
+   }
+  },
+  {
+   "seed": 2810,
+   "condition": "strong_priors",
+   "features": {
+    "horizon": 18,
+    "arms": 2,
+    "prior_mass": 34.0,
+    "mean_gap": 0.4738230165649521,
+    "pulls_per_mass": 0.5294117647058824
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0,
+     "seconds": 0.005199892000007367
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0007286160000035125
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0013557030000015402
+    },
+    "greedy": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0006477899999879355
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0,
+     "seconds": 0.018318243999999595
+    },
+    "majority": {
+     "regret_per_T": 0.0,
+     "seconds": 0.007772777000013775
+    },
+    "routed": {
+     "regret_per_T": 0.0,
+     "seconds": 0.005199892000007367,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2811,
+   "condition": "weak_priors",
+   "features": {
+    "horizon": 23,
+    "arms": 2,
+    "prior_mass": 1.75,
+    "mean_gap": 0.16666666666666663,
+    "pulls_per_mass": 13.142857142857142
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0008800913022922306,
+     "seconds": 0.16996394500000633
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0014955755707223054,
+     "seconds": 0.019919249999986732
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.00162280524346924,
+     "seconds": 0.03871680499997865
+    },
+    "greedy": {
+     "regret_per_T": 0.0028537728687759675,
+     "seconds": 0.012762839000004078
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0030606922530288564,
+     "seconds": 0.5589688170000215
+    },
+    "majority": {
+     "regret_per_T": 0.0008751377665429926,
+     "seconds": 0.22284064900000544
+    },
+    "routed": {
+     "regret_per_T": 0.0008800913022922306,
+     "seconds": 0.16996394500000633,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2812,
+   "condition": "near_identical_arms",
+   "features": {
+    "horizon": 18,
+    "arms": 2,
+    "prior_mass": 6.0,
+    "mean_gap": 0.009000000000000008,
+    "pulls_per_mass": 3.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.000266177247282309,
+     "seconds": 0.07061569800001166
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.00039342432423428164,
+     "seconds": 0.011194316999990406
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.00037136181197144284,
+     "seconds": 0.014645319000010204
+    },
+    "greedy": {
+     "regret_per_T": 0.0007559474409239739,
+     "seconds": 0.006635667000011836
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.001479688974372648,
+     "seconds": 0.1899154810000141
+    },
+    "majority": {
+     "regret_per_T": 0.0002598847278079377,
+     "seconds": 0.05798061600000892
+    },
+    "routed": {
+     "regret_per_T": 0.000266177247282309,
+     "seconds": 0.07061569800001166,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2813,
+   "condition": "separated_arms",
+   "features": {
+    "horizon": 20,
+    "arms": 2,
+    "prior_mass": 4.0,
+    "mean_gap": 0.5545,
+    "pulls_per_mass": 5.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 2.2432372348291097e-05,
+     "seconds": 0.00982146999999145
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 1.5119912935723789e-05,
+     "seconds": 0.002111264999996365
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 3.280066424400374e-05,
+     "seconds": 0.001989014999992378
+    },
+    "greedy": {
+     "regret_per_T": 5.500276234009505e-05,
+     "seconds": 0.0006216689999973823
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0002720112486946924,
+     "seconds": 0.05888599100001102
+    },
+    "majority": {
+     "regret_per_T": 2.0461016195572057e-05,
+     "seconds": 0.01567631999998298
+    },
+    "routed": {
+     "regret_per_T": 2.2432372348291097e-05,
+     "seconds": 0.00982146999999145,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2814,
+   "condition": "three_arms_native",
+   "features": {
+    "horizon": 14,
+    "arms": 3,
+    "prior_mass": 4.0,
+    "mean_gap": 0.25,
+    "pulls_per_mass": 3.5
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.00014116693963637874,
+     "seconds": 0.033012552000002415
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.00014937362604998988,
+     "seconds": 0.0027678229999992254
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.00021396828794793623,
+     "seconds": 0.005177297000017234
+    },
+    "greedy": {
+     "regret_per_T": 0.0014660157269702015,
+     "seconds": 0.0013232590000029631
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0016211692498940675,
+     "seconds": 0.08447476899999629
+    },
+    "majority": {
+     "regret_per_T": 0.00014081015356521526,
+     "seconds": 0.039452393000004804
+    },
+    "routed": {
+     "regret_per_T": 0.00014116693963637874,
+     "seconds": 0.033012552000002415,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2815,
+   "condition": "misspecified_uninformative_truth",
+   "features": {
+    "horizon": 22,
+    "arms": 2,
+    "prior_mass": 5.0,
+    "mean_gap": 0.19999999999999996,
+    "pulls_per_mass": 4.4
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0005078669020756751,
+     "seconds": 0.09572648399998229,
+     "true_value": 18.02124935787617
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.00043020517036089376,
+     "seconds": 0.016096999000012602,
+     "true_value": 18.925251773779774
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.000604644749089157,
+     "seconds": 0.021592600000019502,
+     "true_value": 18.019128726684375
+    },
+    "greedy": {
+     "regret_per_T": 0.0011468713349170171,
+     "seconds": 0.006659672000012051,
+     "true_value": 18.018862756996327
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.00207777796615425,
+     "seconds": 0.23835302699998806,
+     "true_value": 18.036907191741907
+    },
+    "majority": {
+     "regret_per_T": 0.000500642370843836,
+     "seconds": 0.08401318399998559,
+     "true_value": 18.021249333279183
+    },
+    "routed": {
+     "regret_per_T": 0.0005078669020756751,
+     "seconds": 0.09572648399998229,
+     "true_value": 18.02124935787617,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2816,
+   "condition": "misspecified_overconfident_prior",
+   "features": {
+    "horizon": 22,
+    "arms": 2,
+    "prior_mass": 40.0,
+    "mean_gap": 0.46333126435512245,
+    "pulls_per_mass": 0.55
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 2.4223047810003414e-16,
+     "seconds": 0.00632947700000841,
+     "true_value": 4.807514160232566
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 2.4223047810003414e-16,
+     "seconds": 0.0007730389999949239,
+     "true_value": 4.807514160232566
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 2.4223047810003414e-16,
+     "seconds": 0.0016470640000250114,
+     "true_value": 4.807514160232566
+    },
+    "greedy": {
+     "regret_per_T": 2.4223047810003414e-16,
+     "seconds": 0.0005659719999755453,
+     "true_value": 4.807514160232566
+    },
+    "bayes_ucb": {
+     "regret_per_T": 2.4223047810003414e-16,
+     "seconds": 0.02326388000000179,
+     "true_value": 4.807514160232566
+    },
+    "majority": {
+     "regret_per_T": 2.4223047810003414e-16,
+     "seconds": 0.008847857999995767,
+     "true_value": 4.807514160232566
+    },
+    "routed": {
+     "regret_per_T": 2.4223047810003414e-16,
+     "seconds": 0.00632947700000841,
+     "true_value": 4.807514160232566,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2817,
+   "condition": "short_horizon",
+   "features": {
+    "horizon": 4,
+    "arms": 2,
+    "prior_mass": 2.5,
+    "mean_gap": 0.16666666666666663,
+    "pulls_per_mass": 1.6
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": -1.1102230246251565e-16,
+     "seconds": 0.0004280299999948056
+    },
+    "knowledge_gradient": {
+     "regret_per_T": -1.1102230246251565e-16,
+     "seconds": 5.63399999862213e-05
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": -1.1102230246251565e-16,
+     "seconds": 6.925600001750354e-05
+    },
+    "greedy": {
+     "regret_per_T": 0.004166666666666541,
+     "seconds": 3.425899998887871e-05
+    },
+    "bayes_ucb": {
+     "regret_per_T": -1.1102230246251565e-16,
+     "seconds": 0.0019465009999919403
+    },
+    "majority": {
+     "regret_per_T": -1.1102230246251565e-16,
+     "seconds": 0.0005057139999848914
+    },
+    "routed": {
+     "regret_per_T": -1.1102230246251565e-16,
+     "seconds": 0.0004280299999948056,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2818,
+   "condition": "long_horizon",
+   "features": {
+    "horizon": 32,
+    "arms": 2,
+    "prior_mass": 4.5,
+    "mean_gap": 0.15000000000000002,
+    "pulls_per_mass": 7.111111111111111
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0018034548526621452,
+     "seconds": 0.45579787700000907
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0022214748792001027,
+     "seconds": 0.09905744100001357
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0023372216484939257,
+     "seconds": 0.062232744999988654
+    },
+    "greedy": {
+     "regret_per_T": 0.00546933750058376,
+     "seconds": 0.02218067999999107
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0028844966124015325,
+     "seconds": 1.4261671719999924
+    },
+    "majority": {
+     "regret_per_T": 0.0018006190686817858,
+     "seconds": 0.4236558000000059
+    },
+    "routed": {
+     "regret_per_T": 0.0022214748792001027,
+     "seconds": 0.09905744100001357,
+     "picked": "knowledge_gradient"
+    }
+   }
+  },
+  {
+   "seed": 2819,
+   "condition": "strong_priors",
+   "features": {
+    "horizon": 23,
+    "arms": 2,
+    "prior_mass": 34.5,
+    "mean_gap": 0.18375603448275868,
+    "pulls_per_mass": 0.6666666666666666
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 5.3177475563089775e-09,
+     "seconds": 0.013533844999983557
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 5.611742954383574e-13,
+     "seconds": 0.0022041400000034628
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 9.016049433611166e-09,
+     "seconds": 0.0034739349999881597
+    },
+    "greedy": {
+     "regret_per_T": 1.521644198083263e-08,
+     "seconds": 0.0013046170000166057
+    },
+    "bayes_ucb": {
+     "regret_per_T": 7.031439312847308e-06,
+     "seconds": 0.07148627800000895
+    },
+    "majority": {
+     "regret_per_T": 4.1796760448822015e-09,
+     "seconds": 0.017615677999998525
+    },
+    "routed": {
+     "regret_per_T": 5.3177475563089775e-09,
+     "seconds": 0.013533844999983557,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2820,
+   "condition": "weak_priors",
+   "features": {
+    "horizon": 21,
+    "arms": 2,
+    "prior_mass": 1.5,
+    "mean_gap": 0.0,
+    "pulls_per_mass": 14.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0010959588438167838,
+     "seconds": 0.08325115299999197
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.007660810102407737,
+     "seconds": 0.01265379500000563
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0015485157829449037,
+     "seconds": 0.015981113999998797
+    },
+    "greedy": {
+     "regret_per_T": 0.004039408718830103,
+     "seconds": 0.005544568999994226
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.002420446368018689,
+     "seconds": 0.31246035899999924
+    },
+    "majority": {
+     "regret_per_T": 0.0010956207431660693,
+     "seconds": 0.11468077500001073
+    },
+    "routed": {
+     "regret_per_T": 0.0010959588438167838,
+     "seconds": 0.08325115299999197,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2821,
+   "condition": "near_identical_arms",
+   "features": {
+    "horizon": 22,
+    "arms": 2,
+    "prior_mass": 3.0,
+    "mean_gap": 0.01633333333333331,
+    "pulls_per_mass": 7.333333333333333
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.000520046868855075,
+     "seconds": 0.12205833800001642
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0023116552032136765,
+     "seconds": 0.017687840000007782
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0011647158410333217,
+     "seconds": 0.024305581000021448
+    },
+    "greedy": {
+     "regret_per_T": 0.0028914101800332696,
+     "seconds": 0.009031951000025629
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0022982664269075377,
+     "seconds": 0.5453916339999978
+    },
+    "majority": {
+     "regret_per_T": 0.0005154231398304499,
+     "seconds": 0.1814810209999962
+    },
+    "routed": {
+     "regret_per_T": 0.000520046868855075,
+     "seconds": 0.12205833800001642,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2822,
+   "condition": "separated_arms",
+   "features": {
+    "horizon": 23,
+    "arms": 2,
+    "prior_mass": 3.1235,
+    "mean_gap": 0.6796689519375234,
+    "pulls_per_mass": 7.363534496558348
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 2.529269543610044e-05,
+     "seconds": 0.0265698829999792
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 6.892120625555327e-06,
+     "seconds": 0.008247053000019378
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 3.5673232822521484e-05,
+     "seconds": 0.0045436110000025565
+    },
+    "greedy": {
+     "regret_per_T": 5.216402199359965e-05,
+     "seconds": 0.0016497529999810467
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0002163996016057507,
+     "seconds": 0.14059188299998482
+    },
+    "majority": {
+     "regret_per_T": 2.5163349172082096e-05,
+     "seconds": 0.02216582899998798
+    },
+    "routed": {
+     "regret_per_T": 2.529269543610044e-05,
+     "seconds": 0.0265698829999792,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2823,
+   "condition": "three_arms_native",
+   "features": {
+    "horizon": 14,
+    "arms": 3,
+    "prior_mass": 3.6666666666666665,
+    "mean_gap": 0.15000000000000002,
+    "pulls_per_mass": 3.8181818181818183
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0012850409227960213,
+     "seconds": 0.06593790100001229
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0006400676003872618,
+     "seconds": 0.0065608399999916855
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0020483787357608663,
+     "seconds": 0.009509246999982679
+    },
+    "greedy": {
+     "regret_per_T": 0.004805452196497814,
+     "seconds": 0.0027443490000109705
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0053984079261154404,
+     "seconds": 0.22936416400000326
+    },
+    "majority": {
+     "regret_per_T": 0.0012802701167045072,
+     "seconds": 0.07982125300000575
+    },
+    "routed": {
+     "regret_per_T": 0.0012850409227960213,
+     "seconds": 0.06593790100001229,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2824,
+   "condition": "misspecified_uninformative_truth",
+   "features": {
+    "horizon": 23,
+    "arms": 2,
+    "prior_mass": 3.5,
+    "mean_gap": 0.4166666666666667,
+    "pulls_per_mass": 6.571428571428571
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0004889565237800814,
+     "seconds": 0.06558790299999373,
+     "true_value": 1.5056914912746093
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 5.0058936506727406e-05,
+     "seconds": 0.010817337999981191,
+     "true_value": 1.4895214893806579
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0006132300392920342,
+     "seconds": 0.013566225999994685,
+     "true_value": 1.5126230929136366
+    },
+    "greedy": {
+     "regret_per_T": 0.0010738512145382713,
+     "seconds": 0.004301303000005419,
+     "true_value": 1.5498026264850064
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0019141576712147514,
+     "seconds": 0.2791929649999929,
+     "true_value": 1.3605783143219579
+    },
+    "majority": {
+     "regret_per_T": 0.00048744650349797286,
+     "seconds": 0.08581255899997586,
+     "true_value": 1.5069315788872912
+    },
+    "routed": {
+     "regret_per_T": 0.0004889565237800814,
+     "seconds": 0.06558790299999373,
+     "true_value": 1.5056914912746093,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2825,
+   "condition": "misspecified_overconfident_prior",
+   "features": {
+    "horizon": 19,
+    "arms": 2,
+    "prior_mass": 40.0,
+    "mean_gap": 0.48859774753684404,
+    "pulls_per_mass": 0.475
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0,
+     "seconds": 0.006914894000004779,
+     "true_value": 6.343462140717836
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0007796800000221538,
+     "true_value": 6.343462140717836
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0014502829999969435,
+     "true_value": 6.343462140717836
+    },
+    "greedy": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0005717029999914303,
+     "true_value": 6.343462140717836
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0,
+     "seconds": 0.021913068999992902,
+     "true_value": 6.343462140717836
+    },
+    "majority": {
+     "regret_per_T": 0.0,
+     "seconds": 0.009598960999994688,
+     "true_value": 6.343462140717836
+    },
+    "routed": {
+     "regret_per_T": 0.0,
+     "seconds": 0.006914894000004779,
+     "true_value": 6.343462140717836,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2826,
+   "condition": "short_horizon",
+   "features": {
+    "horizon": 5,
+    "arms": 2,
+    "prior_mass": 2.5,
+    "mean_gap": 0.16666666666666663,
+    "pulls_per_mass": 2.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0007781000000193217
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0,
+     "seconds": 9.8540999999841e-05
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0,
+     "seconds": 0.00013116799999579598
+    },
+    "greedy": {
+     "regret_per_T": 0.00515873015873014,
+     "seconds": 6.750700001134646e-05
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.000952380952380949,
+     "seconds": 0.004067636999991464
+    },
+    "majority": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0010852129999818771
+    },
+    "routed": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0007781000000193217,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2827,
+   "condition": "long_horizon",
+   "features": {
+    "horizon": 32,
+    "arms": 2,
+    "prior_mass": 4.0,
+    "mean_gap": 0.0,
+    "pulls_per_mass": 8.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0020193311624477905,
+     "seconds": 0.512063081000008
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.00045505303102544303,
+     "seconds": 0.07323695099998417
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.002579117626033023,
+     "seconds": 0.10915271099997881
+    },
+    "greedy": {
+     "regret_per_T": 0.01920585255052809,
+     "seconds": 0.03837435899998809
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.005589842602693573,
+     "seconds": 2.0105162850000227
+    },
+    "majority": {
+     "regret_per_T": 0.002014392442652113,
+     "seconds": 0.7771296439999844
+    },
+    "routed": {
+     "regret_per_T": 0.00045505303102544303,
+     "seconds": 0.07323695099998417,
+     "picked": "knowledge_gradient"
+    }
+   }
+  },
+  {
+   "seed": 2828,
+   "condition": "strong_priors",
+   "features": {
+    "horizon": 24,
+    "arms": 2,
+    "prior_mass": 28.0,
+    "mean_gap": 0.07492903225806458,
+    "pulls_per_mass": 0.8571428571428571
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 2.697594442417165e-06,
+     "seconds": 0.09484885800000598
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 8.01105891253447e-08,
+     "seconds": 0.012290651999990132
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 9.22964641965803e-06,
+     "seconds": 0.023773383999980524
+    },
+    "greedy": {
+     "regret_per_T": 1.648398723452793e-05,
+     "seconds": 0.00923449399999754
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.00017421551516065095,
+     "seconds": 0.3180168150000213
+    },
+    "majority": {
+     "regret_per_T": 2.6839072098846137e-06,
+     "seconds": 0.11749673299999586
+    },
+    "routed": {
+     "regret_per_T": 2.697594442417165e-06,
+     "seconds": 0.09484885800000598,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2829,
+   "condition": "weak_priors",
+   "features": {
+    "horizon": 20,
+    "arms": 2,
+    "prior_mass": 1.25,
+    "mean_gap": 0.16666666666666663,
+    "pulls_per_mass": 16.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0012082004812500103,
+     "seconds": 0.09985693999999512
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0018285871567483626,
+     "seconds": 0.011648713999989013
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.003706529207866893,
+     "seconds": 0.01830509199999142
+    },
+    "greedy": {
+     "regret_per_T": 0.006568159248376837,
+     "seconds": 0.006682926000024736
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.004504792233850185,
+     "seconds": 0.3519533390000049
+    },
+    "majority": {
+     "regret_per_T": 0.0011995186753864574,
+     "seconds": 0.12333208600000489
+    },
+    "routed": {
+     "regret_per_T": 0.0012082004812500103,
+     "seconds": 0.09985693999999512,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2830,
+   "condition": "near_identical_arms",
+   "features": {
+    "horizon": 24,
+    "arms": 2,
+    "prior_mass": 5.0,
+    "mean_gap": 0.018999999999999906,
+    "pulls_per_mass": 4.8
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0006039909505797247,
+     "seconds": 0.17793911600000456
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0003196588799968166,
+     "seconds": 0.022860522000001993
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0008405879747432898,
+     "seconds": 0.04262081300001341
+    },
+    "greedy": {
+     "regret_per_T": 0.0016631523707051343,
+     "seconds": 0.01713940700000194
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0020033441629082973,
+     "seconds": 0.646734132000006
+    },
+    "majority": {
+     "regret_per_T": 0.0006002651948978274,
+     "seconds": 0.24787907099999984
+    },
+    "routed": {
+     "regret_per_T": 0.0006039909505797247,
+     "seconds": 0.17793911600000456,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2831,
+   "condition": "separated_arms",
+   "features": {
+    "horizon": 21,
+    "arms": 2,
+    "prior_mass": 3.0,
+    "mean_gap": 0.6143333333333334,
+    "pulls_per_mass": 7.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 7.153512364459809e-05,
+     "seconds": 0.02705576000002452
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 4.440922244443511e-05,
+     "seconds": 0.009096902999999656
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.000108796288341209,
+     "seconds": 0.0038047799999958443
+    },
+    "greedy": {
+     "regret_per_T": 0.00016372709410393868,
+     "seconds": 0.0013716949999889039
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.00043022411189818667,
+     "seconds": 0.11534913699998128
+    },
+    "majority": {
+     "regret_per_T": 7.153512364459809e-05,
+     "seconds": 0.034700048000019024
+    },
+    "routed": {
+     "regret_per_T": 7.153512364459809e-05,
+     "seconds": 0.02705576000002452,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2832,
+   "condition": "three_arms_native",
+   "features": {
+    "horizon": 13,
+    "arms": 3,
+    "prior_mass": 3.6666666666666665,
+    "mean_gap": 0.09999999999999998,
+    "pulls_per_mass": 3.5454545454545454
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.00027057366146850863,
+     "seconds": 0.034473188999982085
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0024109554466697192,
+     "seconds": 0.0037338399999953253
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.00028042644604653333,
+     "seconds": 0.0057083350000084465
+    },
+    "greedy": {
+     "regret_per_T": 0.0008634887846033287,
+     "seconds": 0.002085926000006566
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0015183656900689723,
+     "seconds": 0.10229417700000454
+    },
+    "majority": {
+     "regret_per_T": 0.00026135211378544365,
+     "seconds": 0.0409687510000083
+    },
+    "routed": {
+     "regret_per_T": 0.00027057366146850863,
+     "seconds": 0.034473188999982085,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2833,
+   "condition": "misspecified_uninformative_truth",
+   "features": {
+    "horizon": 23,
+    "arms": 2,
+    "prior_mass": 2.0,
+    "mean_gap": 0.0,
+    "pulls_per_mass": 11.5
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0009212463499558819,
+     "seconds": 0.1854775790000076,
+     "true_value": 17.99692857312292
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.001604502833977583,
+     "seconds": 0.028796794999976782,
+     "true_value": 17.94631143539847
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0015264804745840838,
+     "seconds": 0.045058196000013595,
+     "true_value": 18.020846879505868
+    },
+    "greedy": {
+     "regret_per_T": 0.0054831587270067084,
+     "seconds": 0.014848704999991469,
+     "true_value": 18.131208293952703
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.002565380994806463,
+     "seconds": 0.7060802520000209,
+     "true_value": 17.66041929942473
+    },
+    "majority": {
+     "regret_per_T": 0.0009195685090559265,
+     "seconds": 0.26191687400000774,
+     "true_value": 17.996387639246112
+    },
+    "routed": {
+     "regret_per_T": 0.0009212463499558819,
+     "seconds": 0.1854775790000076,
+     "true_value": 17.99692857312292,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2834,
+   "condition": "misspecified_overconfident_prior",
+   "features": {
+    "horizon": 22,
+    "arms": 2,
+    "prior_mass": 40.0,
+    "mean_gap": 0.39628730194161643,
+    "pulls_per_mass": 0.55
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": -1.6148698540002277e-16,
+     "seconds": 0.010089132000018708,
+     "true_value": 7.463409657411379
+    },
+    "knowledge_gradient": {
+     "regret_per_T": -1.6148698540002277e-16,
+     "seconds": 0.0010097850000079234,
+     "true_value": 7.463409657411379
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": -1.6148698540002277e-16,
+     "seconds": 0.0020831169999837584,
+     "true_value": 7.463409657411379
+    },
+    "greedy": {
+     "regret_per_T": -1.6148698540002277e-16,
+     "seconds": 0.001037200000013172,
+     "true_value": 7.463409657411379
+    },
+    "bayes_ucb": {
+     "regret_per_T": -1.6148698540002277e-16,
+     "seconds": 0.03208943499998895,
+     "true_value": 7.463409657411379
+    },
+    "majority": {
+     "regret_per_T": -1.6148698540002277e-16,
+     "seconds": 0.010824345000003177,
+     "true_value": 7.463409657411379
+    },
+    "routed": {
+     "regret_per_T": -1.6148698540002277e-16,
+     "seconds": 0.010089132000018708,
+     "true_value": 7.463409657411379,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2835,
+   "condition": "short_horizon",
+   "features": {
+    "horizon": 5,
+    "arms": 2,
+    "prior_mass": 5.0,
+    "mean_gap": 0.0,
+    "pulls_per_mass": 1.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0006949440000028062
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0007142857142856229,
+     "seconds": 0.00027857700001732155
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0001705250000156866
+    },
+    "greedy": {
+     "regret_per_T": 0.0,
+     "seconds": 7.481699998379554e-05
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.000952380952380949,
+     "seconds": 0.003196875000014643
+    },
+    "majority": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0010044249999907606
+    },
+    "routed": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0006949440000028062,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2836,
+   "condition": "long_horizon",
+   "features": {
+    "horizon": 30,
+    "arms": 2,
+    "prior_mass": 3.0,
+    "mean_gap": 0.25,
+    "pulls_per_mass": 10.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0028758087120607455,
+     "seconds": 0.40429325099998437
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.000499511353319922,
+     "seconds": 0.054962106999994376
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0042450997178036685,
+     "seconds": 0.08457869299999743
+    },
+    "greedy": {
+     "regret_per_T": 0.006315776291720473,
+     "seconds": 0.03299649299998464
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.004789769872206643,
+     "seconds": 1.3928262169999925
+    },
+    "majority": {
+     "regret_per_T": 0.0028750948571676814,
+     "seconds": 0.4917594170000257
+    },
+    "routed": {
+     "regret_per_T": 0.000499511353319922,
+     "seconds": 0.054962106999994376,
+     "picked": "knowledge_gradient"
+    }
+   }
+  },
+  {
+   "seed": 2837,
+   "condition": "strong_priors",
+   "features": {
+    "horizon": 20,
+    "arms": 2,
+    "prior_mass": 32.5,
+    "mean_gap": 0.41427367424242423,
+    "pulls_per_mass": 0.6153846153846154
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 8.881784197001253e-17,
+     "seconds": 0.006080078999985972
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 8.881784197001253e-17,
+     "seconds": 0.000741868000005752
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 8.881784197001253e-17,
+     "seconds": 0.00143484500000568
+    },
+    "greedy": {
+     "regret_per_T": 8.881784197001253e-17,
+     "seconds": 0.0005728739999995014
+    },
+    "bayes_ucb": {
+     "regret_per_T": 8.881784197001253e-17,
+     "seconds": 0.02109441999999717
+    },
+    "majority": {
+     "regret_per_T": 8.881784197001253e-17,
+     "seconds": 0.0077845440000032795
+    },
+    "routed": {
+     "regret_per_T": 8.881784197001253e-17,
+     "seconds": 0.006080078999985972,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2838,
+   "condition": "weak_priors",
+   "features": {
+    "horizon": 22,
+    "arms": 2,
+    "prior_mass": 1.5,
+    "mean_gap": 0.0,
+    "pulls_per_mass": 14.666666666666666
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0008955837874092316,
+     "seconds": 0.16972824199999081
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0008356106292744576,
+     "seconds": 0.018348600999985365
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0012902785427558233,
+     "seconds": 0.02773368999999093
+    },
+    "greedy": {
+     "regret_per_T": 0.0036479512118940153,
+     "seconds": 0.009593902000005983
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.008319465930104868,
+     "seconds": 0.5161708939999983
+    },
+    "majority": {
+     "regret_per_T": 0.0008909553544091347,
+     "seconds": 0.19452698700001747
+    },
+    "routed": {
+     "regret_per_T": 0.0008955837874092316,
+     "seconds": 0.16972824199999081,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2839,
+   "condition": "near_identical_arms",
+   "features": {
+    "horizon": 21,
+    "arms": 2,
+    "prior_mass": 3.0,
+    "mean_gap": 0.0086666666666666,
+    "pulls_per_mass": 7.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0008408120217981244,
+     "seconds": 0.12292173000000162
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0008920663957288712,
+     "seconds": 0.02175798400000417
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0012864761108149466,
+     "seconds": 0.0383389859999852
+    },
+    "greedy": {
+     "regret_per_T": 0.0021675449623990467,
+     "seconds": 0.015090518000022257
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0024288633829512613,
+     "seconds": 0.47880660399999897
+    },
+    "majority": {
+     "regret_per_T": 0.0008364233878635576,
+     "seconds": 0.14217216200000848
+    },
+    "routed": {
+     "regret_per_T": 0.0008408120217981244,
+     "seconds": 0.12292173000000162,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2840,
+   "condition": "separated_arms",
+   "features": {
+    "horizon": 22,
+    "arms": 2,
+    "prior_mass": 4.0,
+    "mean_gap": 0.5987499999999999,
+    "pulls_per_mass": 5.5
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 1.904136840332042e-05,
+     "seconds": 0.023817253000004257
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 3.7492490037038806e-06,
+     "seconds": 0.005209649999983412
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 2.7138183983991965e-05,
+     "seconds": 0.004617361000015308
+    },
+    "greedy": {
+     "regret_per_T": 5.137718659204376e-05,
+     "seconds": 0.001298802999997406
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0002393395739126447,
+     "seconds": 0.11466255300001649
+    },
+    "majority": {
+     "regret_per_T": 1.8812489473289546e-05,
+     "seconds": 0.029228584999998475
+    },
+    "routed": {
+     "regret_per_T": 1.904136840332042e-05,
+     "seconds": 0.023817253000004257,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2841,
+   "condition": "three_arms_native",
+   "features": {
+    "horizon": 13,
+    "arms": 3,
+    "prior_mass": 3.6666666666666665,
+    "mean_gap": 0.16666666666666663,
+    "pulls_per_mass": 3.5454545454545454
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 7.666181135590477e-05,
+     "seconds": 0.02754771399997935
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0005694331106419908,
+     "seconds": 0.002259148999996796
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 8.766423994079384e-05,
+     "seconds": 0.00417941199998495
+    },
+    "greedy": {
+     "regret_per_T": 0.0013577240539565704,
+     "seconds": 0.0012857440000004772
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0016102410511751831,
+     "seconds": 0.06657310500000335
+    },
+    "majority": {
+     "regret_per_T": 7.666181135590477e-05,
+     "seconds": 0.03233734299999469
+    },
+    "routed": {
+     "regret_per_T": 7.666181135590477e-05,
+     "seconds": 0.02754771399997935,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2842,
+   "condition": "misspecified_uninformative_truth",
+   "features": {
+    "horizon": 22,
+    "arms": 2,
+    "prior_mass": 6.0,
+    "mean_gap": 0.0,
+    "pulls_per_mass": 3.6666666666666665
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0003617357597725372,
+     "seconds": 0.16027679699999453,
+     "true_value": 19.278297236474803
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0009858323776484373,
+     "seconds": 0.016512690000013208,
+     "true_value": 19.70114159184037
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.00045773290689881725,
+     "seconds": 0.026858912999983886,
+     "true_value": 19.271618560014865
+    },
+    "greedy": {
+     "regret_per_T": 0.0018791132383349759,
+     "seconds": 0.012367219999987356,
+     "true_value": 18.718506457102684
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0015620793170129201,
+     "seconds": 0.40922958900000594,
+     "true_value": 19.546627467316707
+    },
+    "majority": {
+     "regret_per_T": 0.0003607655863664405,
+     "seconds": 0.12306577199998969,
+     "true_value": 19.278297236474803
+    },
+    "routed": {
+     "regret_per_T": 0.0003617357597725372,
+     "seconds": 0.16027679699999453,
+     "true_value": 19.278297236474803,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2843,
+   "condition": "misspecified_overconfident_prior",
+   "features": {
+    "horizon": 19,
+    "arms": 2,
+    "prior_mass": 40.0,
+    "mean_gap": 0.5756941506954125,
+    "pulls_per_mass": 0.475
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": -2.8047739569477637e-16,
+     "seconds": 0.005752224000019623,
+     "true_value": 4.744485013188376
+    },
+    "knowledge_gradient": {
+     "regret_per_T": -2.8047739569477637e-16,
+     "seconds": 0.0007488399999999729,
+     "true_value": 4.744485013188376
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": -2.8047739569477637e-16,
+     "seconds": 0.0013035289999834276,
+     "true_value": 4.744485013188376
+    },
+    "greedy": {
+     "regret_per_T": -2.8047739569477637e-16,
+     "seconds": 0.0005423970000038025,
+     "true_value": 4.744485013188376
+    },
+    "bayes_ucb": {
+     "regret_per_T": -2.8047739569477637e-16,
+     "seconds": 0.01970616500000233,
+     "true_value": 4.744485013188376
+    },
+    "majority": {
+     "regret_per_T": -2.8047739569477637e-16,
+     "seconds": 0.007046107999997275,
+     "true_value": 4.744485013188376
+    },
+    "routed": {
+     "regret_per_T": -2.8047739569477637e-16,
+     "seconds": 0.005752224000019623,
+     "true_value": 4.744485013188376,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2844,
+   "condition": "short_horizon",
+   "features": {
+    "horizon": 5,
+    "arms": 2,
+    "prior_mass": 4.5,
+    "mean_gap": 0.15000000000000002,
+    "pulls_per_mass": 1.1111111111111112
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0006734070000220527
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0,
+     "seconds": 0.00010785099999566228
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0,
+     "seconds": 0.00016547800001376345
+    },
+    "greedy": {
+     "regret_per_T": 0.0,
+     "seconds": 7.679699999130207e-05
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0004285714285715336,
+     "seconds": 0.002648293999982343
+    },
+    "majority": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0008968799999991006
+    },
+    "routed": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0006734070000220527,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2845,
+   "condition": "long_horizon",
+   "features": {
+    "horizon": 34,
+    "arms": 2,
+    "prior_mass": 3.5,
+    "mean_gap": 0.16666666666666663,
+    "pulls_per_mass": 9.714285714285714
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0009557470031440996,
+     "seconds": 0.7205920239999841
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.00045815475294778074,
+     "seconds": 0.0971703750000188
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.001306250598450961,
+     "seconds": 0.16499007299998425
+    },
+    "greedy": {
+     "regret_per_T": 0.0032824236468018556,
+     "seconds": 0.06400381800000332
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.002473942048660948,
+     "seconds": 2.1833609250000166
+    },
+    "majority": {
+     "regret_per_T": 0.0009538375724008031,
+     "seconds": 0.7191138709999905
+    },
+    "routed": {
+     "regret_per_T": 0.00045815475294778074,
+     "seconds": 0.0971703750000188,
+     "picked": "knowledge_gradient"
+    }
+   }
+  },
+  {
+   "seed": 2846,
+   "condition": "strong_priors",
+   "features": {
+    "horizon": 22,
+    "arms": 2,
+    "prior_mass": 34.5,
+    "mean_gap": 0.06424702886247868,
+    "pulls_per_mass": 0.6376811594202898
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 9.827998292360525e-07,
+     "seconds": 0.06661566000002495
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 8.871711796713684e-07,
+     "seconds": 0.009304951000018491
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 1.7946754004521444e-06,
+     "seconds": 0.0150388320000161
+    },
+    "greedy": {
+     "regret_per_T": 5.329099189569061e-06,
+     "seconds": 0.006451419999990549
+    },
+    "bayes_ucb": {
+     "regret_per_T": 5.7570997052442344e-05,
+     "seconds": 0.23640995900001371
+    },
+    "majority": {
+     "regret_per_T": 9.774953362295946e-07,
+     "seconds": 0.08229006900000968
+    },
+    "routed": {
+     "regret_per_T": 9.827998292360525e-07,
+     "seconds": 0.06661566000002495,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2847,
+   "condition": "weak_priors",
+   "features": {
+    "horizon": 18,
+    "arms": 2,
+    "prior_mass": 1.75,
+    "mean_gap": 0.16666666666666669,
+    "pulls_per_mass": 10.285714285714286
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.00079313535990819,
+     "seconds": 0.06191684300000588
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.008413943159339373,
+     "seconds": 0.011296793999974852
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0013108309266899691,
+     "seconds": 0.01543371900001489
+    },
+    "greedy": {
+     "regret_per_T": 0.003317911043905022,
+     "seconds": 0.004958920000007083
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.003404880567789882,
+     "seconds": 0.23343802700000538
+    },
+    "majority": {
+     "regret_per_T": 0.0007834206683885211,
+     "seconds": 0.06776143100000809
+    },
+    "routed": {
+     "regret_per_T": 0.00079313535990819,
+     "seconds": 0.06191684300000588,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2848,
+   "condition": "near_identical_arms",
+   "features": {
+    "horizon": 23,
+    "arms": 2,
+    "prior_mass": 2.0,
+    "mean_gap": 0.019000000000000017,
+    "pulls_per_mass": 11.5
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0008174933153979711,
+     "seconds": 0.15071632199999385
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.007440694998662067,
+     "seconds": 0.02430602100000101
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0013809244320129527,
+     "seconds": 0.038585726999997405
+    },
+    "greedy": {
+     "regret_per_T": 0.003178242115367339,
+     "seconds": 0.012843744000008428
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0021907772371871914,
+     "seconds": 0.5526464440000041
+    },
+    "majority": {
+     "regret_per_T": 0.0008144862776284982,
+     "seconds": 0.2600847189999911
+    },
+    "routed": {
+     "regret_per_T": 0.0008174933153979711,
+     "seconds": 0.15071632199999385,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2849,
+   "condition": "separated_arms",
+   "features": {
+    "horizon": 20,
+    "arms": 2,
+    "prior_mass": 4.0,
+    "mean_gap": 0.563,
+    "pulls_per_mass": 5.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 2.930858650493917e-05,
+     "seconds": 0.020793800999996392
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 1.8320792191239833e-05,
+     "seconds": 0.0037954960000092797
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 3.838555070334593e-05,
+     "seconds": 0.0036506809999821144
+    },
+    "greedy": {
+     "regret_per_T": 7.337071039223986e-05,
+     "seconds": 0.0010191099999872222
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0003459263581145677,
+     "seconds": 0.07606788699999356
+    },
+    "majority": {
+     "regret_per_T": 2.8209329394002224e-05,
+     "seconds": 0.01994753799999671
+    },
+    "routed": {
+     "regret_per_T": 2.930858650493917e-05,
+     "seconds": 0.020793800999996392,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2850,
+   "condition": "three_arms_native",
+   "features": {
+    "horizon": 12,
+    "arms": 3,
+    "prior_mass": 3.0,
+    "mean_gap": 0.0,
+    "pulls_per_mass": 4.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 7.568214413448497e-05,
+     "seconds": 0.02731654299998354
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0008519706704230116,
+     "seconds": 0.0029129039999986617
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 6.0304003756413614e-05,
+     "seconds": 0.004967152000006081
+    },
+    "greedy": {
+     "regret_per_T": 0.0012158410372695716,
+     "seconds": 0.001931557999995448
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0026185121095834893,
+     "seconds": 0.075579767999983
+    },
+    "majority": {
+     "regret_per_T": 6.0304003756413614e-05,
+     "seconds": 0.02764345200000662
+    },
+    "routed": {
+     "regret_per_T": 7.568214413448497e-05,
+     "seconds": 0.02731654299998354,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2851,
+   "condition": "misspecified_uninformative_truth",
+   "features": {
+    "horizon": 23,
+    "arms": 2,
+    "prior_mass": 4.0,
+    "mean_gap": 0.25,
+    "pulls_per_mass": 5.75
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0004678778854472499,
+     "seconds": 0.09787175999997544,
+     "true_value": 2.7395065768104447
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.000135406014540931,
+     "seconds": 0.015806088000005047,
+     "true_value": 2.6939499712115564
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0006064958965424385,
+     "seconds": 0.021580435000004172,
+     "true_value": 2.7436321439817997
+    },
+    "greedy": {
+     "regret_per_T": 0.0009460779701975713,
+     "seconds": 0.008830506000009564,
+     "true_value": 2.7688108351641914
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.002091397496809948,
+     "seconds": 0.3697826910000117,
+     "true_value": 2.544239956531757
+    },
+    "majority": {
+     "regret_per_T": 0.0004674595865903642,
+     "seconds": 0.12904112499998632,
+     "true_value": 2.7395564824263867
+    },
+    "routed": {
+     "regret_per_T": 0.0004678778854472499,
+     "seconds": 0.09787175999997544,
+     "true_value": 2.7395065768104447,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2852,
+   "condition": "misspecified_overconfident_prior",
+   "features": {
+    "horizon": 23,
+    "arms": 2,
+    "prior_mass": 40.0,
+    "mean_gap": 0.6723591637576929,
+    "pulls_per_mass": 0.575
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": -7.723290606088045e-16,
+     "seconds": 0.008874767999998312,
+     "true_value": 3.6783958150622658
+    },
+    "knowledge_gradient": {
+     "regret_per_T": -7.723290606088045e-16,
+     "seconds": 0.00093119800001773,
+     "true_value": 3.6783958150622658
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": -7.723290606088045e-16,
+     "seconds": 0.002297767000015938,
+     "true_value": 3.6783958150622658
+    },
+    "greedy": {
+     "regret_per_T": -7.723290606088045e-16,
+     "seconds": 0.0008103579999954036,
+     "true_value": 3.6783958150622658
+    },
+    "bayes_ucb": {
+     "regret_per_T": -7.723290606088045e-16,
+     "seconds": 0.03632007199999521,
+     "true_value": 3.6783958150622658
+    },
+    "majority": {
+     "regret_per_T": -7.723290606088045e-16,
+     "seconds": 0.014231046000020342,
+     "true_value": 3.6783958150622658
+    },
+    "routed": {
+     "regret_per_T": -7.723290606088045e-16,
+     "seconds": 0.008874767999998312,
+     "true_value": 3.6783958150622658,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2853,
+   "condition": "short_horizon",
+   "features": {
+    "horizon": 6,
+    "arms": 2,
+    "prior_mass": 3.5,
+    "mean_gap": 0.16666666666666663,
+    "pulls_per_mass": 1.7142857142857142
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": -1.4802973661668753e-16,
+     "seconds": 0.0012966790000064066
+    },
+    "knowledge_gradient": {
+     "regret_per_T": -1.4802973661668753e-16,
+     "seconds": 0.00015848800001094787
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": -1.4802973661668753e-16,
+     "seconds": 0.00022723800000790106
+    },
+    "greedy": {
+     "regret_per_T": 0.0004761904761904449,
+     "seconds": 0.00010893099999975675
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0003174603174601979,
+     "seconds": 0.004691637999997056
+    },
+    "majority": {
+     "regret_per_T": -1.4802973661668753e-16,
+     "seconds": 0.0014294409999990876
+    },
+    "routed": {
+     "regret_per_T": -1.4802973661668753e-16,
+     "seconds": 0.0012966790000064066,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2854,
+   "condition": "long_horizon",
+   "features": {
+    "horizon": 35,
+    "arms": 2,
+    "prior_mass": 3.5,
+    "mean_gap": 0.16666666666666669,
+    "pulls_per_mass": 10.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.00259836326699404,
+     "seconds": 0.48040593400000375
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0010937954820211156,
+     "seconds": 0.13039036400002146
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.003173563386517385,
+     "seconds": 0.10464010200001894
+    },
+    "greedy": {
+     "regret_per_T": 0.005222468398530924,
+     "seconds": 0.03756095099998902
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.003542310366406757,
+     "seconds": 2.6732275269999946
+    },
+    "majority": {
+     "regret_per_T": 0.0025979909873638817,
+     "seconds": 0.7311840159999861
+    },
+    "routed": {
+     "regret_per_T": 0.0010937954820211156,
+     "seconds": 0.13039036400002146,
+     "picked": "knowledge_gradient"
+    }
+   }
+  },
+  {
+   "seed": 2855,
+   "condition": "strong_priors",
+   "features": {
+    "horizon": 22,
+    "arms": 2,
+    "prior_mass": 33.0,
+    "mean_gap": 0.5278547008547009,
+    "pulls_per_mass": 0.6666666666666666
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0,
+     "seconds": 0.011524323999992703
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0,
+     "seconds": 0.001419217999995226
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0,
+     "seconds": 0.001962074000005032
+    },
+    "greedy": {
+     "regret_per_T": 0.0,
+     "seconds": 0.0010866819999932886
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0,
+     "seconds": 0.031894943999986936
+    },
+    "majority": {
+     "regret_per_T": 0.0,
+     "seconds": 0.010768923000000541
+    },
+    "routed": {
+     "regret_per_T": 0.0,
+     "seconds": 0.011524323999992703,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2856,
+   "condition": "weak_priors",
+   "features": {
+    "horizon": 23,
+    "arms": 2,
+    "prior_mass": 1.0,
+    "mean_gap": 0.0,
+    "pulls_per_mass": 23.0
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0013367053164607665,
+     "seconds": 0.17853142300000968
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0018755109706983266,
+     "seconds": 0.024220526999982894
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.002344643073140186,
+     "seconds": 0.03507885599998417
+    },
+    "greedy": {
+     "regret_per_T": 0.007013744197919196,
+     "seconds": 0.014369089000012991
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0031660728033546803,
+     "seconds": 0.5526334049999946
+    },
+    "majority": {
+     "regret_per_T": 0.0013353444395385037,
+     "seconds": 0.20044560299999148
+    },
+    "routed": {
+     "regret_per_T": 0.0013367053164607665,
+     "seconds": 0.17853142300000968,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2857,
+   "condition": "near_identical_arms",
+   "features": {
+    "horizon": 21,
+    "arms": 2,
+    "prior_mass": 2.0,
+    "mean_gap": 0.012500000000000067,
+    "pulls_per_mass": 10.5
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.0008401795964352521,
+     "seconds": 0.11342254699999899
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 0.0009043325972248354,
+     "seconds": 0.019048087999976815
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.0021049783844793593,
+     "seconds": 0.03386854799998673
+    },
+    "greedy": {
+     "regret_per_T": 0.0029860783124424323,
+     "seconds": 0.014057471999990412
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.002651697430062074,
+     "seconds": 0.42248091400000476
+    },
+    "majority": {
+     "regret_per_T": 0.0008350120897341064,
+     "seconds": 0.16705257199998869
+    },
+    "routed": {
+     "regret_per_T": 0.0008401795964352521,
+     "seconds": 0.11342254699999899,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2858,
+   "condition": "separated_arms",
+   "features": {
+    "horizon": 22,
+    "arms": 2,
+    "prior_mass": 4.031,
+    "mean_gap": 0.6916579271294928,
+    "pulls_per_mass": 5.457702803274622
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 7.320820121427893e-07,
+     "seconds": 0.01495537900001409
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 4.027434105001827e-07,
+     "seconds": 0.002358853999993471
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 1.0917519261965936e-06,
+     "seconds": 0.002870134999994889
+    },
+    "greedy": {
+     "regret_per_T": 1.3071943660039862e-06,
+     "seconds": 0.0012184690000083265
+    },
+    "bayes_ucb": {
+     "regret_per_T": 5.1603259617394315e-05,
+     "seconds": 0.0455737949999957
+    },
+    "majority": {
+     "regret_per_T": 7.320820121427893e-07,
+     "seconds": 0.011136590000006663
+    },
+    "routed": {
+     "regret_per_T": 7.320820121427893e-07,
+     "seconds": 0.01495537900001409,
+     "picked": "candidate"
+    }
+   }
+  },
+  {
+   "seed": 2859,
+   "condition": "three_arms_native",
+   "features": {
+    "horizon": 14,
+    "arms": 3,
+    "prior_mass": 4.0,
+    "mean_gap": 0.0,
+    "pulls_per_mass": 3.5
+   },
+   "arms": {
+    "candidate": {
+     "regret_per_T": 0.00023003956827479958,
+     "seconds": 0.07510955600000102
+    },
+    "knowledge_gradient": {
+     "regret_per_T": 1.7761433577615344e-05,
+     "seconds": 0.005729709999997112
+    },
+    "bayes_lookahead2": {
+     "regret_per_T": 0.00029021573664422817,
+     "seconds": 0.009717160000008107
+    },
+    "greedy": {
+     "regret_per_T": 0.0010606652751010057,
+     "seconds": 0.002493135000008806
+    },
+    "bayes_ucb": {
+     "regret_per_T": 0.0018664178482391389,
+     "seconds": 0.1078009070000121
+    },
+    "majority": {
+     "regret_per_T": 0.00022224799010509396,
+     "seconds": 0.058020269999985885
+    },
+    "routed": {
+     "regret_per_T": 0.00023003956827479958,
+     "seconds": 0.07510955600000102,
+     "picked": "candidate"
+    }
+   }
+  }
+ ]
+}

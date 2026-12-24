@@ -592,6 +592,9 @@ def main(argv=None) -> int:
     ch.add_argument("holder", help="the package's holder.json")
     css.add_parser("calibration", help="read-only: forecast calibration from realized values bound to receipts, "
                                        "and forecasts/construction objectives still awaiting a realization")
+    im = css.add_parser("impact", help="read-only: how far the open evidence corrections, taken together, move the results "
+                                       "that rest on them, by recomputing them with the corrected values")
+    im.add_argument("--cause", help="one cause id (default: every cause not requalified)")
     css.add_parser("review", help="read-only: settled outcomes that contradict each other on one input, and methods "
                                   "whose evidence is thin or absent")
     cm = css.add_parser("mission")
@@ -1132,6 +1135,13 @@ def main(argv=None) -> int:
                     data = {"calibration": outcome_calibration(journal),
                             "awaiting_realization": awaiting_realization(journal),
                             "community_outcome_claims": community_outcome_claims(journal), "authority_created": False}
+            elif args.cognition_cmd == "impact":
+                from greg.impact import UnknownCause, assess
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    try:
+                        data = assess(journal, cause_id=args.cause)
+                    except UnknownCause:
+                        raise BodyError(f"no evidence correction has the cause id {args.cause}") from None
             elif args.cognition_cmd == "review":
                 from greg.cognition.outcome_review import review
                 with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:

@@ -123,6 +123,13 @@ GENOMES = {
     "maxsat_cpsat": (MATHEMATICAL, "generated weighted MaxSAT instances; exact optimum by an independent MILP"),
     "mc_importance": (MATHEMATICAL, "Gamma upper tails; truth from the closed-form survival function"),
     "mechanism_check": (MATHEMATICAL, "declared direct mechanisms; exhaustive check"),
+    "bandit_exact_dp": (MATHEMATICAL, "generated Beta-Bernoulli bandits; exact Bayes-optimal expected reward"),
+    "bandit_gittins_next": (MATHEMATICAL, "generated campaigns replayed from recorded outcomes; true rates drawn from the "
+                                          "declared priors"),
+    "meta_active_inference_probe": (MATHEMATICAL, "generated campaigns replayed from recorded outcomes; the true "
+                                                  "hypothesis drawn from the declared prior"),
+    "meta_active_inference_learning": (MATHEMATICAL, "generated Beta-Bernoulli bandits (declared priors, horizon); "
+                                                     "truth is the exact Bayes-optimal expected reward"),
     "meta_active_inference": (MATHEMATICAL, "generated fault-diagnosis models (declared prior, test likelihoods, "
                                             "losses); truth is the exact Bayes-optimal expected loss by DP"),
     "milp_optimize": (MATHEMATICAL, "generated integer programmes; exact optimum"),

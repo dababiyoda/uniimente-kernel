@@ -1,0 +1,506 @@
+{
+ "same_policy": [
+  {
+   "seed": 13200,
+   "family": "bandit_exact_dp",
+   "states": 2716,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13200,
+   "family": "meta_active_inference_learning",
+   "states": 2777,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13201,
+   "family": "bandit_exact_dp",
+   "states": 4240,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13201,
+   "family": "meta_active_inference_learning",
+   "states": 3082,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13202,
+   "family": "bandit_exact_dp",
+   "states": 418,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13202,
+   "family": "meta_active_inference_learning",
+   "states": 425,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13203,
+   "family": "bandit_exact_dp",
+   "states": 2224,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13203,
+   "family": "meta_active_inference_learning",
+   "states": 1817,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13204,
+   "family": "bandit_exact_dp",
+   "states": 5002,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13204,
+   "family": "meta_active_inference_learning",
+   "states": 988,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13205,
+   "family": "bandit_exact_dp",
+   "states": 240,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13205,
+   "family": "meta_active_inference_learning",
+   "states": 427,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13206,
+   "family": "bandit_exact_dp",
+   "states": 2189,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13206,
+   "family": "meta_active_inference_learning",
+   "states": 4124,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13207,
+   "family": "bandit_exact_dp",
+   "states": 3250,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13207,
+   "family": "meta_active_inference_learning",
+   "states": 963,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13208,
+   "family": "bandit_exact_dp",
+   "states": 435,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13208,
+   "family": "meta_active_inference_learning",
+   "states": 1003,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13209,
+   "family": "bandit_exact_dp",
+   "states": 1608,
+   "identical_policy": true,
+   "identical_reward": true
+  },
+  {
+   "seed": 13209,
+   "family": "meta_active_inference_learning",
+   "states": 2237,
+   "identical_policy": true,
+   "identical_reward": true
+  }
+ ],
+ "long_plans": [
+  {
+   "seed": 13210,
+   "arms": 2,
+   "horizon": 33,
+   "greedy_regret": 0.0010461407457214023,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 53852,
+    "regret": 1.0765799026668185e-16
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 53211,
+    "regret": 0.0005292506772651359
+   }
+  },
+  {
+   "seed": 13211,
+   "arms": 3,
+   "horizon": 16,
+   "greedy_regret": 0.007347801472473159,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 6239,
+    "regret": 1.1102230246251565e-16
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 6208,
+    "regret": 0.0031483018309815813
+   }
+  },
+  {
+   "seed": 13212,
+   "arms": 2,
+   "horizon": 32,
+   "greedy_regret": 0.01920585255052809,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 54635,
+    "regret": 0.0
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 54670,
+    "regret": 0.0020193311624477905
+   }
+  },
+  {
+   "seed": 13213,
+   "arms": 2,
+   "horizon": 35,
+   "greedy_regret": 0.0005571213154432541,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 45148,
+    "regret": -1.0150610510858574e-16
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 35685,
+    "regret": 0.00027001772645667596
+   }
+  },
+  {
+   "seed": 13214,
+   "arms": 3,
+   "horizon": 16,
+   "greedy_regret": 0.0012216425434768974,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 16434,
+    "regret": 0.0
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 16004,
+    "regret": 0.00012059452575285956
+   }
+  },
+  {
+   "seed": 13215,
+   "arms": 2,
+   "horizon": 35,
+   "greedy_regret": 0.0018488585052055433,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 73541,
+    "regret": 2.0301221021717148e-16
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 73496,
+    "regret": 0.0007444404708188302
+   }
+  },
+  {
+   "seed": 13216,
+   "arms": 2,
+   "horizon": 35,
+   "greedy_regret": 0.00406858019349597,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 65500,
+    "regret": 0.0
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 65467,
+    "regret": 0.0016872226985172338
+   }
+  },
+  {
+   "seed": 13217,
+   "arms": 3,
+   "horizon": 17,
+   "greedy_regret": 0.004859246537606159,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 29639,
+    "regret": 0.0
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 28878,
+    "regret": 0.000596498869343353
+   }
+  },
+  {
+   "seed": 13218,
+   "arms": 2,
+   "horizon": 37,
+   "greedy_regret": 0.0036336679328398394,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 72767,
+    "regret": -9.601928861622976e-17
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 80984,
+    "regret": 0.0016941804424209332
+   }
+  },
+  {
+   "seed": 13219,
+   "arms": 2,
+   "horizon": 33,
+   "greedy_regret": 0.011170491360864787,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 55498,
+    "regret": -2.153159805333637e-16
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 49199,
+    "regret": 0.003929517569009278
+   }
+  },
+  {
+   "seed": 13220,
+   "arms": 3,
+   "horizon": 15,
+   "greedy_regret": 0.008733951417915027,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 15805,
+    "regret": 0.0
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 14294,
+    "regret": 0.0006094777063029965
+   }
+  },
+  {
+   "seed": 13221,
+   "arms": 2,
+   "horizon": 33,
+   "greedy_regret": 0.0004410004347781742,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 50336,
+    "regret": 0.0
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 49218,
+    "regret": 0.0002392659376904071
+   }
+  },
+  {
+   "seed": 13222,
+   "arms": 2,
+   "horizon": 32,
+   "greedy_regret": 0.0030845927243312588,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 52201,
+    "regret": -1.1102230246251565e-16
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 52124,
+    "regret": 0.0015865608669978215
+   }
+  },
+  {
+   "seed": 13223,
+   "arms": 3,
+   "horizon": 16,
+   "greedy_regret": 0.003548748272214408,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 18065,
+    "regret": 0.0
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 15092,
+    "regret": 0.001173199237931577
+   }
+  },
+  {
+   "seed": 13224,
+   "arms": 2,
+   "horizon": 38,
+   "greedy_regret": 0.0014272333476741863,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 99730,
+    "regret": -1.8698493046318425e-16
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 99255,
+    "regret": 0.0006548448006570109
+   }
+  },
+  {
+   "seed": 13225,
+   "arms": 2,
+   "horizon": 37,
+   "greedy_regret": 0.0018025042775717934,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 88992,
+    "regret": 0.0
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 88713,
+    "regret": 0.0007904629029991537
+   }
+  },
+  {
+   "seed": 13226,
+   "arms": 3,
+   "horizon": 15,
+   "greedy_regret": 0.005213447940935604,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 19119,
+    "regret": 0.0
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 18164,
+    "regret": 0.0007811516251892433
+   }
+  },
+  {
+   "seed": 13227,
+   "arms": 2,
+   "horizon": 35,
+   "greedy_regret": 0.002665345016365198,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 68743,
+    "regret": -1.0150610510858574e-16
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 68057,
+    "regret": 0.0013567066914227156
+   }
+  },
+  {
+   "seed": 13228,
+   "arms": 2,
+   "horizon": 32,
+   "greedy_regret": 0.00149810548851248,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 50975,
+    "regret": 0.0
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 51193,
+    "regret": 0.0006038406424456744
+   }
+  },
+  {
+   "seed": 13229,
+   "arms": 3,
+   "horizon": 16,
+   "greedy_regret": 0.0014574248093345288,
+   "bandit_exact_dp": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 17699,
+    "regret": 3.3306690738754696e-16
+   },
+   "meta_active_inference_learning": {
+    "answered": true,
+    "verdict": "STRUCTURALLY_VERIFIED",
+    "bytes": 15953,
+    "regret": 0.0002845770796097158
+   }
+  }
+ ]
+}

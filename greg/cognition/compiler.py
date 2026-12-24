@@ -1655,7 +1655,35 @@ def _family_rows(keys: set, g: CompetencyGeometry, evidence: dict, data: dict | 
             if family in genomes and genomes[family].promotes in FAMILIES:
                 row["promotes"] = f"cognition.{genomes[family].promotes}"
             rows.append(row)
+    _mark_beaten(rows, evidence)
     return rows, unfit, pending
+
+
+def _mark_beaten(rows: list[dict], evidence: dict) -> None:
+    """A genome whose frozen held-out run beat another library genome head to head is ranked before it (``_rank``).
+    It needs the run at the winner's current version, a DEFAULT verdict, a significant paired win over all native
+    subregions (one-sided exact sign test), and the beaten genome still at the version that was measured. A winner
+    that cannot answer this request, or that lost to its competitor in this request's native subregion, outranks
+    nothing."""
+    from .genomes import library
+    from .genomes.admission import ALPHA, sign_test
+    by_method = {r["method"]: r for r in rows}
+    for family, item in library.executables().items():
+        winner = by_method.get(f"cognition.{family}")
+        if not getattr(item, "competitor_family", None) or winner is None or winner["rejected"]:
+            continue
+        beaten, _, version = item.competitor_family.partition("@")
+        loser, record = by_method.get(f"cognition.{beaten}"), evidence["genomes"].get(family, {})
+        if (loser is None or library.executables()[beaten].genome.version != version
+                or winner["status"] != "DEFAULT_FOR_GEOMETRY" or record.get("version") != item.genome.version
+                or record.get("competitor") != item.genome.competitor         # the run measured someone else
+                or (winner.get("subregion") or {}).get("verdict") == "DOMINATED"):
+            continue
+        regions = (record.get("subregions_vs_competitor") or {}).values()
+        wins, losses = sum(r["wins"] for r in regions), sum(r["losses"] for r in regions)
+        if sign_test(wins, losses) < ALPHA:
+            loser["outranked_by"] = {"method": winner["method"], "wins": wins, "losses": losses,
+                                     "ties": sum(r["ties"] for r in regions), "evidence": record.get("evidence")}
 
 
 def _settle_promotions(pending: list, rows: list[dict]) -> None:
@@ -2219,11 +2247,12 @@ def _rank(row: dict, prefer: list, competence: dict) -> tuple:
     settled = -competence.get(row["method"], 0.5)
     region = SUBREGION_RANK.get((row.get("subregion") or {}).get("verdict"), 1)
     latency = row.get("median_seconds")
-    # Frozen negative evidence outranks an operator's preference: evidence over heuristics. Within one status,
-    # the measured subregion verdict orders fits before settled competence, then measured held-out latency
+    # Frozen negative evidence outranks an operator's preference: evidence over heuristics. Within one status, a
+    # genome beaten head to head by a fitting one (_mark_beaten) comes after it; then the measured subregion verdict
+    # orders fits before settled competence, then measured held-out latency
     # (unmeasured last), then operations before compositions and organs. Both measurements count only at the
     # version they were measured at (_family_rows reports another version's under stale_measurements).
-    return (1 if row.get("demoted") else 0, preferred, status, region, settled,
+    return (1 if row.get("demoted") else 0, preferred, status, 1 if row.get("outranked_by") else 0, region, settled,
             latency if latency is not None else float("inf"), 0 if row["kind"] == "operation" else 1, row["method"])
 
 
@@ -3119,6 +3148,10 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
             r["demoted"] = r["demoted"].replace(_matched_reason(r["matched_by"]),
                                                 _matched_reason(r["matched_by"], by_outcomes))
     receipt["methods_demoted"] = [{"method": r["method"], "why": r["demoted"]} for r in rows if r.get("demoted")]
+    demoted = {r["method"] for r in eligible if r.get("demoted")}
+    for r in eligible:
+        if (r.get("outranked_by") or {}).get("method") in demoted:
+            r.pop("outranked_by")                       # a winner that live evidence demotes outranks nothing here
     eligible.sort(key=lambda r: _rank(r, plan["prefer"], competence))
     preference = _settled_preference(eligible, settled)
     if preference:

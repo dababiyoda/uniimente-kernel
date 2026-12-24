@@ -310,10 +310,22 @@ class Index:
                 return {"receipt": later["receipt"], "event_id": later["event_id"]}
         return None
 
+    def same_reading(self, receipt: str) -> set:
+        """The receipt and every other reading by the same mission's same check of the same bytes. A closure cites its
+        last reading, while an action may have bound an earlier one: both read the premise that changed."""
+        root = self.by_receipt[receipt]
+        same = {receipt}
+        if root["source"] and root["source"]["digest"] is not None:
+            same |= {r["receipt"] for r in self.readings if r["source"]
+                     and (r["mission_id"], r["check_id"]) == (root["mission_id"], root["check_id"])
+                     and (r["source"]["key"], r["source"]["digest"]) == (root["source"]["key"],
+                                                                         root["source"]["digest"])}
+        return same
+
     # -- descendants --------------------------------------------------------------------------------------------
     def descendants(self, cause: dict) -> dict:
         """Everything resting on the cause's root reading, each with the edge it was reached by."""
-        receipts, acted_at, path = {cause["root"]["receipt"]}, {}, []      # mission -> its first affected action
+        receipts, acted_at, path = self.same_reading(cause["root"]["receipt"]), {}, []      # mission -> its first affected action
         claims, actions = [], []
         frontier = True
         while frontier:

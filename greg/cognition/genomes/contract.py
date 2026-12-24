@@ -144,6 +144,11 @@ class Executable:
     # latency on this geometry, so the single method, not the recipe, is canonical there (Competency Compiler).
     # Metadata for routing; it changes no behaviour of the genome.
     competitor_recipe: str | None = None
+    # "family@version" of the library genome whose own solver is this genome's admission competitor on the same inputs
+    # and outputs. When the frozen held-out run at this version made it DEFAULT and significantly better than that
+    # version, the Competency Compiler ranks the beaten genome after it: a measured head-to-head outranks the latency
+    # tie-break between two genomes of one status. Another version of the beaten genome was not measured, so it is not.
+    competitor_family: str | None = None
 
 
 def answer(output, certificate, *, status="ANSWER", missing=()) -> dict:

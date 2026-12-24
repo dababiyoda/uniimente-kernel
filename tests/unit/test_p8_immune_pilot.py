@@ -9,6 +9,7 @@ import pytest
 
 from greg.cognition import evolution as E
 from greg.cognition.genomes import admission, collective as C
+from tests.p8_pilot_seeds import reused_for_other_families
 
 _SPEC = importlib.util.spec_from_file_location("p8_immune_pilot", E.ROOT / "scripts" / "p8_immune_pilot.py")
 P = importlib.util.module_from_spec(_SPEC)
@@ -31,7 +32,7 @@ def test_the_declared_seeds_are_disjoint_review_seeds():
     every = set(train) | set(P.POOL)
     assert every <= set(range(3100, 4000)) and len(P.POOL) == 540
     assert not every & (set(admission.P8_RESERVED) | set(P.P8_EXTENSION) | set(admission.HELDOUT_SEEDS)
-                        | admission.spent_seeds())
+                        | (admission.spent_seeds() - reused_for_other_families("collective_immune")))
     assert P.guard(P.POOL) == P.POOL
     assert len(P.SIMULATIONS) == 9 and P.THRESHOLDS["programme_7"] == pytest.approx(0.05 / 7)
 

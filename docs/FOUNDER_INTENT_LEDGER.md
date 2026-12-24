@@ -11,6 +11,48 @@
 
 **Changed axis:** immediate priority and evidence discipline. **State:** active. **Authority delta:** none. **VEPMC:** 0.
 
+## The Mind's ambition is the destination, not a casualty of reporting — 2026-12-15
+
+`INTENT-20261215-AMBITION-NOT-REDUCTION` ([record](intent/INTENT-20261215-AMBITION-NOT-REDUCTION.json); board #96 comment 7743490772). Founder, verbatim: "The mind was supposed to have multitudes of complex thinking mechanisms"; "This is an egregious mistake do not repeat it. You are losing the ambitious path for discovery for the simplistic approach of easy." Chat intent evidence, not founder authentication.
+
+- Build the prompt verbatim; derive the effects from his words before any reduction; answer capability questions from the integration line and open PRs, not `main` alone.
+- A negative result on one geometry starts a search for the geometry where the mechanism's causal value is real, with every look recorded. Applied the same day: active inference lost on known-model diagnosis (v10, and five further dev looks), and earned its place where the model must be learned (`meta_active_inference_learning` 1.0.0, dev 9-1 against its exact ablation; [evidence](evidence/greg-active-inference-learning/2026-12-15-dev/README.md)).
+
+- Held-out admission v13 (2026-12-16; [evidence](evidence/greg-genome-admission/2026-12-15-v13/README.md)):
+  `meta_active_inference_learning` 1.0.0 is DEFAULT_FOR_GEOMETRY.
+  - **Rule run:** 30-0 against greedy and 25-2-3 against its exact ablation. All 30 answers passed every check.
+  - **Pre-registered diagnostics:**
+    - The term pays under weak priors, near-identical arms and long horizons.
+    - It cannot rescue an overconfident wrong prior.
+    - Knowledge gradient wins with three arms.
+    - Exact DP is cheap and optimal at every size the genome accepts, so DP, not this genome, should route inside
+      those bounds.
+  - **Composition (EFE/KG):** the geometry router was not significant (6-1). The static majority was significant but
+    negligible in size.
+  - **Next:** an online one-action mode beyond DP's reach. Nothing is attached.
+- Held-out admission v15 (2026-12-23; [evidence](evidence/greg-genome-admission/2026-12-23-v15/README.md)): the gaps v13
+  left open are built, and all four families are DEFAULT_FOR_GEOMETRY.
+  - `bandit_exact_dp` 1.0.0: the exact plan, 30-0. It now routes ahead of the planner it beats.
+  - `bandit_gittins_next` 1.0.0: the next action for independent options, 22-8 against scaled expected free energy.
+  - `meta_active_inference_probe` 1.0.0: the next action when options share a hidden cause, 21-9 against
+    information-directed sampling and 27-3 against itself without the information term.
+  - `meta_active_inference_learning` 1.0.1: re-admitted, 28-1-1.
+  - **Negatives:** the probe rule trails knowledge gradient with few pulls left (2-7, not significant); a confident wrong prior costs
+    the index all ten problems against Bayes-UCB; the router between methods is NO_LIFT (29-25, 240 problems).
+  - 68 of 90 genomes are admitted. None is attached.
+- Held-out admission v16 (run 2026-12-23; [evidence](evidence/greg-genome-admission/2026-12-24-v16/README.md)): the two
+  whole-policy planners now deliver a plan at every size they accept. Before, long plans exceeded what a solver may return.
+  - `bandit_exact_dp` 1.1.0: DEFAULT_FOR_GEOMETRY, 30-0.
+  - `meta_active_inference_learning` 1.1.0: DEFAULT_FOR_GEOMETRY, 26-3-1 against its exact ablation. That is lower than
+    predicted (28-1-1), and with three options its edge is not significant (6-3-1).
+  - No new skill: both make the same decisions as before. The exact planner is at least as good wherever both apply.
+  - 73 of 94 genomes are admitted. None is attached, so GREG cannot use them on a mission yet.
+- Premise change ([`greg/impact.py`](../greg/impact.py), `greg cognition impact`): when a later record contradicts a
+  reading, GREG redoes the dependent computations with the corrected value and says which signed claims flip. All open
+  changes are applied together. A result it cannot recompute is UNSIZED, never zero. It uses no diffusion score: that genome was REJECTED at v5. Read-only.
+
+**Changed axis:** interpretation and reporting. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+
 ## Full-machine acceptance, operational resilience and institutional completion — 2026-12-15
 
 `INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM` ([record](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json), [source](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md)): the founder's directive "OPUS MAXIMUS ABSOLUTUM" of 2026-12-15 in session `session_012cg2bknzWBFYr1ZucX4Bru`. It is chat intent evidence, not founder authentication. The source keeps its digest, headings and excerpts. The full text waits for the founder's answer on publishing a same-titled directive (draft #361).

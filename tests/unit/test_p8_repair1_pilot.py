@@ -12,6 +12,7 @@ import pytest
 
 from greg.cognition import evolution as E
 from greg.cognition.genomes import developmental as D
+from tests.p8_pilot_seeds import reused_for_other_families
 
 _SPEC = importlib.util.spec_from_file_location("p8_repair1_pilot", E.ROOT / "scripts" / "p8_repair1_pilot.py")
 P = importlib.util.module_from_spec(_SPEC)
@@ -90,9 +91,9 @@ def test_the_declared_seeds_are_disjoint_unused_review_seeds():
     from greg.cognition.genomes import admission
     train = [s for seeds in P.TRAIN_SETS.values() for s in seeds]
     assert len(train) == len(set(train)) == 360 and not set(train) & set(P.POOL) and len(P.POOL) == 640
-    every = set(train) | set(P.POOL)
-    assert every == set(range(3000, 4000)) and not every & P.forbidden_seeds()
-    assert not every & (set(admission.P8_RESERVED) | set(admission.HELDOUT_SEEDS) | admission.spent_seeds())
+    every, later = set(train) | set(P.POOL), reused_for_other_families("develop_repair")
+    assert every == set(range(3000, 4000)) and not every & (P.forbidden_seeds() - later)
+    assert not every & (set(admission.P8_RESERVED) | set(admission.HELDOUT_SEEDS) | (admission.spent_seeds() - later))
     assert all(len(v) == 120 for v in P.TRAIN_SETS.values()) and P.guard(P.POOL) == P.POOL
 
 

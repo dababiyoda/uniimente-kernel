@@ -67,7 +67,7 @@ def corpus() -> tuple:
         said = "" if repeats else f" {manifest.function.replace('.', ' ')} {manifest.description}"
         items.append({"kind": "capability", "id": cid, "title": manifest.description[:120],
                       "text": f"{cid.replace('.', ' ').replace('_', ' ')}{said}",
-                      "state": None, "consequence": manifest.consequence_class,
+                      "state": None, "consequence": manifest.consequence_class, "name_only": repeats,
                       "how": "used inside a signed mission's envelope"})
     rows = yaml.safe_load((ROOT / "foundry/completion.yaml").read_text())
     for sid in range(1, 56):
@@ -95,9 +95,13 @@ def discover(text: str, *, limit: int = 8, kinds: tuple[str, ...] | None = None)
                     weights.setdefault(stem(e), 0.5)
     query = list(weights)
     items, docs = corpus()
-    n = len(docs)
-    avg = sum(sum(d.values()) for d in docs) / n
-    df = Counter(t for d in docs for t in set(d))
+    # The collection's statistics come from the entries that describe themselves. A cognition family adds its name only,
+    # and there are over a hundred: counted here, each added method shortened the average entry and moved the longer
+    # descriptions down, until accounting (#39) left the commerce answer. Those families are still scored and shown.
+    described = [d for item, d in zip(items, docs) if not item.get("name_only")]
+    n = len(described)
+    avg = sum(sum(d.values()) for d in described) / n
+    df = Counter(t for d in described for t in set(d))
     k1, b = 1.2, 0.75
     scored = []
     for item, d in zip(items, docs):
@@ -115,5 +119,5 @@ def discover(text: str, *, limit: int = 8, kinds: tuple[str, ...] | None = None)
         if score > 0:
             scored.append((score, item, matched))
     scored.sort(key=lambda x: (-x[0], x[1]["kind"], x[1]["id"]))
-    return [{**{k: v for k, v in item.items() if k != "text"}, "score": round(score, 3), "matched": matched}
+    return [{**{k: v for k, v in item.items() if k not in ("text", "name_only")}, "score": round(score, 3), "matched": matched}
             for score, item, matched in scored[:limit]]

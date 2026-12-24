@@ -1,0 +1,82 @@
+{"seed": 2800, "cond": "long_horizon", "r": {"candidate": 0.00257, "knowledge_gradient": 0.00067, "bayes_lookahead2": 0.00398, "greedy": 0.0111, "bayes_ucb": 0.0041, "majority": 0.00257}}
+{"seed": 2801, "cond": "strong_priors", "r": {"candidate": 2e-05, "knowledge_gradient": 0.0003, "bayes_lookahead2": 5e-05, "greedy": 0.00011, "bayes_ucb": 0.00082, "majority": 2e-05}}
+{"seed": 2802, "cond": "weak_priors", "r": {"candidate": 0.00091, "knowledge_gradient": 0.00812, "bayes_lookahead2": 0.0023, "greedy": 0.00938, "bayes_ucb": 0.00327, "majority": 0.00089}}
+{"seed": 2803, "cond": "near_identical_arms", "r": {"candidate": 0.00152, "knowledge_gradient": 0.00111, "bayes_lookahead2": 0.00181, "greedy": 0.00361, "bayes_ucb": 0.00278, "majority": 0.00152}}
+{"seed": 2804, "cond": "separated_arms", "r": {"candidate": 0.00049, "knowledge_gradient": 0.00074, "bayes_lookahead2": 0.00074, "greedy": 0.00145, "bayes_ucb": 0.00151, "majority": 0.00049}}
+{"seed": 2805, "cond": "three_arms_native", "r": {"candidate": 0.00079, "knowledge_gradient": 0.00031, "bayes_lookahead2": 0.00109, "greedy": 0.00604, "bayes_ucb": 0.00412, "majority": 0.00078}}
+{"seed": 2806, "cond": "misspecified_uninformative_truth", "r": {"candidate": 0.00039, "knowledge_gradient": 0.00198, "bayes_lookahead2": 0.00059, "greedy": 0.00158, "bayes_ucb": 0.00181, "majority": 0.00039}}
+{"seed": 2807, "cond": "misspecified_overconfident_prior", "r": {"candidate": 0.0, "knowledge_gradient": 0.0, "bayes_lookahead2": 0.0, "greedy": 0.0, "bayes_ucb": 0.0, "majority": 0.0}}
+{"seed": 2808, "cond": "short_horizon", "r": {"candidate": 0.0, "knowledge_gradient": 0.0, "bayes_lookahead2": 0.0, "greedy": 0.0, "bayes_ucb": 0.00056, "majority": 0.0}}
+{"seed": 2809, "cond": "long_horizon", "r": {"candidate": 0.00289, "knowledge_gradient": 0.00177, "bayes_lookahead2": 0.00352, "greedy": 0.00585, "bayes_ucb": 0.00355, "majority": 0.00289}}
+{"seed": 2810, "cond": "strong_priors", "r": {"candidate": 0.0, "knowledge_gradient": 0.0, "bayes_lookahead2": 0.0, "greedy": 0.0, "bayes_ucb": 0.0, "majority": 0.0}}
+{"seed": 2811, "cond": "weak_priors", "r": {"candidate": 0.00088, "knowledge_gradient": 0.0015, "bayes_lookahead2": 0.00162, "greedy": 0.00285, "bayes_ucb": 0.00306, "majority": 0.00088}}
+{"seed": 2812, "cond": "near_identical_arms", "r": {"candidate": 0.00027, "knowledge_gradient": 0.00039, "bayes_lookahead2": 0.00037, "greedy": 0.00076, "bayes_ucb": 0.00148, "majority": 0.00026}}
+{"seed": 2813, "cond": "separated_arms", "r": {"candidate": 2e-05, "knowledge_gradient": 2e-05, "bayes_lookahead2": 3e-05, "greedy": 6e-05, "bayes_ucb": 0.00027, "majority": 2e-05}}
+{"seed": 2814, "cond": "three_arms_native", "r": {"candidate": 0.00014, "knowledge_gradient": 0.00015, "bayes_lookahead2": 0.00021, "greedy": 0.00147, "bayes_ucb": 0.00162, "majority": 0.00014}}
+{"seed": 2815, "cond": "misspecified_uninformative_truth", "r": {"candidate": 0.00051, "knowledge_gradient": 0.00043, "bayes_lookahead2": 0.0006, "greedy": 0.00115, "bayes_ucb": 0.00208, "majority": 0.0005}}
+{"seed": 2816, "cond": "misspecified_overconfident_prior", "r": {"candidate": 0.0, "knowledge_gradient": 0.0, "bayes_lookahead2": 0.0, "greedy": 0.0, "bayes_ucb": 0.0, "majority": 0.0}}
+{"seed": 2817, "cond": "short_horizon", "r": {"candidate": -0.0, "knowledge_gradient": -0.0, "bayes_lookahead2": -0.0, "greedy": 0.00417, "bayes_ucb": -0.0, "majority": -0.0}}
+{"seed": 2818, "cond": "long_horizon", "r": {"candidate": 0.0018, "knowledge_gradient": 0.00222, "bayes_lookahead2": 0.00234, "greedy": 0.00547, "bayes_ucb": 0.00288, "majority": 0.0018}}
+{"seed": 2819, "cond": "strong_priors", "r": {"candidate": 0.0, "knowledge_gradient": 0.0, "bayes_lookahead2": 0.0, "greedy": 0.0, "bayes_ucb": 1e-05, "majority": 0.0}}
+{"seed": 2820, "cond": "weak_priors", "r": {"candidate": 0.0011, "knowledge_gradient": 0.00766, "bayes_lookahead2": 0.00155, "greedy": 0.00404, "bayes_ucb": 0.00242, "majority": 0.0011}}
+{"seed": 2821, "cond": "near_identical_arms", "r": {"candidate": 0.00052, "knowledge_gradient": 0.00231, "bayes_lookahead2": 0.00116, "greedy": 0.00289, "bayes_ucb": 0.0023, "majority": 0.00052}}
+{"seed": 2822, "cond": "separated_arms", "r": {"candidate": 3e-05, "knowledge_gradient": 1e-05, "bayes_lookahead2": 4e-05, "greedy": 5e-05, "bayes_ucb": 0.00022, "majority": 3e-05}}
+{"seed": 2823, "cond": "three_arms_native", "r": {"candidate": 0.00129, "knowledge_gradient": 0.00064, "bayes_lookahead2": 0.00205, "greedy": 0.00481, "bayes_ucb": 0.0054, "majority": 0.00128}}
+{"seed": 2824, "cond": "misspecified_uninformative_truth", "r": {"candidate": 0.00049, "knowledge_gradient": 5e-05, "bayes_lookahead2": 0.00061, "greedy": 0.00107, "bayes_ucb": 0.00191, "majority": 0.00049}}
+{"seed": 2825, "cond": "misspecified_overconfident_prior", "r": {"candidate": 0.0, "knowledge_gradient": 0.0, "bayes_lookahead2": 0.0, "greedy": 0.0, "bayes_ucb": 0.0, "majority": 0.0}}
+{"seed": 2826, "cond": "short_horizon", "r": {"candidate": 0.0, "knowledge_gradient": 0.0, "bayes_lookahead2": 0.0, "greedy": 0.00516, "bayes_ucb": 0.00095, "majority": 0.0}}
+{"seed": 2827, "cond": "long_horizon", "r": {"candidate": 0.00202, "knowledge_gradient": 0.00046, "bayes_lookahead2": 0.00258, "greedy": 0.01921, "bayes_ucb": 0.00559, "majority": 0.00201}}
+{"seed": 2828, "cond": "strong_priors", "r": {"candidate": 0.0, "knowledge_gradient": 0.0, "bayes_lookahead2": 1e-05, "greedy": 2e-05, "bayes_ucb": 0.00017, "majority": 0.0}}
+{"seed": 2829, "cond": "weak_priors", "r": {"candidate": 0.00121, "knowledge_gradient": 0.00183, "bayes_lookahead2": 0.00371, "greedy": 0.00657, "bayes_ucb": 0.0045, "majority": 0.0012}}
+{"seed": 2830, "cond": "near_identical_arms", "r": {"candidate": 0.0006, "knowledge_gradient": 0.00032, "bayes_lookahead2": 0.00084, "greedy": 0.00166, "bayes_ucb": 0.002, "majority": 0.0006}}
+{"seed": 2831, "cond": "separated_arms", "r": {"candidate": 7e-05, "knowledge_gradient": 4e-05, "bayes_lookahead2": 0.00011, "greedy": 0.00016, "bayes_ucb": 0.00043, "majority": 7e-05}}
+{"seed": 2832, "cond": "three_arms_native", "r": {"candidate": 0.00027, "knowledge_gradient": 0.00241, "bayes_lookahead2": 0.00028, "greedy": 0.00086, "bayes_ucb": 0.00152, "majority": 0.00026}}
+{"seed": 2833, "cond": "misspecified_uninformative_truth", "r": {"candidate": 0.00092, "knowledge_gradient": 0.0016, "bayes_lookahead2": 0.00153, "greedy": 0.00548, "bayes_ucb": 0.00257, "majority": 0.00092}}
+{"seed": 2834, "cond": "misspecified_overconfident_prior", "r": {"candidate": -0.0, "knowledge_gradient": -0.0, "bayes_lookahead2": -0.0, "greedy": -0.0, "bayes_ucb": -0.0, "majority": -0.0}}
+{"seed": 2835, "cond": "short_horizon", "r": {"candidate": 0.0, "knowledge_gradient": 0.00071, "bayes_lookahead2": 0.0, "greedy": 0.0, "bayes_ucb": 0.00095, "majority": 0.0}}
+{"seed": 2836, "cond": "long_horizon", "r": {"candidate": 0.00288, "knowledge_gradient": 0.0005, "bayes_lookahead2": 0.00425, "greedy": 0.00632, "bayes_ucb": 0.00479, "majority": 0.00288}}
+{"seed": 2837, "cond": "strong_priors", "r": {"candidate": 0.0, "knowledge_gradient": 0.0, "bayes_lookahead2": 0.0, "greedy": 0.0, "bayes_ucb": 0.0, "majority": 0.0}}
+{"seed": 2838, "cond": "weak_priors", "r": {"candidate": 0.0009, "knowledge_gradient": 0.00084, "bayes_lookahead2": 0.00129, "greedy": 0.00365, "bayes_ucb": 0.00832, "majority": 0.00089}}
+{"seed": 2839, "cond": "near_identical_arms", "r": {"candidate": 0.00084, "knowledge_gradient": 0.00089, "bayes_lookahead2": 0.00129, "greedy": 0.00217, "bayes_ucb": 0.00243, "majority": 0.00084}}
+{"seed": 2840, "cond": "separated_arms", "r": {"candidate": 2e-05, "knowledge_gradient": 0.0, "bayes_lookahead2": 3e-05, "greedy": 5e-05, "bayes_ucb": 0.00024, "majority": 2e-05}}
+{"seed": 2841, "cond": "three_arms_native", "r": {"candidate": 8e-05, "knowledge_gradient": 0.00057, "bayes_lookahead2": 9e-05, "greedy": 0.00136, "bayes_ucb": 0.00161, "majority": 8e-05}}
+{"seed": 2842, "cond": "misspecified_uninformative_truth", "r": {"candidate": 0.00036, "knowledge_gradient": 0.00099, "bayes_lookahead2": 0.00046, "greedy": 0.00188, "bayes_ucb": 0.00156, "majority": 0.00036}}
+{"seed": 2843, "cond": "misspecified_overconfident_prior", "r": {"candidate": -0.0, "knowledge_gradient": -0.0, "bayes_lookahead2": -0.0, "greedy": -0.0, "bayes_ucb": -0.0, "majority": -0.0}}
+{"seed": 2844, "cond": "short_horizon", "r": {"candidate": 0.0, "knowledge_gradient": 0.0, "bayes_lookahead2": 0.0, "greedy": 0.0, "bayes_ucb": 0.00043, "majority": 0.0}}
+{"seed": 2845, "cond": "long_horizon", "r": {"candidate": 0.00096, "knowledge_gradient": 0.00046, "bayes_lookahead2": 0.00131, "greedy": 0.00328, "bayes_ucb": 0.00247, "majority": 0.00095}}
+{"seed": 2846, "cond": "strong_priors", "r": {"candidate": 0.0, "knowledge_gradient": 0.0, "bayes_lookahead2": 0.0, "greedy": 1e-05, "bayes_ucb": 6e-05, "majority": 0.0}}
+{"seed": 2847, "cond": "weak_priors", "r": {"candidate": 0.00079, "knowledge_gradient": 0.00841, "bayes_lookahead2": 0.00131, "greedy": 0.00332, "bayes_ucb": 0.0034, "majority": 0.00078}}
+{"seed": 2848, "cond": "near_identical_arms", "r": {"candidate": 0.00082, "knowledge_gradient": 0.00744, "bayes_lookahead2": 0.00138, "greedy": 0.00318, "bayes_ucb": 0.00219, "majority": 0.00081}}
+{"seed": 2849, "cond": "separated_arms", "r": {"candidate": 3e-05, "knowledge_gradient": 2e-05, "bayes_lookahead2": 4e-05, "greedy": 7e-05, "bayes_ucb": 0.00035, "majority": 3e-05}}
+{"seed": 2850, "cond": "three_arms_native", "r": {"candidate": 8e-05, "knowledge_gradient": 0.00085, "bayes_lookahead2": 6e-05, "greedy": 0.00122, "bayes_ucb": 0.00262, "majority": 6e-05}}
+{"seed": 2851, "cond": "misspecified_uninformative_truth", "r": {"candidate": 0.00047, "knowledge_gradient": 0.00014, "bayes_lookahead2": 0.00061, "greedy": 0.00095, "bayes_ucb": 0.00209, "majority": 0.00047}}
+{"seed": 2852, "cond": "misspecified_overconfident_prior", "r": {"candidate": -0.0, "knowledge_gradient": -0.0, "bayes_lookahead2": -0.0, "greedy": -0.0, "bayes_ucb": -0.0, "majority": -0.0}}
+{"seed": 2853, "cond": "short_horizon", "r": {"candidate": -0.0, "knowledge_gradient": -0.0, "bayes_lookahead2": -0.0, "greedy": 0.00048, "bayes_ucb": 0.00032, "majority": -0.0}}
+{"seed": 2854, "cond": "long_horizon", "r": {"candidate": 0.0026, "knowledge_gradient": 0.00109, "bayes_lookahead2": 0.00317, "greedy": 0.00522, "bayes_ucb": 0.00354, "majority": 0.0026}}
+{"seed": 2855, "cond": "strong_priors", "r": {"candidate": 0.0, "knowledge_gradient": 0.0, "bayes_lookahead2": 0.0, "greedy": 0.0, "bayes_ucb": 0.0, "majority": 0.0}}
+{"seed": 2856, "cond": "weak_priors", "r": {"candidate": 0.00134, "knowledge_gradient": 0.00188, "bayes_lookahead2": 0.00234, "greedy": 0.00701, "bayes_ucb": 0.00317, "majority": 0.00134}}
+{"seed": 2857, "cond": "near_identical_arms", "r": {"candidate": 0.00084, "knowledge_gradient": 0.0009, "bayes_lookahead2": 0.0021, "greedy": 0.00299, "bayes_ucb": 0.00265, "majority": 0.00084}}
+{"seed": 2858, "cond": "separated_arms", "r": {"candidate": 0.0, "knowledge_gradient": 0.0, "bayes_lookahead2": 0.0, "greedy": 0.0, "bayes_ucb": 5e-05, "majority": 0.0}}
+{"seed": 2859, "cond": "three_arms_native", "r": {"candidate": 0.00023, "knowledge_gradient": 2e-05, "bayes_lookahead2": 0.00029, "greedy": 0.00106, "bayes_ucb": 0.00187, "majority": 0.00022}}
+{
+ "routed": {
+  "vs": "candidate",
+  "wins": 6,
+  "losses": 1,
+  "ties": 53,
+  "p_one_sided": 0.0625,
+  "mean_regret": 0.00043980009693874984,
+  "best_single_mean": 0.000582208940834113,
+  "lift": false
+ },
+ "majority": {
+  "vs": "candidate",
+  "wins": 41,
+  "losses": 0,
+  "ties": 19,
+  "p_one_sided": 4.547473508864641e-13,
+  "mean_regret": 0.0005796008176033521,
+  "best_single_mean": 0.000582208940834113,
+  "lift": true
+ }
+}

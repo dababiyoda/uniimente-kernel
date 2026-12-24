@@ -1,0 +1,6795 @@
+{
+ "run": "2026-12-15-v13-diagnostics",
+ "rows": [
+  {
+   "seed": 2700,
+   "condition": "short_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      3.0,
+      3.0
+     ]
+    ],
+    "horizon": 6
+   },
+   "true_rates": null,
+   "optimal_bayes": 3.4505952380952385,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0016,
+     "status": "ANSWER",
+     "verify_seconds": 0.0015,
+     "verify_failed": [],
+     "value": 3.450595238095238,
+     "regret_per_T": 7.401486830834377e-17,
+     "states": 37,
+     "bytes": 568
+    },
+    "greedy": {
+     "seconds": 0.0002,
+     "value": 3.4496031746031743,
+     "regret_per_T": 0.0001653439153440258,
+     "states": 35,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 4.6012,
+     "value": 3.4460317460317462,
+     "regret_per_T": 0.0007605820105820449,
+     "states": 39,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0002,
+     "value": 3.450595238095238,
+     "regret_per_T": 7.401486830834377e-17,
+     "states": 37,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0002,
+     "value": 3.450595238095238,
+     "regret_per_T": 7.401486830834377e-17,
+     "states": 37,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0008,
+     "value": 3.450595238095238,
+     "regret_per_T": 7.401486830834377e-17,
+     "states": 37,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2701,
+   "condition": "short_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      2.0,
+      1.0
+     ],
+     [
+      1.0,
+      2.0
+     ]
+    ],
+    "horizon": 4
+   },
+   "true_rates": null,
+   "optimal_bayes": 2.6666666666666665,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0004,
+     "status": "ANSWER",
+     "verify_seconds": 0.0003,
+     "verify_failed": [],
+     "value": 2.6666666666666665,
+     "regret_per_T": 0.0,
+     "states": 10,
+     "bytes": 191
+    },
+    "greedy": {
+     "seconds": 0.0,
+     "value": 2.6666666666666665,
+     "regret_per_T": 0.0,
+     "states": 10,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0012,
+     "value": 2.6666666666666665,
+     "regret_per_T": 0.0,
+     "states": 10,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0001,
+     "value": 2.6666666666666665,
+     "regret_per_T": 0.0,
+     "states": 10,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0001,
+     "value": 2.6666666666666665,
+     "regret_per_T": 0.0,
+     "states": 10,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0002,
+     "value": 2.6666666666666665,
+     "regret_per_T": 0.0,
+     "states": 10,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2702,
+   "condition": "short_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      2.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 4
+   },
+   "true_rates": null,
+   "optimal_bayes": 2.0555555555555554,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0004,
+     "status": "ANSWER",
+     "verify_seconds": 0.0003,
+     "verify_failed": [],
+     "value": 2.0555555555555554,
+     "regret_per_T": 0.0,
+     "states": 14,
+     "bytes": 247
+    },
+    "greedy": {
+     "seconds": 0.0001,
+     "value": 2.0555555555555554,
+     "regret_per_T": 0.0,
+     "states": 14,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0015,
+     "value": 2.0555555555555554,
+     "regret_per_T": 0.0,
+     "states": 14,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0001,
+     "value": 2.0555555555555554,
+     "regret_per_T": 0.0,
+     "states": 14,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0001,
+     "value": 2.0555555555555554,
+     "regret_per_T": 0.0,
+     "states": 14,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0001,
+     "value": 2.0555555555555554,
+     "regret_per_T": 0.0,
+     "states": 14,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2703,
+   "condition": "short_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      2.0,
+      1.0
+     ],
+     [
+      1.0,
+      2.0
+     ]
+    ],
+    "horizon": 5
+   },
+   "true_rates": null,
+   "optimal_bayes": 3.3388888888888886,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0005,
+     "status": "ANSWER",
+     "verify_seconds": 0.0004,
+     "verify_failed": [],
+     "value": 3.3388888888888886,
+     "regret_per_T": 0.0,
+     "states": 16,
+     "bytes": 275
+    },
+    "greedy": {
+     "seconds": 0.0,
+     "value": 3.336507936507936,
+     "regret_per_T": 0.0004761904761904745,
+     "states": 15,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0015,
+     "value": 3.3388888888888886,
+     "regret_per_T": 0.0,
+     "states": 16,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0001,
+     "value": 3.3388888888888886,
+     "regret_per_T": 0.0,
+     "states": 16,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0001,
+     "value": 3.3388888888888886,
+     "regret_per_T": 0.0,
+     "states": 16,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0002,
+     "value": 3.3388888888888886,
+     "regret_per_T": 0.0,
+     "states": 16,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2704,
+   "condition": "short_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      2.0,
+      2.0
+     ],
+     [
+      2.0,
+      1.0
+     ]
+    ],
+    "horizon": 6
+   },
+   "true_rates": null,
+   "optimal_bayes": 4.086666666666667,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0011,
+     "status": "ANSWER",
+     "verify_seconds": 0.001,
+     "verify_failed": [],
+     "value": 4.086666666666668,
+     "regret_per_T": -1.4802973661668753e-16,
+     "states": 42,
+     "bytes": 638
+    },
+    "greedy": {
+     "seconds": 0.0001,
+     "value": 4.085238095238096,
+     "regret_per_T": 0.00023809523809514843,
+     "states": 42,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0043,
+     "value": 4.084761904761906,
+     "regret_per_T": 0.0003174603174601979,
+     "states": 42,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0002,
+     "value": 4.086666666666668,
+     "regret_per_T": -1.4802973661668753e-16,
+     "states": 42,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0002,
+     "value": 4.086666666666668,
+     "regret_per_T": -1.4802973661668753e-16,
+     "states": 42,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0004,
+     "value": 4.086666666666668,
+     "regret_per_T": -1.4802973661668753e-16,
+     "states": 42,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2705,
+   "condition": "short_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      2.0,
+      1.0
+     ],
+     [
+      2.0,
+      2.0
+     ]
+    ],
+    "horizon": 6
+   },
+   "true_rates": null,
+   "optimal_bayes": 4.086666666666667,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0009,
+     "status": "ANSWER",
+     "verify_seconds": 0.0009,
+     "verify_failed": [],
+     "value": 4.086666666666668,
+     "regret_per_T": -1.4802973661668753e-16,
+     "states": 32,
+     "bytes": 498
+    },
+    "greedy": {
+     "seconds": 0.0001,
+     "value": 4.083809523809524,
+     "regret_per_T": 0.0004761904761904449,
+     "states": 31,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0034,
+     "value": 4.084761904761906,
+     "regret_per_T": 0.0003174603174601979,
+     "states": 32,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0002,
+     "value": 4.086666666666668,
+     "regret_per_T": -1.4802973661668753e-16,
+     "states": 32,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0002,
+     "value": 4.086666666666668,
+     "regret_per_T": -1.4802973661668753e-16,
+     "states": 32,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0004,
+     "value": 4.086666666666668,
+     "regret_per_T": -1.4802973661668753e-16,
+     "states": 32,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2706,
+   "condition": "short_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      2.0
+     ],
+     [
+      1.0,
+      2.0
+     ]
+    ],
+    "horizon": 4
+   },
+   "true_rates": null,
+   "optimal_bayes": 1.5166666666666668,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0004,
+     "status": "ANSWER",
+     "verify_seconds": 0.0003,
+     "verify_failed": [],
+     "value": 1.5166666666666666,
+     "regret_per_T": 5.551115123125783e-17,
+     "states": 14,
+     "bytes": 247
+    },
+    "greedy": {
+     "seconds": 0.0001,
+     "value": 1.5166666666666666,
+     "regret_per_T": 5.551115123125783e-17,
+     "states": 14,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0019,
+     "value": 1.5166666666666666,
+     "regret_per_T": 5.551115123125783e-17,
+     "states": 14,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0001,
+     "value": 1.5166666666666666,
+     "regret_per_T": 5.551115123125783e-17,
+     "states": 14,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0001,
+     "value": 1.5166666666666666,
+     "regret_per_T": 5.551115123125783e-17,
+     "states": 14,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0002,
+     "value": 1.5166666666666666,
+     "regret_per_T": 5.551115123125783e-17,
+     "states": 14,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2707,
+   "condition": "short_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      3.0,
+      3.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 6
+   },
+   "true_rates": null,
+   "optimal_bayes": 3.4505952380952385,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0014,
+     "status": "ANSWER",
+     "verify_seconds": 0.0013,
+     "verify_failed": [],
+     "value": 3.450595238095238,
+     "regret_per_T": 7.401486830834377e-17,
+     "states": 38,
+     "bytes": 582
+    },
+    "greedy": {
+     "seconds": 0.0001,
+     "value": 3.310696248196248,
+     "regret_per_T": 0.023316498316498402,
+     "states": 39,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0048,
+     "value": 3.3575396825396826,
+     "regret_per_T": 0.015509259259259315,
+     "states": 45,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0002,
+     "value": 3.450595238095238,
+     "regret_per_T": 7.401486830834377e-17,
+     "states": 38,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0002,
+     "value": 3.450595238095238,
+     "regret_per_T": 7.401486830834377e-17,
+     "states": 38,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0004,
+     "value": 3.450595238095238,
+     "regret_per_T": 7.401486830834377e-17,
+     "states": 38,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2708,
+   "condition": "short_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      2.0,
+      3.0
+     ]
+    ],
+    "horizon": 5
+   },
+   "true_rates": null,
+   "optimal_bayes": 2.67,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0007,
+     "status": "ANSWER",
+     "verify_seconds": 0.0006,
+     "verify_failed": [],
+     "value": 2.67,
+     "regret_per_T": 0.0,
+     "states": 25,
+     "bytes": 387
+    },
+    "greedy": {
+     "seconds": 0.0001,
+     "value": 2.67,
+     "regret_per_T": 0.0,
+     "states": 25,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0024,
+     "value": 2.662857142857143,
+     "regret_per_T": 0.0014285714285714236,
+     "states": 25,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0001,
+     "value": 2.6566666666666667,
+     "regret_per_T": 0.0026666666666666393,
+     "states": 18,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0001,
+     "value": 2.67,
+     "regret_per_T": 0.0,
+     "states": 25,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0002,
+     "value": 2.67,
+     "regret_per_T": 0.0,
+     "states": 25,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2709,
+   "condition": "short_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      3.0,
+      1.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 4
+   },
+   "true_rates": null,
+   "optimal_bayes": 3.0083333333333337,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0003,
+     "status": "ANSWER",
+     "verify_seconds": 0.0003,
+     "verify_failed": [],
+     "value": 3.0083333333333337,
+     "regret_per_T": 0.0,
+     "states": 11,
+     "bytes": 205
+    },
+    "greedy": {
+     "seconds": 0.0,
+     "value": 3.003571428571429,
+     "regret_per_T": 0.0011904761904761862,
+     "states": 10,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0011,
+     "value": 3.0011904761904766,
+     "regret_per_T": 0.0017857142857142794,
+     "states": 11,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0001,
+     "value": 3.0083333333333337,
+     "regret_per_T": 0.0,
+     "states": 11,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0001,
+     "value": 3.0083333333333337,
+     "regret_per_T": 0.0,
+     "states": 11,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0002,
+     "value": 3.0083333333333337,
+     "regret_per_T": 0.0,
+     "states": 11,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2710,
+   "condition": "long_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      2.0
+     ],
+     [
+      2.0,
+      1.0
+     ]
+    ],
+    "horizon": 30
+   },
+   "true_rates": null,
+   "optimal_bayes": 20.39334706305773,
+   "arms": {
+    "candidate": {
+     "seconds": 0.4285,
+     "status": "ANSWER",
+     "verify_seconds": 0.4262,
+     "verify_failed": [],
+     "value": 20.358779811933022,
+     "regret_per_T": 0.0011522417041568644,
+     "states": 8634,
+     "bytes": 128025
+    },
+    "greedy": {
+     "seconds": 0.0238,
+     "value": 20.322169837463264,
+     "regret_per_T": 0.0023725741864821497,
+     "states": 6972,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 1.3296,
+     "value": 20.314366912268575,
+     "regret_per_T": 0.0026326716929717738,
+     "states": 10588,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.044,
+     "value": 20.380416744513845,
+     "regret_per_T": 0.0004310106181294534,
+     "states": 10975,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0574,
+     "value": 20.350930265898036,
+     "regret_per_T": 0.001413893238656409,
+     "states": 8438,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.1903,
+     "value": 20.39334706305773,
+     "regret_per_T": 0.0,
+     "states": 10868,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2711,
+   "condition": "long_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      3.0
+     ]
+    ],
+    "horizon": 31
+   },
+   "true_rates": null,
+   "optimal_bayes": 16.316828102631835,
+   "arms": {
+    "candidate": {
+     "seconds": 0.3206,
+     "status": "ANSWER",
+     "verify_seconds": 0.307,
+     "verify_failed": [],
+     "value": 16.299281706588417,
+     "regret_per_T": 0.0005660127755941258,
+     "states": 8595,
+     "bytes": 128578
+    },
+    "greedy": {
+     "seconds": 0.0212,
+     "value": 16.262137877051465,
+     "regret_per_T": 0.0017642008251732065,
+     "states": 7182,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 1.2016,
+     "value": 16.268695346581016,
+     "regret_per_T": 0.0015526695500264235,
+     "states": 10892,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0657,
+     "value": 16.215081652939837,
+     "regret_per_T": 0.0032821435384515403,
+     "states": 15244,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0594,
+     "value": 16.29350587360087,
+     "regret_per_T": 0.0007523299687407539,
+     "states": 8519,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.1982,
+     "value": 16.31682810263184,
+     "regret_per_T": -1.1460366705808067e-16,
+     "states": 10569,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2712,
+   "condition": "long_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      2.0
+     ]
+    ],
+    "horizon": 33
+   },
+   "true_rates": null,
+   "optimal_bayes": 18.280447221012057,
+   "arms": {
+    "candidate": {
+     "seconds": 0.5812,
+     "status": "ANSWER",
+     "verify_seconds": 0.6214,
+     "verify_failed": [],
+     "value": 18.240310965657365,
+     "regret_per_T": 0.0012162501622634077,
+     "states": 15763,
+     "bytes": 236405
+    },
+    "greedy": {
+     "seconds": 0.0437,
+     "value": 18.1583504275252,
+     "regret_per_T": 0.003699902832935077,
+     "states": 12370,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 2.1413,
+     "value": 18.199676389415465,
+     "regret_per_T": 0.002447600957472479,
+     "states": 18183,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0676,
+     "value": 18.20198969030921,
+     "regret_per_T": 0.002377500930389256,
+     "states": 17435,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.1017,
+     "value": 18.229296304817332,
+     "regret_per_T": 0.001550027763476522,
+     "states": 15500,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.2767,
+     "value": 18.280447221012057,
+     "regret_per_T": 0.0,
+     "states": 18011,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2713,
+   "condition": "long_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      2.0,
+      1.0
+     ],
+     [
+      2.0,
+      1.0
+     ]
+    ],
+    "horizon": 34
+   },
+   "true_rates": null,
+   "optimal_bayes": 26.14706884904369,
+   "arms": {
+    "candidate": {
+     "seconds": 0.8271,
+     "status": "ANSWER",
+     "verify_seconds": 1.0906,
+     "verify_failed": [],
+     "value": 26.10084862951213,
+     "regret_per_T": 0.001359418221516548,
+     "states": 26047,
+     "bytes": 390455
+    },
+    "greedy": {
+     "seconds": 0.0979,
+     "value": 26.001071158402432,
+     "regret_per_T": 0.004294049724742919,
+     "states": 24519,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 2.6983,
+     "value": 26.05331449972652,
+     "regret_per_T": 0.0027574808622697965,
+     "states": 24328,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0997,
+     "value": 26.128519723500123,
+     "regret_per_T": 0.0005455625159873111,
+     "states": 25226,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.2819,
+     "value": 26.082822240154492,
+     "regret_per_T": 0.0018896061437999796,
+     "states": 25777,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.4359,
+     "value": 26.147068849043688,
+     "regret_per_T": 1.0449157878825003e-16,
+     "states": 25775,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2714,
+   "condition": "long_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      2.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 32
+   },
+   "true_rates": null,
+   "optimal_bayes": 17.711508668538166,
+   "arms": {
+    "candidate": {
+     "seconds": 0.5584,
+     "status": "ANSWER",
+     "verify_seconds": 0.7119,
+     "verify_failed": [],
+     "value": 17.674589632349058,
+     "regret_per_T": 0.0011537198809096205,
+     "states": 14654,
+     "bytes": 218795
+    },
+    "greedy": {
+     "seconds": 0.038,
+     "value": 17.61490422570126,
+     "regret_per_T": 0.003018888838653311,
+     "states": 12270,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 1.8906,
+     "value": 17.632681864798823,
+     "regret_per_T": 0.0024633376168544663,
+     "states": 17320,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0721,
+     "value": 17.635664460010435,
+     "regret_per_T": 0.0023701315164915693,
+     "states": 16641,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.1034,
+     "value": 17.665164096558556,
+     "regret_per_T": 0.0014482678743628075,
+     "states": 14416,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.2519,
+     "value": 17.711508668538166,
+     "regret_per_T": 0.0,
+     "states": 16489,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2715,
+   "condition": "long_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      2.0,
+      1.0
+     ]
+    ],
+    "horizon": 33
+   },
+   "true_rates": null,
+   "optimal_bayes": 23.774216814843612,
+   "arms": {
+    "candidate": {
+     "seconds": 0.8684,
+     "status": "ANSWER",
+     "verify_seconds": 0.7832,
+     "verify_failed": [],
+     "value": 23.692267154957776,
+     "regret_per_T": 0.0024833230268435295,
+     "states": 20070,
+     "bytes": 299727
+    },
+    "greedy": {
+     "seconds": 0.0558,
+     "value": 23.592467388392407,
+     "regret_per_T": 0.005507558377309241,
+     "states": 16975,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 2.6117,
+     "value": 23.640047553778167,
+     "regret_per_T": 0.004065735183801358,
+     "states": 21355,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.1274,
+     "value": 23.752992896616384,
+     "regret_per_T": 0.0006431490371887414,
+     "states": 21203,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.1888,
+     "value": 23.658084071751574,
+     "regret_per_T": 0.0035191740330920616,
+     "states": 19046,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.5105,
+     "value": 23.77421681484361,
+     "regret_per_T": 1.0765799026668185e-16,
+     "states": 21898,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2716,
+   "condition": "long_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      3.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 32
+   },
+   "true_rates": null,
+   "optimal_bayes": 16.85421022804371,
+   "arms": {
+    "candidate": {
+     "seconds": 0.3999,
+     "status": "ANSWER",
+     "verify_seconds": 0.3697,
+     "verify_failed": [],
+     "value": 16.834887327485447,
+     "regret_per_T": 0.0006038406424456744,
+     "states": 10600,
+     "bytes": 158980
+    },
+    "greedy": {
+     "seconds": 0.0272,
+     "value": 16.80627085241131,
+     "regret_per_T": 0.00149810548851248,
+     "states": 9186,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 1.411,
+     "value": 16.803862005601395,
+     "regret_per_T": 0.0015733819513222835,
+     "states": 13406,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.074,
+     "value": 16.74949401918495,
+     "regret_per_T": 0.0032723815268361767,
+     "states": 17462,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0832,
+     "value": 16.828839011886227,
+     "regret_per_T": 0.0007928505049212831,
+     "states": 10407,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.3039,
+     "value": 16.85421022804371,
+     "regret_per_T": 0.0,
+     "states": 12708,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2717,
+   "condition": "long_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      2.0,
+      2.0
+     ]
+    ],
+    "horizon": 30
+   },
+   "true_rates": null,
+   "optimal_bayes": 18.447640677340903,
+   "arms": {
+    "candidate": {
+     "seconds": 0.44,
+     "status": "ANSWER",
+     "verify_seconds": 0.5007,
+     "verify_failed": [],
+     "value": 18.40740142938322,
+     "regret_per_T": 0.001341308265256084,
+     "states": 13426,
+     "bytes": 198132
+    },
+    "greedy": {
+     "seconds": 0.0361,
+     "value": 18.342387585665417,
+     "regret_per_T": 0.003508436389182871,
+     "states": 11839,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 1.4922,
+     "value": 18.361491250071687,
+     "regret_per_T": 0.002871647575640542,
+     "states": 14051,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0604,
+     "value": 18.42466015005613,
+     "regret_per_T": 0.0007660175761590912,
+     "states": 14551,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0925,
+     "value": 18.396492905549838,
+     "regret_per_T": 0.001704925726368837,
+     "states": 13181,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.276,
+     "value": 18.447640677340903,
+     "regret_per_T": 0.0,
+     "states": 14193,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2718,
+   "condition": "long_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      2.0,
+      1.0
+     ],
+     [
+      1.0,
+      2.0
+     ]
+    ],
+    "horizon": 34
+   },
+   "true_rates": null,
+   "optimal_bayes": 23.146547001443096,
+   "arms": {
+    "candidate": {
+     "seconds": 0.4871,
+     "status": "ANSWER",
+     "verify_seconds": 0.5126,
+     "verify_failed": [],
+     "value": 23.099031730247788,
+     "regret_per_T": 0.0013975079763326066,
+     "states": 14709,
+     "bytes": 221756
+    },
+    "greedy": {
+     "seconds": 0.0277,
+     "value": 23.012491934706528,
+     "regret_per_T": 0.003942796080487303,
+     "states": 10429,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 1.7749,
+     "value": 23.05280895943305,
+     "regret_per_T": 0.002757001235589568,
+     "states": 18091,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.1334,
+     "value": 23.131449974201637,
+     "regret_per_T": 0.000444030212984108,
+     "states": 18068,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.103,
+     "value": 23.08668088952434,
+     "regret_per_T": 0.0017607679976104319,
+     "states": 14479,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.347,
+     "value": 23.1465470014431,
+     "regret_per_T": -1.0449157878825003e-16,
+     "states": 18117,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2719,
+   "condition": "long_horizon",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      2.0
+     ],
+     [
+      2.0,
+      1.0
+     ]
+    ],
+    "horizon": 34
+   },
+   "true_rates": null,
+   "optimal_bayes": 23.146547001443096,
+   "arms": {
+    "candidate": {
+     "seconds": 0.4897,
+     "status": "ANSWER",
+     "verify_seconds": 0.5204,
+     "verify_failed": [],
+     "value": 23.099031730247788,
+     "regret_per_T": 0.0013975079763326066,
+     "states": 14597,
+     "bytes": 220045
+    },
+    "greedy": {
+     "seconds": 0.0383,
+     "value": 23.053375477451983,
+     "regret_per_T": 0.002740338940915103,
+     "states": 11696,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 1.9127,
+     "value": 23.05280895943305,
+     "regret_per_T": 0.002757001235589568,
+     "states": 18185,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0801,
+     "value": 23.13145040024165,
+     "regret_per_T": 0.00044401768239546284,
+     "states": 18364,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.1257,
+     "value": 23.08872533912232,
+     "regret_per_T": 0.0017006371270816638,
+     "states": 14242,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.3049,
+     "value": 23.1465470014431,
+     "regret_per_T": -1.0449157878825003e-16,
+     "states": 18103,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2720,
+   "condition": "strong_priors",
+   "data": {
+    "arm_priors": [
+     [
+      20.769,
+      15.231
+     ],
+     [
+      27.107,
+      6.893
+     ]
+    ],
+    "horizon": 18
+   },
+   "true_rates": null,
+   "optimal_bayes": 14.35076473765516,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0087,
+     "status": "ANSWER",
+     "verify_seconds": 0.0064,
+     "verify_failed": [],
+     "value": 14.350764737655162,
+     "regret_per_T": -9.868649107779169e-17,
+     "states": 192,
+     "bytes": 2832
+    },
+    "greedy": {
+     "seconds": 0.0005,
+     "value": 14.350764737655162,
+     "regret_per_T": -9.868649107779169e-17,
+     "states": 192,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.032,
+     "value": 14.350764452420503,
+     "regret_per_T": 1.58463698459362e-08,
+     "states": 209,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0012,
+     "value": 14.350764737655162,
+     "regret_per_T": -9.868649107779169e-17,
+     "states": 192,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.002,
+     "value": 14.350764737655162,
+     "regret_per_T": -9.868649107779169e-17,
+     "states": 192,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0242,
+     "value": 14.350764737655162,
+     "regret_per_T": -9.868649107779169e-17,
+     "states": 192,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2721,
+   "condition": "strong_priors",
+   "data": {
+    "arm_priors": [
+     [
+      20.084,
+      10.916
+     ],
+     [
+      17.259,
+      20.741
+     ]
+    ],
+    "horizon": 24
+   },
+   "true_rates": null,
+   "optimal_bayes": 15.548922281586314,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0213,
+     "status": "ANSWER",
+     "verify_seconds": 0.0231,
+     "verify_failed": [],
+     "value": 15.548922245370917,
+     "regret_per_T": 1.508974870982153e-09,
+     "states": 515,
+     "bytes": 7686
+    },
+    "greedy": {
+     "seconds": 0.0023,
+     "value": 15.548921830721072,
+     "regret_per_T": 1.8786051751244297e-08,
+     "states": 517,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0735,
+     "value": 15.548887369686817,
+     "regret_per_T": 1.4546624790649314e-06,
+     "states": 603,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0023,
+     "value": 15.54892025042666,
+     "regret_per_T": 8.463165227882523e-08,
+     "states": 606,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0034,
+     "value": 15.548922246688628,
+     "regret_per_T": 1.454070271596682e-09,
+     "states": 517,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0452,
+     "value": 15.54892228158631,
+     "regret_per_T": 1.4802973661668753e-16,
+     "states": 576,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2722,
+   "condition": "strong_priors",
+   "data": {
+    "arm_priors": [
+     [
+      9.185,
+      21.815
+     ],
+     [
+      14.907,
+      7.093
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": null,
+   "optimal_bayes": 12.87422727272727,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0055,
+     "status": "ANSWER",
+     "verify_seconds": 0.0064,
+     "verify_failed": [],
+     "value": 12.874227272727271,
+     "regret_per_T": -9.349246523159212e-17,
+     "states": 190,
+     "bytes": 2801
+    },
+    "greedy": {
+     "seconds": 0.0005,
+     "value": 12.874227272727271,
+     "regret_per_T": -9.349246523159212e-17,
+     "states": 190,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0192,
+     "value": 12.874227272727271,
+     "regret_per_T": -9.349246523159212e-17,
+     "states": 190,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0007,
+     "value": 12.874227272727271,
+     "regret_per_T": -9.349246523159212e-17,
+     "states": 190,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0012,
+     "value": 12.874227272727271,
+     "regret_per_T": -9.349246523159212e-17,
+     "states": 190,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0175,
+     "value": 12.874227272727271,
+     "regret_per_T": -9.349246523159212e-17,
+     "states": 190,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2723,
+   "condition": "strong_priors",
+   "data": {
+    "arm_priors": [
+     [
+      11.729,
+      12.271
+     ],
+     [
+      14.993,
+      6.007
+     ]
+    ],
+    "horizon": 18
+   },
+   "true_rates": null,
+   "optimal_bayes": 12.851196879741462,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0069,
+     "status": "ANSWER",
+     "verify_seconds": 0.0082,
+     "verify_failed": [],
+     "value": 12.85119687594204,
+     "regret_per_T": 2.110789567824314e-10,
+     "states": 268,
+     "bytes": 3971
+    },
+    "greedy": {
+     "seconds": 0.0007,
+     "value": 12.851196587703377,
+     "regret_per_T": 1.622433802121274e-08,
+     "states": 269,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0313,
+     "value": 12.851098141634008,
+     "regret_per_T": 5.485450414097512e-06,
+     "states": 322,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0012,
+     "value": 12.851190993899158,
+     "regret_per_T": 3.2699123912275735e-07,
+     "states": 328,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0017,
+     "value": 12.85119687594204,
+     "regret_per_T": 2.110789567824314e-10,
+     "states": 268,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0164,
+     "value": 12.851196879741455,
+     "regret_per_T": 3.9474596431116675e-16,
+     "states": 270,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2724,
+   "condition": "strong_priors",
+   "data": {
+    "arm_priors": [
+     [
+      4.476,
+      15.524
+     ],
+     [
+      28.115,
+      11.885
+     ]
+    ],
+    "horizon": 24
+   },
+   "true_rates": null,
+   "optimal_bayes": 16.869,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0087,
+     "status": "ANSWER",
+     "verify_seconds": 0.0097,
+     "verify_failed": [],
+     "value": 16.869,
+     "regret_per_T": 0.0,
+     "states": 300,
+     "bytes": 4449
+    },
+    "greedy": {
+     "seconds": 0.0008,
+     "value": 16.869,
+     "regret_per_T": 0.0,
+     "states": 300,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0283,
+     "value": 16.869,
+     "regret_per_T": 0.0,
+     "states": 300,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0011,
+     "value": 16.869,
+     "regret_per_T": 0.0,
+     "states": 300,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.002,
+     "value": 16.869,
+     "regret_per_T": 0.0,
+     "states": 300,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0487,
+     "value": 16.869,
+     "regret_per_T": 0.0,
+     "states": 300,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2725,
+   "condition": "strong_priors",
+   "data": {
+    "arm_priors": [
+     [
+      18.636,
+      20.364
+     ],
+     [
+      6.133,
+      15.867
+     ]
+    ],
+    "horizon": 24
+   },
+   "true_rates": null,
+   "optimal_bayes": 11.46830769230769,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0093,
+     "status": "ANSWER",
+     "verify_seconds": 0.0107,
+     "verify_failed": [],
+     "value": 11.46830769230769,
+     "regret_per_T": 0.0,
+     "states": 300,
+     "bytes": 4460
+    },
+    "greedy": {
+     "seconds": 0.0008,
+     "value": 11.46830769230769,
+     "regret_per_T": 0.0,
+     "states": 300,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0352,
+     "value": 11.468169489869338,
+     "regret_per_T": 5.758434931335543e-06,
+     "states": 352,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0012,
+     "value": 11.46830769230769,
+     "regret_per_T": 0.0,
+     "states": 300,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0021,
+     "value": 11.46830769230769,
+     "regret_per_T": 0.0,
+     "states": 300,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.044,
+     "value": 11.46830769230769,
+     "regret_per_T": 0.0,
+     "states": 300,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2726,
+   "condition": "strong_priors",
+   "data": {
+    "arm_priors": [
+     [
+      17.83,
+      9.17
+     ],
+     [
+      9.125,
+      16.875
+     ]
+    ],
+    "horizon": 18
+   },
+   "true_rates": null,
+   "optimal_bayes": 11.88666666666666,
+   "arms": {
+    "candidate": {
+     "seconds": 0.005,
+     "status": "ANSWER",
+     "verify_seconds": 0.0058,
+     "verify_failed": [],
+     "value": 11.886666666666665,
+     "regret_per_T": -2.9605947323337506e-16,
+     "states": 171,
+     "bytes": 2517
+    },
+    "greedy": {
+     "seconds": 0.0005,
+     "value": 11.886666666666665,
+     "regret_per_T": -2.9605947323337506e-16,
+     "states": 171,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0171,
+     "value": 11.886666666666665,
+     "regret_per_T": -2.9605947323337506e-16,
+     "states": 171,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0007,
+     "value": 11.886666666666665,
+     "regret_per_T": -2.9605947323337506e-16,
+     "states": 171,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0012,
+     "value": 11.886666666666665,
+     "regret_per_T": -2.9605947323337506e-16,
+     "states": 171,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.015,
+     "value": 11.886666666666665,
+     "regret_per_T": -2.9605947323337506e-16,
+     "states": 171,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2727,
+   "condition": "strong_priors",
+   "data": {
+    "arm_priors": [
+     [
+      14.995,
+      9.005
+     ],
+     [
+      14.187,
+      6.813
+     ]
+    ],
+    "horizon": 24
+   },
+   "true_rates": null,
+   "optimal_bayes": 16.38843910687353,
+   "arms": {
+    "candidate": {
+     "seconds": 0.1185,
+     "status": "ANSWER",
+     "verify_seconds": 0.1952,
+     "verify_failed": [],
+     "value": 16.387599014773606,
+     "regret_per_T": 3.500383749684607e-05,
+     "states": 4254,
+     "bytes": 60966
+    },
+    "greedy": {
+     "seconds": 0.0123,
+     "value": 16.38705702539842,
+     "regret_per_T": 5.758672812961052e-05,
+     "states": 4304,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.3957,
+     "value": 16.37834034616438,
+     "regret_per_T": 0.0004207816962146597,
+     "states": 4011,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0188,
+     "value": 16.388399310759176,
+     "regret_per_T": 1.6581714314215883e-06,
+     "states": 4194,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0287,
+     "value": 16.387501300935078,
+     "regret_per_T": 3.907524743551605e-05,
+     "states": 4291,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0688,
+     "value": 16.38843910687353,
+     "regret_per_T": 0.0,
+     "states": 4248,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2728,
+   "condition": "strong_priors",
+   "data": {
+    "arm_priors": [
+     [
+      15.97,
+      8.03
+     ],
+     [
+      12.003,
+      11.997
+     ]
+    ],
+    "horizon": 20
+   },
+   "true_rates": null,
+   "optimal_bayes": 13.309222203105428,
+   "arms": {
+    "candidate": {
+     "seconds": 0.016,
+     "status": "ANSWER",
+     "verify_seconds": 0.0192,
+     "verify_failed": [],
+     "value": 13.309216676724265,
+     "regret_per_T": 2.7631905812341985e-07,
+     "states": 583,
+     "bytes": 8547
+    },
+    "greedy": {
+     "seconds": 0.0016,
+     "value": 13.309216757674351,
+     "regret_per_T": 2.7227155383613424e-07,
+     "states": 567,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0685,
+     "value": 13.307746262320837,
+     "regret_per_T": 7.379703922953951e-05,
+     "states": 685,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0031,
+     "value": 13.309168393531884,
+     "regret_per_T": 2.690478677180863e-06,
+     "states": 790,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0039,
+     "value": 13.309216792846266,
+     "regret_per_T": 2.705129580782284e-07,
+     "states": 568,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.025,
+     "value": 13.309222203105437,
+     "regret_per_T": -4.440892098500626e-16,
+     "states": 586,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2729,
+   "condition": "strong_priors",
+   "data": {
+    "arm_priors": [
+     [
+      12.065,
+      10.935
+     ],
+     [
+      15.445,
+      18.555
+     ]
+    ],
+    "horizon": 23
+   },
+   "true_rates": null,
+   "optimal_bayes": 12.13244404685123,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0668,
+     "status": "ANSWER",
+     "verify_seconds": 0.0793,
+     "verify_failed": [],
+     "value": 12.132106457386072,
+     "regret_per_T": 1.4677802832939397e-05,
+     "states": 2375,
+     "bytes": 34125
+    },
+    "greedy": {
+     "seconds": 0.0072,
+     "value": 12.131711559217631,
+     "regret_per_T": 3.1847288417328976e-05,
+     "states": 2453,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.2106,
+     "value": 12.129861617606643,
+     "regret_per_T": 0.00011227953237334121,
+     "states": 2022,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0087,
+     "value": 12.13050006116557,
+     "regret_per_T": 8.452111676782653e-05,
+     "states": 2097,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0156,
+     "value": 12.132091053629793,
+     "regret_per_T": 1.534753136682624e-05,
+     "states": 2368,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0486,
+     "value": 12.13244404685123,
+     "regret_per_T": 0.0,
+     "states": 1947,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2730,
+   "condition": "weak_priors",
+   "data": {
+    "arm_priors": [
+     [
+      0.5,
+      0.5
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 24
+   },
+   "true_rates": null,
+   "optimal_bayes": 15.650058115762594,
+   "arms": {
+    "candidate": {
+     "seconds": 0.2169,
+     "status": "ANSWER",
+     "verify_seconds": 0.2041,
+     "verify_failed": [],
+     "value": 15.624927988036745,
+     "regret_per_T": 0.0010470886552436849,
+     "states": 5950,
+     "bytes": 85781
+    },
+    "greedy": {
+     "seconds": 0.0163,
+     "value": 15.555714321395124,
+     "regret_per_T": 0.003930991431977911,
+     "states": 4821,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.7262,
+     "value": 15.459411404672977,
+     "regret_per_T": 0.007943612962067359,
+     "states": 6716,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0244,
+     "value": 15.630400505682829,
+     "regret_per_T": 0.0008190670866568736,
+     "states": 6312,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0415,
+     "value": 15.614262591074123,
+     "regret_per_T": 0.0014914801953529455,
+     "states": 5844,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0757,
+     "value": 15.650058115762597,
+     "regret_per_T": -1.4802973661668753e-16,
+     "states": 6295,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2731,
+   "condition": "weak_priors",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      0.5
+     ]
+    ],
+    "horizon": 20
+   },
+   "true_rates": null,
+   "optimal_bayes": 14.656618542126244,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0913,
+     "status": "ANSWER",
+     "verify_seconds": 0.0894,
+     "verify_failed": [],
+     "value": 14.643261942887964,
+     "regret_per_T": 0.0006678299619140126,
+     "states": 2867,
+     "bytes": 40724
+    },
+    "greedy": {
+     "seconds": 0.0075,
+     "value": 14.602428375968342,
+     "regret_per_T": 0.002709508307895092,
+     "states": 2607,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.2897,
+     "value": 14.60129707190272,
+     "regret_per_T": 0.0027660735111761704,
+     "states": 2942,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0116,
+     "value": 14.624685809833437,
+     "regret_per_T": 0.0015966366146403566,
+     "states": 2974,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0198,
+     "value": 14.630022085689335,
+     "regret_per_T": 0.001329822821845461,
+     "states": 2756,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0385,
+     "value": 14.656618542126246,
+     "regret_per_T": -8.881784197001253e-17,
+     "states": 3116,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2732,
+   "condition": "weak_priors",
+   "data": {
+    "arm_priors": [
+     [
+      0.5,
+      1.0
+     ],
+     [
+      0.5,
+      1.0
+     ]
+    ],
+    "horizon": 21
+   },
+   "true_rates": null,
+   "optimal_bayes": 9.636996043691672,
+   "arms": {
+    "candidate": {
+     "seconds": 0.1028,
+     "status": "ANSWER",
+     "verify_seconds": 0.1007,
+     "verify_failed": [],
+     "value": 9.61398090797152,
+     "regret_per_T": 0.0010959588438167838,
+     "states": 3073,
+     "bytes": 43875
+    },
+    "greedy": {
+     "seconds": 0.0071,
+     "value": 9.55216846059624,
+     "regret_per_T": 0.004039408718830103,
+     "states": 2448,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.3835,
+     "value": 9.58616666996328,
+     "regret_per_T": 0.002420446368018689,
+     "states": 3569,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0145,
+     "value": 9.47611903154111,
+     "regret_per_T": 0.007660810102407737,
+     "states": 3619,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0229,
+     "value": 9.60447721224983,
+     "regret_per_T": 0.0015485157829449037,
+     "states": 2987,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.044,
+     "value": 9.636996043691672,
+     "regret_per_T": 0.0,
+     "states": 3686,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2733,
+   "condition": "weak_priors",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      0.5
+     ]
+    ],
+    "horizon": 18
+   },
+   "true_rates": null,
+   "optimal_bayes": 13.157834329431816,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0614,
+     "status": "ANSWER",
+     "verify_seconds": 0.0613,
+     "verify_failed": [],
+     "value": 13.148258469007864,
+     "regret_per_T": 0.0005319922457751344,
+     "states": 1908,
+     "bytes": 26979
+    },
+    "greedy": {
+     "seconds": 0.0051,
+     "value": 13.11468307862483,
+     "regret_per_T": 0.0023972917114992104,
+     "states": 1749,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.1933,
+     "value": 13.11176379024935,
+     "regret_per_T": 0.0025594743990258926,
+     "states": 1948,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0078,
+     "value": 13.126936715694423,
+     "regret_per_T": 0.0017165340965218255,
+     "states": 1984,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.012,
+     "value": 13.137278042115472,
+     "regret_per_T": 0.0011420159620191149,
+     "states": 1832,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0232,
+     "value": 13.157834329431822,
+     "regret_per_T": -2.9605947323337506e-16,
+     "states": 2074,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2734,
+   "condition": "weak_priors",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      0.5,
+      0.5
+     ]
+    ],
+    "horizon": 18
+   },
+   "true_rates": null,
+   "optimal_bayes": 11.625521840521989,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0637,
+     "status": "ANSWER",
+     "verify_seconds": 0.075,
+     "verify_failed": [],
+     "value": 11.614952521075914,
+     "regret_per_T": 0.0005871844136708444,
+     "states": 1958,
+     "bytes": 27723
+    },
+    "greedy": {
+     "seconds": 0.0045,
+     "value": 11.308890322880954,
+     "regret_per_T": 0.017590639868946392,
+     "states": 1589,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.2305,
+     "value": 11.455968988667651,
+     "regret_per_T": 0.009419602880796537,
+     "states": 2193,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0081,
+     "value": 11.606878313193285,
+     "regret_per_T": 0.0010357515182613459,
+     "states": 2020,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0129,
+     "value": 11.609845352810293,
+     "regret_per_T": 0.0008709159839831079,
+     "states": 1936,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0254,
+     "value": 11.62552184052199,
+     "regret_per_T": -9.868649107779169e-17,
+     "states": 2055,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2735,
+   "condition": "weak_priors",
+   "data": {
+    "arm_priors": [
+     [
+      0.5,
+      0.5
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 22
+   },
+   "true_rates": null,
+   "optimal_bayes": 14.306444936638268,
+   "arms": {
+    "candidate": {
+     "seconds": 0.1471,
+     "status": "ANSWER",
+     "verify_seconds": 0.1402,
+     "verify_failed": [],
+     "value": 14.286742093315265,
+     "regret_per_T": 0.0008955837874092316,
+     "states": 4235,
+     "bytes": 60633
+    },
+    "greedy": {
+     "seconds": 0.0098,
+     "value": 14.2261900099766,
+     "regret_per_T": 0.0036479512118940153,
+     "states": 3423,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.4095,
+     "value": 14.123416686175961,
+     "regret_per_T": 0.008319465930104868,
+     "states": 4783,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.021,
+     "value": 14.28806150279423,
+     "regret_per_T": 0.0008356106292744576,
+     "states": 4442,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0292,
+     "value": 14.27805880869764,
+     "regret_per_T": 0.0012902785427558233,
+     "states": 4171,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0577,
+     "value": 14.306444936638268,
+     "regret_per_T": 0.0,
+     "states": 4434,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2736,
+   "condition": "weak_priors",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      0.5
+     ],
+     [
+      0.5,
+      0.5
+     ]
+    ],
+    "horizon": 18
+   },
+   "true_rates": null,
+   "optimal_bayes": 13.419272264207786,
+   "arms": {
+    "candidate": {
+     "seconds": 0.068,
+     "status": "ANSWER",
+     "verify_seconds": 0.0552,
+     "verify_failed": [],
+     "value": 13.401921867000247,
+     "regret_per_T": 0.0009639109559743551,
+     "states": 2009,
+     "bytes": 28439
+    },
+    "greedy": {
+     "seconds": 0.0052,
+     "value": 13.310349564459163,
+     "regret_per_T": 0.006051261097145735,
+     "states": 1613,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.2071,
+     "value": 13.335927068068584,
+     "regret_per_T": 0.004630288674400123,
+     "states": 2123,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0069,
+     "value": 13.385949958905195,
+     "regret_per_T": 0.001851239183477244,
+     "states": 2083,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0119,
+     "value": 13.358199344628328,
+     "regret_per_T": 0.0033929399766365145,
+     "states": 1849,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.02,
+     "value": 13.419272264207786,
+     "regret_per_T": 0.0,
+     "states": 2185,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2737,
+   "condition": "weak_priors",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      0.5
+     ],
+     [
+      0.5,
+      0.5
+     ]
+    ],
+    "horizon": 18
+   },
+   "true_rates": null,
+   "optimal_bayes": 13.419272264207786,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0585,
+     "status": "ANSWER",
+     "verify_seconds": 0.0655,
+     "verify_failed": [],
+     "value": 13.401921867000247,
+     "regret_per_T": 0.0009639109559743551,
+     "states": 2009,
+     "bytes": 28439
+    },
+    "greedy": {
+     "seconds": 0.005,
+     "value": 13.310349564459163,
+     "regret_per_T": 0.006051261097145735,
+     "states": 1613,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.218,
+     "value": 13.335927068068584,
+     "regret_per_T": 0.004630288674400123,
+     "states": 2123,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.008,
+     "value": 13.385949958905195,
+     "regret_per_T": 0.001851239183477244,
+     "states": 2083,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0121,
+     "value": 13.358199344628328,
+     "regret_per_T": 0.0033929399766365145,
+     "states": 1849,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0839,
+     "value": 13.419272264207786,
+     "regret_per_T": 0.0,
+     "states": 2185,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2738,
+   "condition": "weak_priors",
+   "data": {
+    "arm_priors": [
+     [
+      0.5,
+      1.0
+     ],
+     [
+      1.0,
+      0.5
+     ]
+    ],
+    "horizon": 24
+   },
+   "true_rates": null,
+   "optimal_bayes": 16.809370513896138,
+   "arms": {
+    "candidate": {
+     "seconds": 0.1408,
+     "status": "ANSWER",
+     "verify_seconds": 0.1425,
+     "verify_failed": [],
+     "value": 16.766902525312638,
+     "regret_per_T": 0.00176949952431249,
+     "states": 4257,
+     "bytes": 61407
+    },
+    "greedy": {
+     "seconds": 0.0073,
+     "value": 16.69681747571195,
+     "regret_per_T": 0.004689709924341183,
+     "states": 3242,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.4547,
+     "value": 16.727188673518192,
+     "regret_per_T": 0.003424243349081054,
+     "states": 5183,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0167,
+     "value": 16.791937241816164,
+     "regret_per_T": 0.0007263863366655521,
+     "states": 5544,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0232,
+     "value": 16.75525377686433,
+     "regret_per_T": 0.002254864042992022,
+     "states": 4056,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0562,
+     "value": 16.809370513896138,
+     "regret_per_T": 0.0,
+     "states": 5399,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2739,
+   "condition": "weak_priors",
+   "data": {
+    "arm_priors": [
+     [
+      0.5,
+      1.0
+     ],
+     [
+      1.0,
+      0.5
+     ]
+    ],
+    "horizon": 22
+   },
+   "true_rates": null,
+   "optimal_bayes": 15.383724781260417,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0797,
+     "status": "ANSWER",
+     "verify_seconds": 0.079,
+     "verify_failed": [],
+     "value": 15.348462627593928,
+     "regret_per_T": 0.0016028251666585806,
+     "states": 3003,
+     "bytes": 42989
+    },
+    "greedy": {
+     "seconds": 0.0056,
+     "value": 15.287656986935401,
+     "regret_per_T": 0.004366717923864369,
+     "states": 2307,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.3734,
+     "value": 15.309572053165523,
+     "regret_per_T": 0.003370578549767926,
+     "states": 3600,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0167,
+     "value": 15.370715447769637,
+     "regret_per_T": 0.0005913333404900068,
+     "states": 3881,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0192,
+     "value": 15.339106781994868,
+     "regret_per_T": 0.0020280908757067772,
+     "states": 2873,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0486,
+     "value": 15.383724781260415,
+     "regret_per_T": 8.074349270001139e-17,
+     "states": 3788,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2740,
+   "condition": "near_identical_arms",
+   "data": {
+    "arm_priors": [
+     [
+      1.161,
+      0.839
+     ],
+     [
+      1.146,
+      0.854
+     ]
+    ],
+    "horizon": 23
+   },
+   "true_rates": null,
+   "optimal_bayes": 16.11914724387681,
+   "arms": {
+    "candidate": {
+     "seconds": 0.1801,
+     "status": "ANSWER",
+     "verify_seconds": 0.1848,
+     "verify_failed": [],
+     "value": 16.08545875238328,
+     "regret_per_T": 0.001464717021457905,
+     "states": 5272,
+     "bytes": 75627
+    },
+    "greedy": {
+     "seconds": 0.0151,
+     "value": 16.03792356006104,
+     "regret_per_T": 0.0035314645137292005,
+     "states": 5109,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.5441,
+     "value": 16.056275918523852,
+     "regret_per_T": 0.0027335358849112285,
+     "states": 5506,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0202,
+     "value": 16.093119189141333,
+     "regret_per_T": 0.0011316545537163809,
+     "states": 5471,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0385,
+     "value": 16.078277116021074,
+     "regret_per_T": 0.001776962080684201,
+     "states": 5301,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0644,
+     "value": 16.119147243876807,
+     "regret_per_T": 1.544658121217609e-16,
+     "states": 5627,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2741,
+   "condition": "near_identical_arms",
+   "data": {
+    "arm_priors": [
+     [
+      2.807,
+      2.193
+     ],
+     [
+      2.803,
+      2.197
+     ]
+    ],
+    "horizon": 21
+   },
+   "true_rates": null,
+   "optimal_bayes": 13.29151388312666,
+   "arms": {
+    "candidate": {
+     "seconds": 0.1175,
+     "status": "ANSWER",
+     "verify_seconds": 0.1219,
+     "verify_failed": [],
+     "value": 13.285917272948161,
+     "regret_per_T": 0.0002665052465951691,
+     "states": 3518,
+     "bytes": 50090
+    },
+    "greedy": {
+     "seconds": 0.014,
+     "value": 13.263649535141248,
+     "regret_per_T": 0.0013268737135910549,
+     "states": 3453,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.3675,
+     "value": 13.253668945335555,
+     "regret_per_T": 0.001802139894814523,
+     "states": 3604,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0163,
+     "value": 13.283824322127444,
+     "regret_per_T": 0.0003661695713912394,
+     "states": 3649,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0827,
+     "value": 13.279458950960453,
+     "regret_per_T": 0.0005740443888669741,
+     "states": 3461,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0473,
+     "value": 13.291513883126658,
+     "regret_per_T": 8.458842092382145e-17,
+     "states": 3719,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2742,
+   "condition": "near_identical_arms",
+   "data": {
+    "arm_priors": [
+     [
+      1.634,
+      1.366
+     ],
+     [
+      1.655,
+      1.345
+     ]
+    ],
+    "horizon": 22
+   },
+   "true_rates": null,
+   "optimal_bayes": 14.262490749527046,
+   "arms": {
+    "candidate": {
+     "seconds": 0.1401,
+     "status": "ANSWER",
+     "verify_seconds": 0.1455,
+     "verify_failed": [],
+     "value": 14.243340764177407,
+     "regret_per_T": 0.0008704538795290388,
+     "states": 4406,
+     "bytes": 62955
+    },
+    "greedy": {
+     "seconds": 0.0123,
+     "value": 14.21296145920405,
+     "regret_per_T": 0.0022513313783179808,
+     "states": 4216,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.4736,
+     "value": 14.206336977097328,
+     "regret_per_T": 0.0025524442013508423,
+     "states": 4468,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0192,
+     "value": 14.241153130786575,
+     "regret_per_T": 0.000969891760930511,
+     "states": 4435,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0286,
+     "value": 14.234188730518595,
+     "regret_per_T": 0.0012864554094750796,
+     "states": 4264,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0557,
+     "value": 14.262490749527045,
+     "regret_per_T": 8.074349270001139e-17,
+     "states": 4587,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2743,
+   "condition": "near_identical_arms",
+   "data": {
+    "arm_priors": [
+     [
+      1.015,
+      0.985
+     ],
+     [
+      1.014,
+      0.986
+     ]
+    ],
+    "horizon": 24
+   },
+   "true_rates": null,
+   "optimal_bayes": 15.197168340266625,
+   "arms": {
+    "candidate": {
+     "seconds": 0.2063,
+     "status": "ANSWER",
+     "verify_seconds": 0.2121,
+     "verify_failed": [],
+     "value": 15.171759692675149,
+     "regret_per_T": 0.0010586936496448374,
+     "states": 6349,
+     "bytes": 91413
+    },
+    "greedy": {
+     "seconds": 0.0179,
+     "value": 15.134492257407242,
+     "regret_per_T": 0.0026115034524742953,
+     "states": 5798,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.701,
+     "value": 15.130626206575087,
+     "regret_per_T": 0.0027725889038140807,
+     "states": 6557,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0244,
+     "value": 15.161075992199763,
+     "regret_per_T": 0.001503847836119269,
+     "states": 6304,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0444,
+     "value": 15.158623338805246,
+     "regret_per_T": 0.0016060417275574796,
+     "states": 6033,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0921,
+     "value": 15.197168340266625,
+     "regret_per_T": 0.0,
+     "states": 6468,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2744,
+   "condition": "near_identical_arms",
+   "data": {
+    "arm_priors": [
+     [
+      1.886,
+      2.114
+     ],
+     [
+      1.922,
+      2.078
+     ]
+    ],
+    "horizon": 23
+   },
+   "true_rates": null,
+   "optimal_bayes": 12.899228685225783,
+   "arms": {
+    "candidate": {
+     "seconds": 0.1476,
+     "status": "ANSWER",
+     "verify_seconds": 0.1532,
+     "verify_failed": [],
+     "value": 12.889312054105936,
+     "regret_per_T": 0.00043115787477594097,
+     "states": 4922,
+     "bytes": 70606
+    },
+    "greedy": {
+     "seconds": 0.0835,
+     "value": 12.844193233111525,
+     "regret_per_T": 0.002392845744098144,
+     "states": 4430,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.6378,
+     "value": 12.853327401237678,
+     "regret_per_T": 0.0019957079994828166,
+     "states": 5138,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0218,
+     "value": 12.867321265733409,
+     "regret_per_T": 0.0013872791083640711,
+     "states": 5376,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.036,
+     "value": 12.877377695372319,
+     "regret_per_T": 0.0009500430371071212,
+     "states": 4769,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.07,
+     "value": 12.899228685225786,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 5131,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2745,
+   "condition": "near_identical_arms",
+   "data": {
+    "arm_priors": [
+     [
+      1.481,
+      1.519
+     ],
+     [
+      1.439,
+      1.561
+     ]
+    ],
+    "horizon": 24
+   },
+   "true_rates": null,
+   "optimal_bayes": 14.127179190932381,
+   "arms": {
+    "candidate": {
+     "seconds": 0.2065,
+     "status": "ANSWER",
+     "verify_seconds": 0.1945,
+     "verify_failed": [],
+     "value": 14.11123666116972,
+     "regret_per_T": 0.0006642720734442165,
+     "states": 5916,
+     "bytes": 85182
+    },
+    "greedy": {
+     "seconds": 0.0125,
+     "value": 14.047866342843355,
+     "regret_per_T": 0.003304702003709433,
+     "states": 5216,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.6657,
+     "value": 14.067093248661177,
+     "regret_per_T": 0.0025035809279668384,
+     "states": 6261,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0276,
+     "value": 14.092469830030598,
+     "regret_per_T": 0.0014462233709076067,
+     "states": 6339,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0486,
+     "value": 14.102986182414039,
+     "regret_per_T": 0.001008042021597581,
+     "states": 5836,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.1112,
+     "value": 14.12717919093238,
+     "regret_per_T": 7.401486830834377e-17,
+     "states": 6194,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2746,
+   "condition": "near_identical_arms",
+   "data": {
+    "arm_priors": [
+     [
+      3.548,
+      2.452
+     ],
+     [
+      3.6,
+      2.4
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": null,
+   "optimal_bayes": 12.48814467743125,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0742,
+     "status": "ANSWER",
+     "verify_seconds": 0.0852,
+     "verify_failed": [],
+     "value": 12.483879958260573,
+     "regret_per_T": 0.00022445890371988012,
+     "states": 2397,
+     "bytes": 33942
+    },
+    "greedy": {
+     "seconds": 0.0067,
+     "value": 12.4714457761967,
+     "regret_per_T": 0.0008788895386605252,
+     "states": 2378,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.2686,
+     "value": 12.460632632791736,
+     "regret_per_T": 0.0014480023494481554,
+     "states": 2422,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.011,
+     "value": 12.484743161322921,
+     "regret_per_T": 0.0001790271635962956,
+     "states": 2366,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0155,
+     "value": 12.481740662196696,
+     "regret_per_T": 0.0003370534333976213,
+     "states": 2395,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0298,
+     "value": 12.48814467743125,
+     "regret_per_T": 0.0,
+     "states": 2511,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2747,
+   "condition": "near_identical_arms",
+   "data": {
+    "arm_priors": [
+     [
+      1.757,
+      2.243
+     ],
+     [
+      1.696,
+      2.304
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": null,
+   "optimal_bayes": 9.71569879007214,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0688,
+     "status": "ANSWER",
+     "verify_seconds": 0.0685,
+     "verify_failed": [],
+     "value": 9.703393547448968,
+     "regret_per_T": 0.0006476443485880355,
+     "states": 2115,
+     "bytes": 29959
+    },
+    "greedy": {
+     "seconds": 0.006,
+     "value": 9.684636404598145,
+     "regret_per_T": 0.0016348623933682212,
+     "states": 2081,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.268,
+     "value": 9.679219010543797,
+     "regret_per_T": 0.0019199883962286329,
+     "states": 2293,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0149,
+     "value": 9.664688806999433,
+     "regret_per_T": 0.002684735951195169,
+     "states": 2502,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0128,
+     "value": 9.702888534354152,
+     "regret_per_T": 0.0006742239851573155,
+     "states": 2106,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0317,
+     "value": 9.715698790072143,
+     "regret_per_T": -9.349246523159212e-17,
+     "states": 2403,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2748,
+   "condition": "near_identical_arms",
+   "data": {
+    "arm_priors": [
+     [
+      1.239,
+      1.761
+     ],
+     [
+      1.183,
+      1.817
+     ]
+    ],
+    "horizon": 23
+   },
+   "true_rates": null,
+   "optimal_bayes": 11.531963684677379,
+   "arms": {
+    "candidate": {
+     "seconds": 0.1589,
+     "status": "ANSWER",
+     "verify_seconds": 0.1559,
+     "verify_failed": [],
+     "value": 11.511994825004868,
+     "regret_per_T": 0.0008682112901091907,
+     "states": 4417,
+     "bytes": 63420
+    },
+    "greedy": {
+     "seconds": 0.0125,
+     "value": 11.471966559376046,
+     "regret_per_T": 0.0026085706652753454,
+     "states": 4107,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.561,
+     "value": 11.477089402174784,
+     "regret_per_T": 0.002385838369678061,
+     "states": 4964,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0833,
+     "value": 11.409209898272216,
+     "regret_per_T": 0.00533712114805055,
+     "states": 5057,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0297,
+     "value": 11.503760517464173,
+     "regret_per_T": 0.0012262246614437552,
+     "states": 4408,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0652,
+     "value": 11.531963684677379,
+     "regret_per_T": 0.0,
+     "states": 5114,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2749,
+   "condition": "near_identical_arms",
+   "data": {
+    "arm_priors": [
+     [
+      2.385,
+      1.615
+     ],
+     [
+      2.452,
+      1.548
+     ]
+    ],
+    "horizon": 22
+   },
+   "true_rates": null,
+   "optimal_bayes": 15.142462045041775,
+   "arms": {
+    "candidate": {
+     "seconds": 0.1343,
+     "status": "ANSWER",
+     "verify_seconds": 0.1439,
+     "verify_failed": [],
+     "value": 15.12811006806114,
+     "regret_per_T": 0.0006523625900288463,
+     "states": 4323,
+     "bytes": 61720
+    },
+    "greedy": {
+     "seconds": 0.0124,
+     "value": 15.102764112622557,
+     "regret_per_T": 0.001804451473600805,
+     "states": 4260,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.4647,
+     "value": 15.091939680306094,
+     "regret_per_T": 0.002296471124349124,
+     "states": 4312,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.018,
+     "value": 15.136324276095243,
+     "regret_per_T": 0.00027898949756963924,
+     "states": 4283,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.032,
+     "value": 15.121064933737763,
+     "regret_per_T": 0.000972595968364167,
+     "states": 4321,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0572,
+     "value": 15.142462045041778,
+     "regret_per_T": -1.6148698540002277e-16,
+     "states": 4471,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2750,
+   "condition": "separated_arms",
+   "data": {
+    "arm_priors": [
+     [
+      0.89,
+      2.11
+     ],
+     [
+      2.122,
+      0.878
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": null,
+   "optimal_bayes": 13.521113031963276,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0329,
+     "status": "ANSWER",
+     "verify_seconds": 0.0345,
+     "verify_failed": [],
+     "value": 13.514095661889058,
+     "regret_per_T": 0.00036933526706409294,
+     "states": 1048,
+     "bytes": 14939
+    },
+    "greedy": {
+     "seconds": 0.0021,
+     "value": 13.497057502249222,
+     "regret_per_T": 0.0012660805112660295,
+     "states": 722,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.1326,
+     "value": 13.490061319294353,
+     "regret_per_T": 0.0016343006667854055,
+     "states": 1236,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0073,
+     "value": 13.510774587032842,
+     "regret_per_T": 0.0005441286805491934,
+     "states": 1828,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.006,
+     "value": 13.50915928476806,
+     "regret_per_T": 0.000629144589221896,
+     "states": 909,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0253,
+     "value": 13.521113031963278,
+     "regret_per_T": -9.349246523159212e-17,
+     "states": 1291,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2751,
+   "condition": "separated_arms",
+   "data": {
+    "arm_priors": [
+     [
+      0.613,
+      2.387
+     ],
+     [
+      2.374,
+      0.626
+     ]
+    ],
+    "horizon": 21
+   },
+   "true_rates": null,
+   "optimal_bayes": 16.627125047959513,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0224,
+     "status": "ANSWER",
+     "verify_seconds": 0.021,
+     "verify_failed": [],
+     "value": 16.624943704131983,
+     "regret_per_T": 0.00010387351559667682,
+     "states": 665,
+     "bytes": 9752
+    },
+    "greedy": {
+     "seconds": 0.0012,
+     "value": 16.621936160628973,
+     "regret_per_T": 0.00024708987288286314,
+     "states": 428,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.1278,
+     "value": 16.61521712989899,
+     "regret_per_T": 0.0005670437171677431,
+     "states": 1066,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0073,
+     "value": 16.625729401753397,
+     "regret_per_T": 6.6459343148412e-05,
+     "states": 1626,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0042,
+     "value": 16.62410419256958,
+     "regret_per_T": 0.00014385025666353526,
+     "states": 619,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.034,
+     "value": 16.627125047959513,
+     "regret_per_T": 0.0,
+     "states": 1123,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2752,
+   "condition": "separated_arms",
+   "data": {
+    "arm_priors": [
+     [
+      0.673,
+      2.327
+     ],
+     [
+      2.138,
+      0.862
+     ]
+    ],
+    "horizon": 18
+   },
+   "true_rates": null,
+   "optimal_bayes": 12.85153736898751,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0178,
+     "status": "ANSWER",
+     "verify_seconds": 0.0172,
+     "verify_failed": [],
+     "value": 12.848809605902646,
+     "regret_per_T": 0.00015154239360349998,
+     "states": 553,
+     "bytes": 7936
+    },
+    "greedy": {
+     "seconds": 0.0011,
+     "value": 12.841917990624184,
+     "regret_per_T": 0.0005344099090736324,
+     "states": 358,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0794,
+     "value": 12.832534412090872,
+     "regret_per_T": 0.0010557198275909447,
+     "states": 671,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0055,
+     "value": 12.847316442621198,
+     "regret_per_T": 0.0002344959092395429,
+     "states": 988,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0042,
+     "value": 12.845839819111422,
+     "regret_per_T": 0.0003165305486715218,
+     "states": 422,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0243,
+     "value": 12.851537368987513,
+     "regret_per_T": -1.9737298215558337e-16,
+     "states": 737,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2753,
+   "condition": "separated_arms",
+   "data": {
+    "arm_priors": [
+     [
+      3.594,
+      1.406
+     ],
+     [
+      1.497,
+      3.503
+     ]
+    ],
+    "horizon": 22
+   },
+   "true_rates": null,
+   "optimal_bayes": 15.827705938469427,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0376,
+     "status": "ANSWER",
+     "verify_seconds": 0.0427,
+     "verify_failed": [],
+     "value": 15.826152593325187,
+     "regret_per_T": 7.060659746544411e-05,
+     "states": 1204,
+     "bytes": 17517
+    },
+    "greedy": {
+     "seconds": 0.0023,
+     "value": 15.822144786601907,
+     "regret_per_T": 0.00025277963034179993,
+     "states": 769,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.1545,
+     "value": 15.81088197975588,
+     "regret_per_T": 0.0007647253960702891,
+     "states": 1453,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0092,
+     "value": 15.827092486364478,
+     "regret_per_T": 2.7884186588571097e-05,
+     "states": 1729,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0083,
+     "value": 15.824492011138883,
+     "regret_per_T": 0.0001460876059337999,
+     "states": 970,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.1208,
+     "value": 15.827705938469432,
+     "regret_per_T": -2.4223047810003414e-16,
+     "states": 1519,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2754,
+   "condition": "separated_arms",
+   "data": {
+    "arm_priors": [
+     [
+      3.06,
+      0.94
+     ],
+     [
+      1.1,
+      2.9
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": null,
+   "optimal_bayes": 14.543726153963316,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0167,
+     "status": "ANSWER",
+     "verify_seconds": 0.0168,
+     "verify_failed": [],
+     "value": 14.542789720026041,
+     "regret_per_T": 4.928599669867514e-05,
+     "states": 581,
+     "bytes": 8400
+    },
+    "greedy": {
+     "seconds": 0.0011,
+     "value": 14.540019741067587,
+     "regret_per_T": 0.00019507436293312482,
+     "states": 396,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0827,
+     "value": 14.533025710569207,
+     "regret_per_T": 0.0005631812312688903,
+     "states": 886,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0037,
+     "value": 14.542747883059985,
+     "regret_per_T": 5.1487942280615294e-05,
+     "states": 1023,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0033,
+     "value": 14.542125210571069,
+     "regret_per_T": 8.426017853935264e-05,
+     "states": 558,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0202,
+     "value": 14.54372615396331,
+     "regret_per_T": 3.739698609263685e-16,
+     "states": 792,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2755,
+   "condition": "separated_arms",
+   "data": {
+    "arm_priors": [
+     [
+      0.5,
+      1.613
+     ],
+     [
+      1.48,
+      0.52
+     ]
+    ],
+    "horizon": 18
+   },
+   "true_rates": null,
+   "optimal_bayes": 13.399968065099046,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0267,
+     "status": "ANSWER",
+     "verify_seconds": 0.025,
+     "verify_failed": [],
+     "value": 13.393565616405109,
+     "regret_per_T": 0.00035569159410759395,
+     "states": 930,
+     "bytes": 13233
+    },
+    "greedy": {
+     "seconds": 0.0013,
+     "value": 13.373075687226581,
+     "regret_per_T": 0.0014940209929146736,
+     "states": 503,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0838,
+     "value": 13.37069778461403,
+     "regret_per_T": 0.0016261266936119512,
+     "states": 922,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0047,
+     "value": 13.387163443214636,
+     "regret_per_T": 0.0007113678824672102,
+     "states": 1343,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0041,
+     "value": 13.388061435365538,
+     "regret_per_T": 0.0006614794296393198,
+     "states": 701,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.022,
+     "value": 13.399968065099042,
+     "regret_per_T": 1.9737298215558337e-16,
+     "states": 1033,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2756,
+   "condition": "separated_arms",
+   "data": {
+    "arm_priors": [
+     [
+      1.497,
+      4.503
+     ],
+     [
+      4.519,
+      1.481
+     ]
+    ],
+    "horizon": 20
+   },
+   "true_rates": null,
+   "optimal_bayes": 15.063663379836912,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0138,
+     "status": "ANSWER",
+     "verify_seconds": 0.0151,
+     "verify_failed": [],
+     "value": 15.063590416156302,
+     "regret_per_T": 3.6481840305135903e-06,
+     "states": 325,
+     "bytes": 4826
+    },
+    "greedy": {
+     "seconds": 0.0009,
+     "value": 15.063469775285482,
+     "regret_per_T": 9.680227571529088e-06,
+     "states": 252,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0581,
+     "value": 15.061440428048767,
+     "regret_per_T": 0.00011114758940724556,
+     "states": 481,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0021,
+     "value": 15.063632551100282,
+     "regret_per_T": 1.541436831509202e-06,
+     "states": 476,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0029,
+     "value": 15.063569135389635,
+     "regret_per_T": 4.712222363867369e-06,
+     "states": 315,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0273,
+     "value": 15.06366337983691,
+     "regret_per_T": 8.881784197001253e-17,
+     "states": 430,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2757,
+   "condition": "separated_arms",
+   "data": {
+    "arm_priors": [
+     [
+      1.609,
+      0.5
+     ],
+     [
+      0.569,
+      1.431
+     ]
+    ],
+    "horizon": 20
+   },
+   "true_rates": null,
+   "optimal_bayes": 15.385405705777123,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0511,
+     "status": "ANSWER",
+     "verify_seconds": 0.0344,
+     "verify_failed": [],
+     "value": 15.374520749638231,
+     "regret_per_T": 0.0005442478069445755,
+     "states": 1384,
+     "bytes": 19774
+    },
+    "greedy": {
+     "seconds": 0.0022,
+     "value": 15.345884187302723,
+     "regret_per_T": 0.0019760759237199997,
+     "states": 989,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.1916,
+     "value": 15.343888284915547,
+     "regret_per_T": 0.002075871043078781,
+     "states": 1762,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0101,
+     "value": 15.379662995068912,
+     "regret_per_T": 0.00028713553541050987,
+     "states": 2062,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0092,
+     "value": 15.369387555771242,
+     "regret_per_T": 0.0008009075002940236,
+     "states": 1373,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0344,
+     "value": 15.38540570577712,
+     "regret_per_T": 8.881784197001253e-17,
+     "states": 1966,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2758,
+   "condition": "separated_arms",
+   "data": {
+    "arm_priors": [
+     [
+      4.273,
+      1.727
+     ],
+     [
+      1.288,
+      4.712
+     ]
+    ],
+    "horizon": 18
+   },
+   "true_rates": null,
+   "optimal_bayes": 12.819102871848225,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0067,
+     "status": "ANSWER",
+     "verify_seconds": 0.0064,
+     "verify_failed": [],
+     "value": 12.819075120048318,
+     "regret_per_T": 1.5417666614996822e-06,
+     "states": 197,
+     "bytes": 2907
+    },
+    "greedy": {
+     "seconds": 0.0005,
+     "value": 12.819049484339837,
+     "regret_per_T": 2.965972688192172e-06,
+     "states": 180,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0292,
+     "value": 12.817469149978638,
+     "regret_per_T": 9.076232608812912e-05,
+     "states": 293,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.001,
+     "value": 12.81907320367715,
+     "regret_per_T": 1.648231726411906e-06,
+     "states": 247,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0014,
+     "value": 12.819066779834166,
+     "regret_per_T": 2.005111892127647e-06,
+     "states": 187,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0169,
+     "value": 12.819102871848226,
+     "regret_per_T": -9.868649107779169e-17,
+     "states": 227,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2759,
+   "condition": "separated_arms",
+   "data": {
+    "arm_priors": [
+     [
+      0.916,
+      5.084
+     ],
+     [
+      4.919,
+      1.081
+     ]
+    ],
+    "horizon": 22
+   },
+   "true_rates": null,
+   "optimal_bayes": 18.036333333333335,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0093,
+     "status": "ANSWER",
+     "verify_seconds": 0.0086,
+     "verify_failed": [],
+     "value": 18.03633333333333,
+     "regret_per_T": 1.6148698540002277e-16,
+     "states": 253,
+     "bytes": 3748
+    },
+    "greedy": {
+     "seconds": 0.0008,
+     "value": 18.03633333333333,
+     "regret_per_T": 1.6148698540002277e-16,
+     "states": 253,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.0345,
+     "value": 18.036252875139674,
+     "regret_per_T": 3.657190620968849e-06,
+     "states": 321,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0019,
+     "value": 18.03633333333333,
+     "regret_per_T": 1.6148698540002277e-16,
+     "states": 253,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0017,
+     "value": 18.03633333333333,
+     "regret_per_T": 1.6148698540002277e-16,
+     "states": 253,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0334,
+     "value": 18.03633333333333,
+     "regret_per_T": 1.6148698540002277e-16,
+     "states": 253,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2760,
+   "condition": "three_arms_native",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      3.0
+     ],
+     [
+      1.0,
+      1.0
+     ],
+     [
+      3.0,
+      2.0
+     ]
+    ],
+    "horizon": 12
+   },
+   "true_rates": null,
+   "optimal_bayes": 7.74840134072277,
+   "arms": {
+    "candidate": {
+     "seconds": 0.025,
+     "status": "ANSWER",
+     "verify_seconds": 0.0214,
+     "verify_failed": [],
+     "value": 7.722190091654378,
+     "regret_per_T": 0.00218427075569938,
+     "states": 412,
+     "bytes": 7470
+    },
+    "greedy": {
+     "seconds": 0.0012,
+     "value": 7.681915029415029,
+     "regret_per_T": 0.0055405259423118025,
+     "states": 333,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.079,
+     "value": 7.6827950719914995,
+     "regret_per_T": 0.005467189060939237,
+     "states": 458,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0025,
+     "value": 7.74547954030097,
+     "regret_per_T": 0.00024348336848338073,
+     "states": 422,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0055,
+     "value": 7.703622072372073,
+     "regret_per_T": 0.0037316056958914454,
+     "states": 377,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0713,
+     "value": 7.748401340722769,
+     "regret_per_T": 7.401486830834377e-17,
+     "states": 414,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2761,
+   "condition": "three_arms_native",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      2.0
+     ]
+    ],
+    "horizon": 14
+   },
+   "true_rates": null,
+   "optimal_bayes": 8.687510836826313,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0623,
+     "status": "ANSWER",
+     "verify_seconds": 0.0827,
+     "verify_failed": [],
+     "value": 8.684372150116197,
+     "regret_per_T": 0.00022419190786544213,
+     "states": 1003,
+     "bytes": 18128
+    },
+    "greedy": {
+     "seconds": 0.0042,
+     "value": 8.623360827003683,
+     "regret_per_T": 0.004582143558759252,
+     "states": 775,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.2121,
+     "value": 8.642235945051421,
+     "regret_per_T": 0.0032339208410636644,
+     "states": 1168,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0087,
+     "value": 8.66309024485215,
+     "regret_per_T": 0.0017443279981545093,
+     "states": 1183,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0147,
+     "value": 8.680224439361345,
+     "regret_per_T": 0.0005204569617834411,
+     "states": 978,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.1276,
+     "value": 8.687510836826313,
+     "regret_per_T": 0.0,
+     "states": 1056,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2762,
+   "condition": "three_arms_native",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 13
+   },
+   "true_rates": null,
+   "optimal_bayes": 8.503455311333287,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0895,
+     "status": "ANSWER",
+     "verify_seconds": 0.0714,
+     "verify_failed": [],
+     "value": 8.500835662463638,
+     "regret_per_T": 0.00020151145151144827,
+     "states": 1266,
+     "bytes": 22849
+    },
+    "greedy": {
+     "seconds": 0.0028,
+     "value": 8.409632852266782,
+     "regret_per_T": 0.007217112235885008,
+     "states": 827,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.2326,
+     "value": 8.446125324411039,
+     "regret_per_T": 0.004409998994019086,
+     "states": 1528,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0092,
+     "value": 8.490256633688183,
+     "regret_per_T": 0.0010152828957772021,
+     "states": 1463,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0131,
+     "value": 8.493515324071872,
+     "regret_per_T": 0.0007646144047242295,
+     "states": 1208,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0846,
+     "value": 8.503455311333287,
+     "regret_per_T": 0.0,
+     "states": 1423,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2763,
+   "condition": "three_arms_native",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      3.0,
+      1.0
+     ],
+     [
+      2.0,
+      3.0
+     ]
+    ],
+    "horizon": 13
+   },
+   "true_rates": null,
+   "optimal_bayes": 9.93742306767307,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0313,
+     "status": "ANSWER",
+     "verify_seconds": 0.0417,
+     "verify_failed": [],
+     "value": 9.928010139331569,
+     "regret_per_T": 0.0007240714108846738,
+     "states": 509,
+     "bytes": 9219
+    },
+    "greedy": {
+     "seconds": 0.0021,
+     "value": 9.905398374773375,
+     "regret_per_T": 0.0024634379153611373,
+     "states": 429,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.1413,
+     "value": 9.872165193177949,
+     "regret_per_T": 0.005019836499624666,
+     "states": 657,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0032,
+     "value": 9.936392576905332,
+     "regret_per_T": 7.926852059520356e-05,
+     "states": 688,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0039,
+     "value": 9.918150713043572,
+     "regret_per_T": 0.0014824888176537053,
+     "states": 474,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0867,
+     "value": 9.937423067673068,
+     "regret_per_T": 1.3664283380001927e-16,
+     "states": 648,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2764,
+   "condition": "three_arms_native",
+   "data": {
+    "arm_priors": [
+     [
+      2.0,
+      2.0
+     ],
+     [
+      3.0,
+      1.0
+     ],
+     [
+      3.0,
+      1.0
+     ]
+    ],
+    "horizon": 13
+   },
+   "true_rates": null,
+   "optimal_bayes": 10.570687303909242,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0621,
+     "status": "ANSWER",
+     "verify_seconds": 0.0488,
+     "verify_failed": [],
+     "value": 10.568041168298823,
+     "regret_per_T": 0.0002035488931091742,
+     "states": 782,
+     "bytes": 14138
+    },
+    "greedy": {
+     "seconds": 0.003,
+     "value": 10.558159688950505,
+     "regret_per_T": 0.0009636626891335982,
+     "states": 760,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.1574,
+     "value": 10.542632553387655,
+     "regret_per_T": 0.002158057732429779,
+     "states": 822,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0061,
+     "value": 10.57015066013918,
+     "regret_per_T": 4.1280290004736416e-05,
+     "states": 847,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0112,
+     "value": 10.567436772694425,
+     "regret_per_T": 0.0002500408626782648,
+     "states": 783,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0925,
+     "value": 10.570687303909242,
+     "regret_per_T": 0.0,
+     "states": 799,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2765,
+   "condition": "three_arms_native",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      3.0
+     ],
+     [
+      1.0,
+      1.0
+     ],
+     [
+      3.0,
+      1.0
+     ]
+    ],
+    "horizon": 14
+   },
+   "true_rates": null,
+   "optimal_bayes": 10.707980521462666,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0378,
+     "status": "ANSWER",
+     "verify_seconds": 0.0377,
+     "verify_failed": [],
+     "value": 10.6957625278161,
+     "regret_per_T": 0.000872713831897544,
+     "states": 567,
+     "bytes": 10270
+    },
+    "greedy": {
+     "seconds": 0.0022,
+     "value": 10.669296801082515,
+     "regret_per_T": 0.002763122884296492,
+     "states": 454,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.1019,
+     "value": 10.639835903669937,
+     "regret_per_T": 0.004867472699480656,
+     "states": 638,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0038,
+     "value": 10.706730306730307,
+     "regret_per_T": 8.930105231133975e-05,
+     "states": 708,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0054,
+     "value": 10.684032412693128,
+     "regret_per_T": 0.0017105791978241516,
+     "states": 518,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.1821,
+     "value": 10.707980521462664,
+     "regret_per_T": 1.2688263138573217e-16,
+     "states": 682,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2766,
+   "condition": "three_arms_native",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      3.0,
+      2.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 12
+   },
+   "true_rates": null,
+   "optimal_bayes": 8.023393389679104,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0632,
+     "status": "ANSWER",
+     "verify_seconds": 0.0589,
+     "verify_failed": [],
+     "value": 7.984750787572217,
+     "regret_per_T": 0.0032202168422405344,
+     "states": 823,
+     "bytes": 14868
+    },
+    "greedy": {
+     "seconds": 0.0017,
+     "value": 7.847350831707974,
+     "regret_per_T": 0.014670213164260796,
+     "states": 498,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.1429,
+     "value": 7.920576263683406,
+     "regret_per_T": 0.00856809383297478,
+     "states": 1054,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0039,
+     "value": 8.02018401704116,
+     "regret_per_T": 0.00026744771982863586,
+     "states": 911,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.006,
+     "value": 7.949824104466961,
+     "regret_per_T": 0.006130773767678566,
+     "states": 729,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0433,
+     "value": 8.023393389679104,
+     "regret_per_T": 0.0,
+     "states": 976,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2767,
+   "condition": "three_arms_native",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      2.0
+     ],
+     [
+      2.0,
+      1.0
+     ],
+     [
+      2.0,
+      1.0
+     ]
+    ],
+    "horizon": 13
+   },
+   "true_rates": null,
+   "optimal_bayes": 9.74635960512151,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0375,
+     "status": "ANSWER",
+     "verify_seconds": 0.0331,
+     "verify_failed": [],
+     "value": 9.74302772536106,
+     "regret_per_T": 0.00025629844311157404,
+     "states": 663,
+     "bytes": 11994
+    },
+    "greedy": {
+     "seconds": 0.0056,
+     "value": 9.720515384967765,
+     "regret_per_T": 0.001988016934903478,
+     "states": 629,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.1484,
+     "value": 9.712828552399982,
+     "regret_per_T": 0.0025793117478098812,
+     "states": 706,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0047,
+     "value": 9.74404653107034,
+     "regret_per_T": 0.00017792877316689617,
+     "states": 677,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.009,
+     "value": 9.741862250624155,
+     "regret_per_T": 0.0003459503459503675,
+     "states": 661,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.1092,
+     "value": 9.746359605121508,
+     "regret_per_T": 1.3664283380001927e-16,
+     "states": 669,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2768,
+   "condition": "three_arms_native",
+   "data": {
+    "arm_priors": [
+     [
+      2.0,
+      1.0
+     ],
+     [
+      2.0,
+      1.0
+     ],
+     [
+      3.0,
+      2.0
+     ]
+    ],
+    "horizon": 13
+   },
+   "true_rates": null,
+   "optimal_bayes": 9.88944743226036,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0647,
+     "status": "ANSWER",
+     "verify_seconds": 0.0574,
+     "verify_failed": [],
+     "value": 9.885860914721459,
+     "regret_per_T": 0.0002758859645308412,
+     "states": 1141,
+     "bytes": 20600
+    },
+    "greedy": {
+     "seconds": 0.0036,
+     "value": 9.865111231550008,
+     "regret_per_T": 0.0018720154392577971,
+     "states": 1057,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.175,
+     "value": 9.854824038143764,
+     "regret_per_T": 0.002663338008968862,
+     "states": 1233,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0059,
+     "value": 9.8875853427248,
+     "regret_per_T": 0.0001432376565815638,
+     "states": 1217,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0103,
+     "value": 9.884591839880954,
+     "regret_per_T": 0.00037350710610808757,
+     "states": 1138,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.074,
+     "value": 9.889447432260358,
+     "regret_per_T": 1.3664283380001927e-16,
+     "states": 1180,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2769,
+   "condition": "three_arms_native",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      2.0,
+      1.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 13
+   },
+   "true_rates": null,
+   "optimal_bayes": 9.38182504466433,
+   "arms": {
+    "candidate": {
+     "seconds": 0.088,
+     "status": "ANSWER",
+     "verify_seconds": 0.0863,
+     "verify_failed": [],
+     "value": 9.374824485699484,
+     "regret_per_T": 0.0005385045357573568,
+     "states": 1112,
+     "bytes": 20076
+    },
+    "greedy": {
+     "seconds": 0.0036,
+     "value": 9.29684334096239,
+     "regret_per_T": 0.0065370541309184805,
+     "states": 718,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.2235,
+     "value": 9.286771847420656,
+     "regret_per_T": 0.00731178440335953,
+     "states": 1270,
+     "within_budget": true
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0064,
+     "value": 9.379816562626084,
+     "regret_per_T": 0.00015449861832659797,
+     "states": 1326,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0101,
+     "value": 9.363741140473284,
+     "regret_per_T": 0.00139106955315741,
+     "states": 1065,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0805,
+     "value": 9.38182504466433,
+     "regret_per_T": 0.0,
+     "states": 1290,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2770,
+   "condition": "misspecified_uninformative_truth",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      3.0
+     ],
+     [
+      1.0,
+      3.0
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": [
+    0.5235719258945888,
+    0.12336304303298802
+   ],
+   "optimal_bayes": 5.969691937088127,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0475,
+     "status": "ANSWER",
+     "verify_seconds": 0.0476,
+     "verify_failed": [],
+     "value": 5.965394174778799,
+     "regret_per_T": 0.0002261980162804147,
+     "states": 1736,
+     "bytes": 24710,
+     "value_true": 9.101292448628788
+    },
+    "greedy": {
+     "seconds": 0.0037,
+     "value": 5.9451229783020825,
+     "regret_per_T": 0.0012931030940023529,
+     "states": 1533,
+     "within_budget": true,
+     "value_true": 9.132032947933038
+    },
+    "bayes_ucb": {
+     "seconds": 0.2027,
+     "value": 5.944904254847788,
+     "regret_per_T": 0.0013046148547546728,
+     "states": 1901,
+     "within_budget": true,
+     "value_true": 9.017999327965168
+    },
+    "knowledge_gradient": {
+     "seconds": 0.009,
+     "value": 5.829514461855944,
+     "regret_per_T": 0.007377761854325418,
+     "states": 2326,
+     "within_budget": true,
+     "value_true": 9.04560160389496
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0123,
+     "value": 5.963763381597606,
+     "regret_per_T": 0.0003120292363432142,
+     "states": 1731,
+     "within_budget": true,
+     "value_true": 9.102898720066914
+    },
+    "exact_dp": {
+     "seconds": 0.0328,
+     "value": 5.969691937088127,
+     "regret_per_T": 0.0,
+     "states": 2055,
+     "within_budget": true,
+     "value_true": 9.046049922358959
+    }
+   },
+   "oracle_true": 9.947866591997187
+  },
+  {
+   "seed": 2771,
+   "condition": "misspecified_uninformative_truth",
+   "data": {
+    "arm_priors": [
+     [
+      2.0,
+      1.0
+     ],
+     [
+      3.0,
+      1.0
+     ]
+    ],
+    "horizon": 20
+   },
+   "true_rates": [
+    0.0014396354509646706,
+    0.06916108194766407
+   ],
+   "optimal_bayes": 15.949776080867842,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0949,
+     "status": "ANSWER",
+     "verify_seconds": 0.1039,
+     "verify_failed": [],
+     "value": 15.932813802951538,
+     "regret_per_T": 0.0008481138958152279,
+     "states": 2963,
+     "bytes": 42092,
+     "value_true": 0.9230362277016517
+    },
+    "greedy": {
+     "seconds": 0.0892,
+     "value": 15.915199293595512,
+     "regret_per_T": 0.0017288393636165189,
+     "states": 2911,
+     "within_budget": true,
+     "value_true": 0.9281309240744281
+    },
+    "bayes_ucb": {
+     "seconds": 0.3368,
+     "value": 15.900144771780562,
+     "regret_per_T": 0.0024815654543639985,
+     "states": 2881,
+     "within_budget": true,
+     "value_true": 0.8563539049718759
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0125,
+     "value": 15.945593927523534,
+     "regret_per_T": 0.0002091076672154024,
+     "states": 2931,
+     "within_budget": true,
+     "value_true": 0.9152233223394389
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0169,
+     "value": 15.92466391395805,
+     "regret_per_T": 0.001255608345489634,
+     "states": 2930,
+     "within_budget": true,
+     "value_true": 0.9237650913630763
+    },
+    "exact_dp": {
+     "seconds": 0.0355,
+     "value": 15.949776080867839,
+     "regret_per_T": 1.7763568394002506e-16,
+     "states": 3051,
+     "within_budget": true,
+     "value_true": 0.9229224906860296
+    }
+   },
+   "oracle_true": 1.3832216389532814
+  },
+  {
+   "seed": 2772,
+   "condition": "misspecified_uninformative_truth",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      2.0
+     ],
+     [
+      3.0,
+      1.0
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": [
+    0.01179544069447301,
+    0.4874797028828475
+   ],
+   "optimal_bayes": 14.291666436935724,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0247,
+     "status": "ANSWER",
+     "verify_seconds": 0.0255,
+     "verify_failed": [],
+     "value": 14.285954123242634,
+     "regret_per_T": 0.00030064808911000576,
+     "states": 982,
+     "bytes": 14003,
+     "value_true": 9.150585637087083
+    },
+    "greedy": {
+     "seconds": 0.0016,
+     "value": 14.277098992605785,
+     "regret_per_T": 0.0007667075963126056,
+     "states": 677,
+     "within_budget": true,
+     "value_true": 9.213586806346342
+    },
+    "bayes_ucb": {
+     "seconds": 0.1053,
+     "value": 14.261427172427434,
+     "regret_per_T": 0.0015915402372784595,
+     "states": 1226,
+     "within_budget": true,
+     "value_true": 8.719289096527511
+    },
+    "knowledge_gradient": {
+     "seconds": 0.004,
+     "value": 14.290973409707178,
+     "regret_per_T": 3.647511729192544e-05,
+     "states": 1295,
+     "within_budget": true,
+     "value_true": 9.032329053366542
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0055,
+     "value": 14.284371646518323,
+     "regret_per_T": 0.0003839363377579356,
+     "states": 919,
+     "within_budget": true,
+     "value_true": 9.172333231713004
+    },
+    "exact_dp": {
+     "seconds": 0.0229,
+     "value": 14.291666436935728,
+     "regret_per_T": -1.8698493046318425e-16,
+     "states": 1260,
+     "within_budget": true,
+     "value_true": 9.032852030084623
+    }
+   },
+   "oracle_true": 9.262114354774102
+  },
+  {
+   "seed": 2773,
+   "condition": "misspecified_uninformative_truth",
+   "data": {
+    "arm_priors": [
+     [
+      2.0,
+      1.0
+     ],
+     [
+      3.0,
+      1.0
+     ]
+    ],
+    "horizon": 18
+   },
+   "true_rates": [
+    0.99004733924699,
+    0.6395242719063544
+   ],
+   "optimal_bayes": 14.323307113010381,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0549,
+     "status": "ANSWER",
+     "verify_seconds": 0.0708,
+     "verify_failed": [],
+     "value": 14.31047349526502,
+     "regret_per_T": 0.0007129787636311767,
+     "states": 1980,
+     "bytes": 28006,
+     "value_true": 16.065954967017078
+    },
+    "greedy": {
+     "seconds": 0.0073,
+     "value": 14.296935048454941,
+     "regret_per_T": 0.0014651146975244661,
+     "states": 1950,
+     "within_budget": true,
+     "value_true": 15.838510474984215
+    },
+    "bayes_ucb": {
+     "seconds": 0.1943,
+     "value": 14.280867404532366,
+     "regret_per_T": 0.0023577615821119835,
+     "states": 1934,
+     "within_budget": true,
+     "value_true": 16.764090626584352
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0066,
+     "value": 14.320572710391527,
+     "regret_per_T": 0.00015191125660300267,
+     "states": 1962,
+     "within_budget": true,
+     "value_true": 16.35456244861065
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0131,
+     "value": 14.30380374709488,
+     "regret_per_T": 0.0010835203286389354,
+     "states": 1953,
+     "within_budget": true,
+     "value_true": 15.931060723781307
+    },
+    "exact_dp": {
+     "seconds": 0.0194,
+     "value": 14.323307113010381,
+     "regret_per_T": 0.0,
+     "states": 2040,
+     "within_budget": true,
+     "value_true": 16.519374709936955
+    }
+   },
+   "oracle_true": 17.82085210644582
+  },
+  {
+   "seed": 2774,
+   "condition": "misspecified_uninformative_truth",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      2.0
+     ],
+     [
+      3.0,
+      3.0
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": [
+    0.1870384547360965,
+    0.603057476696931
+   ],
+   "optimal_bayes": 9.870112446218888,
+   "arms": {
+    "candidate": {
+     "seconds": 0.038,
+     "status": "ANSWER",
+     "verify_seconds": 0.0387,
+     "verify_failed": [],
+     "value": 9.832035578862378,
+     "regret_per_T": 0.002004045650342652,
+     "states": 1445,
+     "bytes": 20540,
+     "value_true": 11.258934023928589
+    },
+    "greedy": {
+     "seconds": 0.0026,
+     "value": 9.76577341851199,
+     "regret_per_T": 0.005491527774047243,
+     "states": 988,
+     "within_budget": true,
+     "value_true": 11.370941598309045
+    },
+    "bayes_ucb": {
+     "seconds": 0.1503,
+     "value": 9.796413226386274,
+     "regret_per_T": 0.003878906306979676,
+     "states": 1743,
+     "within_budget": true,
+     "value_true": 10.817584188523691
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0092,
+     "value": 9.86406748358274,
+     "regret_per_T": 0.0003181559282183076,
+     "states": 1892,
+     "within_budget": true,
+     "value_true": 10.955167627999334
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0079,
+     "value": 9.822810716533365,
+     "regret_per_T": 0.0024895647202907156,
+     "states": 1360,
+     "within_budget": true,
+     "value_true": 11.278109611246322
+    },
+    "exact_dp": {
+     "seconds": 0.028,
+     "value": 9.870112446218887,
+     "regret_per_T": 9.349246523159212e-17,
+     "states": 1840,
+     "within_budget": true,
+     "value_true": 10.975112094024595
+    }
+   },
+   "oracle_true": 11.45809205724169
+  },
+  {
+   "seed": 2775,
+   "condition": "misspecified_uninformative_truth",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      2.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 23
+   },
+   "true_rates": [
+    0.44819326433627443,
+    0.8437982309494958
+   ],
+   "optimal_bayes": 12.607754778658931,
+   "arms": {
+    "candidate": {
+     "seconds": 0.1473,
+     "status": "ANSWER",
+     "verify_seconds": 0.1294,
+     "verify_failed": [],
+     "value": 12.593837661551957,
+     "regret_per_T": 0.0006050920481293076,
+     "states": 4032,
+     "bytes": 57951,
+     "value_true": 18.953615443153684
+    },
+    "greedy": {
+     "seconds": 0.01,
+     "value": 12.560505156593937,
+     "regret_per_T": 0.0020543313941301764,
+     "states": 3504,
+     "within_budget": true,
+     "value_true": 18.821179728465825
+    },
+    "bayes_ucb": {
+     "seconds": 0.4574,
+     "value": 12.558233714292399,
+     "regret_per_T": 0.00215308975506661,
+     "states": 4455,
+     "within_budget": true,
+     "value_true": 19.074556023263344
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0194,
+     "value": 12.542631555633287,
+     "regret_per_T": 0.0028314444793758257,
+     "states": 4366,
+     "within_budget": true,
+     "value_true": 19.015839751373257
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.027,
+     "value": 12.590119637951382,
+     "regret_per_T": 0.0007667452481543049,
+     "states": 3954,
+     "within_budget": true,
+     "value_true": 18.940984065636364
+    },
+    "exact_dp": {
+     "seconds": 0.1094,
+     "value": 12.607754778658933,
+     "regret_per_T": -7.723290606088045e-17,
+     "states": 4413,
+     "within_budget": true,
+     "value_true": 19.055463280018323
+    }
+   },
+   "oracle_true": 19.407359311838402
+  },
+  {
+   "seed": 2776,
+   "condition": "misspecified_uninformative_truth",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      3.0,
+      1.0
+     ]
+    ],
+    "horizon": 23
+   },
+   "true_rates": [
+    0.12618446342794548,
+    0.9651855152436444
+   ],
+   "optimal_bayes": 17.73605177565856,
+   "arms": {
+    "candidate": {
+     "seconds": 0.1412,
+     "status": "ANSWER",
+     "verify_seconds": 0.2247,
+     "verify_failed": [],
+     "value": 17.688083378482386,
+     "regret_per_T": 0.0020855824859205975,
+     "states": 3999,
+     "bytes": 57323,
+     "value_true": 22.195460272723512
+    },
+    "greedy": {
+     "seconds": 0.0137,
+     "value": 17.62049450893627,
+     "regret_per_T": 0.005024228987925553,
+     "states": 3164,
+     "within_budget": true,
+     "value_true": 22.197804924944137
+    },
+    "bayes_ucb": {
+     "seconds": 0.6046,
+     "value": 17.626458494634747,
+     "regret_per_T": 0.004764925261904891,
+     "states": 4460,
+     "within_budget": true,
+     "value_true": 22.14049817524844
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0242,
+     "value": 17.730528527652556,
+     "regret_per_T": 0.00024014121765232417,
+     "states": 4465,
+     "within_budget": true,
+     "value_true": 22.161039888683096
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.03,
+     "value": 17.66054766247267,
+     "regret_per_T": 0.0032827875298212855,
+     "states": 3647,
+     "within_budget": true,
+     "value_true": 22.19761671074202
+    },
+    "exact_dp": {
+     "seconds": 0.0739,
+     "value": 17.73605177565856,
+     "regret_per_T": 0.0,
+     "states": 4604,
+     "within_budget": true,
+     "value_true": 22.157562383322745
+    }
+   },
+   "oracle_true": 22.19926685060382
+  },
+  {
+   "seed": 2777,
+   "condition": "misspecified_uninformative_truth",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      2.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": [
+    0.25562926307723377,
+    0.7354300126411392
+   ],
+   "optimal_bayes": 10.351364102362002,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0881,
+     "status": "ANSWER",
+     "verify_seconds": 0.0707,
+     "verify_failed": [],
+     "value": 10.344722196099838,
+     "regret_per_T": 0.00034957401379811045,
+     "states": 1961,
+     "bytes": 27813,
+     "value_true": 13.506618753551251
+    },
+    "greedy": {
+     "seconds": 0.0086,
+     "value": 10.322081516096969,
+     "regret_per_T": 0.001541188750791222,
+     "states": 1736,
+     "within_budget": true,
+     "value_true": 13.393175966956935
+    },
+    "bayes_ucb": {
+     "seconds": 0.2525,
+     "value": 10.314133449358796,
+     "regret_per_T": 0.00195950805280033,
+     "states": 2084,
+     "within_budget": true,
+     "value_true": 13.4855151732503
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0081,
+     "value": 10.294377503373557,
+     "regret_per_T": 0.002999294683602359,
+     "states": 2123,
+     "within_budget": true,
+     "value_true": 13.406569138213522
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0129,
+     "value": 10.342890182585862,
+     "regret_per_T": 0.00044599577769158385,
+     "states": 1918,
+     "within_budget": true,
+     "value_true": 13.497364929872827
+    },
+    "exact_dp": {
+     "seconds": 0.0296,
+     "value": 10.351364102362002,
+     "regret_per_T": 0.0,
+     "states": 2148,
+     "within_budget": true,
+     "value_true": 13.51006113622991
+    }
+   },
+   "oracle_true": 13.973170240181645
+  },
+  {
+   "seed": 2778,
+   "condition": "misspecified_uninformative_truth",
+   "data": {
+    "arm_priors": [
+     [
+      2.0,
+      1.0
+     ],
+     [
+      1.0,
+      2.0
+     ]
+    ],
+    "horizon": 23
+   },
+   "true_rates": [
+    0.9890214666216562,
+    0.9136090510079888
+   ],
+   "optimal_bayes": 15.585538350300704,
+   "arms": {
+    "candidate": {
+     "seconds": 0.092,
+     "status": "ANSWER",
+     "verify_seconds": 0.0949,
+     "verify_failed": [],
+     "value": 15.568999663021797,
+     "regret_per_T": 0.0007190733599524519,
+     "states": 2881,
+     "bytes": 41456,
+     "value_true": 22.747491858538833
+    },
+    "greedy": {
+     "seconds": 0.0059,
+     "value": 15.519769131777922,
+     "regret_per_T": 0.00285953124012094,
+     "states": 2002,
+     "within_budget": true,
+     "value_true": 22.74749371318855
+    },
+    "bayes_ucb": {
+     "seconds": 0.3531,
+     "value": 15.528315389681197,
+     "regret_per_T": 0.00248795480954378,
+     "states": 3350,
+     "within_budget": true,
+     "value_true": 22.7474916958159
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0132,
+     "value": 15.57643358372868,
+     "regret_per_T": 0.0003958594161749697,
+     "states": 3599,
+     "within_budget": true,
+     "value_true": 22.7473294906283
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0172,
+     "value": 15.563983529034797,
+     "regret_per_T": 0.0009371661419959526,
+     "states": 2851,
+     "within_budget": true,
+     "value_true": 22.747491858539306
+    },
+    "exact_dp": {
+     "seconds": 0.0628,
+     "value": 15.585538350300704,
+     "regret_per_T": 0.0,
+     "states": 3618,
+     "within_budget": true,
+     "value_true": 22.747329593636067
+    }
+   },
+   "oracle_true": 22.747493732298093
+  },
+  {
+   "seed": 2779,
+   "condition": "misspecified_uninformative_truth",
+   "data": {
+    "arm_priors": [
+     [
+      2.0,
+      1.0
+     ],
+     [
+      3.0,
+      1.0
+     ]
+    ],
+    "horizon": 18
+   },
+   "true_rates": [
+    0.5802783647529267,
+    0.9402696646259987
+   ],
+   "optimal_bayes": 14.323307113010381,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0638,
+     "status": "ANSWER",
+     "verify_seconds": 0.0678,
+     "verify_failed": [],
+     "value": 14.31047349526502,
+     "regret_per_T": 0.0007129787636311767,
+     "states": 1980,
+     "bytes": 28006,
+     "value_true": 16.689263735207444
+    },
+    "greedy": {
+     "seconds": 0.006,
+     "value": 14.296935048454941,
+     "regret_per_T": 0.0014651146975244661,
+     "states": 1950,
+     "within_budget": true,
+     "value_true": 16.683531903607
+    },
+    "bayes_ucb": {
+     "seconds": 0.2215,
+     "value": 14.280867404532366,
+     "regret_per_T": 0.0023577615821119835,
+     "states": 1934,
+     "within_budget": true,
+     "value_true": 16.4581073369031
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0074,
+     "value": 14.320572710391527,
+     "regret_per_T": 0.00015191125660300267,
+     "states": 1962,
+     "within_budget": true,
+     "value_true": 16.640410331416426
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.013,
+     "value": 14.30380374709488,
+     "regret_per_T": 0.0010835203286389354,
+     "states": 1953,
+     "within_budget": true,
+     "value_true": 16.696690778210584
+    },
+    "exact_dp": {
+     "seconds": 0.0227,
+     "value": 14.323307113010381,
+     "regret_per_T": 0.0,
+     "states": 2040,
+     "within_budget": true,
+     "value_true": 16.596655803344856
+    }
+   },
+   "oracle_true": 16.924853963267978
+  },
+  {
+   "seed": 2780,
+   "condition": "misspecified_overconfident_prior",
+   "data": {
+    "arm_priors": [
+     [
+      27.310907743003586,
+      12.689092256996414
+     ],
+     [
+      13.742676041160195,
+      26.257323958839805
+     ]
+    ],
+    "horizon": 21
+   },
+   "true_rates": [
+    0.3435669010290049,
+    0.6827726935750896
+   ],
+   "optimal_bayes": 14.338226565076875,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0068,
+     "status": "ANSWER",
+     "verify_seconds": 0.008,
+     "verify_failed": [],
+     "value": 14.338226565076882,
+     "regret_per_T": -3.383536836952858e-16,
+     "states": 231,
+     "bytes": 3417,
+     "value_true": 7.214904921609106
+    },
+    "greedy": {
+     "seconds": 0.0008,
+     "value": 14.338226565076882,
+     "regret_per_T": -3.383536836952858e-16,
+     "states": 231,
+     "within_budget": true,
+     "value_true": 7.214904921609106
+    },
+    "bayes_ucb": {
+     "seconds": 0.0231,
+     "value": 14.338226565076882,
+     "regret_per_T": -3.383536836952858e-16,
+     "states": 231,
+     "within_budget": true,
+     "value_true": 7.214904921609106
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0007,
+     "value": 14.338226565076882,
+     "regret_per_T": -3.383536836952858e-16,
+     "states": 231,
+     "within_budget": true,
+     "value_true": 7.214904921609106
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0014,
+     "value": 14.338226565076882,
+     "regret_per_T": -3.383536836952858e-16,
+     "states": 231,
+     "within_budget": true,
+     "value_true": 7.214904921609106
+    },
+    "exact_dp": {
+     "seconds": 0.03,
+     "value": 14.338226565076882,
+     "regret_per_T": -3.383536836952858e-16,
+     "states": 231,
+     "within_budget": true,
+     "value_true": 7.214904921609106
+    }
+   },
+   "oracle_true": 14.338226565076882
+  },
+  {
+   "seed": 2781,
+   "condition": "misspecified_overconfident_prior",
+   "data": {
+    "arm_priors": [
+     [
+      31.239689684936174,
+      8.760310315063826
+     ],
+     [
+      13.916281212973086,
+      26.083718787026914
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": [
+    0.3479070303243271,
+    0.7809922421234043
+   ],
+   "optimal_bayes": 14.838852600344683,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0058,
+     "status": "ANSWER",
+     "verify_seconds": 0.0067,
+     "verify_failed": [],
+     "value": 14.838852600344683,
+     "regret_per_T": 0.0,
+     "states": 190,
+     "bytes": 2801,
+     "value_true": 6.610233576162216
+    },
+    "greedy": {
+     "seconds": 0.0007,
+     "value": 14.838852600344683,
+     "regret_per_T": 0.0,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 6.610233576162216
+    },
+    "bayes_ucb": {
+     "seconds": 0.0216,
+     "value": 14.838852600344683,
+     "regret_per_T": 0.0,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 6.610233576162216
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0008,
+     "value": 14.838852600344683,
+     "regret_per_T": 0.0,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 6.610233576162216
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0013,
+     "value": 14.838852600344683,
+     "regret_per_T": 0.0,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 6.610233576162216
+    },
+    "exact_dp": {
+     "seconds": 0.0263,
+     "value": 14.838852600344683,
+     "regret_per_T": 0.0,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 6.610233576162216
+    }
+   },
+   "oracle_true": 14.838852600344683
+  },
+  {
+   "seed": 2782,
+   "condition": "misspecified_overconfident_prior",
+   "data": {
+    "arm_priors": [
+     [
+      27.74325807588029,
+      12.256741924119709
+     ],
+     [
+      11.74639214699405,
+      28.253607853005953
+     ]
+    ],
+    "horizon": 22
+   },
+   "true_rates": [
+    0.2936598036748513,
+    0.6935814518970073
+   ],
+   "optimal_bayes": 15.258791941734156,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0108,
+     "status": "ANSWER",
+     "verify_seconds": 0.0096,
+     "verify_failed": [],
+     "value": 15.258791941734161,
+     "regret_per_T": -2.4223047810003414e-16,
+     "states": 253,
+     "bytes": 3749,
+     "value_true": 6.460515680846729
+    },
+    "greedy": {
+     "seconds": 0.0008,
+     "value": 15.258791941734161,
+     "regret_per_T": -2.4223047810003414e-16,
+     "states": 253,
+     "within_budget": true,
+     "value_true": 6.460515680846729
+    },
+    "bayes_ucb": {
+     "seconds": 0.0296,
+     "value": 15.258791941734161,
+     "regret_per_T": -2.4223047810003414e-16,
+     "states": 253,
+     "within_budget": true,
+     "value_true": 6.460515680846729
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0014,
+     "value": 15.258791941734161,
+     "regret_per_T": -2.4223047810003414e-16,
+     "states": 253,
+     "within_budget": true,
+     "value_true": 6.460515680846729
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0019,
+     "value": 15.258791941734161,
+     "regret_per_T": -2.4223047810003414e-16,
+     "states": 253,
+     "within_budget": true,
+     "value_true": 6.460515680846729
+    },
+    "exact_dp": {
+     "seconds": 0.0347,
+     "value": 15.258791941734161,
+     "regret_per_T": -2.4223047810003414e-16,
+     "states": 253,
+     "within_budget": true,
+     "value_true": 6.460515680846729
+    }
+   },
+   "oracle_true": 15.25879194173416
+  },
+  {
+   "seed": 2783,
+   "condition": "misspecified_overconfident_prior",
+   "data": {
+    "arm_priors": [
+     [
+      28.867075875724844,
+      11.132924124275156
+     ],
+     [
+      10.136179892423584,
+      29.863820107576416
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": [
+    0.2534044973105896,
+    0.7216768968931211
+   ],
+   "optimal_bayes": 13.711861040969302,
+   "arms": {
+    "candidate": {
+     "seconds": 0.006,
+     "status": "ANSWER",
+     "verify_seconds": 0.0075,
+     "verify_failed": [],
+     "value": 13.7118610409693,
+     "regret_per_T": 9.349246523159212e-17,
+     "states": 190,
+     "bytes": 2799,
+     "value_true": 4.814685448901206
+    },
+    "greedy": {
+     "seconds": 0.0006,
+     "value": 13.7118610409693,
+     "regret_per_T": 9.349246523159212e-17,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 4.814685448901206
+    },
+    "bayes_ucb": {
+     "seconds": 0.021,
+     "value": 13.7118610409693,
+     "regret_per_T": 9.349246523159212e-17,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 4.814685448901206
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0007,
+     "value": 13.7118610409693,
+     "regret_per_T": 9.349246523159212e-17,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 4.814685448901206
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0013,
+     "value": 13.7118610409693,
+     "regret_per_T": 9.349246523159212e-17,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 4.814685448901206
+    },
+    "exact_dp": {
+     "seconds": 0.0204,
+     "value": 13.7118610409693,
+     "regret_per_T": 9.349246523159212e-17,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 4.814685448901206
+    }
+   },
+   "oracle_true": 13.7118610409693
+  },
+  {
+   "seed": 2784,
+   "condition": "misspecified_overconfident_prior",
+   "data": {
+    "arm_priors": [
+     [
+      31.471250768299658,
+      8.528749231700342
+     ],
+     [
+      13.918641063375139,
+      26.08135893662486
+     ]
+    ],
+    "horizon": 20
+   },
+   "true_rates": [
+    0.3479660265843785,
+    0.7867812692074915
+   ],
+   "optimal_bayes": 15.735625384149818,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0066,
+     "status": "ANSWER",
+     "verify_seconds": 0.0074,
+     "verify_failed": [],
+     "value": 15.735625384149829,
+     "regret_per_T": -5.329070518200751e-16,
+     "states": 210,
+     "bytes": 3101,
+     "value_true": 6.959320531687572
+    },
+    "greedy": {
+     "seconds": 0.0007,
+     "value": 15.735625384149829,
+     "regret_per_T": -5.329070518200751e-16,
+     "states": 210,
+     "within_budget": true,
+     "value_true": 6.959320531687572
+    },
+    "bayes_ucb": {
+     "seconds": 0.0209,
+     "value": 15.735625384149829,
+     "regret_per_T": -5.329070518200751e-16,
+     "states": 210,
+     "within_budget": true,
+     "value_true": 6.959320531687572
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0007,
+     "value": 15.735625384149829,
+     "regret_per_T": -5.329070518200751e-16,
+     "states": 210,
+     "within_budget": true,
+     "value_true": 6.959320531687572
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0015,
+     "value": 15.735625384149829,
+     "regret_per_T": -5.329070518200751e-16,
+     "states": 210,
+     "within_budget": true,
+     "value_true": 6.959320531687572
+    },
+    "exact_dp": {
+     "seconds": 0.0306,
+     "value": 15.735625384149829,
+     "regret_per_T": -5.329070518200751e-16,
+     "states": 210,
+     "within_budget": true,
+     "value_true": 6.959320531687572
+    }
+   },
+   "oracle_true": 15.735625384149829
+  },
+  {
+   "seed": 2785,
+   "condition": "misspecified_overconfident_prior",
+   "data": {
+    "arm_priors": [
+     [
+      28.370033335843345,
+      11.629966664156655
+     ],
+     [
+      12.98535128320934,
+      27.01464871679066
+     ]
+    ],
+    "horizon": 23
+   },
+   "true_rates": [
+    0.3246337820802335,
+    0.7092508333960836
+   ],
+   "optimal_bayes": 16.312769168109924,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0122,
+     "status": "ANSWER",
+     "verify_seconds": 0.0163,
+     "verify_failed": [],
+     "value": 16.312769168109927,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 276,
+     "bytes": 4097,
+     "value_true": 7.466576987845375
+    },
+    "greedy": {
+     "seconds": 0.0013,
+     "value": 16.312769168109927,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 276,
+     "within_budget": true,
+     "value_true": 7.466576987845375
+    },
+    "bayes_ucb": {
+     "seconds": 0.0339,
+     "value": 16.312769168109927,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 276,
+     "within_budget": true,
+     "value_true": 7.466576987845375
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0011,
+     "value": 16.312769168109927,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 276,
+     "within_budget": true,
+     "value_true": 7.466576987845375
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0025,
+     "value": 16.312769168109927,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 276,
+     "within_budget": true,
+     "value_true": 7.466576987845375
+    },
+    "exact_dp": {
+     "seconds": 0.0391,
+     "value": 16.312769168109927,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 276,
+     "within_budget": true,
+     "value_true": 7.466576987845375
+    }
+   },
+   "oracle_true": 16.312769168109924
+  },
+  {
+   "seed": 2786,
+   "condition": "misspecified_overconfident_prior",
+   "data": {
+    "arm_priors": [
+     [
+      31.062287377315503,
+      8.937712622684497
+     ],
+     [
+      11.679035656868404,
+      28.320964343131596
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": [
+    0.2919758914217101,
+    0.7765571844328876
+   ],
+   "optimal_bayes": 14.754586504224855,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0058,
+     "status": "ANSWER",
+     "verify_seconds": 0.0068,
+     "verify_failed": [],
+     "value": 14.754586504224863,
+     "regret_per_T": -3.739698609263685e-16,
+     "states": 190,
+     "bytes": 2801,
+     "value_true": 5.547541937012492
+    },
+    "greedy": {
+     "seconds": 0.0006,
+     "value": 14.754586504224863,
+     "regret_per_T": -3.739698609263685e-16,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 5.547541937012492
+    },
+    "bayes_ucb": {
+     "seconds": 0.021,
+     "value": 14.754586504224863,
+     "regret_per_T": -3.739698609263685e-16,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 5.547541937012492
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0007,
+     "value": 14.754586504224863,
+     "regret_per_T": -3.739698609263685e-16,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 5.547541937012492
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0015,
+     "value": 14.754586504224863,
+     "regret_per_T": -3.739698609263685e-16,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 5.547541937012492
+    },
+    "exact_dp": {
+     "seconds": 0.0199,
+     "value": 14.754586504224863,
+     "regret_per_T": -3.739698609263685e-16,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 5.547541937012492
+    }
+   },
+   "oracle_true": 14.754586504224864
+  },
+  {
+   "seed": 2787,
+   "condition": "misspecified_overconfident_prior",
+   "data": {
+    "arm_priors": [
+     [
+      29.351648404905546,
+      10.648351595094452
+     ],
+     [
+      12.607314906416418,
+      27.39268509358358
+     ]
+    ],
+    "horizon": 23
+   },
+   "true_rates": [
+    0.31518287266041045,
+    0.7337912101226387
+   ],
+   "optimal_bayes": 16.877197832820684,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0083,
+     "status": "ANSWER",
+     "verify_seconds": 0.0091,
+     "verify_failed": [],
+     "value": 16.877197832820688,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 276,
+     "bytes": 4097,
+     "value_true": 7.249206071189442
+    },
+    "greedy": {
+     "seconds": 0.0007,
+     "value": 16.877197832820688,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 276,
+     "within_budget": true,
+     "value_true": 7.249206071189442
+    },
+    "bayes_ucb": {
+     "seconds": 0.0228,
+     "value": 16.877197832820688,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 276,
+     "within_budget": true,
+     "value_true": 7.249206071189442
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0009,
+     "value": 16.877197832820688,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 276,
+     "within_budget": true,
+     "value_true": 7.249206071189442
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0016,
+     "value": 16.877197832820688,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 276,
+     "within_budget": true,
+     "value_true": 7.249206071189442
+    },
+    "exact_dp": {
+     "seconds": 0.0432,
+     "value": 16.877197832820688,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 276,
+     "within_budget": true,
+     "value_true": 7.249206071189442
+    }
+   },
+   "oracle_true": 16.87719783282069
+  },
+  {
+   "seed": 2788,
+   "condition": "misspecified_overconfident_prior",
+   "data": {
+    "arm_priors": [
+     [
+      30.749429082151984,
+      9.250570917848018
+     ],
+     [
+      7.933393620564754,
+      32.06660637943524
+     ]
+    ],
+    "horizon": 22
+   },
+   "true_rates": [
+    0.19833484051411884,
+    0.7687357270537996
+   ],
+   "optimal_bayes": 16.9121859951836,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0102,
+     "status": "ANSWER",
+     "verify_seconds": 0.0101,
+     "verify_failed": [],
+     "value": 16.91218599518359,
+     "regret_per_T": 3.2297397080004555e-16,
+     "states": 253,
+     "bytes": 3748,
+     "value_true": 4.363366491310614
+    },
+    "greedy": {
+     "seconds": 0.0008,
+     "value": 16.91218599518359,
+     "regret_per_T": 3.2297397080004555e-16,
+     "states": 253,
+     "within_budget": true,
+     "value_true": 4.363366491310614
+    },
+    "bayes_ucb": {
+     "seconds": 0.0285,
+     "value": 16.91218599518359,
+     "regret_per_T": 3.2297397080004555e-16,
+     "states": 253,
+     "within_budget": true,
+     "value_true": 4.363366491310614
+    },
+    "knowledge_gradient": {
+     "seconds": 0.001,
+     "value": 16.91218599518359,
+     "regret_per_T": 3.2297397080004555e-16,
+     "states": 253,
+     "within_budget": true,
+     "value_true": 4.363366491310614
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0018,
+     "value": 16.91218599518359,
+     "regret_per_T": 3.2297397080004555e-16,
+     "states": 253,
+     "within_budget": true,
+     "value_true": 4.363366491310614
+    },
+    "exact_dp": {
+     "seconds": 0.0484,
+     "value": 16.91218599518359,
+     "regret_per_T": 3.2297397080004555e-16,
+     "states": 253,
+     "within_budget": true,
+     "value_true": 4.363366491310614
+    }
+   },
+   "oracle_true": 16.91218599518359
+  },
+  {
+   "seed": 2789,
+   "condition": "misspecified_overconfident_prior",
+   "data": {
+    "arm_priors": [
+     [
+      27.60454701168932,
+      12.39545298831068
+     ],
+     [
+      6.599352206572552,
+      33.40064779342745
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": [
+    0.1649838051643138,
+    0.690113675292233
+   ],
+   "optimal_bayes": 13.112159830552425,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0056,
+     "status": "ANSWER",
+     "verify_seconds": 0.0067,
+     "verify_failed": [],
+     "value": 13.112159830552429,
+     "regret_per_T": -1.8698493046318425e-16,
+     "states": 190,
+     "bytes": 2801,
+     "value_true": 3.134692298121962
+    },
+    "greedy": {
+     "seconds": 0.0005,
+     "value": 13.112159830552429,
+     "regret_per_T": -1.8698493046318425e-16,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 3.134692298121962
+    },
+    "bayes_ucb": {
+     "seconds": 0.0194,
+     "value": 13.112159830552429,
+     "regret_per_T": -1.8698493046318425e-16,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 3.134692298121962
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0007,
+     "value": 13.112159830552429,
+     "regret_per_T": -1.8698493046318425e-16,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 3.134692298121962
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0013,
+     "value": 13.112159830552429,
+     "regret_per_T": -1.8698493046318425e-16,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 3.134692298121962
+    },
+    "exact_dp": {
+     "seconds": 0.0758,
+     "value": 13.112159830552429,
+     "regret_per_T": -1.8698493046318425e-16,
+     "states": 190,
+     "within_budget": true,
+     "value_true": 3.134692298121962
+    }
+   },
+   "oracle_true": 13.112159830552427
+  },
+  {
+   "seed": 2790,
+   "condition": "tight_budget",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      2.0
+     ],
+     [
+      1.0,
+      3.0
+     ]
+    ],
+    "horizon": 20
+   },
+   "true_rates": null,
+   "optimal_bayes": 7.531912371241461,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0502,
+     "status": "UNKNOWN",
+     "abstained": true
+    },
+    "greedy": {
+     "seconds": 0.0058,
+     "value": 7.5025362343440625,
+     "regret_per_T": 0.0014688068448699188,
+     "states": 1553,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.2802,
+     "value": 7.504553402136406,
+     "regret_per_T": 0.001367948455252721,
+     "states": 2069,
+     "within_budget": false
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0137,
+     "value": 7.361506557839637,
+     "regret_per_T": 0.00852029067009119,
+     "states": 2972,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.012,
+     "value": 7.524073309305357,
+     "regret_per_T": 0.00039195309680519765,
+     "states": 1751,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.036,
+     "value": 7.53191237124146,
+     "regret_per_T": 4.4408920985006264e-17,
+     "states": 2075,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2791,
+   "condition": "tight_budget",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 23
+   },
+   "true_rates": null,
+   "optimal_bayes": 14.372698352481704,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0501,
+     "status": "UNKNOWN",
+     "abstained": true
+    },
+    "greedy": {
+     "seconds": 0.0161,
+     "value": 14.24658570176055,
+     "regret_per_T": 0.0054831587270067084,
+     "states": 4383,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.6898,
+     "value": 14.313694589601155,
+     "regret_per_T": 0.002565380994806463,
+     "states": 5505,
+     "within_budget": false
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0273,
+     "value": 14.33579478730022,
+     "regret_per_T": 0.001604502833977583,
+     "states": 5342,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0412,
+     "value": 14.33758930156627,
+     "regret_per_T": 0.0015264804745840838,
+     "states": 5039,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0863,
+     "value": 14.372698352481708,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 5522,
+     "within_budget": false
+    }
+   }
+  },
+  {
+   "seed": 2792,
+   "condition": "tight_budget",
+   "data": {
+    "arm_priors": [
+     [
+      3.0,
+      1.0
+     ],
+     [
+      3.0,
+      1.0
+     ]
+    ],
+    "horizon": 23
+   },
+   "true_rates": null,
+   "optimal_bayes": 18.9322586992292,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0505,
+     "status": "UNKNOWN",
+     "abstained": true
+    },
+    "greedy": {
+     "seconds": 0.0192,
+     "value": 18.889291491036417,
+     "regret_per_T": 0.0018681394866428159,
+     "states": 5340,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.5664,
+     "value": 18.880767887797308,
+     "regret_per_T": 0.002238730931821456,
+     "states": 4782,
+     "within_budget": false
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0247,
+     "value": 18.928037387578836,
+     "regret_per_T": 0.00018353528914631838,
+     "states": 5073,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0451,
+     "value": 18.913732902517722,
+     "regret_per_T": 0.0008054694222382329,
+     "states": 5339,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0803,
+     "value": 18.932258699229198,
+     "regret_per_T": 1.544658121217609e-16,
+     "states": 5194,
+     "within_budget": false
+    }
+   }
+  },
+  {
+   "seed": 2793,
+   "condition": "tight_budget",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      2.0,
+      2.0
+     ]
+    ],
+    "horizon": 21
+   },
+   "true_rates": null,
+   "optimal_bayes": 12.76737983125294,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0501,
+     "status": "UNKNOWN",
+     "abstained": true
+    },
+    "greedy": {
+     "seconds": 0.0115,
+     "value": 12.718656988044025,
+     "regret_per_T": 0.0023201353909007493,
+     "states": 2898,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.3925,
+     "value": 12.714297733228296,
+     "regret_per_T": 0.0025277189535544884,
+     "states": 3364,
+     "within_budget": false
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0167,
+     "value": 12.750143058828652,
+     "regret_per_T": 0.0008207986868708838,
+     "states": 3468,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0266,
+     "value": 12.748819583808249,
+     "regret_per_T": 0.0008838213068900625,
+     "states": 3214,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0629,
+     "value": 12.767379831252942,
+     "regret_per_T": -8.458842092382145e-17,
+     "states": 3276,
+     "within_budget": false
+    }
+   }
+  },
+  {
+   "seed": 2794,
+   "condition": "tight_budget",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      3.0
+     ]
+    ],
+    "horizon": 21
+   },
+   "true_rates": null,
+   "optimal_bayes": 10.960864357424938,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0501,
+     "status": "UNKNOWN",
+     "abstained": true
+    },
+    "greedy": {
+     "seconds": 0.007,
+     "value": 10.9385302284306,
+     "regret_per_T": 0.0010635299521113205,
+     "states": 1574,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.2712,
+     "value": 10.93570866024302,
+     "regret_per_T": 0.0011978903419961487,
+     "states": 2097,
+     "within_budget": false
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0097,
+     "value": 10.871222001356168,
+     "regret_per_T": 0.004268683622322403,
+     "states": 3191,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0136,
+     "value": 10.954524147124413,
+     "regret_per_T": 0.0003019147762154871,
+     "states": 1772,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0399,
+     "value": 10.960864357424935,
+     "regret_per_T": 1.691768418476429e-16,
+     "states": 2096,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2795,
+   "condition": "tight_budget",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 19
+   },
+   "true_rates": null,
+   "optimal_bayes": 11.785584882360094,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0501,
+     "status": "UNKNOWN",
+     "abstained": true
+    },
+    "greedy": {
+     "seconds": 0.0057,
+     "value": 11.693473135167997,
+     "regret_per_T": 0.004847986694320926,
+     "states": 2110,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.2855,
+     "value": 11.73979252013446,
+     "regret_per_T": 0.0024101243276649933,
+     "states": 2608,
+     "within_budget": false
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0142,
+     "value": 11.754141285366774,
+     "regret_per_T": 0.001654926157543158,
+     "states": 2552,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0235,
+     "value": 11.765274072101066,
+     "regret_per_T": 0.0010689900136330603,
+     "states": 2423,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.046,
+     "value": 11.785584882360093,
+     "regret_per_T": 9.349246523159212e-17,
+     "states": 2606,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2796,
+   "condition": "tight_budget",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      3.0,
+      2.0
+     ]
+    ],
+    "horizon": 18
+   },
+   "true_rates": null,
+   "optimal_bayes": 11.79669196205564,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0501,
+     "status": "UNKNOWN",
+     "abstained": true
+    },
+    "greedy": {
+     "seconds": 0.0054,
+     "value": 11.652918886551733,
+     "regret_per_T": 0.007987393083550367,
+     "states": 1452,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.2322,
+     "value": 11.702474917672538,
+     "regret_per_T": 0.005234280243505671,
+     "states": 2014,
+     "within_budget": false
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0105,
+     "value": 11.79376537582611,
+     "regret_per_T": 0.0001625881238627416,
+     "states": 1890,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0203,
+     "value": 11.699959895246172,
+     "regret_per_T": 0.0053740037116370865,
+     "states": 1664,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0408,
+     "value": 11.796691962055638,
+     "regret_per_T": 9.868649107779169e-17,
+     "states": 1890,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2797,
+   "condition": "tight_budget",
+   "data": {
+    "arm_priors": [
+     [
+      3.0,
+      2.0
+     ],
+     [
+      3.0,
+      3.0
+     ]
+    ],
+    "horizon": 21
+   },
+   "true_rates": null,
+   "optimal_bayes": 13.25133235727424,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0501,
+     "status": "UNKNOWN",
+     "abstained": true
+    },
+    "greedy": {
+     "seconds": 0.0077,
+     "value": 13.217601427868392,
+     "regret_per_T": 0.0016062347336118353,
+     "states": 2556,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.3283,
+     "value": 13.218655419185296,
+     "regret_per_T": 0.001556044670902085,
+     "states": 2912,
+     "within_budget": false
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0129,
+     "value": 13.240498122604606,
+     "regret_per_T": 0.0005159159366492361,
+     "states": 3020,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0212,
+     "value": 13.243984197821359,
+     "regret_per_T": 0.00034991235489911787,
+     "states": 2850,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0472,
+     "value": 13.251332357274237,
+     "regret_per_T": 1.691768418476429e-16,
+     "states": 2939,
+     "within_budget": true
+    }
+   }
+  },
+  {
+   "seed": 2798,
+   "condition": "tight_budget",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      3.0
+     ]
+    ],
+    "horizon": 24
+   },
+   "true_rates": null,
+   "optimal_bayes": 12.563880791738816,
+   "arms": {
+    "candidate": {
+     "seconds": 0.05,
+     "status": "UNKNOWN",
+     "abstained": true
+    },
+    "greedy": {
+     "seconds": 0.0076,
+     "value": 12.533088312171774,
+     "regret_per_T": 0.0012830199819600836,
+     "states": 2634,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.4199,
+     "value": 12.530462401525783,
+     "regret_per_T": 0.0013924329255430301,
+     "states": 3660,
+     "within_budget": false
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0298,
+     "value": 12.468127754289078,
+     "regret_per_T": 0.0039897098937390725,
+     "states": 5343,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0239,
+     "value": 12.553486489781053,
+     "regret_per_T": 0.00043309591490681143,
+     "states": 3020,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.0705,
+     "value": 12.563880791738818,
+     "regret_per_T": -7.401486830834377e-17,
+     "states": 3606,
+     "within_budget": false
+    }
+   }
+  },
+  {
+   "seed": 2799,
+   "condition": "tight_budget",
+   "data": {
+    "arm_priors": [
+     [
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "horizon": 23
+   },
+   "true_rates": null,
+   "optimal_bayes": 14.372698352481704,
+   "arms": {
+    "candidate": {
+     "seconds": 0.0501,
+     "status": "UNKNOWN",
+     "abstained": true
+    },
+    "greedy": {
+     "seconds": 0.0135,
+     "value": 14.24658570176055,
+     "regret_per_T": 0.0054831587270067084,
+     "states": 4383,
+     "within_budget": true
+    },
+    "bayes_ucb": {
+     "seconds": 0.6483,
+     "value": 14.313694589601155,
+     "regret_per_T": 0.002565380994806463,
+     "states": 5505,
+     "within_budget": false
+    },
+    "knowledge_gradient": {
+     "seconds": 0.0293,
+     "value": 14.33579478730022,
+     "regret_per_T": 0.001604502833977583,
+     "states": 5342,
+     "within_budget": true
+    },
+    "bayes_lookahead2": {
+     "seconds": 0.0345,
+     "value": 14.33758930156627,
+     "regret_per_T": 0.0015264804745840838,
+     "states": 5039,
+     "within_budget": true
+    },
+    "exact_dp": {
+     "seconds": 0.133,
+     "value": 14.372698352481708,
+     "regret_per_T": -1.544658121217609e-16,
+     "states": 5522,
+     "within_budget": false
+    }
+   }
+  }
+ ]
+}

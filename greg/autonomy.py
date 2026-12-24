@@ -4,7 +4,7 @@ Neither part grants anything.
 
 1. ``regress``: a standing approval falls as soon as failure evidence names a run it allowed. A founder APPROVAL of
    an exact unpaid scope stands until it is withdrawn: greg/missions.py keeps it in ``approved_scopes`` and voids it
-   only on a paid run or a restore. When the evidence says a run under it failed, it is withdrawn the way
+   on a paid run, a restore, or its own limit (greg/approval_limits.py: age, runs, a run that did not succeed). When the evidence says a run under it failed, it is withdrawn the way
    greg/recovery.py withdraws an approval after a restore: one ``decision.withdrawn`` with ``voids_approval``, which
    the mission fold already reads. The next selection of that scope asks the founder again. Failure evidence is:
 

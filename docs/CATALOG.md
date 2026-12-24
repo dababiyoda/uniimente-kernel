@@ -13,7 +13,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Area | Files | What it holds |
 |---|---:|---|
-| [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
+| [`(top)`](#doctrine-orders-and-top-level-references) | 33 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
 | [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 268 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
@@ -21,7 +21,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 541 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 15 | OPUS MAXIMUS deliverables A–L |
-| [`open-source`](#open-source-mechanism-harvest-records) | 27 | Open-source mechanism harvest records |
+| [`open-source`](#open-source-mechanism-harvest-records) | 28 | Open-source mechanism harvest records |
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
@@ -60,7 +60,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`SR001_ADOPTION_DECISION.md`](SR001_ADOPTION_DECISION.md) |  | SR-001 adoption decision — 2026-09-09 |
 
-### Other (21)
+### Other (23)
 
 | File | Date | Title |
 |---|---|---|
@@ -75,6 +75,8 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`OPEN_SOURCE_STACK.md`](OPEN_SOURCE_STACK.md) |  | Egregore: open-source-first AI and software |
 | [`OPEN_SOURCE_RESEARCH_LINE.md`](OPEN_SOURCE_RESEARCH_LINE.md) |  | Open-source research and business draft assembly |
 | [`GREG_LOCAL_START.md`](GREG_LOCAL_START.md) |  | GREG local development loop |
+| [`GOAL_GRAVITY.md`](GOAL_GRAVITY.md) |  | Goal Gravity: authorized goals as persistent attractors |
+| [`GOAL_GRAVITY.md`](GOAL_GRAVITY.md) |  | Goal Gravity: authorized goals as persistent attractors |
 | [`GOAL_GRAVITY.md`](GOAL_GRAVITY.md) |  | Goal Gravity: authorized goals as persistent attractors |
 | [`FOUNDRY_OMNIMORPH_V1.md`](FOUNDRY_OMNIMORPH_V1.md) |  | Advantage Foundry and OMNIMORPH v1 |
 | [`FOUNDER_INTENT_LEDGER.md`](FOUNDER_INTENT_LEDGER.md) |  | Founder Intent Ledger |
@@ -921,11 +923,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Open-source mechanism harvest records
 
-### Deliberation (five lenses, two passes) (8)
+### Deliberation (five lenses, two passes) (9)
 
 | File | Date | Title |
 |---|---|---|
 | [`open-source/deliberation-venture-trust-floors-2026-12-23.json`](open-source/deliberation-venture-trust-floors-2026-12-23.json) | 2026-12-23 | A venture's surplus is withheld while a trust floor is broken (S44.A2) |
+| [`open-source/deliberation-repeat-approval-limits-2026-12-23.json`](open-source/deliberation-repeat-approval-limits-2026-12-23.json) | 2026-12-23 | One approval covers repeats only for read-only or reversible local work, and ends after 7 days, 20 runs or the first fai |
 | [`open-source/deliberation-black-start-obligations-2026-12-23.json`](open-source/deliberation-black-start-obligations-2026-12-23.json) | 2026-12-23 | A black start lists what the lost body still owed (S47.A4) |
 | [`open-source/deliberation-gravity-genesis-route-2026-11-21.json`](open-source/deliberation-gravity-genesis-route-2026-11-21.json) | 2026-11-21 | Route egregore Goal Gravity capability deficits into GREG Capability Genesis (C.G11) |
 | [`open-source/deliberation-appraisal-formed-attach-2026-11-13.json`](open-source/deliberation-appraisal-formed-attach-2026-11-13.json) | 2026-11-13 | The independent appraiser audits the genesis chain and attach authority of formed capabilities (C.G9) |

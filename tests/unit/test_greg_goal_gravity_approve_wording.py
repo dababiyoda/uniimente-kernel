@@ -57,3 +57,21 @@ def test_free_approve_doc_does_not_offer_a_reject_the_engine_refuses(tmp_path, f
         assert _end_routes(_approve_paragraph())
         assert not [x for x in _end_routes(_approve_paragraph()) if re.search(OFFERS_REJECT, x, re.I)], \
             "GOAL_GRAVITY.md offers a reject the engine refuses"
+
+
+def test_an_excluded_action_is_said_to_run_once_and_a_reversible_one_says_its_limits(tmp_path, fast, monkeypatch):
+    """INTENT-20261223-REPEAT-APPROVAL-LIMITS: the goal's ask, and the evidence read later, say which rule applies."""
+    from greg import approval_limits
+    assert all(x in gg.APPROVE_MEANS for x in ("7 days", "20 runs", "first failed run"))
+    # the same move, were its capability not on the reviewed list of reversible local writes
+    monkeypatch.setattr(approval_limits, "REVERSIBLE_LOCAL", frozenset())
+    world = World(tmp_path)
+    gid, _ = world.start()
+    world.tick(6)
+    [ask] = [r for r in world.w2_requests() if (r.get("evidence") or {}).get("goal_id") == gid]
+    assert ask["evidence"]["approve_means"] == gg.APPROVE_MEANS_ONCE
+    assert not [x for x in _end_routes(gg.APPROVE_MEANS_ONCE) if re.search(OFFERS_REJECT, x, re.I)]
+    with world.body() as b:
+        assert [a["approve_means"] for a in gg.evidence(b.journal, gid)["asks"]] == [gg.APPROVE_MEANS_ONCE]
+    old = {k: v for k, v in ask["authority_requested"].items() if k != "approval_lasts"}    # an ask from before
+    assert gg._approve_means_of({**ask, "authority_requested": old}) == gg.APPROVE_MEANS_ONCE

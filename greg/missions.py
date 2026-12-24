@@ -2078,6 +2078,18 @@ class MissionEngine:
         # greg.background.OffTurnBuilds when the Body's main loop runs a Genesis builder call off its turn; None
         # calls every builder inline
         self.builds = None
+        self.stop_watch = None        # greg.stopping.StopWatch while the Body's main loop runs
+
+    def _stoppable(self, m, manifest, *, action_id: str | None = None, cost_usd: float = 0.0):
+        """What ``office.act`` puts around an adapter so that a STOP can name, and end, the process it runs, and the
+        outcome of an adapter cut off that way is unknown (greg.stopping.StopWatch.guard)."""
+        watch = self.stop_watch
+        if watch is None:
+            return None
+        label = {"boundary": manifest.capability_id, "mission_id": m.mission_id,
+                 **({"action_id": action_id} if action_id else {})}
+        repeatable = manifest.consequence_class == "read_only" and not cost_usd
+        return lambda adapter: watch.guard(adapter, repeatable=repeatable, **label)
 
     # -- founder inputs (already signature-verified by the body) ---------------
     def register(self, spec: dict, command_digest: str) -> str:
@@ -3281,8 +3293,8 @@ class MissionEngine:
                 continue
             outcome = self.office.act(
                 mission_id=m.mission_id, cone=m.cone, command_digest=m.command_digest, manifest=manifest,
-                adapter=adapter, ctx=self._context(m, manifest), params=bound_params,
-                target=sensor["target"], cost_usd=0.0, expected_outcome="observation captured",
+                adapter=adapter, around=self._stoppable(m, manifest), ctx=self._context(m, manifest),
+                params=bound_params, target=sensor["target"], cost_usd=0.0, expected_outcome="observation captured",
                 evidence_refs=[], attempt=f"{attempt}@{iso(now)}", spent_usd=m.committed_usd,
                 approved_scopes=m.approved_scopes)
             if outcome.status != "DONE":
@@ -3559,7 +3571,8 @@ class MissionEngine:
         self._admit()
         outcome = self.office.act(
             mission_id=m.mission_id, cone=m.cone, command_digest=m.command_digest, manifest=manifest,
-            adapter=adapter, ctx=self._context(m, manifest), params=watch["sensor"].get("params", {}),
+            adapter=adapter, around=self._stoppable(m, manifest), ctx=self._context(m, manifest),
+            params=watch["sensor"].get("params", {}),
             target=watch["sensor"]["target"], cost_usd=0.0, expected_outcome="observation captured",
             evidence_refs=[], attempt=f"declined:{attempt}@{iso(now)}", spent_usd=m.committed_usd,
             approved_scopes=m.approved_scopes)
@@ -4276,7 +4289,8 @@ class MissionEngine:
             return "WAITING"
         outcome = self.office.act(
             mission_id=mid, cone=m.cone, command_digest=m.command_digest, manifest=manifest, adapter=adapter,
-            ctx=self._context(m, manifest), params=params, target=target, cost_usd=0.0,
+            around=self._stoppable(m, manifest, action_id=aid), ctx=self._context(m, manifest), params=params,
+            target=target, cost_usd=0.0,
             expected_outcome=f"compensation of {aid}", evidence_refs=[original] if original else [],
             # Unpaid by construction (cost 0; self-spending capabilities refused), so an overrun of the cone
             # by earlier spend is no reason to refuse undoing an effect: the budget clause sees what it adds.
@@ -4708,10 +4722,12 @@ class MissionEngine:
             # can read the inbox, which writes the ledger).
             ctx = dataclasses.replace(ctx, stop_check=background.stop_for(m.mission_id))
 
+        guard = self._stoppable(m, manifest, action_id=aid, cost_usd=float(s.get("cost_usd", 0.0))) or (lambda a: a)
+
         def act(wrap):
             return self.office.act(
                 mission_id=m.mission_id, cone=m.cone, command_digest=m.command_digest, manifest=manifest,
-                adapter=adapter, around=wrap, ctx=ctx, params=bound_params, target=s["target"],
+                adapter=adapter, around=lambda a: wrap(guard(a)), ctx=ctx, params=bound_params, target=s["target"],
                 cost_usd=float(s.get("cost_usd", 0.0)),
                 expected_outcome=s.get("expected_outcome", "strategy executed"),
                 evidence_refs=evidence + [r for r in sources if r not in evidence], attempt=attempt,

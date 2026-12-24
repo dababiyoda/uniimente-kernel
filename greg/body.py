@@ -111,7 +111,7 @@ APPRAISAL_ATTEMPTS = 3
 # ledger, so a restart keeps the wait). The bound and the final UNAVAILABLE are unchanged (acceptance H.G7).
 APPRAISAL_RETRY_SECONDS = 300
 APPRAISAL_HELD_SECONDS = 10
-STOP_JOIN_SECONDS = 60       # a stopped body waits this long for its interrupted workers to record their outcomes
+STOP_JOIN_SECONDS = 30       # a stopped body waits this long for its interrupted workers to record their outcomes
 APPRAISAL_TIMEOUT_SECONDS = 120
 
 
@@ -540,6 +540,8 @@ class Body:
         self._builder_factory = builder if callable(builder) and not hasattr(builder, "build") else None
         self.builder = builder
         self.stop_requested = False
+        self.stop_watch = None        # greg.stopping.StopWatch while the main loop runs
+        self.owns_process = False     # `greg run` sets it: a STOP whose turn never returns may then end the process
         # The turn lock: held for a whole turn, and by a background dispatch everywhere but inside its adapter
         # (greg.background). The ledger, the Gate and the MissionBook are entered by one thread at a time.
         self._turn = threading.Lock()
@@ -814,11 +816,37 @@ class Body:
             self.engine.book.rebuild()
         return {"status": "APPLIED", "digest": digest, "result": result}
 
-    def _after_restore(self, env: dict, kind: str, principal: str) -> None:
+    def _authenticate_stop(self, path: Path) -> bool:
+        """Is this inbox file a BODY_STOP this body would accept now? Read off the turn (greg.stopping) while the turn
+        cannot read its inbox: the same verifier and restore rule as ``apply``, over a read-only view of the retained
+        history. It records nothing and applies nothing; the turn does both before the body says it stopped."""
+        try:
+            from greg.stopping import read_inbox_text
+            raw = read_inbox_text(path)
+            if raw is None:
+                return False
+            envelope = json.loads(raw)
+        except (OSError, ValueError, RecursionError):
+            return False
+        if not isinstance(envelope, dict) or envelope.get("kind") != "BODY_STOP":
+            return False
+        now = self.clock()
+        with observe(self.layout.home) as journal:
+            spent = consumed_nonces(journal)
+            verifier = FounderVerifier(body_id=self.config["body_id"], enrolled=founder_keys(journal),
+                                       seen_nonce=lambda nonce: nonce in spent, devices=device_delegations(journal))
+            try:
+                env = verifier.verify(envelope, now=now)
+                self._after_restore(env, "BODY_STOP", verifier.principal(env, now=now), journal=journal)
+            except (FounderAuthError, ValueError, KeyError, TypeError):
+                return False
+        return True
+
+    def _after_restore(self, env: dict, kind: str, principal: str, *, journal: Journal | None = None) -> None:
         """A body restored from a backup (greg/recovery.py) knows nothing after its recovery point: it refuses any
         command issued before the restore, which the original may already have applied, and only the founder key
         releases the restore hold."""
-        restores = self.journal.replay("body.restored")
+        restores = (journal or self.journal).replay("body.restored")
         if not restores:
             return
         restore = restores[-1].payload
@@ -931,6 +959,8 @@ class Body:
             # A founder stop is terminal until a human on this machine clears it: it must survive
             # login, reboot and supervisor restarts (launchd RunAtLoad would otherwise resume all
             # missions). A plain SIGTERM (e.g. an OS shutdown) is not a founder stop and is not persisted.
+            if self.stop_watch is not None:       # lists what runs now, before anything is told to stop
+                self.stop_watch.notice(getattr(self, "_command_arrived", None), "signed founder BODY_STOP")
             self.stop_requested = True
             record = {"command_digest": digest, "at": iso(self.clock()),
                       "clear_with": "greg run --clear-stop  (or: greg start --local)"}
@@ -1033,7 +1063,7 @@ class Body:
             # keep ingesting commands: a cancel of its mission or a detach of its capability interrupts it
             # (MissionEngine.interrupt_withdrawn); nothing else changes an act the Gate already admitted.
             self.ingest_inbox(only_kind="BODY_STOP")
-        return self.stop_requested or self.layout.stop_file.exists()
+        return self._stop_flag()
 
     def paused(self) -> bool:
         if self.layout.pause_file.exists():
@@ -1123,6 +1153,7 @@ class Body:
             envelope = json.loads(path.read_text())
             if only_kind is not None and (not isinstance(envelope, dict) or envelope.get("kind") != only_kind):
                 return None
+            self._command_arrived = path.stat().st_ctime    # a STOP is measured from here, not from its acceptance
             outcome = self.apply(envelope, channel="inbox")
         except (FounderAuthError, MissionError, ValueError, KeyError, TypeError,
                 tribunal.CritiqueError) as exc:
@@ -1311,8 +1342,12 @@ class Body:
 
     def _stop_flag(self) -> bool:
         """STOP as read from inside a running adapter: no inbox read, so no ledger write off the turn. A founder's
-        signed BODY_STOP reaches it once a turn has ingested it (a new inbox file wakes the main loop)."""
-        return self.stop_requested or self.layout.stop_file.exists()
+        signed BODY_STOP reaches it once a turn has ingested it (a new inbox file wakes the main loop) or, when the
+        turn is held inside an adapter, once the stop watch has authenticated it (greg.stopping)."""
+        stopping = self.stop_requested or self.layout.stop_file.exists()
+        if stopping and self.stop_watch is not None:
+            self.stop_watch.notice()        # what runs now is listed before the caller ends any of it
+        return stopping
 
     def _tick(self) -> dict:
         if self.engine.background is not None:
@@ -1463,6 +1498,8 @@ class Body:
         if appraiser_answered(verdict):
             self.journal.record("mission.appraised", verdict, key=key)
             return
+        if self.stop_watch is not None and self._stop_flag():
+            return                                  # a STOP ended the run: no verdict, and no attempt is spent
         if self.monotonic() - started >= APPRAISAL_HELD_SECONDS:
             self._appraiser_gave_no_verdict = True
         attempt, why = len(prior) + 1, verdict["findings"][0]
@@ -1637,6 +1674,9 @@ class Body:
             self.engine.background = Background(self._turn, clock=self.clock, stop_check=self._stop_flag)
             # A Genesis builder call (a coding agent, up to its timeout) leaves the turn the same way.
             self.engine.builds = OffTurnBuilds(clock=self.clock)
+            # STOP is heard while the turn is held, ends what does not end itself, and is measured (K.G3).
+            from greg.stopping import StopWatch
+            self.stop_watch = self.engine.stop_watch = StopWatch(self).start()
             ticks = active = 0
             last_seen = None
             while True:
@@ -1685,20 +1725,25 @@ class Body:
                     if self.layout.stop_file.exists() or self._dropped() - waiting:
                         break
                     time.sleep(min(0.2, max(0.0, deadline - time.monotonic())))
+            self.stop_watch.loop_ended()
             # Every running dispatch records its outcome before the body says it stopped. A STOP has reached each
             # adapter through _stop_flag (the worker is terminated and recorded UNCERTAIN, as inline); a body that
             # ends for another reason lets its workers finish, as an inline turn did.
             unfinished = (self.engine.background.shutdown(STOP_JOIN_SECONDS) if self._stop_flag()
                           else self.engine.background.join())
             # A Genesis builder call still running is not waited for: its reservation stands (H.G7) and the
-            # restart charges it until it is reconciled; the stop record names it.
+            # restart charges it until it is reconciled; the stop record names it. A STOP ends its process below.
             builds_left = self.engine.builds.unfinished() if getattr(self.engine, "builds", None) else []
+            enforced = self.stop_watch.finish() if self._stop_flag() else None
             with self._turn:
+                if self.stop_watch.authenticated:       # heard while the turn was held: accepted and recorded now
+                    self.ingest_inbox(only_kind="BODY_STOP")
                 self.engine.background.raise_failed()
                 self.journal.record("body.stopped", {"boot_id": self.boot_id, "reason": reason,
                                                      "at": iso(self.clock()), "ledger_head": self.ledger.head,
                                                      **({"dispatches_unfinished": unfinished} if unfinished else {}),
-                                                     **({"builds_unfinished": builds_left} if builds_left else {})},
+                                                     **({"builds_unfinished": builds_left} if builds_left else {}),
+                                                     **({"stop": enforced} if enforced else {})},
                                     key=[self.boot_id, "stopped"])
                 self._heartbeat("STOPPED", [])
                 # Sealed in the same critical section. A dispatch named unfinished above may be waiting for the
@@ -1708,7 +1753,11 @@ class Body:
                 self.ledger = None
             return 0
         finally:
-            self.close()
+            try:
+                if self.stop_watch is not None:
+                    self.stop_watch.close()
+            finally:
+                self.close()
 
 
 @contextmanager
@@ -1892,8 +1941,11 @@ def status(home: str | Path) -> dict:
                      if mid in book.missions else None}
                     for mid, spec in registered.items()]
         from greg import goal_gravity
+        from greg.stopping import last_stop
         return {
             "body_id": config["body_id"], "version": config["version"],
+            # the last STOP: seconds from its arrival to the confirmed end of each boundary, and what is not confirmed
+            "last_stop": last_stop(journal, layout.stop_file),
             "background": heartbeat, "boots": len(boots),
             "security": {"founder_keys_enrolled": founder, "chain_verified": ok, "chain": chain,
                          "devices": [{k: d[k] for k in ("device_key_id", "label", "kinds", "expires_at")}

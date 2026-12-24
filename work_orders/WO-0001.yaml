@@ -1,0 +1,35 @@
+id: WO-0001
+title: Tier 0-3 Fast CI, Job 6 duplicate fix and auto-cancel concurrency
+milestone: Wave-1-Factory-OS
+lane: factory
+station: S2
+repo: dababiyoda/uniimente-kernel
+base_ref: claude/greg-full-machine-completion-whgiee
+branch: factory/wave1-alignment-and-ci
+owned_paths:
+- .github/workflows/canonical-ci.yml
+- .github/workflows/build-frontier.yml
+- .github/workflows/directive-completion.yml
+- .github/workflows/disposable-host.yml
+- .github/workflows/railscout-consumer.yml
+- .github/workflows/repository-review.yml
+- .github/workflows/tier1-fast-pr.yml
+- .github/workflows/tier2-merge-gate.yml
+- .github/workflows/user-supervisor.yml
+- .github/workflows/factory-retro.yml
+- work_orders/WO-0001.yaml
+alchemy_checked:
+- ALC-kernel-seed-ci-548
+authority_tier: Standard
+author_session: antigravity-wave1-20261224
+red_team_session: ''
+verifier_session: ''
+product_delta: Unjams the 2-day CI backlog by removing duplicate Job 6 mutant run,
+  enabling PR-only concurrency auto-cancel (preserving main/integration/nightly runs),
+  restoring synchronize/reopened PR triggers on gated Canonical CI, and splitting
+  Tier 1 (<5m) / Tier 2 (<15m) / Tier 3 nightly without removing any test.
+acceptance_commands:
+- python -m pytest -q tests/unit/test_ci_require_gates.py
+- python -m pytest -q tests/unit/test_factory_os.py
+updated_utc: '2026-12-24T15:56:00Z'
+expires_utc: '2026-12-25T15:56:00Z'

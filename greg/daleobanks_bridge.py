@@ -23,6 +23,9 @@ Capabilities:
                           ``cognition`` (claim name -> problem id), every sentence of the draft must be a claim
                           that GREG's evidence family answered as written: bound to a supporting span and showing
                           none of the six detected kinds of change (directive section 16, the media case).
+                          ``verdict`` counts every finding and is the one to require before publishing.
+                          ``internal_verdict`` leaves out ``style_findings`` (EthicsGuard and Critic word rules for
+                          public posts) and is only for a text that stays with the founder.
   ``daleobanks.publish``  external_contact: one publish request through DALEOBANKS's gate
   ``daleobanks.outcome``  read_only sensor: projection of this mission's canonical publish receipts
 """
@@ -185,7 +188,7 @@ def verify(params: dict, ctx: InvocationContext) -> dict:
     text = draft.read_text(encoding="utf-8")
     source = _inside(Path(params["source"]), ctx.read_roots + (ctx.workspace,)).read_text(encoding="utf-8")
     checks = _run(params, ctx, "verify")
-    findings = []
+    findings, style = [], []       # style: DALEOBANKS's word rules for public posts
     limit = int(params.get("max_chars", 280))
     if len(text.strip()) > limit:
         findings.append(f"draft is {len(text.strip())} characters; limit {limit}")
@@ -193,9 +196,9 @@ def verify(params: dict, ctx: InvocationContext) -> dict:
     if unsupported:
         findings.append(f"figures not found in the source: {unsupported}")
     if not checks["ethics"]["approved"]:
-        findings.append("DALEOBANKS EthicsGuard: " + "; ".join(checks["ethics"]["reasons"])[:300])
+        style.append("DALEOBANKS EthicsGuard: " + "; ".join(checks["ethics"]["reasons"])[:300])
     if checks["critic"]["blocking_issues"]:
-        findings.append("DALEOBANKS Critic blocking: " + "; ".join(checks["critic"]["blocking_issues"])[:300])
+        style.append("DALEOBANKS Critic blocking: " + "; ".join(checks["critic"]["blocking_issues"])[:300])
     if float(checks["firewall"].get("risk", 0)) >= 0.5:
         findings.append(f"DALEOBANKS PromptFirewall risk {checks['firewall']['risk']}: {checks['firewall'].get('patterns')}")
     truth = {"checked": False, "limits": "figures against the source only: no sentence was checked as written"}
@@ -203,7 +206,9 @@ def verify(params: dict, ctx: InvocationContext) -> dict:
         from greg.ventures import cognition_receipts
         truth, problems = truth_preservation(text, cognition_receipts(ctx, params["cognition"]))
         findings += problems
-    return {"present": True, "verdict": "VERIFIED" if not findings else "REJECTED", "findings": findings,
+    return {"present": True, "verdict": "VERIFIED" if not findings + style else "REJECTED",
+            "findings": findings + style, "style_findings": style,
+            "internal_verdict": "VERIFIED" if not findings else "REJECTED",
             "draft_sha256": "sha256:" + hashlib.sha256(text.encode()).hexdigest(), "chars": len(text.strip()),
             "daleobanks": checks, "truth_preservation": truth, "authority_created": False}
 

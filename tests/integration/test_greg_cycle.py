@@ -89,6 +89,90 @@ def test_the_command_finishes_both_signals_and_reports_no_outside_effect(ran):
         assert len(grading.desk_snapshot(journal)["pending"]) == 4
 
 
+def ordinary_words(folder):
+    """The orchard signal with words DALEOBANKS's rules for public posts refuse: fraud, pilot, solution, something."""
+    shutil.copytree(SIGNALS / "synthetic-orchard", folder)
+    source, manifest = folder / "manager.txt", folder / "manifest.json"
+    source.write_text("The manager said something is always late, but no payment was refused because of one.\n")
+    signal = json.loads(manifest.read_text())
+    signal["question"] = "Would a pilot solution find invoice fraud in orchard co-operatives?"
+    signal["sources"][1]["sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+    signal["claims"][1]["excerpt"] = "something is always late, but no payment was refused because of one"
+    manifest.write_text(json.dumps(signal))
+
+
+def test_railscouts_own_example_and_ordinary_words_reach_the_desk_with_the_style_findings_shown(organs, tmp_path, capsys):
+    signals, home = tmp_path / "signals", tmp_path / "body"
+    shutil.copytree(organs[0]["railscout"] / "examples" / "project-source-packet", signals / "shipped")
+    ordinary_words(signals / "words")
+    assert command(home, organs, signals) == 0
+    out = capsys.readouterr().out
+    assert "Signals finished: 2, failed: 0. Briefs waiting for your grade: 4. External effects: 0" in out
+    assert "shown only: DALEOBANKS Critic blocking: missing_too_many_elements" in out
+    assert "shown only: DALEOBANKS EthicsGuard:" in out and "fraud" in out and "no_specifics" in out
+    assert "BLOCKED" not in out
+
+
+def test_an_unsupported_figure_still_blocks_a_brief_and_the_reason_is_printed(organs, tmp_path, monkeypatch, capsys):
+    signals, home, render = tmp_path / "signals", tmp_path / "body", brief_forms.render
+    shutil.copytree(SIGNALS / "synthetic-orchard", signals / "one")
+    monkeypatch.setattr(brief_forms, "render", lambda *a, **k: render(*a, **k) + " It is worth 987654 a year.")
+    for _ in range(2):                                          # and again on a second run
+        assert command(home, organs, signals) == 1
+        out = capsys.readouterr().out
+        assert "BLOCKED by: figures not found in the source: ['987654']" in out and "To retry" in out
+    with observe(home) as journal:
+        assert not journal.replay(grading.ITEM_EVENT)
+
+
+def test_stop_already_in_force_starts_no_interpreter(copied, organs, monkeypatch, capsys):
+    Layout(copied).stop_file.touch()
+    monkeypatch.setattr(cycle.subprocess, "run", lambda *a, **k: pytest.fail("a process was started"))
+    monkeypatch.setattr(cycle, "_git_head", lambda root: "commit")
+    assert command(copied, organs, SIGNALS) == 3
+    assert capsys.readouterr().out.startswith("Stopped: STOP is in force")
+
+
+def test_a_form_that_changed_nothing_is_said(copied, organs, capsys):
+    assert command(copied, organs, SIGNALS, "--form", "objection_first") == 0
+    assert "--form objection_first changed nothing" in capsys.readouterr().out
+    with observe(copied) as journal:
+        assert cycle.current_form(journal) == brief_forms.DEFAULT_FORM
+
+
+def test_a_path_through_a_link_is_the_same_folder(copied, organs, tmp_path):
+    (tmp_path / "linked").symlink_to(SIGNALS)
+    assert cycle.run(copied, *organs, tmp_path / "linked", say=lambda line: None) == 0
+
+
+def test_a_brief_altered_after_the_check_does_not_reach_the_desk(organs, tmp_path):
+    home, altered = tmp_path / "body", []
+
+    def say(line):
+        if "briefs checked" in line:
+            for path in Layout(home).workspace.rglob("brief-a.txt"):
+                path.write_text(path.read_text() + " One more claim.")
+                altered.append(path)
+    with pytest.raises(cycle.CycleRefused, match="not the brief that was signed"):
+        cycle.run(home, *organs, SIGNALS, say=say)
+    assert altered
+    with observe(home) as journal:
+        assert not [e for e in journal.replay(grading.ITEM_EVENT) if "One more claim" in e.payload["summary"]]
+
+
+def test_a_guess_recorded_after_the_grade_does_not_count_for_the_critic(tmp_path):
+    home = tmp_path / "body"
+    cycle._create(home, [SIGNALS])
+    _history(home, 0)
+    with Body(home) as body:
+        body.boot()
+        body.tick()
+        assert body.journal.replay(grading.GRADED_EVENT)
+        body.journal.record(grading.CRITIC_EVENT, {"item_id": "history-0-current", "critic_actor": cycle.CRITIC,
+                                                   "critic_verdict": "reject", "critic_score": 0.9}, key="late")
+        assert cycle.critic_pairs(body.journal, synthetic=True) == []
+
+
 def test_briefs_differ_by_signal_and_each_hash_is_the_retained_file(ran):
     home, _ = ran
     with observe(home) as journal:

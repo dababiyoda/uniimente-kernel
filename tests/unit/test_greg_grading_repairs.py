@@ -1,0 +1,189 @@
+"""Regressions for the Founder Grading Desk and stage ladder: every test here fails on the code it was written against.
+
+A stage is a label (greg/autonomy.py): the harm these tests rule out is a founder reject that has no effect, a label
+the evidence refutes, and a founder who cannot take the label away."""
+from __future__ import annotations
+
+from datetime import datetime
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+from autonomy import levels as a_levels
+from greg import autonomy, grading
+from greg.body import Body
+from greg.founder import sign_command
+from tests.greg_fixtures import Clock, drop, make_body, mission, note_check, signed, workspace, write_strategy
+
+BASE = {"capability": "fs.write", "action_class": "internal_write", "target_pattern": "workspace:*",
+        "budget_band": "$0"}
+KEY = autonomy.tuple_key(BASE)
+A8 = {"target_stage": "MANAGE_BY_EXCEPTION", "target_a_level": 8}
+EDITS = 'approve_with_edits: {"reason": "rework", "edits": "shorter"}'
+
+
+def graduation(**overrides) -> dict:
+    return {"subject": "organ:daleobanks", "authorized_by": "Founder Human Reviewer", "tuple": dict(BASE),
+            "target_stage": "BOUNDED_AUTONOMY", "target_a_level": 6, "held_out_quality_score": 0.95,
+            "quality_floor": 0.85, "zero_gate_violations": True,
+            "criteria": {c: True for c in a_levels.PROMOTION_CRITERIA},
+            "independent_verifier": "External Audit Team", "missing_outcome_records": 0,
+            "founder_intervention_trend": "declining", "duration": "30 days", **overrides}
+
+
+class World:
+    """One body, its founder key and its clock; every founder act is a signed command."""
+
+    def __init__(self, tmp_path):
+        self.home, self.key, self.body_id, _ = make_body(tmp_path)
+        self.clock = Clock()
+
+    def sign(self, kind, body):
+        self.clock.advance(1)
+        return sign_command(self.key, kind, body, body_id=self.body_id, now=self.clock())
+
+    def graduate(self, body, **overrides):
+        return body.apply(self.sign("AUTONOMY_GRADUATE", graduation(**overrides)))
+
+    def item(self, body, n, **overrides) -> str:
+        """Queue one item; returns its event id."""
+        self.clock.advance(1)
+        fields = {"organ": "DALEOBANKS", "tuple_": BASE, "summary": f"item {n}", "artifact_sha256": f"sha256:{n}",
+                  "producer_actor": "organ:daleobanks", "held_out": True, "now": self.clock(), **overrides}
+        item = grading.submit_item(body.journal, **fields)
+        return next(e.event_id for e in body.journal.replay("grading.item") if e.payload["item_id"] == item["item_id"])
+
+    def critique(self, event_id, verdict, text="because"):
+        return self.sign("CRITIQUE", {"target_event_id": event_id, "verdict": verdict,
+                                      "evidence_type": "founder_judgment", "text": text})
+
+    def grade(self, body, event_id, verdict, text="because"):
+        return body.apply(self.critique(event_id, verdict, text))
+
+    def standing_approval(self, body, mid="m:std"):
+        """A mission whose fs.write approval stands; returns a function telling whether it still does."""
+        ws = workspace(self.home, mid)
+        body.apply(signed(self.key, self.body_id, "MISSION", mission(
+            mid, checks=[note_check("c", ws / "c.txt", "ok")], strategies=[write_strategy("w1", "c.txt", "ok", ["c"])],
+            capabilities=["fs.read"], closure={"kind": "infinite", "cadence_seconds": 60}), now=self.clock()))
+        for _ in range(3):
+            body.tick()
+            self.clock.advance(1)
+        self.approve(body)
+
+    def approve(self, body):
+        [ask] = [r for r in body.engine.book.open_requests() if r["kind"] == "APPROVAL"]
+        body.apply(self.sign("DECISION", {"request_id": ask["request_id"], "answer": "approve", "reason": "ok"}))
+
+
+def stands(body, mid="m:std") -> bool:
+    body.engine.book.rebuild()
+    return bool(body.engine.book.missions[mid].approved_scopes)
+
+
+def stage(body, key=KEY):
+    entry = autonomy.effective_graduations(body.journal).get(key)
+    return entry and entry["stage"]
+
+
+# -- a founder reject survives a crash at every durable step ---------------------------------------------------
+
+STEPS = ("critique.recorded", "grading.graded", "grading.drift_detected", "autonomy.regressed", "decision.withdrawn")
+_CRASH = """
+import os, sys
+from datetime import datetime
+from pathlib import Path
+from greg.body import Body
+from greg.journal import Journal
+from tests.greg_fixtures import Clock
+real = Journal.record
+def record(self, kind, *args, **kw):
+    event = real(self, kind, *args, **kw)
+    if kind == sys.argv[3]:
+        os._exit(9)
+    return event
+Journal.record = record
+with Body(Path(sys.argv[1]), clock=Clock(datetime.fromisoformat(sys.argv[2]))) as body:
+    body.ingest_inbox()
+"""
+
+
+def _killed_mid_reject(tmp_path, step) -> World:
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.standing_approval(body)
+        world.graduate(body)
+        event_id = world.item(body, 1)
+        assert stage(body) == "BOUNDED_AUTONOMY" and stands(body)
+    drop(world.home, world.critique(event_id, "reject", "harmful output"))
+    root = Path(__file__).resolve().parents[2]
+    done = subprocess.run([sys.executable, "-c", _CRASH, str(world.home), world.clock().isoformat(), step],
+                          cwd=root, env={**os.environ, "PYTHONPATH": str(root)}, timeout=120)
+    assert done.returncode == 9, "the process was not killed at the step"
+    return world
+
+
+@pytest.mark.parametrize("step", STEPS)
+def test_a_reject_killed_at_any_step_is_finished_when_its_file_is_read_again(tmp_path, step):
+    world = _killed_mid_reject(tmp_path, step)
+    world.clock.advance(5)
+    with Body(world.home, clock=world.clock) as body:
+        assert [r["status"] for r in body.ingest_inbox()] == ["APPLIED"]
+        assert stage(body) == "SHADOW" and not stands(body)
+        assert len(body.journal.replay("grading.graded")) == 1
+
+
+@pytest.mark.parametrize("step", STEPS)
+def test_a_reject_killed_at_any_step_is_finished_after_its_envelope_expired_and_while_paused(tmp_path, step):
+    world = _killed_mid_reject(tmp_path, step)
+    world.clock.advance(30 * 86400)                 # past the longest signed validity: the file itself is refused now
+    with Body(world.home, clock=world.clock) as body:
+        body.apply(world.sign("BODY_PAUSE", {}))
+        assert body.tick()["paused"]
+        assert stage(body) == "SHADOW" and not stands(body)
+        assert [e.payload["actor"] for e in body.journal.replay("grading.graded")] == ["founder"]
+
+
+def test_an_approval_given_after_the_demotion_stands(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.standing_approval(body)
+        world.graduate(body)
+        world.grade(body, world.item(body, 1), "reject")
+        assert not stands(body)
+        for _ in range(3):
+            world.clock.advance(61)
+            body.tick()
+        world.approve(body)                         # GREG asked again; the founder approved again, knowing the reject
+        assert stands(body)
+        demotion = body.journal.replay("autonomy.regressed")[-1].payload
+        autonomy.demote_tuple(body.journal, BASE, reason=demotion["why"], evidence=demotion["evidence"],
+                              now=world.clock(), book=body.engine.book, key=["demote", list(KEY),
+                              demotion["evidence"]["trigger_event_id"],
+                              autonomy.sha256_json("; ".join(demotion["evidence"]["reasons"]))])
+        assert stands(body), "re-recording the old demotion withdrew the new approval"
+
+
+# -- a name on the item never refuses the founder --------------------------------------------------------------
+
+@pytest.mark.parametrize("names", [
+    {"producer_actor": "organ:founder-outreach"},
+    {"critic_actor": "Founder Style Critic", "critic_verdict": "approve", "critic_score": 0.99},
+])
+def test_a_producer_or_critic_named_founder_can_be_rejected_by_the_founder(tmp_path, names):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body)
+        world.grade(body, world.item(body, 1, **names), "reject", "fabricated claim")
+        assert stage(body) == "SHADOW"
+
+
+def test_a_signed_reject_needs_no_reason(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body)
+        world.grade(body, world.item(body, 1), "reject", "")
+        assert stage(body) == "SHADOW"

@@ -949,48 +949,61 @@ def demote_tuple(journal, tuple_: dict, *, reason: str, evidence: dict, now,
         "why": reason.strip()[:400],
         "at": iso(now),
     }, key=reg_key)
-    withdrawn = []
-    if book is not None:
-        book.rebuild()
-        for rid, request in sorted(book.requests.items()):
-            if request.get("kind") != "APPROVAL":
-                continue
-            if (book.answers.get(rid) or {}).get("answer") != "approve":
-                continue
-            if rid in book.withdrawn or rid in book.consumed:
-                continue
-            m = book.missions.get(request.get("mission_id"))
-            if m is None or m.status in TERMINAL:
-                continue
-            if request.get("scope_digest") not in m.approved_scopes:
-                continue
-            asked = request.get("authority_requested") if isinstance(request.get("authority_requested"), dict) else {}
-            if not asked.get("capability"):
-                continue
-            try:
-                req_tkey = tuple_key({
-                    "capability": asked["capability"],
-                    "action_class": asked.get("consequence_class") or _consequence_class(journal, asked["capability"]),
-                    "target_pattern": target_pattern(asked.get("target")),
-                    "budget_band": budget_band(asked.get("cost_usd")),
-                })
-            except ValueError:
-                continue
-            if req_tkey != tkey:
-                continue
-            journal.record("decision.withdrawn", {
-                "request_id": rid,
-                "mission_id": m.mission_id,
-                "why": (f"tuple demoted to {target_stage}: {reason.strip()}; the approval no longer stands, "
-                        "and GREG asks again before running it")[:400],
-                "regression": regression.event_id,
-                "at": iso(now),
-                "voids_approval": True
-            }, key=[rid, "withdrawn", "demoted", regression.event_id])
-            withdrawn.append(rid)
-        if withdrawn:
-            book.rebuild()
+    withdrawn = finish_withdrawals(journal, book)
     return {**regression.payload, "withdrawn_requests": withdrawn}
+
+
+def finish_withdrawals(journal, book) -> list[str]:
+    """Withdraw every standing unpaid approval that a recorded tuple demotion took down; returns their request ids.
+
+    Derived from the demotions on the ledger alone, so a body that stopped between a demotion and its withdrawals
+    finishes them on its next tick. An approval the founder gave after the demotion stands."""
+    if book is None:
+        return []
+    pos = journal.positions("")
+    demoted = {}                        # tuple key -> its latest demotion
+    for e in journal.replay("autonomy.regressed"):
+        tkey = _event_tuple_key(e.payload)
+        if tkey is not None and e.payload.get("target_stage"):     # a tuple demotion, not ``regress``'s one approval
+            demoted[tkey] = e
+    if not demoted:
+        return []
+    book.rebuild()
+    withdrawn = []
+    for rid, request in sorted(book.requests.items()):
+        answer = book.answers.get(rid) or {}
+        if request.get("kind") != "APPROVAL" or answer.get("answer") != "approve":
+            continue
+        if rid in book.withdrawn or rid in book.consumed:
+            continue
+        m = book.missions.get(request.get("mission_id"))
+        if m is None or m.status in TERMINAL or request.get("scope_digest") not in m.approved_scopes:
+            continue
+        asked = request.get("authority_requested") if isinstance(request.get("authority_requested"), dict) else {}
+        if not asked.get("capability"):
+            continue
+        regression = demoted.get((
+            asked["capability"], asked.get("consequence_class") or _consequence_class(journal, asked["capability"]),
+            target_pattern(asked.get("target")), budget_band(asked.get("cost_usd"))))
+        if regression is None:
+            continue
+        accepted = pos.get(fact_id("command.accepted", answer.get("command_digest")), -1)
+        if accepted > pos.get(regression.event_id, -1):
+            continue
+        held = regression.payload
+        journal.record("decision.withdrawn", {
+            "request_id": rid,
+            "mission_id": m.mission_id,
+            "why": (f"tuple demoted to {held['target_stage']}: {held.get('why')}; the approval no longer stands, "
+                    "and GREG asks again before running it")[:400],
+            "regression": regression.event_id,
+            "at": held.get("at"),
+            "voids_approval": True
+        }, key=[rid, "withdrawn", "demoted", regression.event_id])
+        withdrawn.append(rid)
+    if withdrawn:
+        book.rebuild()
+    return withdrawn
 
 
 def graduation_report(journal) -> dict:

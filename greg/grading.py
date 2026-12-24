@@ -253,8 +253,12 @@ def record_grade(
     command_digest: str | None = None,
     book=None,
     quality_floor: float = DEFAULT_QUALITY_FLOOR,
+    signer_verified: bool = False,
 ) -> dict:
-    """Append a founder verdict for one queued item; immediately checks drift and demotes on reject."""
+    """Append a founder verdict for one queued item; immediately checks drift and demotes on reject.
+
+    ``signer_verified``: the body verified the signature of the command that carries this grade, so ``actor`` is
+    who signed it and is not compared with the names the submitter wrote on the item."""
     if verdict not in VERDICTS:
         raise ValueError(f"verdict must be one of {VERDICTS}")
     item_event = _find_item_event(journal, item_id)
@@ -276,12 +280,15 @@ def record_grade(
         else:
             raise ValueError("edits must be a string, mapping or None")
 
-    grader = _validate_actor("actor", actor)
-    if _same_actor(grader, item_event.payload["producer_actor"]):
-        raise ValueError("producer may not grade its own artifact")
-    for c_actor in _item_critic_actors(journal, item_id, item_event.payload):
-        if _same_actor(grader, c_actor):
-            raise ValueError("critic_actor may not substitute as the founder grader")
+    if signer_verified:
+        grader = actor      # a name match here would let a producer called "founder-outreach" refuse the founder
+    else:
+        grader = _validate_actor("actor", actor)
+        if _same_actor(grader, item_event.payload["producer_actor"]):
+            raise ValueError("producer may not grade its own artifact")
+        for c_actor in _item_critic_actors(journal, item_id, item_event.payload):
+            if _same_actor(grader, c_actor):
+                raise ValueError("critic_actor may not substitute as the founder grader")
     floor = _validate_score("quality_floor", quality_floor)
 
     if command_digest is not None and (not isinstance(command_digest, str) or not command_digest.strip()):
@@ -312,7 +319,10 @@ def record_grade(
         "at": iso(now),
     }
     key = command_digest if command_digest else [item_id, grader, grade_id]
-    event = journal.record(GRADED_EVENT, record, key=key)
+    # A signed command applied again after a crash finds its grade already recorded, at the earlier time. Keep that
+    # one and go on: what follows the grade (the demotion) may be exactly what the crash cut off.
+    event = (journal.retained(GRADED_EVENT, key) if command_digest else None) \
+        or journal.record(GRADED_EVENT, record, key=key)
     if verdict == "reject":
         check_drift(
             journal,
@@ -333,6 +343,32 @@ def apply_signed_critique(
     book=None,
 ) -> dict | None:
     """Fold a verified CRITIQUE targeting a ``greg.grading.item`` event into ``grading.graded``."""
+    graded = _grade_critique(journal, critique_record, now=now, principal=principal, book=book)
+    settle(journal, now=now, book=book)
+    return graded
+
+
+def settle(journal: Journal, *, now, book=None) -> None:
+    """Finish what a founder grade requires, from the journal alone; safe to repeat, and it only narrows.
+
+    Runs after every signed grade and at the start of every tick (paused or not), so a founder reject survives a
+    process that dies at any step after the critique is on the ledger, even when the signed file has expired since."""
+    from greg import autonomy as _mod
+
+    graded = {e.payload.get("command_digest") for e in journal.replay(GRADED_EVENT)}
+    for event in journal.replay("critique.recorded"):
+        p = event.payload
+        if (p.get("target_type") == f"greg.{ITEM_EVENT}" and p.get("verdict") == "reject"
+                and p.get("command_digest") not in graded):
+            try:
+                _grade_critique(journal, p, now=now, principal=p.get("signer") or "founder", book=book)
+            except ValueError:
+                continue        # refused when it was applied too (its text is not a string): nothing was accepted
+    check_drift(journal, now=now, book=book)
+    _mod.finish_withdrawals(journal, book)
+
+
+def _grade_critique(journal: Journal, critique_record: dict, *, now, principal: str, book) -> dict | None:
     if not isinstance(critique_record, dict):
         raise ValueError("critique_record must be a mapping")
     if critique_record.get("target_type") != f"greg.{ITEM_EVENT}":
@@ -356,7 +392,7 @@ def apply_signed_critique(
         reason = text.strip()[:_MAX_REASON]
     elif raw_verdict == "reject":
         verdict = "reject"
-        reason = text.strip()[:_MAX_REASON]
+        reason = text.strip()[:_MAX_REASON] or "no reason given"    # taking authority away needs no argument
     elif raw_verdict == "note":
         if not text.startswith(_EDIT_PREFIX):
             return None
@@ -387,6 +423,7 @@ def apply_signed_critique(
         now=now,
         command_digest=cmd_digest,
         book=book,
+        signer_verified=True,
     )
 
 
@@ -442,7 +479,8 @@ def critic_agreement(
         pred = preds.get(item_id)
         if pred is None:
             continue
-        if _same_actor(pred["actor"], item["producer_actor"]) or _same_actor(pred["actor"], grade["actor"]):
+        if _same_actor(pred["actor"], item["producer_actor"]) \
+                or (not grade.get("command_digest") and _same_actor(pred["actor"], grade["actor"])):
             continue
         paired += 1
         if pred["verdict"] == grade["verdict"]:
@@ -551,8 +589,10 @@ def check_drift(
         p = event.payload
         if organ is not None and p.get("organ") != organ:
             continue
-        t = _mod.canonical_tuple(p["tuple"])
-        tk = _mod.tuple_key(t)
+        tk = _mod._event_tuple_key(p)
+        if tk is None:          # not a tuple: this runs every tick, so a bad record must not stop the body
+            continue
+        t = dict(zip(_mod.TUPLE, tk))
         if filter_tkey is not None and tk != filter_tkey:
             continue
         tuples_seen.setdefault(tk, (t, p.get("organ", "")))

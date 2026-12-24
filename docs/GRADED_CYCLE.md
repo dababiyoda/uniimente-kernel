@@ -1,0 +1,54 @@
+# The graded practice cycle
+
+One command reads new business signals, writes a short brief on each, and puts the briefs on the Grading Desk for you
+to grade. Your grades can lead to a **suggested** better way to write briefs. Nothing changes unless you say so.
+
+It is practice. It runs on a throwaway body with its own throwaway key. It cannot publish, spend or contact anyone.
+
+## Run it
+
+You need the three organ checkouts (RailScout, WealthMachineIntelligence, DALEOBANKS) and a folder of signals. Each
+signal is a folder with a `manifest.json` and its source files, like RailScout's `examples/project-source-packet`.
+
+```
+python -m greg.cycle run --home ~/practice/body \
+  --railscout PATH --wmi PATH --daleobanks PATH --daleobanks-python PATH/.venv/bin/python \
+  --signals tests/fixtures/graded_cycle_signals --console 8766
+```
+
+`--home` must be a new, empty folder the first time. Use the same folder afterwards to continue. The signals above are
+invented test text; every brief made from them says `SYNTHETIC TEST SIGNAL`.
+
+## Grade
+
+1. Open the private link the command prints. It works once, on this computer.
+2. Add `grading` to the end of the address, after the last `/`.
+3. For each brief choose **Approve**, **Approve with edits** or **Reject** (a reject needs a reason).
+
+New signals usually get two briefs with the same facts, laid out differently. The desk does not say which layout is
+which. A separate critic has already guessed your grade; its guess is not shown on the desk.
+
+To stop everything, press Ctrl-C, use STOP in the console, or create a file named `STOP` in the `--home` folder. An
+organ step that is already running may finish; no new step starts and nothing more reaches the desk.
+
+## Read the result
+
+After each grade the command says what your grades show, always with the counts. For example:
+
+- *Too early* or *Waiting for your grades*: keep grading. The first 4 signals only choose which layout to test.
+- *No proposal*: the later signals do not support a change yet.
+- *Null result*: the other layout is not shown to be better. That is a normal, useful answer.
+- *PROPOSAL ONLY*: on at least 5 later signals the other layout was rejected less often, and won so often that a coin
+  toss would do as well at most once in 20 tries. It is a suggestion, not proof: because the counts are looked at after
+  every signal, two equal layouts still gave a false suggestion 3 to 4 times in 100 when this was simulated.
+
+**To accept a proposal**, add `--form NAME` (the command prints it) to your next run. That puts the name inside the
+mission that gets signed. **To refuse**, do nothing. After a change the old layout is tested against the new one, and the
+command suggests going back if the new one is rejected more often. `--form` with the old name also goes back at any time.
+
+## What it will not do
+
+- Start when `LIVE` is on or any platform credential is set.
+- Use a signal marked private, because its text could not be removed afterwards.
+- Count invented signals together with real ones, or count practice grades towards autonomy on your real body.
+- Sign anything on your real body. If `--home` is a real body it only prints the mission for you to read and sign.

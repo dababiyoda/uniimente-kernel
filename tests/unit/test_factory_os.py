@@ -2421,6 +2421,7 @@ def test_founder_only_unconditional_refusal_all_paths_statuses_and_schema_parity
         br = f"feat/{cname}"
         _git_cmd(repo, "checkout", "-q", "-b", br, "main")
         mutate()
+        wo_dir.mkdir(parents=True, exist_ok=True)
         _write_wo(
             wo_dir, "WO-9950", station="S5", authority_tier="Constitutional", branch=br,
             owned_paths=list(check_work_order_locks.FOUNDER_ONLY_PATHS),
@@ -2449,8 +2450,8 @@ def test_founder_only_unconditional_refusal_all_paths_statuses_and_schema_parity
         )
         cwl_errs = check_work_order_locks.validate_diff_coverage(d, [target], branch="feat/fo")[0]
         csg_errs = check_station_gate.validate_diff_station_gates(d, [target], branch="feat/fo", min_station="S5")
-        assert any("FOUNDER-ONLY PATH REFUSED" in e and "no self-declared work-order exception" in e for e in cwl_errs)
-        assert any("FOUNDER-ONLY PATH REFUSED" in e and "no self-declared work-order exception" in e for e in csg_errs)
+        assert any("FOUNDER-ONLY PATH REFUSED" in e and "founder signature" in e for e in cwl_errs)
+        assert any("FOUNDER-ONLY PATH REFUSED" in e and "founder signature" in e for e in csg_errs)
 
     # (c) C1-W5-1 parity: standalone diff-only mode STILL runs validate_wo_schema on covering WOs
     # (catching lowercase wo-9999.yaml, .yml extension, and symlink-escaping extra owned_paths).

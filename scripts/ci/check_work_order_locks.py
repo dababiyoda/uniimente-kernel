@@ -932,6 +932,7 @@ def validate_wo_schema(
     wo: dict[str, Any],
     *,
     repo_root: Path | None = None,
+    founder_authorized: set[str] | None = None,
 ) -> list[str]:
     """Validate a single Work Order mapping against SCHEMA.yaml, path safety, and active-lock invariants.
 
@@ -988,10 +989,12 @@ def validate_wo_schema(
                             errors.append(f"{name}: {esc}")
             for op in owned:
                 fo_hits = matched_founder_only_paths(op, repo_root=repo_root)
-                if fo_hits:
+                norm_op = _norm_repo_path(op) if "_norm_repo_path" in globals() else posixpath.normpath(op.replace("\\", "/"))
+                if fo_hits and norm_op not in (founder_authorized or set()):
                     errors.append(
                         f"{name}: FOUNDER-ONLY PATH REFUSED: '{op}' touches or encloses protected path(s) "
-                        f"{fo_hits}; requires direct founder authorization/override; no self-declared work-order exception"
+                        f"{fo_hits}; it needs a founder signature over its exact bytes that verifies with the "
+                        "base ref's keys (python -m governance.integrity authorize)"
                     )
             if station_valid and station in ACTIVE_LOCK_STATIONS and not owned:
                 errors.append(
@@ -1013,6 +1016,7 @@ def validate_work_orders(
     now: datetime | None = None,
     *,
     repo_root: Path | None = None,
+    founder_authorized: set[str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Return (errors, warnings) across all Work Order YAML files."""
     now = now or datetime.now(timezone.utc)
@@ -1030,7 +1034,7 @@ def validate_work_orders(
 
     for path, wo in orders:
         name = path.name
-        errors.extend(validate_wo_schema(name, wo, repo_root=effective_root))
+        errors.extend(validate_wo_schema(name, wo, repo_root=effective_root, founder_authorized=founder_authorized))
         missing = [k for k in REQUIRED if k not in wo]
         if missing:
             continue
@@ -1101,7 +1105,7 @@ def check_base_work_order_protection(
         ]
     base_wo = base_orders[matched_key]
     base_station = str(base_wo.get("station") or "").strip()
-    base_branch = str(base_wo.get("branch") or "").strip()
+    base_branch = base_wo.get("branch") if isinstance(base_wo.get("branch"), str) else ""
     base_id = str(base_wo.get("id") or PurePosixPath(rel).name)
     if base_station in ACTIVE_LOCK_STATIONS and branch_clean is not None and base_branch != branch_clean:
         # Expired S2 WOs retain base-ref lock protection until explicitly released.
@@ -1241,6 +1245,7 @@ def validate_new_work_order_self_cover(
     repo: str | None,
     now: datetime,
     repo_root: Path | None = None,
+    founder_authorized: set[str] | None = None,
 ) -> tuple[list[str], list[str], tuple[Path, dict[str, Any]] | None]:
     """Validate a newly added (`A`) canonical `work_orders/WO-*.yaml` as self-covering."""
     if is_invalid_repo_path(rel):
@@ -1268,7 +1273,7 @@ def validate_new_work_order_self_cover(
         return [f"{name}: SYMLINK WORK ORDER REFUSED: '{rel}' must be a regular file, not a symlink"], [], None
     if not target.is_file():
         return [f"UNOWNED DIFF FILE: newly added '{rel}' not found under {wo_dir}"], [], None
-    errs, warns = validate_work_orders(wo_dir, now=now, repo_root=effective_root)
+    errs, warns = validate_work_orders(wo_dir, now=now, repo_root=effective_root, founder_authorized=founder_authorized)
     match = next(((p, wo) for p, wo in orders if p.name == name), None)
     if match is None:
         return errs or [f"parse error: failed to load newly added '{rel}'"], warns, None
@@ -1473,6 +1478,17 @@ def validate_diff_coverage(
             continue
 
         if fo_hits:
+            for target in dict.fromkeys([rel, *fo_hits]):
+                for path, wo in find_covering_work_orders(
+                    orders, target, allowed_stations=ACTIVE_LOCK_STATIONS | {"DONE"}, repo=repo
+                ):
+                    if path not in validated_schema_paths:
+                        errors.extend(
+                            validate_wo_schema(
+                                path.name, wo, repo_root=effective_root, founder_authorized=founder_authorized
+                            )
+                        )
+                        validated_schema_paths.add(path)
             fo_errs = check_founder_only_diff(rel, fo_hits, founder_authorized)
             if fo_errs:
                 errors.extend(fo_errs)
@@ -1494,7 +1510,7 @@ def validate_diff_coverage(
 
         if rel in added_raw and is_work_order_yaml_path(rel):
             sc_errs, sc_warns, _ = validate_new_work_order_self_cover(
-                wo_dir, orders, rel, branch_clean=branch_clean, repo=repo, now=now, repo_root=effective_root
+                wo_dir, orders, rel, branch_clean=branch_clean, repo=repo, now=now, repo_root=effective_root, founder_authorized=founder_authorized
             )
             errors.extend(sc_errs)
             warnings.extend(sc_warns)
@@ -1502,7 +1518,7 @@ def validate_diff_coverage(
 
         own = next((wo for p, wo in orders if f"work_orders/{p.name}" == rel), None)
         if is_own_release(base_orders, own, rel, branch_clean=branch_clean):
-            errors.extend(validate_wo_schema(PurePosixPath(rel).name, own, repo_root=effective_root))
+            errors.extend(validate_wo_schema(PurePosixPath(rel).name, own, repo_root=effective_root, founder_authorized=founder_authorized))
             continue
 
         if is_work_order_yaml_path(rel) and not is_canonical_work_order_yaml_path(rel):
@@ -1522,7 +1538,7 @@ def validate_diff_coverage(
 
         for path, wo in covering:
             if path not in validated_schema_paths:
-                errors.extend(validate_wo_schema(path.name, wo, repo_root=effective_root))
+                errors.extend(validate_wo_schema(path.name, wo, repo_root=effective_root, founder_authorized=founder_authorized))
                 validated_schema_paths.add(path)
 
         if branch_clean:
@@ -1595,8 +1611,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: invalid --repo slug: {args.repo!r}")
         return 1
 
+    founder_authorized: set[str] = set()
+    if args.base_ref is not None:
+        try:
+            _pre_changed = [
+                raw_p
+                for _st, raw_p in get_changed_file_statuses_raw_from_git(args.repo_root, args.base_ref)
+            ] if args.changed_files is None else list(args.changed_files)
+            founder_authorized = founder_authorized_paths(args.repo_root, args.base_ref, _pre_changed)
+        except RuntimeError:
+            founder_authorized = set()
+
     if run_verify_all:
-        ve, vw = validate_work_orders(args.dir, repo_root=args.repo_root)
+        ve, vw = validate_work_orders(args.dir, repo_root=args.repo_root, founder_authorized=founder_authorized)
         errors.extend(ve)
         warnings.extend(vw)
 

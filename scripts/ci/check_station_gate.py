@@ -66,11 +66,12 @@ def validate_single_work_order(
     wo: dict[str, Any],
     *,
     repo_root: Path | None = None,
+    founder_authorized: set[str] | None = None,
 ) -> list[str]:
     """Validate schema, path-boundary rules, and station independence for a single Work Order mapping."""
     errors: list[str] = []
     name = path.name
-    errors.extend(validate_wo_schema(name, wo, repo_root=repo_root))
+    errors.extend(validate_wo_schema(name, wo, repo_root=repo_root, founder_authorized=founder_authorized))
 
     station_raw = wo.get("station")
     tier_raw = wo.get("authority_tier")
@@ -131,7 +132,7 @@ def validate_single_work_order(
     return errors
 
 
-def validate_station_gates(wo_dir: Path, *, repo_root: Path | None = None) -> list[str]:
+def validate_station_gates(wo_dir: Path, *, repo_root: Path | None = None, founder_authorized: set[str] | None = None) -> list[str]:
     effective_root = repo_root if repo_root is not None else (wo_dir.parent if wo_dir.name == "work_orders" else None)
     errors: list[str] = []
     try:
@@ -141,7 +142,7 @@ def validate_station_gates(wo_dir: Path, *, repo_root: Path | None = None) -> li
 
     errors.extend(check_duplicate_work_order_ids(orders))
     for path, wo in orders:
-        errors.extend(validate_single_work_order(path, wo, repo_root=effective_root))
+        errors.extend(validate_single_work_order(path, wo, repo_root=effective_root, founder_authorized=founder_authorized))
     return errors
 
 
@@ -203,6 +204,17 @@ def validate_diff_station_gates(
             continue
 
         if fo_hits:
+            for target in dict.fromkeys([rel, *fo_hits]):
+                for path, wo in find_covering_work_orders(
+                    orders, target, allowed_stations=ACTIVE_LOCK_STATIONS | {"DONE"}, repo=repo
+                ):
+                    if path not in validated_paths:
+                        errors.extend(
+                            validate_single_work_order(
+                                path, wo, repo_root=effective_root, founder_authorized=founder_authorized
+                            )
+                        )
+                        validated_paths.add(path)
             fo_errs = check_founder_only_diff(rel, fo_hits, founder_authorized)
             if fo_errs:
                 errors.extend(fo_errs)
@@ -224,13 +236,13 @@ def validate_diff_station_gates(
 
         if rel in added_raw and is_work_order_yaml_path(rel):
             sc_errs, _, match = validate_new_work_order_self_cover(
-                wo_dir, orders, rel, branch_clean=branch_clean, repo=repo, now=now, repo_root=effective_root
+                wo_dir, orders, rel, branch_clean=branch_clean, repo=repo, now=now, repo_root=effective_root, founder_authorized=founder_authorized
             )
             errors.extend(sc_errs)
             if match is not None:
                 m_path, m_wo = match
                 if m_path not in validated_paths:
-                    errors.extend(validate_single_work_order(m_path, m_wo, repo_root=effective_root))
+                    errors.extend(validate_single_work_order(m_path, m_wo, repo_root=effective_root, founder_authorized=founder_authorized))
                     validated_paths.add(m_path)
                 m_station = str(m_wo.get("station") or "").strip()
                 if m_station in ACTIVE_LOCK_STATIONS and STATION_RANK.get(m_station, 0) < min_rank:
@@ -242,7 +254,7 @@ def validate_diff_station_gates(
 
         own_path, own = next(((p, wo) for p, wo in orders if f"work_orders/{p.name}" == rel), (None, None))
         if is_own_release(base_orders, own, rel, branch_clean=branch_clean):
-            errors.extend(validate_single_work_order(own_path, own, repo_root=effective_root))
+            errors.extend(validate_single_work_order(own_path, own, repo_root=effective_root, founder_authorized=founder_authorized))
             continue
 
         if is_work_order_yaml_path(rel) and not is_canonical_work_order_yaml_path(rel):
@@ -267,7 +279,7 @@ def validate_diff_station_gates(
 
         for path, wo in covering:
             if path not in validated_paths:
-                errors.extend(validate_single_work_order(path, wo, repo_root=effective_root))
+                errors.extend(validate_single_work_order(path, wo, repo_root=effective_root, founder_authorized=founder_authorized))
                 validated_paths.add(path)
             wid = str(wo.get("id") or path.name)
             exp_issue = _s2_lock_expiry_issue(wo, now)
@@ -321,7 +333,17 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if run_verify_all:
-        errors.extend(validate_station_gates(args.dir, repo_root=args.repo_root))
+        _pre_auth: set[str] = set()
+        if args.base_ref is not None:
+            try:
+                _pre_changed = [
+                    raw_p
+                    for _st, raw_p in get_changed_file_statuses_raw_from_git(args.repo_root, args.base_ref)
+                ] if args.changed_files is None else list(args.changed_files)
+                _pre_auth = founder_authorized_paths(args.repo_root, args.base_ref, _pre_changed)
+            except RuntimeError:
+                _pre_auth = set()
+        errors.extend(validate_station_gates(args.dir, repo_root=args.repo_root, founder_authorized=_pre_auth))
 
     changed_count: int | None = None
     if diff_mode:

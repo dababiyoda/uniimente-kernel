@@ -246,11 +246,10 @@ class AutonomyAuthority:
         if not isinstance(authorization, dict):
             raise ValueError(f"A{level} needs a founder-signed {GRANT_KIND} for this exact subject, tuple and "
                              f"level; a named authorizer alone does not authenticate the founder")
-        from greg.founder import FounderAuthError       # the one founder-signature verifier (no second one here)
         try:
             env = self.verifier.verify(authorization, expected_kind=GRANT_KIND)
             principal = self.verifier.principal(env)
-        except (FounderAuthError, KeyError, TypeError, ValueError) as exc:
+        except (KeyError, TypeError, ValueError) as exc:   # FounderAuthError is a ValueError
             raise ValueError(f"the {GRANT_KIND} does not verify: {exc}") from exc
         if principal != "founder":
             raise ValueError(f"a {GRANT_KIND} must be signed by the founder key itself, not {principal}")

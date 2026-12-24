@@ -13,9 +13,9 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Area | Files | What it holds |
 |---|---:|---|
-| [`(top)`](#doctrine-orders-and-top-level-references) | 32 | Doctrine, orders and top-level references |
+| [`(top)`](#doctrine-orders-and-top-level-references) | 33 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 268 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 269 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 541 | Measured evidence (frozen runs, admissions, proofs) |
@@ -25,8 +25,10 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
+| [`alchemy`](#alchemy) | 1 |  |
+| [`factory`](#factory) | 1 |  |
 | [`incidents`](#incidents) | 1 |  |
-| Elsewhere (`*.md`) | 88 | READMEs and notes beside code |
+| Elsewhere (`*.md`) | 89 | READMEs and notes beside code |
 
 ## Doctrine, orders and top-level references
 
@@ -60,7 +62,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`SR001_ADOPTION_DECISION.md`](SR001_ADOPTION_DECISION.md) |  | SR-001 adoption decision — 2026-09-09 |
 
-### Other (22)
+### Other (23)
 
 | File | Date | Title |
 |---|---|---|
@@ -80,6 +82,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`FOUNDRY_OMNIMORPH_V1.md`](FOUNDRY_OMNIMORPH_V1.md) |  | Advantage Foundry and OMNIMORPH v1 |
 | [`FOUNDER_INTENT_LEDGER.md`](FOUNDER_INTENT_LEDGER.md) |  | Founder Intent Ledger |
 | [`FOUNDER_EFFECT_COMPILER.md`](FOUNDER_EFFECT_COMPILER.md) |  | Founder Effect Compiler Doctrine |
+| [`FOUNDER_CANONICAL_ALIGNMENT.md`](FOUNDER_CANONICAL_ALIGNMENT.md) |  | UNIIMENTE / GREG — Canonical Founder Alignment (December 24, 2026) |
 | [`EGREGORE_V1_INTEGRATION_PROGRAM.md`](EGREGORE_V1_INTEGRATION_PROGRAM.md) |  | UNIIMENTE Egregore v1 — Canonical Integration Program |
 | [`DISCUSSIONS_SEED.md`](DISCUSSIONS_SEED.md) |  | GitHub Discussions seed — UNIIMENTE Project Cognition |
 | [`BACKCAST_GPS.md`](BACKCAST_GPS.md) |  | Backcast GPS: UNIIMENTE Kernel |
@@ -388,11 +391,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/INDEX.md`](collaboration/INDEX.md) |  | docs/collaboration — how to read this folder |
 | [`collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml`](collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml) |  |  |
 
-### Plan and procedure (1)
+### Plan and procedure (2)
 
 | File | Date | Title |
 |---|---|---|
 | [`collaboration/START_HERE.md`](collaboration/START_HERE.md) |  | UNIIMENTE team entry and parallel-work routing |
+| [`collaboration/PRODUCTION_LINE_SOP.md`](collaboration/PRODUCTION_LINE_SOP.md) |  | UNIIMENTE / GREG — 6-Station Parallel Production-Line SOP |
 
 ### Decision record (4)
 
@@ -1039,6 +1043,22 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`developmental/TARGET_FORM_002_SPEC.md`](developmental/TARGET_FORM_002_SPEC.md) |  | TARGET_FORM_002 — Specification (NOT IMPLEMENTED) |
 
+## alchemy
+
+### Other (1)
+
+| File | Date | Title |
+|---|---|---|
+| [`alchemy/MECHANISM_ALCHEMY_CATALOG.json`](alchemy/MECHANISM_ALCHEMY_CATALOG.json) |  |  |
+
+## factory
+
+### Other (1)
+
+| File | Date | Title |
+|---|---|---|
+| [`factory/throughput_log.jsonl`](factory/throughput_log.jsonl) |  |  |
+
 ## incidents
 
 ### Other (1)
@@ -1056,6 +1076,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`.github/copilot-instructions.md`](../.github/copilot-instructions.md) | Full-machine completion — controlling correction, October 1, 2026 |
 | [`.github/pull_request_template.md`](../.github/pull_request_template.md) | Parent machine continuation |
 | [`AGENTS.md`](../AGENTS.md) | UNIIMENTE Agent Entry Contract |
+| [`BOARD.md`](../BOARD.md) | UNIIMENTE / GREG — Live 6-Station Factory Board |
 | [`CLAUDE.md`](../CLAUDE.md) | Full-machine completion — controlling correction, October 1, 2026 |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | Contributing to UNIIMENTE |
 | [`GEMINI.md`](../GEMINI.md) | UNIIMENTE entry |

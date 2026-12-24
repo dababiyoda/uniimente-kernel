@@ -33,10 +33,11 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.event.pull_request.head.label }}
           REPO_NAME: ${{ github.repository }}
         run: |
-          python scripts/ci/check_work_order_locks.py --verify-all
           if [ -n "$BASE_REF" ]; then
             git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-            python scripts/ci/check_work_order_locks.py --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME"
+            python scripts/ci/check_work_order_locks.py --verify-all --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME"
+          else
+            python scripts/ci/check_work_order_locks.py --verify-all
           fi
       - name: Station independence gate (S2 != S3 != S4) and PR diff coverage (>= S2)
         env:
@@ -44,9 +45,10 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.event.pull_request.head.label }}
           REPO_NAME: ${{ github.repository }}
         run: |
-          python scripts/ci/check_station_gate.py --verify-all
           if [ -n "$BASE_REF" ]; then
-            python scripts/ci/check_station_gate.py --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME" --min-station S2
+            python scripts/ci/check_station_gate.py --verify-all --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME" --min-station S2
+          else
+            python scripts/ci/check_station_gate.py --verify-all
           fi
       - name: Secret and private-context leak guard (canonical public surfaces + PR diff)
         env:

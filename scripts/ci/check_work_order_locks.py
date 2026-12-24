@@ -64,8 +64,19 @@ FOUNDER_ONLY_PATHS = (
     "authority",
     "identity",
     GATE_PATH,
+    "policy/engine.py",
+    "governance/__init__.py",
+    "governance/integrity/__init__.py",
+    "governance/integrity/__main__.py",
     "governance/integrity/manifest.json",
     "governance/integrity/founder-keys.json",
+    "scripts/ci/check_work_order_locks.py",
+    "scripts/ci/check_station_gate.py",
+    "scripts/ci/check_private_leaks.py",
+    "scripts/ci/check_authority_singleton.py",
+    ".github/workflows/pr-base-gate.yml",
+    ".github/workflows/tier1-fast-pr.yml",
+    ".github/workflows/tier2-merge-gate.yml",
     ".github/CODEOWNERS",
 )
 
@@ -410,6 +421,15 @@ def shadows_gate_module(path: str) -> bool:
     return name.split(".")[0] in {"consequence_gate", "__init__"}
 
 
+def _shadows_engine_module(path: str) -> bool:
+    """True if Python could load `path` instead of, or before, policy/engine.py."""
+    parts = posixpath.normpath(_norm(path)).casefold().split("/")
+    if parts[0] != "policy" or len(parts) < 2:
+        return False
+    name = parts[2] if parts[1] == "__pycache__" and len(parts) > 2 else parts[1]
+    return name.split(".")[0] == "engine"
+
+
 def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> list[str]:
     """Return founder-only paths equal to, inside, or enclosed by `path`.
 
@@ -440,6 +460,8 @@ def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> l
                 hit_set.add(fp)
         if shadows_gate_module(np):
             hit_set.add(GATE_PATH)
+        if _shadows_engine_module(np):
+            hit_set.add("policy/engine.py")
 
     if repo_root is not None:
         candidate = raw if (raw and not raw.startswith("/") and ".." not in PurePosixPath(np).parts) else np_collapsed
@@ -455,6 +477,8 @@ def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> l
                             hit_set.add(fp)
                     if shadows_gate_module(resolved_rel):
                         hit_set.add(GATE_PATH)
+                    if _shadows_engine_module(resolved_rel):
+                        hit_set.add("policy/engine.py")
 
     return [fp for fp in FOUNDER_ONLY_PATHS if fp in hit_set]
 
@@ -1175,14 +1199,48 @@ def check_base_lock_overlap(
     return errors
 
 
-def founder_authorized_paths(repo_root: Path, base_ref: str, changed: list[str]) -> set[str]:
-    """Return the changed founder-only paths whose exact new bytes the founder signed.
+def collect_work_order_founder_paths(wo_dir: Path, repo_root: Path | None) -> list[str]:
+    """Return unique valid owned_paths entries across Work Orders that touch founder-only paths."""
+    try:
+        orders = load_work_orders(wo_dir, repo_root=repo_root)
+    except Exception:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for _, wo in orders:
+        owned = wo.get("owned_paths")
+        if not isinstance(owned, list):
+            continue
+        for op in owned:
+            if not isinstance(op, str) or is_invalid_repo_path(op) or op in seen:
+                continue
+            if matched_founder_only_paths(op, repo_root=repo_root):
+                seen.add(op)
+                out.append(op)
+    return out
+
+
+def founder_authorized_paths(
+    repo_root: Path,
+    base_ref: str,
+    changed: list[str],
+    *,
+    extra_paths: list[str] | None = None,
+) -> set[str]:
+    """Return founder-only paths whose exact HEAD bytes carry verified founder authorization.
 
     Nothing the PR writes can authorize itself: the baseline and the founder public keys
     are read from the base ref, and the verifier is `governance.integrity` beside this
     script. Only the signed records come from the PR, and they must extend the base's.
+    `extra_paths` lets `--verify-all` validate current tree bytes for merged historical
+    Work Orders whose `owned_paths` touch founder-only files.
     """
-    wanted = [p for p in changed if matched_founder_only_paths(p, repo_root=repo_root)]
+    changed_set = set(changed)
+    wanted = [
+        p
+        for p in dict.fromkeys([*changed, *(extra_paths or ())])
+        if matched_founder_only_paths(p, repo_root=repo_root)
+    ]
     if not wanted:
         return set()
     if str(ROOT) not in sys.path:
@@ -1205,6 +1263,7 @@ def founder_authorized_paths(repo_root: Path, base_ref: str, changed: list[str])
             manifest = integrity.load_manifest(base_dir)
             keys = integrity.load_founder_keys(base_dir)
             before = integrity.load_authorizations(base_dir)
+            before_keys_raw = json.loads(blob(base_ref, integrity.FOUNDER_KEYS))
         after = integrity.authorizations_from(json.loads(blob("HEAD", integrity.AUTHORIZATIONS)))
         if after[: len(before)] != before:
             raise ValueError("the authorization record was rewritten instead of extended")
@@ -1217,8 +1276,32 @@ def founder_authorized_paths(repo_root: Path, base_ref: str, changed: list[str])
         entry = subprocess.run(["git", "-C", str(repo_root), "ls-tree", "-z", "HEAD", "--", path],
                                capture_output=True, check=False).stdout
         # A signature covers the bytes of a regular file, never a symlink or a deletion.
-        if state.counts.get(path) and entry.startswith((b"100644 ", b"100755 ")) \
-                and hashlib.sha256(blob("HEAD", path)).hexdigest() == state.digests[path]:
+        if not entry.startswith((b"100644 ", b"100755 ")):
+            continue
+        if path == integrity.FOUNDER_KEYS:
+            try:
+                after_keys_raw = json.loads(blob("HEAD", integrity.FOUNDER_KEYS))
+                integrity.founder_keys_from(after_keys_raw)
+                if (
+                    set(after_keys_raw) != set(before_keys_raw)
+                    or after_keys_raw.get("version") != before_keys_raw.get("version")
+                    or after_keys_raw.get("purpose") != before_keys_raw.get("purpose")
+                ):
+                    raise ValueError("founder-keys.json metadata or keys schema changed")
+                if after_keys_raw["genesis"] != before_keys_raw["genesis"]:
+                    raise ValueError("founder-keys.json genesis was modified")
+                before_changes = before_keys_raw["changes"]
+                after_changes = after_keys_raw["changes"]
+                if after_changes[: len(before_changes)] != before_changes:
+                    raise ValueError("founder-keys.json changes log was rewritten instead of extended")
+                if path in changed_set and len(after_changes) <= len(before_changes):
+                    raise ValueError("founder-keys.json changed without appending a signed INTEGRITY_KEYS record")
+                if len(after_changes) > 0:
+                    authorized.add(path)
+            except ValueError as exc:
+                print(f"NOTE: founder-keys.json change refused ({exc})")
+            continue
+        if state.counts.get(path) and hashlib.sha256(blob("HEAD", path)).hexdigest() == state.digests[path]:
             authorized.add(path)
     return authorized
 
@@ -1612,13 +1695,18 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     founder_authorized: set[str] = set()
+    wo_fo_paths: list[str] = []
     if args.base_ref is not None:
+        if run_verify_all:
+            wo_fo_paths = collect_work_order_founder_paths(args.dir, args.repo_root)
         try:
             _pre_changed = [
                 raw_p
                 for _st, raw_p in get_changed_file_statuses_raw_from_git(args.repo_root, args.base_ref)
             ] if args.changed_files is None else list(args.changed_files)
-            founder_authorized = founder_authorized_paths(args.repo_root, args.base_ref, _pre_changed)
+            founder_authorized = founder_authorized_paths(
+                args.repo_root, args.base_ref, _pre_changed, extra_paths=wo_fo_paths
+            )
         except RuntimeError:
             founder_authorized = set()
 
@@ -1668,7 +1756,9 @@ def main(argv: list[str] | None = None) -> int:
                     typechanged_files.add(raw_path)
         changed_count = len(changed)
         founder_authorized = (
-            founder_authorized_paths(args.repo_root, args.base_ref, changed) if args.base_ref is not None else set()
+            founder_authorized_paths(args.repo_root, args.base_ref, changed, extra_paths=wo_fo_paths)
+            if args.base_ref is not None
+            else set()
         )
         if not changed:
             print("NOTE: empty diff (0 changed files); diff lock coverage check satisfied")

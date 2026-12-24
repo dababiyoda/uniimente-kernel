@@ -40,6 +40,7 @@ from check_work_order_locks import (
     check_base_work_order_protection,
     check_duplicate_work_order_ids,
     check_founder_only_diff,
+    collect_work_order_founder_paths,
     find_covering_work_orders,
     founder_authorized_paths,
     get_changed_file_statuses_raw_from_git,
@@ -332,15 +333,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: invalid --repo slug: {args.repo!r}")
         return 1
 
+    wo_fo_paths: list[str] = []
     if run_verify_all:
         _pre_auth: set[str] = set()
         if args.base_ref is not None:
+            wo_fo_paths = collect_work_order_founder_paths(args.dir, args.repo_root)
             try:
                 _pre_changed = [
                     raw_p
                     for _st, raw_p in get_changed_file_statuses_raw_from_git(args.repo_root, args.base_ref)
                 ] if args.changed_files is None else list(args.changed_files)
-                _pre_auth = founder_authorized_paths(args.repo_root, args.base_ref, _pre_changed)
+                _pre_auth = founder_authorized_paths(
+                    args.repo_root, args.base_ref, _pre_changed, extra_paths=wo_fo_paths
+                )
             except RuntimeError:
                 _pre_auth = set()
         errors.extend(validate_station_gates(args.dir, repo_root=args.repo_root, founder_authorized=_pre_auth))
@@ -386,7 +391,9 @@ def main(argv: list[str] | None = None) -> int:
                     typechanged_files.add(raw_path)
         changed_count = len(changed)
         founder_authorized = (
-            founder_authorized_paths(args.repo_root, args.base_ref, changed) if args.base_ref is not None else set()
+            founder_authorized_paths(args.repo_root, args.base_ref, changed, extra_paths=wo_fo_paths)
+            if args.base_ref is not None
+            else set()
         )
         if not changed:
             print("NOTE: empty diff (0 changed files); diff station gate check satisfied")

@@ -102,7 +102,7 @@ def render_contract(repo_name: str) -> str:
 3. **Parallelism Rules:**
    - Claim ONE Work Order (`work_orders/WO-XXXX.yaml`) on branch `wo/<id>-<slug>`.
    - Never edit paths locked by another active `S2` Work Order.
-   - Station independence is enforced by CI: `author_session (S2) != red_team_session (S3) != verifier_session (S4)` for `Standard` and `Constitutional` work.
+   - Station independence is checked by CI on self-declared session names (not cryptographically proven): `author_session (S2) != red_team_session (S3) != verifier_session (S4)` for `Standard` and `Constitutional` work.
    - Search existing code & the Alchemy Catalog before inventing.
 4. **Founder-Only Locks:** Never modify or merge `constitution/*`, `policy/consequence_gate.py`, set `LIVE=true`, commit secrets/credentials, spend real money, or publish externally without Alfonso's explicit authorization.
 """

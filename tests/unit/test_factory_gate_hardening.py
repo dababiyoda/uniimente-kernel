@@ -276,7 +276,10 @@ def test_shadow_of_the_gate_is_refused_as_founder_only(forge: Forge, rel: str):
 
 
 def test_ordinary_policy_files_stay_open():
-    for rel in ("policy/engine.py", "policy/other.py", "policy/sub/__init__.py", "docs/consequence_gate/x.md"):
+    assert check_work_order_locks.matched_founder_only_paths("policy/engine.py") == ["policy/engine.py"]
+    assert check_work_order_locks.matched_founder_only_paths("policy/Engine.py") == ["policy/engine.py"]
+    assert check_work_order_locks.matched_founder_only_paths("policy/engine/__init__.py") == ["policy/engine.py"]
+    for rel in ("policy/other.py", "policy/sub/__init__.py", "docs/consequence_gate/x.md"):
         assert check_work_order_locks.matched_founder_only_paths(rel) == []
 
 
@@ -450,6 +453,8 @@ def test_archive_closes_only_when_the_tag_is_the_pr_head(forge: Forge, monkeypat
     def run(cmd, *args, **kwargs):
         if cmd[0] == "gh":
             calls.append(cmd)
+            if cmd[1] == "api":
+                return subprocess.CompletedProcess(cmd, 0, json.dumps({"state": "open", "head_sha": head}), "")
             return subprocess.CompletedProcess(cmd, 0, "", "")
         return real_run(cmd, *args, **kwargs)
 
@@ -459,5 +464,262 @@ def test_archive_closes_only_when_the_tag_is_the_pr_head(forge: Forge, monkeypat
         alchemy_archive.main(["--repo-dir", str(forge.work), "--catalog", str(catalog), "--apply-tags", "--close-prs"])
     except (RuntimeError, subprocess.CalledProcessError):
         assert where == "remote"  # the remote already refuses to move the tag
-    assert bool(calls) == (where == "right")
+    closed_calls = [c for c in calls if c[:3] == ["gh", "pr", "close"]]
+    assert bool(closed_calls) == (where == "right")
     assert catalog.exists() == (where == "right")
+
+
+# -- (9) pr-base-gate invoked files are all founder-only ------------------------------
+
+def test_pr_base_gate_invoked_files_are_founder_only():
+    import re
+    workflow_rel = ".github/workflows/pr-base-gate.yml"
+    workflow = yaml.safe_load((ROOT / workflow_rel).read_text(encoding="utf-8"))
+    invoked: set[str] = {workflow_rel}
+    for job in workflow["jobs"].values():
+        for step in job["steps"]:
+            run = step.get("run", "")
+            for script in re.findall(r"\bpython3?\s+((?:scripts|\.github)/[^\s\"']+\.py)\b", run):
+                invoked.add(script)
+            for mod in re.findall(r"\bpython3?\s+-m\s+([A-Za-z0-9_.]+)", run):
+                parts = mod.split(".")
+                for i in range(1, len(parts) + 1):
+                    pkg_init = "/".join(parts[:i]) + "/__init__.py"
+                    if (ROOT / pkg_init).is_file():
+                        invoked.add(pkg_init)
+                mod_main = "/".join(parts) + "/__main__.py"
+                if (ROOT / mod_main).is_file():
+                    invoked.add(mod_main)
+                mod_py = "/".join(parts) + ".py"
+                if (ROOT / mod_py).is_file():
+                    invoked.add(mod_py)
+    assert len(invoked) >= 7
+    for rel in sorted(invoked):
+        assert rel in check_work_order_locks.FOUNDER_ONLY_PATHS, f"missing from FOUNDER_ONLY_PATHS: {rel}"
+        assert check_work_order_locks.matched_founder_only_paths(rel)
+    for wf in (".github/workflows/tier1-fast-pr.yml", ".github/workflows/tier2-merge-gate.yml"):
+        assert wf in check_work_order_locks.FOUNDER_ONLY_PATHS
+
+
+# -- (10) merged signed WO stays green on later PRs & tier1 passes --base-ref ---------
+
+def test_merged_signed_wo_stays_green_on_later_pr_and_tier1_uses_base_ref(forge: Forge):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    founder = Ed25519PrivateKey.generate()
+    _enroll(forge, founder)
+    forge.to_main()
+    old = (forge.work / GATE).read_bytes()
+    new = old + b"\n# signed change\n"
+
+    forge.branch("wo/signed-gate")
+    forge.order("WO-0051", "wo/signed-gate", [GATE, "governance/integrity/authorizations.json"],
+                authority_tier="Constitutional", station="DONE",
+                author_session="s2", red_team_session="s3", verifier_session="s4")
+    _sign(forge, founder, old, new)
+    (forge.work / GATE).write_bytes(new)
+    forge.to_main()
+
+    # Later unrelated PR must stay green under --verify-all --base-ref.
+    forge.branch("wo/unrelated")
+    forge.order("WO-0052", "wo/unrelated", ["greg/a.py"])
+    forge.write("greg/a.py", "a = 99\n")
+    forge.commit()
+    common = ["--repo-root", str(forge.work), "--dir", str(forge.work / "work_orders"),
+              "--verify-all", "--base-ref", "origin/main", "--branch", "wo/unrelated", "--repo", REPO]
+    assert check_work_order_locks.main(common) == 0
+    assert check_station_gate.main([*common, "--min-station", "S2"]) == 0
+    assert failed(forge.pr_gate("wo/unrelated")) == {}
+
+    # Tampering with the previously signed file must still fail.
+    (forge.work / GATE).write_bytes(new + b"# unsigned tamper\n")
+    forge.commit()
+    assert check_work_order_locks.main(common) == 1
+    assert check_station_gate.main([*common, "--min-station", "S2"]) == 1
+
+    tier1 = yaml.safe_load((WORKFLOWS / "tier1-fast-pr.yml").read_text(encoding="utf-8"))
+    steps = {s.get("name"): s.get("run", "") for s in tier1["jobs"]["fast_gate"]["steps"] if s.get("name")}
+    assert "--verify-all --base-ref" in steps["Work Order schema, S2 file-lock collisions and PR diff coverage"]
+    assert "--verify-all --base-ref" in steps["Station independence gate (S2 != S3 != S4) and PR diff coverage (>= S2)"]
+
+
+# -- (11) founder-keys.json accepts valid appended INTEGRITY_KEYS only ----------------
+
+def test_founder_keys_accepts_valid_appended_integrity_keys_only(forge: Forge):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from governance import integrity
+    founder, new_key, stranger = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    _enroll(forge, founder)
+    forge.to_main()
+    base_keys_text = (forge.work / integrity.FOUNDER_KEYS).read_text(encoding="utf-8")
+    base_keys_raw = json.loads(base_keys_text)
+    base_fk = integrity.founder_keys_from(base_keys_raw)
+
+    # Valid appended INTEGRITY_KEYS envelope signed by enrolled base key passes.
+    env = integrity.sign_envelope(founder, integrity.KEYS, {
+        "previous_keys_sha256": integrity.key_set_digest(base_fk.keys, base_fk.labels),
+        "add": [{"public_key": integrity.public_hex_of(new_key), "label": "backup"}],
+        "remove": [],
+        "reason": "enroll backup key",
+    })
+    forge.branch("wo/add-key")
+    forge.order("WO-0061", "wo/add-key", [integrity.FOUNDER_KEYS], authority_tier="Constitutional")
+    updated = {**base_keys_raw, "changes": [*base_keys_raw["changes"], env]}
+    (forge.work / integrity.FOUNDER_KEYS).write_text(json.dumps(updated), encoding="utf-8")
+    forge.commit()
+    assert lock_and_station(forge, "wo/add-key") == [0, 0]
+    assert failed(forge.pr_gate("wo/add-key")) == {}
+
+    # Stranger-signed INTEGRITY_KEYS envelope fails.
+    bad_env = integrity.sign_envelope(stranger, integrity.KEYS, {
+        "previous_keys_sha256": integrity.key_set_digest(base_fk.keys, base_fk.labels),
+        "add": [{"public_key": integrity.public_hex_of(new_key), "label": "evil"}],
+        "remove": [],
+        "reason": "hijack",
+    })
+    forge.branch("wo/bad-key")
+    forge.order("WO-0062", "wo/bad-key", [integrity.FOUNDER_KEYS], authority_tier="Constitutional")
+    (forge.work / integrity.FOUNDER_KEYS).write_text(
+        json.dumps({**base_keys_raw, "changes": [*base_keys_raw["changes"], bad_env]}), encoding="utf-8"
+    )
+    forge.commit()
+    assert lock_and_station(forge, "wo/bad-key") == [1, 1]
+
+    # Whitespace-only edit without appending a signed change fails.
+    forge.branch("wo/noop-key")
+    forge.order("WO-0063", "wo/noop-key", [integrity.FOUNDER_KEYS], authority_tier="Constitutional")
+    (forge.work / integrity.FOUNDER_KEYS).write_text(json.dumps(base_keys_raw, indent=4) + "\n", encoding="utf-8")
+    forge.commit()
+    assert lock_and_station(forge, "wo/noop-key") == [1, 1]
+
+    # Merging valid key change keeps historical WO green on later unrelated PR.
+    forge.branch("wo/add-key-merge")
+    forge.order("WO-0064", "wo/add-key-merge", [integrity.FOUNDER_KEYS],
+                authority_tier="Constitutional", station="DONE",
+                author_session="s2", red_team_session="s3", verifier_session="s4")
+    (forge.work / integrity.FOUNDER_KEYS).write_text(json.dumps(updated), encoding="utf-8")
+    forge.to_main()
+    forge.branch("wo/after-key")
+    forge.order("WO-0065", "wo/after-key", ["greg/a.py"])
+    forge.write("greg/a.py", "a = 42\n")
+    forge.commit()
+    common = ["--repo-root", str(forge.work), "--dir", str(forge.work / "work_orders"),
+              "--verify-all", "--base-ref", "origin/main", "--branch", "wo/after-key", "--repo", REPO]
+    assert check_work_order_locks.main(common) == 0
+
+
+# -- (12) select_tests_for_diff maps policy/engine.py and policy/*.py -----------------
+
+def test_select_tests_maps_policy_files_to_consequence_gate():
+    import select_tests_for_diff
+    sel_engine, _ = select_tests_for_diff.select_tests(ROOT, ["policy/engine.py"])
+    assert "tests/unit/test_consequence_gate.py" in sel_engine
+    sel_other, _ = select_tests_for_diff.select_tests(ROOT, ["policy/something_else.py"])
+    assert "tests/unit/test_consequence_gate.py" in sel_other
+
+
+# -- (13) alchemy_archive protects #196, fetches target_ref, refuses moved PR ---------
+
+def test_alchemy_archive_always_protects_196_and_fetches_latest(forge: Forge, monkeypatch):
+    head = git(forge.work, "rev-parse", "HEAD")
+    # Create a stale local origin/main behind the real origin main tip.
+    forge.write("greg/new.py", "x = 1\n")
+    forge.to_main()
+    real_tip = git(forge.work, "rev-parse", "HEAD")
+    # Make a separate clone whose origin/main is stuck at `head`.
+    stale = forge.tmp / "stale"
+    git(forge.tmp, "clone", "-q", "-b", "main", str(forge.origin), str(stale))
+    git(stale, "update-ref", "refs/remotes/origin/main", head)
+
+    prs_json = "\n".join([
+        json.dumps({"number": 196, "title": "protected", "head_sha": head, "head_ref": "p196", "base_ref": "main"}),
+        json.dumps({"number": 582, "title": "excluded", "head_sha": head, "head_ref": "p582", "base_ref": "main"}),
+        json.dumps({"number": 900, "title": "newer-tip", "head_sha": real_tip, "head_ref": "p900", "base_ref": "main"}),
+    ]) + "\n"
+    monkeypatch.setattr(alchemy_archive.subprocess, "check_output", lambda *a, **k: prs_json)
+    contained, not_contained = alchemy_archive.find_contained_prs(stale, REPO, "origin/main", {582})
+    assert [p["number"] for p in contained] == [900]
+    assert not_contained == []
+
+    # Fail closed if git fetch fails.
+    real_git = alchemy_archive._git
+
+    def failing_git(repo_dir, *args, check=True):
+        if args and args[0] == "fetch":
+            return subprocess.CompletedProcess(["git", *args], 128, "", "network error")
+        return real_git(repo_dir, *args, check=check)
+
+    monkeypatch.setattr(alchemy_archive, "_git", failing_git)
+    with pytest.raises(RuntimeError, match="failed to fetch latest origin/main"):
+        alchemy_archive.find_contained_prs(stale, REPO, "origin/main", {582})
+
+
+def test_alchemy_archive_refuses_close_when_exclude_omits_196_or_head_moved(forge: Forge, monkeypatch):
+    head = git(forge.work, "rev-parse", "HEAD")
+    forge.write("greg/a.py", "a = 7\n")
+    forge.to_main()
+    moved = git(forge.work, "rev-parse", "HEAD")
+    for key, value in ENV.items():
+        monkeypatch.setenv(key, value)
+
+    # Even if find_contained_prs were mocked to return #196 with --exclude 582, #196 is never closed.
+    pr196 = {"number": 196, "title": "p", "commit_sha": head, "head_ref": "x", "base_ref": "main", "target_sha": moved}
+    pr901 = {"number": 901, "title": "m", "commit_sha": head, "head_ref": "y", "base_ref": "main", "target_sha": moved}
+    monkeypatch.setattr(alchemy_archive, "find_contained_prs", lambda *a, **k: ([pr196, pr901], []))
+
+    calls: list[list[str]] = []
+    real_run = subprocess.run
+
+    def run(cmd, *args, **kwargs):
+        if cmd[0] == "gh":
+            calls.append(cmd)
+            if cmd[1] == "api":
+                # PR #901 moved to `moved` after listing.
+                return subprocess.CompletedProcess(cmd, 0, json.dumps({"state": "open", "head_sha": moved}), "")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(alchemy_archive.subprocess, "run", run)
+    catalog = forge.tmp / "cat2.json"
+    alchemy_archive.main([
+        "--repo-dir", str(forge.work), "--catalog", str(catalog),
+        "--exclude", "582", "--apply-tags", "--close-prs",
+    ])
+    assert [c for c in calls if c[:3] == ["gh", "pr", "close"]] == []
+    assert [c for c in calls if c[:3] == ["gh", "pr", "comment"]] == []
+
+
+# -- (14) check_private_leaks catches UTF-16 files and commit messages ----------------
+
+def test_private_leaks_detects_utf16_and_commit_message(forge: Forge, capsys):
+    token = "ghp_" + "C3d4" * 9
+    term_file = forge.tmp / "denylist.txt"
+    term_file.write_text("SYNTH_PRIVATE_MARKER_ZZ\n", encoding="utf-8")
+    forge.branch("wo/utf16")
+    (forge.work / "docs").mkdir(parents=True, exist_ok=True)
+    (forge.work / "docs/u16_bom.txt").write_bytes(f"ok\nsecret {token}\n".encode("utf-16"))
+    (forge.work / "docs/u16_be.txt").write_bytes(f"ok\nSYNTH_PRIVATE_MARKER_ZZ\n".encode("utf-16-be"))
+    (forge.work / "docs/u16_nobom.txt").write_bytes(f"line1\ntok={token}\n".encode("utf-16-le"))
+    git(forge.work, "add", "-A")
+    git(forge.work, "commit", "-qm", "clean message")
+    assert check_private_leaks.main([
+        "--root", str(forge.work), "--paths", "docs", "--denylist-file", str(term_file),
+    ]) == 1
+    out = capsys.readouterr().out
+    assert "docs/u16_bom.txt" in out and "github_pat" in out and token not in out
+    assert "docs/u16_be.txt" in out and "external_denylist_term[1]" in out and "SYNTH_PRIVATE_MARKER_ZZ" not in out
+    assert "docs/u16_nobom.txt" in out
+
+    # Remove UTF-16 file in next commit, and put a secret + denylist term in a commit message.
+    (forge.work / "docs/u16_be.txt").unlink()
+    (forge.work / "docs/u16_bom.txt").unlink()
+    (forge.work / "docs/u16_nobom.txt").unlink()
+    git(forge.work, "add", "-A")
+    git(forge.work, "commit", "-qm", f"remove files\n\nleaked {token} and SYNTH_PRIVATE_MARKER_ZZ")
+    assert check_private_leaks.main([
+        "--root", str(forge.work), "--paths", "docs", "--base-ref", "main", "--denylist-file", str(term_file),
+    ]) == 1
+    out_hist = capsys.readouterr().out
+    assert "<commit-message>" in out_hist and "github_pat" in out_hist and "external_denylist_term[1]" in out_hist
+    assert "docs/u16_bom.txt" in out_hist
+    assert token not in out_hist and "SYNTH_PRIVATE_MARKER_ZZ" not in out_hist
+

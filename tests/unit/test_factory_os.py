@@ -248,6 +248,10 @@ def test_alchemy_archive_updates_seed_by_pr_number_and_dry_run_is_readonly(tmp_p
 
     def fake_run(cmd, check=True, capture_output=True, text=True):
         gh_calls.append(cmd)
+        if cmd[:2] == ["gh", "api"]:
+            return subprocess.CompletedProcess(
+                cmd, 0, json.dumps({"state": "open", "head_sha": sha_166}), ""
+            )
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(alchemy_archive, "_git", fake_git)
@@ -2584,8 +2588,10 @@ def test_parse_utc_overflow_and_yaml_merge_nan_set_rejected(tmp_path: Path):
     assert check_work_order_locks.main(["--dir", str(wo_dir), "--repo-root", str(repo), "--verify-all"]) == 1
     assert check_station_gate.main(["--dir", str(wo_dir), "--repo-root", str(repo), "--verify-all"]) == 1
 
-    # All 12 real committed Work Orders continue to load cleanly.
-    assert len(check_work_order_locks.load_work_orders(ROOT / "work_orders", repo_root=ROOT)) == 12
+    # All 12 baseline Work Orders remain present and valid as new Work Orders are added.
+    loaded_wos = check_work_order_locks.load_work_orders(ROOT / "work_orders", repo_root=ROOT)
+    assert len(loaded_wos) >= 12
+    assert {f"WO-{i:04d}" for i in range(1, 13)}.issubset({wo["id"] for _, wo in loaded_wos})
 
 
 def test_wo_dir_confinement_no_abspath_collapse_and_branch_allowlist(tmp_path: Path):

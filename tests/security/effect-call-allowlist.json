@@ -1381,6 +1381,39 @@
    ],
    "justification": "Localhost-default turnkey dry-run app (LIVE=false) with per-process CSRF and same-origin POST checks; started explicitly by the operator via python -m greg.app",
    "pin": "0e25f72e16dc311f05acfcb0afeca751724cb7940d7e6764138d268ba35f57fa"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "GregAppState.turn_on",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "operator:greg run"
+   ],
+   "justification": "Supervises a single local dry-run `python -m greg --home <body_dir> run` child with GREG_LIVE=false/LIVE=false in its own session so Master STOP can signal its process group and confirm heartbeat STOPPED",
+   "pin": "f4c1feb46e1eec2b7b5c3af7e4c0eaa471842b1e496c98b33afe2b9649b0911f"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "_probe_confinement",
+   "callee": "platform.platform",
+   "count": 1,
+   "serves": [
+    "operator:python -m greg.app"
+   ],
+   "justification": "Read-only OS description returned to the authenticated onboarding hardware-probe endpoint; executes nothing and exposes no secrets",
+   "pin": "458418730ae7ae4dd2f11b4532dadd17b76d6fc95701d4e0d0f89bad1ec6091e"
+  },
+  {
+   "module": "greg/lab.py",
+   "qualname": "run_whole_organism_dry_run",
+   "callee": "subprocess.Popen",
+   "count": 2,
+   "serves": [
+    "operator:python -m greg.lab dry-run"
+   ],
+   "justification": "Runs two isolated throwaway dry-run verification subprocesses: a sleep child killed by StopWatch to prove STOP enforcement, and a throwaway `greg run` killed by SIGKILL to prove ledger chain recovery",
+   "pin": "be9111470d623da04f1c0aae0e33bf854bdebecca832440dec9206b7b128ea2c"
   }
  ],
  "known_unmediated": [
@@ -1723,6 +1756,38 @@
    "count": 1,
    "searches": "ambient PATH",
    "note": "the person's git, found first on the PATH of whoever runs the test or caller, unconfined, with the inherited environment; it only lists the checkout's tracked files"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "_probe_confinement",
+   "program": "bwrap",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "existence probe only via shutil.which during authenticated onboarding hardware probe; never executes the binary"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "_probe_confinement",
+   "program": "docker",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "existence probe only via shutil.which during authenticated onboarding hardware probe; never executes the binary"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "_probe_confinement",
+   "program": "node",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "existence probe only via shutil.which during authenticated onboarding hardware probe; never executes the binary"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "_probe_confinement",
+   "program": "nvidia-smi",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "existence probe only via shutil.which during authenticated onboarding hardware probe; never executes the binary"
   }
  ]
 }

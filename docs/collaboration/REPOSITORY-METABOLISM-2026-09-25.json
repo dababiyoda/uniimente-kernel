@@ -1567,6 +1567,13 @@
     "reason": "Git-native Factory OS work-order records and schema checked by CI gates; activates no runtime authority"
    },
    {
+    "repo": "uniimente-kernel",
+    "path": "apps/",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "desktop wrapper scaffolds fronting the loopback greg.app control plane (LIVE=false); owns no policy or authority"
+   },
+   {
     "repo": "DALEOBANKS",
     "path": ".",
     "disposition": "ADAPT",

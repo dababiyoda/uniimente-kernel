@@ -187,3 +187,57 @@ def test_a_signed_reject_needs_no_reason(tmp_path):
         world.graduate(body)
         world.grade(body, world.item(body, 1), "reject", "")
         assert stage(body) == "SHADOW"
+
+
+# -- drift is checked on every signed grade --------------------------------------------------------------------
+
+CRITIC = {"critic_actor": "Quality Critic", "critic_score": 0.9, "critic_verdict": "approve"}
+
+
+@pytest.mark.parametrize("verdict, text, critic", [
+    ("note", EDITS, {}),                                                      # rolling quality 0.70, floor 0.85
+    ("accept", "ok", {**CRITIC, "critic_score": 0.1, "critic_verdict": "reject"}),    # the critic is always wrong
+])
+def test_quality_and_critic_drift_demote_in_a_running_body(tmp_path, verdict, text, critic):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body, **A8)
+        for n in range(5):
+            event_id = world.item(body, n, **critic)
+            drop(world.home, world.critique(event_id, verdict, text))
+            assert [r["status"] for r in body.tick()["commands"]] == ["APPLIED"]
+        assert stage(body) == "SHADOW"
+
+
+def test_an_old_critic_disagreement_does_not_demote_a_remediated_tuple_again(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body)
+        for n in range(4):
+            world.grade(body, world.item(body, n, **CRITIC), "accept")
+        world.grade(body, world.item(body, "bad", **CRITIC), "reject")        # a false approval: demoted for it once
+        assert len(body.journal.replay("grading.drift_detected")) == 1
+        for n in range(5, 10):
+            world.grade(body, world.item(body, n, **CRITIC), "accept")
+        body.tick()
+        assert len(body.journal.replay("grading.drift_detected")) == 1
+        world.graduate(body)
+        world.grade(body, world.item(body, 10, **CRITIC), "accept")
+        assert stage(body) == "BOUNDED_AUTONOMY"
+
+
+def test_a_critic_score_after_the_founder_verdict_is_refused_and_never_counted(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        for n in range(5):
+            world.grade(body, world.item(body, n, **CRITIC), "reject" if n < 3 else "accept")
+        before = grading.critic_agreement(body.journal)
+        assert before["false_approves"] == 3
+        item = body.journal.replay("grading.item")[0].payload
+        with pytest.raises(ValueError, match="already graded"):
+            grading.record_critic_score(body.journal, item["item_id"], critic_verdict="reject", critic_score=0.0,
+                                        critic_actor="Quality Critic", now=world.clock())
+        body.journal.record("grading.critic_scored", {         # one written past the check changes nothing either
+            "item_id": item["item_id"], "critic_verdict": "reject", "critic_score": 0.0,
+            "critic_actor": "Quality Critic"}, key="late")
+        assert grading.critic_agreement(body.journal) == before

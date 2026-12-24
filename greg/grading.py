@@ -13,7 +13,8 @@ Safety invariants:
   founder grader for the same item.
 * Deterministic quality scoring: ``quality_score`` is derived strictly from
   ``VERDICT_SCORES[verdict]`` so a reject can never carry an inflated score.
-* Drift triggers immediate demotion: a founder reject, rolling quality below
+* Drift triggers immediate demotion, checked after every signed grade and on
+  every tick (``settle``): a founder reject, rolling quality below
   the floor, held-out critic false approvals, or held-out disagreement emits
   ``grading.drift_detected`` and demotes the tuple back to ``SHADOW`` (``A0``),
   withdrawing matching standing unpaid approvals when ``book`` is provided.
@@ -217,9 +218,8 @@ def record_critic_score(
     actor = _validate_actor("critic_actor", critic_actor)
     if _same_actor(actor, item_event.payload["producer_actor"]):
         raise ValueError("critic_actor may not grade its own artifact (producer_actor)")
-    for graded_ev in journal.replay(GRADED_EVENT):
-        if graded_ev.payload.get("item_id") == item_id and _same_actor(actor, str(graded_ev.payload.get("actor", ""))):
-            raise ValueError("critic_actor may not match the founder grader for the same item")
+    if any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
+        raise ValueError("the founder already graded this item; a critic score after the verdict predicts nothing")
 
     score_id = "crt-" + sha256_json({
         "item_id": item_id,
@@ -428,6 +428,11 @@ def _grade_critique(journal: Journal, critique_record: dict, *, now, principal: 
 
 
 def _latest_critic_predictions(journal: Journal, items: dict[str, dict]) -> dict[str, dict]:
+    """The latest prediction per item made before the founder first graded it: a later one is hindsight."""
+    pos = journal.positions("")
+    first_grade: dict[str, int] = {}
+    for event in journal.replay(GRADED_EVENT):
+        first_grade.setdefault(event.payload.get("item_id"), pos.get(event.event_id, -1))
     preds: dict[str, dict] = {}
     for item_id, item in items.items():
         if item.get("critic_verdict") in VERDICTS and isinstance(item.get("critic_actor"), str):
@@ -439,6 +444,8 @@ def _latest_critic_predictions(journal: Journal, items: dict[str, dict]) -> dict
     for event in journal.replay(CRITIC_EVENT):
         p = event.payload
         iid = p.get("item_id")
+        if iid in first_grade and pos.get(event.event_id, -1) > first_grade[iid]:
+            continue
         if iid in items and p.get("critic_verdict") in VERDICTS and isinstance(p.get("critic_actor"), str):
             preds[iid] = {
                 "verdict": p["critic_verdict"],
@@ -454,17 +461,21 @@ def critic_agreement(
     organ: str | None = None,
     tuple_: dict | None = None,
     held_out_only: bool = True,
+    since: int = -1,
 ) -> dict:
-    """Measure agreement between independent Quality Critic predictions and founder verdicts."""
+    """Measure agreement between independent Quality Critic predictions and founder verdicts.
+
+    ``since``: count only verdicts recorded after this ledger position."""
     from greg import autonomy as _mod
 
     target_tkey = _mod.tuple_key(tuple_) if tuple_ is not None else None
     items = {e.payload["item_id"]: e.payload for e in journal.replay(ITEM_EVENT)}
     preds = _latest_critic_predictions(journal, items)
     latest_grades = {}
+    pos = journal.positions("")
     for event in journal.replay(GRADED_EVENT):
         p = event.payload
-        if p.get("item_id") in items:
+        if p.get("item_id") in items and pos.get(event.event_id, -1) > since:
             latest_grades[p["item_id"]] = p
 
     paired = agreed = false_approves = false_rejects = 0
@@ -619,7 +630,9 @@ def check_drift(
             continue
         recent = grades[-window:]
         rolling_quality = sum(float(e.payload.get("quality_score", 0.0)) for e in recent) / len(recent)
-        agree = critic_agreement(journal, tuple_=t, held_out_only=True)
+        # Only verdicts since the reset, like the grades above: a disagreement that already demoted the tuple would
+        # otherwise demote it again on every later grade, whatever its new work is worth.
+        agree = critic_agreement(journal, tuple_=t, held_out_only=True, since=reset_pos)
         has_post_reset_held_out = any(e.payload.get("held_out") for e in grades)
 
         reasons = []

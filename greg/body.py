@@ -48,6 +48,7 @@ from greg.missions import MissionEngine, MissionError
 from greg import kill_conditions
 from greg import revocation   # its own line: the D-LIC-1 draft patch is anchored on the import line above
 from greg import bottlenecks  # its own line, for the same reason
+from greg.stopping import _TRANSIENT_ERRNOS, read_inbox_text_status, write_stop_status
 from greg.workers import WORKER_CONFINEMENT, confinement_mode
 from identity.machine_passport import PassportRegistry
 from provenance.commit_witness import WitnessSigner
@@ -816,30 +817,35 @@ class Body:
             self.engine.book.rebuild()
         return {"status": "APPLIED", "digest": digest, "result": result}
 
-    def _authenticate_stop(self, path: Path) -> bool:
+    def _authenticate_stop(self, path: Path) -> bool | None:
         """Is this inbox file a BODY_STOP this body would accept now? Read off the turn (greg.stopping) while the turn
         cannot read its inbox: the same verifier and restore rule as ``apply``, over a read-only view of the retained
-        history. It records nothing and applies nothing; the turn does both before the body says it stopped."""
+        history. Returns True if valid, False if definitively invalid, or None on transient OSError (e.g. EMFILE).
+        It records nothing and applies nothing; the turn does both before the body says it stopped."""
         try:
-            from greg.stopping import read_inbox_text
-            raw = read_inbox_text(path)
+            raw, transient = read_inbox_text_status(path)
             if raw is None:
-                return False
+                return None if transient else False
             envelope = json.loads(raw)
-        except (OSError, ValueError, RecursionError):
+        except OSError as exc:
+            return None if exc.errno in _TRANSIENT_ERRNOS else False
+        except (ValueError, RecursionError):
             return False
         if not isinstance(envelope, dict) or envelope.get("kind") != "BODY_STOP":
             return False
         now = self.clock()
-        with observe(self.layout.home) as journal:
-            spent = consumed_nonces(journal)
-            verifier = FounderVerifier(body_id=self.config["body_id"], enrolled=founder_keys(journal),
-                                       seen_nonce=lambda nonce: nonce in spent, devices=device_delegations(journal))
-            try:
-                env = verifier.verify(envelope, now=now)
-                self._after_restore(env, "BODY_STOP", verifier.principal(env, now=now), journal=journal)
-            except (FounderAuthError, ValueError, KeyError, TypeError):
-                return False
+        try:
+            with observe(self.layout.home) as journal:
+                spent = consumed_nonces(journal)
+                verifier = FounderVerifier(body_id=self.config["body_id"], enrolled=founder_keys(journal),
+                                           seen_nonce=lambda nonce: nonce in spent, devices=device_delegations(journal))
+                try:
+                    env = verifier.verify(envelope, now=now)
+                    self._after_restore(env, "BODY_STOP", verifier.principal(env, now=now), journal=journal)
+                except (FounderAuthError, ValueError, KeyError, TypeError):
+                    return False
+        except OSError as exc:
+            return None if exc.errno in _TRANSIENT_ERRNOS else False
         return True
 
     def _after_restore(self, env: dict, kind: str, principal: str, *, journal: Journal | None = None) -> None:
@@ -1735,6 +1741,7 @@ class Body:
             # restart charges it until it is reconciled; the stop record names it. A STOP ends its process below.
             builds_left = self.engine.builds.unfinished() if getattr(self.engine, "builds", None) else []
             enforced = self.stop_watch.finish() if self._stop_flag() else None
+            self.last_enforced_stop = enforced
             with self._turn:
                 if self.stop_watch.authenticated:       # heard while the turn was held: accepted and recorded now
                     self.ingest_inbox(only_kind="BODY_STOP")
@@ -1745,6 +1752,24 @@ class Body:
                                                      **({"builds_unfinished": builds_left} if builds_left else {}),
                                                      **({"stop": enforced} if enforced else {})},
                                     key=[self.boot_id, "stopped"])
+                if enforced is not None:
+                    write_stop_status(self.layout.stop_file, {
+                        "state": "done", "boot_id": self.boot_id, "enforcement": enforced,
+                    })
+                    if self.layout.stop_file.exists():
+                        try:
+                            try:
+                                kept = json.loads(self.layout.stop_file.read_text())
+                                if not isinstance(kept, dict):
+                                    kept = {"reason": enforced.get("cause")}
+                            except (OSError, ValueError):
+                                kept = {"reason": enforced.get("cause")}
+                            if "command_digest" not in kept:
+                                tmp = self.layout.stop_file.with_suffix(".tmp")
+                                tmp.write_text(json.dumps({**kept, "enforcement": enforced}))
+                                tmp.replace(self.layout.stop_file)
+                        except OSError:
+                            pass
                 self._heartbeat("STOPPED", [])
                 # Sealed in the same critical section. A dispatch named unfinished above may be waiting for the
                 # turn; it must not get it between this block and close() and write after body.stopped. Its writes

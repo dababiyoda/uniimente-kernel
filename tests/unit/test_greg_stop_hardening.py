@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import errno
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ import time
 
 import pytest
 
-from greg import stopping
+from greg import body as body_module, stopping
 from greg.body import Body
 from greg.stopping import OwnedProcessRegistry, StopWatch
 from tests.greg_fixtures import drop, make_body, signed
@@ -1413,7 +1414,9 @@ def test_a_stop_without_a_free_descriptor_is_not_confirmed_and_does_not_raise(he
 @linux
 def test_a_stop_without_a_subreaper_ends_its_child_and_is_not_confirmed(held, children, monkeypatch):
     body, *_ = held
-    monkeypatch.setattr(stopping, "_set_child_subreaper", lambda enabled: None)
+    real_set_subreaper = stopping._set_child_subreaper
+    monkeypatch.setattr(stopping, "_set_child_subreaper",
+                        lambda enabled: None if enabled else real_set_subreaper(0))
     watch = body.stop_watch = StopWatch(body)
     try:
         child = children()
@@ -1423,3 +1426,289 @@ def test_a_stop_without_a_subreaper_ends_its_child_and_is_not_confirmed(held, ch
         assert record["not_confirmed"] == ["descendant processes: this process could not adopt the ones that detach"]
     finally:
         watch.close()
+
+
+# -- 21:48Z review regression tests (Must-fix #1/#2, Major #3/#4/#5, Minor a/c) ----------------------
+
+def test_last_stop_ignores_stale_confirmed_when_new_empty_or_unreadable_stop_file_exists(held, monkeypatch):
+    body, _watch, _key, _body_id = held
+    body.journal.record(
+        "body.stopped",
+        {"boot_id": body.boot_id, "reason": "founder BODY_STOP", "at": "2026-12-24T20:00:00Z",
+         "stop": {"confirmed": True, "not_confirmed": [], "seconds": 0.5}},
+        key="old-stop",
+    )
+    stop_file = body.layout.stop_file
+    assert stopping.last_stop(body.journal, stop_file)["confirmed"] is True
+    for content in ("", "{}", "not-json"):
+        stop_file.write_text(content)
+        last = stopping.last_stop(body.journal, stop_file)
+        assert last["confirmed"] is False and last["not_confirmed"], content
+    stop_file.write_text(json.dumps({"reason": "signed founder BODY_STOP", "command_digest": "sha256:new"}))
+    last = stopping.last_stop(body.journal, stop_file)
+    assert last["confirmed"] is False and last["not_confirmed"]
+    orig_read_text = Path.read_text
+
+    def deny_stop(self, *args, **kwargs):
+        if self == stop_file:
+            raise PermissionError(errno.EACCES, "denied")
+        return orig_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", deny_stop)
+    last = stopping.last_stop(body.journal, stop_file)
+    assert last["confirmed"] is False and last["not_confirmed"]
+
+
+@linux
+def test_sigterm_on_stuck_turn_records_pending_without_stop_file_and_emfile_force_exit_persists(held, monkeypatch):
+    import resource
+    body, watch, *_ = held
+    body.journal.record(
+        "body.stopped",
+        {"boot_id": "boot-older", "reason": "founder BODY_STOP", "at": "2026-12-24T20:00:00Z",
+         "stop": {"confirmed": True, "not_confirmed": [], "seconds": 0.4}},
+        key="old-stop",
+    )
+    watch.notice(cause="signal")
+    assert not body.layout.stop_file.exists()
+    pending = stopping.last_stop(body.journal, body.layout.stop_file)
+    assert pending["confirmed"] is False and pending["not_confirmed"]
+
+    monkeypatch.setattr(stopping, "CONFIRM_SECONDS", 0.1)
+    codes = []
+    monkeypatch.setattr(stopping.os, "_exit", codes.append)
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (0, hard))
+    try:
+        watch._force_exit()
+    finally:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+    assert codes == [0]
+    assert not body.layout.stop_file.exists()
+    last = stopping.last_stop(body.journal, body.layout.stop_file)
+    assert last["forced_exit"] is True and last["confirmed"] is False and last["not_confirmed"]
+
+
+@linux
+def test_local_stop_emfile_force_exit_persists_unconfirmed_status(held, monkeypatch):
+    import resource
+    body, watch, *_ = held
+    body.journal.record(
+        "body.stopped",
+        {"boot_id": "boot-older", "reason": "founder BODY_STOP", "at": "2026-12-24T20:00:00Z",
+         "stop": {"confirmed": True, "not_confirmed": [], "seconds": 0.4}},
+        key="old-stop",
+    )
+    body.layout.stop_file.write_text("")
+    watch.notice(cause="local STOP file")
+    monkeypatch.setattr(stopping, "CONFIRM_SECONDS", 0.1)
+    codes = []
+    monkeypatch.setattr(stopping.os, "_exit", codes.append)
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (0, hard))
+    try:
+        watch._force_exit()
+    finally:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+    assert codes == [0]
+    last = stopping.last_stop(body.journal, body.layout.stop_file)
+    assert last["confirmed"] is False and "child processes: /proc could not be read" in last["not_confirmed"]
+
+
+def test_keep_and_authenticate_stop_have_no_fork_import_or_cdll_lock_hazards(held, tmp_path):
+    import ast
+    from greg import workers
+
+    workers_tree = ast.parse((ROOT / "greg" / "workers.py").read_text())
+    for fn_name in ("_keep", "_die_with_body"):
+        fn = next(n for n in workers_tree.body if isinstance(n, ast.FunctionDef) and n.name == fn_name)
+        imports = [n for n in ast.walk(fn) if isinstance(n, (ast.Import, ast.ImportFrom))]
+        bad_calls = [
+            n for n in ast.walk(fn)
+            if isinstance(n, ast.Attribute) and n.attr in ("CDLL", "fork")
+        ]
+        assert not imports, f"{fn_name} contains imports: {imports}"
+        assert not bad_calls, f"{fn_name} contains CDLL/fork: {bad_calls}"
+
+    body_tree = ast.parse((ROOT / "greg" / "body.py").read_text())
+    body_cls = next(n for n in body_tree.body if isinstance(n, ast.ClassDef) and n.name == "Body")
+    auth_fn = next(n for n in body_cls.body if isinstance(n, ast.FunctionDef) and n.name == "_authenticate_stop")
+    assert not [n for n in ast.walk(auth_fn) if isinstance(n, (ast.Import, ast.ImportFrom))]
+
+    body, _watch, key, body_id = held
+    stop_path = drop(body.layout.home, signed(key, body_id, "BODY_STOP", {}))
+    done, errors = threading.Event(), []
+
+    def auth_loop():
+        while not done.is_set():
+            try:
+                assert body._authenticate_stop(stop_path) is True
+            except BaseException as exc:
+                errors.append(exc)
+                return
+
+    def run_loop():
+        try:
+            for _ in range(5):
+                res = workers.supervised_run(
+                    [sys.executable, "-c", "print('ok')"],
+                    timeout=10, cwd=tmp_path, env={"PATH": "/usr/bin:/bin"}, text=True,
+                )
+                assert res.returncode == 0 and res.stdout == "ok\n"
+        except BaseException as exc:
+            errors.append(exc)
+
+    t1 = threading.Thread(target=auth_loop, daemon=True)
+    t2 = threading.Thread(target=run_loop, daemon=True)
+    t1.start()
+    t2.start()
+    t2.join(20)
+    done.set()
+    t1.join(10)
+    assert not t2.is_alive() and not t1.is_alive()
+    assert not errors, errors
+
+
+def test_valid_signed_stop_not_refused_on_transient_emfile(held, monkeypatch):
+    body, watch, key, body_id = held
+    path = drop(body.layout.home, signed(key, body_id, "BODY_STOP", {}))
+    monkeypatch.setattr(stopping, "TURN_SECONDS", -1.0)
+    real_read = body_module.read_inbox_text_status
+    monkeypatch.setattr(body_module, "read_inbox_text_status", lambda p, **kw: (None, True))
+    assert body._authenticate_stop(path) is None
+    watch._read_waiting_stop()
+    assert not watch._refused and body.stop_requested is False
+
+    # Transient OSError while opening observe() must also return None and not refuse the STOP.
+    monkeypatch.setattr(body_module, "read_inbox_text_status", real_read)
+    real_observe = body_module.observe
+
+    def emfile_observe(home):
+        raise OSError(errno.EMFILE, "Too many open files")
+
+    monkeypatch.setattr(body_module, "observe", emfile_observe)
+    assert body._authenticate_stop(path) is None
+    watch._read_waiting_stop()
+    assert not watch._refused and body.stop_requested is False
+
+    # Once descriptors recover, the exact same file authenticates and triggers STOP.
+    monkeypatch.setattr(body_module, "observe", real_observe)
+    watch._read_waiting_stop()
+    assert body.stop_requested is True and watch.authenticated is True
+
+    # A definitively invalid file still returns False and is added to _refused.
+    path.unlink()
+    watch._refused.clear()
+    bad = body.layout.inbox / "bad.json"
+    bad.write_text("{not-json")
+    assert body._authenticate_stop(bad) is False
+    watch._read_waiting_stop()
+    assert any(item[0] == "bad.json" for item in watch._refused)
+
+
+def test_sibling_detached_helper_not_adopted_or_killed_when_body_owns_process(tmp_path, monkeypatch):
+    table, signalled = {}, []
+    real_listdir = os.listdir
+    monkeypatch.setattr(stopping, "process_table", lambda: dict(table))
+    monkeypatch.setattr(stopping, "_starters", lambda: {})
+    monkeypatch.setattr(stopping, "_signal", lambda pid, started, signum: (signalled.append((pid, signum)), True)[1])
+    monkeypatch.setattr(stopping, "_adopted", lambda: [900001])
+    monkeypatch.setattr(stopping, "_process_stat", lambda pid: ("S", os.getpid(), 1, "sib01") if pid == 900001 else None)
+    monkeypatch.setattr(stopping, "_process_stat_strict",
+                        lambda pid: ("S", os.getpid(), 1, "sib01") if pid == 900001 else None)
+    monkeypatch.setattr(os, "listdir", lambda p=".": ["900001"] if str(p) == "/proc" else real_listdir(p))
+    body = type("B", (), {"owns_process": True, "layout": type("L", (), {"stop_file": tmp_path / "STOP"})()})()
+    watch = StopWatch(body)
+    try:
+        table[900001] = (os.getpid(), 900001, "sib01", "detached-sibling")
+        watch.notice()
+        assert (900001, "sib01") not in watch._rows
+        assert (900001, "sib01") in watch._unowned_adopted
+        watch.loop_ended()
+        monkeypatch.setattr(stopping, "TERMINATE_SECONDS", 0.05)
+        monkeypatch.setattr(stopping, "CONFIRM_SECONDS", 0.05)
+        record = watch.finish()
+        assert not signalled
+        assert not any(r.get("pid") == 900001 for r in record["boundaries"])
+        assert record["confirmed"] is False
+        assert "unowned adopted process (pid 900001)" in record["not_confirmed"]
+    finally:
+        watch.close()
+
+
+@linux
+def test_embedded_emfile_never_prunes_live_child_and_record_launch_emfile_blocks_confirm(embedded_held, children,
+                                                                                       monkeypatch):
+    body, watch, *_ = embedded_held
+    child = children()
+    assert len(watch._registry) == 1
+    real_strict = stopping._process_stat_strict
+
+    def raise_emfile(pid):
+        raise OSError(errno.EMFILE, "Too many open files")
+
+    monkeypatch.setattr(stopping, "_process_stat_strict", raise_emfile)
+    watch._registry.prune(keep_unwaited=True)
+    assert len(watch._registry) == 1, "EMFILE must never prune a live child from OwnedProcessRegistry"
+
+    unobserved_child = children()
+    assert watch._registry.has_unobserved() is True
+    monkeypatch.setattr(stopping, "_process_stat_strict", real_strict)
+    record = _stop(body, watch)
+    assert child.poll() is not None
+    assert record["confirmed"] is False
+    assert "child process ownership could not be established" in record["not_confirmed"]
+    unobserved_child.kill()
+    unobserved_child.wait(timeout=5)
+
+
+@linux
+def test_signal_failure_does_not_label_surviving_child_killed_or_terminated(held, children, monkeypatch):
+    body, watch, *_ = held
+    child = children()
+    monkeypatch.setattr(stopping, "_signal", lambda pid, started, signum: False)
+    monkeypatch.setattr(stopping, "TERMINATE_SECONDS", 0.1)
+    monkeypatch.setattr(stopping, "CONFIRM_SECONDS", 0.1)
+    record = _stop(body, watch)
+    assert child.poll() is None
+    assert record["confirmed"] is False
+    [row] = [r for r in record["boundaries"] if r.get("pid") == child.pid]
+    assert row["how"] == "by its own supervisor"
+    for entry in watch._rows.values():
+        for proc in entry["processes"].values():
+            assert proc["how"] is None
+    watch._kill(child.pid, next(iter(watch._rows))[1])
+    for entry in watch._rows.values():
+        for proc in entry["processes"].values():
+            assert proc["how"] is None
+
+
+@linux
+def test_thread_sleeping_through_finish_is_refused_launch_after_finish(held):
+    body, watch, *_ = held
+    ready, wake, errors = threading.Event(), threading.Event(), []
+
+    def sleeper():
+        ready.set()
+        wake.wait(10)
+        try:
+            proc = subprocess.Popen(SLEEPER)
+            proc.kill()
+            proc.wait(timeout=5)
+            errors.append("sleeping thread launched a child after finish()")
+        except stopping.StopInterrupted:
+            pass
+
+    thread = threading.Thread(target=sleeper, name="adapter-sleeper", daemon=True)
+    thread.start()
+    try:
+        assert ready.wait(5)
+        _stop(body, watch)
+        wake.set()
+        thread.join(10)
+        assert not thread.is_alive()
+        assert not errors, errors
+    finally:
+        wake.set()
+        thread.join(10)
+

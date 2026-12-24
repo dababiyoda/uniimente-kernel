@@ -52,6 +52,7 @@ from urllib.parse import urlsplit
 import os
 from pathlib import Path
 import sys
+import threading
 import time
 
 from greg import service
@@ -1672,9 +1673,25 @@ def main(argv=None) -> int:
             began = time.monotonic()
             stopped = Layout(home).stop_file.exists()        # before anything can fail, and before anything starts
 
-            def end_stopped() -> int:
+            def end_stopped(body=None) -> int:
                 time.sleep(max(0.0, service.START_SECONDS + 0.5 - (time.monotonic() - began)))
+                _exit_if_leaked_threads(body)
                 return 0
+
+            def _exit_if_leaked_threads(body) -> None:
+                if body is None or not (getattr(body, "stop_requested", False) or Layout(home).stop_file.exists()):
+                    return
+                enforced = getattr(body, "last_enforced_stop", None)
+                if not (isinstance(enforced, dict) and enforced.get("confirmed") is True):
+                    return
+                me = threading.current_thread()
+                leaked = [t for t in threading.enumerate() if t is not me and not t.daemon and t.is_alive()]
+                for thread in leaked:
+                    thread.join(0.2)
+                if any(t is not me and not t.daemon and t.is_alive() for t in threading.enumerate()):
+                    sys.stdout.flush()
+                    sys.stderr.flush()
+                    os._exit(0)
             try:
                 builder = None
                 if args.builder == "claude-code":
@@ -1685,7 +1702,11 @@ def main(argv=None) -> int:
                 body = Body(home, builder=builder)
                 body.owns_process = True
                 code = body.run(tick_seconds=args.tick_seconds, max_ticks=args.max_ticks)
-                return end_stopped() if code == 0 and Layout(home).stop_file.exists() else code
+                if code == 0 and Layout(home).stop_file.exists():
+                    return end_stopped(body)
+                if code == 0:
+                    _exit_if_leaked_threads(body)
+                return code
             except Exception as exc:
                 # A STOP that was there before the start holds whatever keeps the body from starting: a history that
                 # does not verify, a missing key, a broken configuration, an absent builder. The loop reads the STOP

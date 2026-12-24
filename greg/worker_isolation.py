@@ -26,6 +26,7 @@ from greg.capabilities import CapabilityError
 # namespace and dies with it, so the token stays on the bwrap process outside and is unset for what runs inside:
 # the worker sees no GREG environment.
 LEASE_MARKER = "GREG_WORKER_LEASE"
+_LIBC = ctypes.CDLL(None, use_errno=True) if sys.platform.startswith("linux") else None
 
 
 class WorkerIsolationError(CapabilityError):
@@ -371,7 +372,9 @@ def prepare_worker(argv, cwd, timeout_seconds, provider, reviewed=False, config_
         raise WorkerIsolationError("shared UID task count leaves no bounded worker process margin")
 
     def preexec():
-        libc = ctypes.CDLL(None, use_errno=True)
+        libc = _LIBC
+        if libc is None:
+            raise OSError(0, "libc unavailable for worker confinement")
         if libc.prctl(1, signal.SIGKILL, 0, 0, 0) != 0:  # PR_SET_PDEATHSIG
             raise OSError(ctypes.get_errno(), "worker parent-death signal failed")
         if os.getppid() != preexec.parent:               # it died before the line above, so no signal will come
@@ -387,6 +390,16 @@ def prepare_worker(argv, cwd, timeout_seconds, provider, reviewed=False, config_
         if backend == "landlock":
             _install_landlock(read_paths, [cwd, runtime])
     preexec.parent = os.getpid()
+    preexec._keeper_spec = {
+        "kind": "worker_isolation",
+        "cpu_limit": cpu_limit,
+        "memory_limit": _MEMORY_LIMIT,
+        "process_limit": process_limit,
+        "file_bytes": file_bytes,
+        "read_paths": [str(p) for p in read_paths],
+        "write_paths": [str(cwd), str(runtime)],
+        "backend": backend,
+    }
 
     confined_argv = [str(executable), *argv[1:]]
     if door is not None:

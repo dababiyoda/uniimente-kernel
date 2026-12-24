@@ -144,7 +144,16 @@ _PR_GET_CHILD_SUBREAPER = 37
 _PRUNE_THRESHOLD = 32
 MAX_INBOX_BYTES = 1024 * 1024
 _OWNED_THREAD_PREFIXES = ("greg-dispatch ", "greg-build ", "team-")
+_TRANSIENT_ERRNOS = frozenset({
+    errno.EMFILE, errno.ENFILE, errno.EINTR, errno.EAGAIN, errno.EWOULDBLOCK, errno.EIO, errno.ENOMEM, errno.EBUSY,
+})
 
+# Global lock ordering (always acquire in strictly ascending order; never reverse):
+#   1. watch._lock
+#   2. watch._labels_lock
+#   3. watch._registry._lock
+#   4. _REGISTRY_LOCK
+# weakref.finalize callbacks never acquire watch._lock or watch._labels_lock.
 _REGISTRY_LOCK = threading.RLock()
 _ACTIVE_WATCHES: weakref.WeakSet["StopWatch"] = weakref.WeakSet()
 _PATCHED_POPEN_WRAPPERS: dict[type, list[tuple[object, object]]] = {}
@@ -155,18 +164,97 @@ _LEFT_RUNNING: weakref.WeakSet[threading.Thread] = weakref.WeakSet()   # a stopp
 _SUBREAPER_ORIG: int | None = None
 
 
+def _process_stat_strict(pid: int) -> tuple[str, int, int, str] | None:
+    """(state, ppid, num_threads, start_time) from /proc/<pid>/stat.
+
+    Returns None only when the process is definitively gone (ENOENT/ESRCH).
+    Re-raises any other OSError (e.g. EMFILE/ENFILE) and ValueError/IndexError so callers never mistake
+    an unreadable entry for an exited process.
+    """
+    try:
+        tail = Path(f"/proc/{pid}/stat").read_text(errors="replace").rsplit(")", 1)[1]
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT, errno.ESRCH):
+            return None
+        raise
+    fields = tail.split()
+    return fields[0], int(fields[1]), int(fields[17]), fields[19]
+
+
 def _process_stat(pid: int) -> tuple[str, int, int, str] | None:
     """(state, ppid, num_threads, start_time) from /proc/<pid>/stat, or None if unavailable or exited."""
     try:
-        tail = Path(f"/proc/{pid}/stat").read_text(errors="replace").rsplit(")", 1)[1]
-        fields = tail.split()
-        return fields[0], int(fields[1]), int(fields[17]), fields[19]
+        return _process_stat_strict(pid)
     except (OSError, ValueError, IndexError):
         return None
 
 
-def _open_regular_inbox_file(path: Path) -> tuple[int, os.stat_result] | None:
-    """Open an inbox entry without following symlinks or blocking on FIFOs, requiring a bounded regular file."""
+def _status_path(stop_file: Path) -> Path:
+    return stop_file.with_name(stop_file.name + ".status")
+
+
+def _open_status_fd(stop_file: Path) -> int | None:
+    if not stop_file.parent.is_dir():
+        return None
+    flags = os.O_CREAT | os.O_RDWR
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        return os.open(_status_path(stop_file), flags, 0o600)
+    except OSError:
+        return None
+
+
+def _close_status_holder(holder: list[int | None]) -> None:
+    fd = holder[0]
+    if fd is not None:
+        holder[0] = None
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def _write_status_fd(holder: list[int | None], payload: dict) -> bool:
+    """Overwrite the pre-opened STOP.status fd without allocating any new file descriptor (works under EMFILE)."""
+    fd = holder[0]
+    if fd is None:
+        return False
+    raw = json.dumps(payload).encode("utf-8")
+    try:
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.ftruncate(fd, 0)
+        view = memoryview(raw)
+        written = 0
+        while written < len(view):
+            n = os.write(fd, view[written:])
+            if n <= 0:
+                return False
+            written += n
+        return True
+    except OSError:
+        return False
+
+
+def write_stop_status(stop_file: Path, payload: dict) -> bool:
+    """Atomically write STOP.status beside ``stop_file``; never creates ``stop_file`` itself."""
+    target = _status_path(stop_file)
+    tmp = target.with_name(target.name + ".tmp")
+    try:
+        tmp.write_text(json.dumps(payload))
+        tmp.replace(target)
+        return True
+    except OSError:
+        return False
+
+
+def _open_regular_inbox_file_status(path: Path) -> tuple[int | None, os.stat_result | None, bool]:
+    """Open an inbox entry without following symlinks or blocking on FIFOs.
+
+    Returns ``(fd, stat_result, False)`` on success, ``(None, None, False)`` when the entry is
+    definitively invalid (symlink, non-regular, oversized), and ``(None, None, True)`` on a transient
+    OSError such as EMFILE/ENFILE/EINTR/ENOENT.
+    """
     flags = os.O_RDONLY
     if hasattr(os, "O_NONBLOCK"):
         flags |= os.O_NONBLOCK
@@ -174,28 +262,40 @@ def _open_regular_inbox_file(path: Path) -> tuple[int, os.stat_result] | None:
         flags |= os.O_NOFOLLOW
     try:
         fd = os.open(path, flags)
-    except OSError:
-        return None
+    except OSError as exc:
+        transient = exc.errno in _TRANSIENT_ERRNOS or exc.errno == errno.ENOENT
+        return None, None, transient
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_INBOX_BYTES:
             os.close(fd)
-            return None
-    except OSError:
+            return None, None, False
+    except OSError as exc:
         os.close(fd)
+        return None, None, exc.errno in _TRANSIENT_ERRNOS
+    return fd, info, False
+
+
+def _open_regular_inbox_file(path: Path) -> tuple[int, os.stat_result] | None:
+    """Open an inbox entry without following symlinks or blocking on FIFOs, requiring a bounded regular file."""
+    fd, info, _transient = _open_regular_inbox_file_status(path)
+    if fd is None or info is None:
         return None
     return fd, info
 
 
-def read_inbox_text(path: Path, max_bytes: int = MAX_INBOX_BYTES) -> str | None:
-    """Read UTF-8 text from a regular, non-symlink inbox file up to ``max_bytes`` without blocking."""
-    opened = _open_regular_inbox_file(path)
-    if opened is None:
-        return None
-    fd, info = opened
+def read_inbox_text_status(path: Path, max_bytes: int = MAX_INBOX_BYTES) -> tuple[str | None, bool]:
+    """Read UTF-8 text from a regular, non-symlink inbox file up to ``max_bytes`` without blocking.
+
+    Returns ``(text, False)`` on success, ``(None, False)`` when definitively invalid/oversized/undecodable,
+    and ``(None, True)`` on a transient OSError (e.g. EMFILE/ENFILE/EINTR) so callers retry instead of refusing.
+    """
+    fd, info, transient = _open_regular_inbox_file_status(path)
+    if fd is None or info is None:
+        return None, transient
     try:
         if info.st_size > max_bytes:
-            return None
+            return None, False
         chunks = []
         total = 0
         while True:
@@ -204,13 +304,21 @@ def read_inbox_text(path: Path, max_bytes: int = MAX_INBOX_BYTES) -> str | None:
                 break
             total += len(chunk)
             if total > max_bytes:
-                return None
+                return None, False
             chunks.append(chunk)
-        return b"".join(chunks).decode("utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
+        return b"".join(chunks).decode("utf-8"), False
+    except OSError as exc:
+        return None, exc.errno in _TRANSIENT_ERRNOS
+    except UnicodeDecodeError:
+        return None, False
     finally:
         os.close(fd)
+
+
+def read_inbox_text(path: Path, max_bytes: int = MAX_INBOX_BYTES) -> str | None:
+    """Read UTF-8 text from a regular, non-symlink inbox file up to ``max_bytes`` without blocking."""
+    text, _transient = read_inbox_text_status(path, max_bytes=max_bytes)
+    return text
 
 
 def _set_child_subreaper(enabled: int) -> int | None:
@@ -261,6 +369,7 @@ class OwnedProcessRegistry:
         self._lock = threading.RLock()
         self._entries: dict[tuple[int, str], _OwnedProcess] = {}
         self._abandoned: set[tuple[int, str]] = set()
+        self._unobserved: dict[int, tuple[int, dict, object, bool]] = {}
         self._track_abandoned = track_abandoned
         self._next_prune = _PRUNE_THRESHOLD
         self._closed = False
@@ -289,6 +398,24 @@ class OwnedProcessRegistry:
             if len(self._entries) >= self._next_prune:
                 self._prune_unlocked(keep_unwaited=True)
             return entry
+
+    def register_unobserved(self, pid: int, thread_id: int, label: dict, *, proc=None) -> None:
+        """Record a launched child whose start_time could not be read (e.g. EMFILE) so STOP cannot confirm blindly."""
+        with self._lock:
+            if self._closed:
+                return
+            if proc is None:
+                proc_ref, weakrefable = None, False
+            else:
+                try:
+                    proc_ref, weakrefable = weakref.ref(proc), True
+                except TypeError:
+                    proc_ref, weakrefable = None, False
+            self._unobserved[pid] = (thread_id, label, proc_ref, weakrefable)
+
+    def has_unobserved(self) -> bool:
+        with self._lock:
+            return bool(self._unobserved)
 
     def get(self, child: tuple[int, str]) -> _OwnedProcess | None:
         with self._lock:
@@ -332,7 +459,10 @@ class OwnedProcessRegistry:
         dead: list[tuple[int, str]] = []
         for key, entry in self._entries.items():
             pid, start_time = key
-            st = _process_stat(pid)
+            try:
+                st = _process_stat_strict(pid)
+            except (OSError, ValueError, IndexError):
+                continue    # unreadable (e.g. EMFILE/ENFILE): never drop a child not confirmed gone
             completely_gone = st is None or st[3] != start_time
             live = not completely_gone and not (st[0] in ("Z", "X") and st[2] <= 1)
             if completely_gone:
@@ -352,11 +482,23 @@ class OwnedProcessRegistry:
         if self._abandoned:
             gone_abandoned = []
             for key in self._abandoned:
-                st = _process_stat(key[0])
+                try:
+                    st = _process_stat_strict(key[0])
+                except (OSError, ValueError, IndexError):
+                    continue
                 if st is None or st[3] != key[1]:
                     gone_abandoned.append(key)
             for key in gone_abandoned:
                 self._abandoned.discard(key)
+        if self._unobserved:
+            done_unobserved = []
+            for pid, (_, _, proc_ref, weakrefable) in self._unobserved.items():
+                if weakrefable:
+                    proc = proc_ref()
+                    if proc is not None and proc.returncode is not None:
+                        done_unobserved.append(pid)
+            for pid in done_unobserved:
+                self._unobserved.pop(pid, None)
         self._next_prune = max(_PRUNE_THRESHOLD, len(self._entries) * 2)
 
     def close(self) -> None:
@@ -364,6 +506,7 @@ class OwnedProcessRegistry:
             self._closed = True
             self._entries.clear()
             self._abandoned.clear()
+            self._unobserved.clear()
 
     def __len__(self) -> int:
         with self._lock:
@@ -375,12 +518,25 @@ def _record_launch(pid: int, proc) -> None:
         watches = list(_ACTIVE_WATCHES)
     if not watches:
         return
-    # Read _process_stat rather than skipping zombies so fast children are still registered before wait().
-    info = _process_stat(pid)
+    tid = threading.get_native_id()
+    # Read _process_stat_strict rather than skipping zombies so fast children are still registered before wait(),
+    # while unreadable /proc (e.g. EMFILE/ENFILE) records an unobserved launch instead of dropping the child.
+    try:
+        info = _process_stat_strict(pid)
+    except (OSError, ValueError, IndexError):
+        for watch in watches:
+            if watch._detached:
+                continue
+            if watch.owns_process or tid in watch._own_threads():
+                try:
+                    watch._registry.register_unobserved(pid, tid, watch._label(tid), proc=proc)
+                except Exception:
+                    with watch._lock:
+                        watch.observed = False
+        return
     if info is None:
         return
     start_time = info[3]
-    tid = threading.get_native_id()
     for watch in watches:
         if watch._detached:
             continue
@@ -395,15 +551,34 @@ def _record_launch(pid: int, proc) -> None:
 
 def _close_launches(watch: "StopWatch") -> None:
     """From here on no thread launches anything. The STOP path itself launches nothing."""
-    with _REGISTRY_LOCK:
-        _CLOSING.add(watch)
+    main = threading.main_thread()
+    me = threading.current_thread()
+    # Snapshot threads alive during finish() under watch._lock before adding to _CLOSING (lock order: 1 -> 4).
+    with watch._lock:
+        for thread in threading.enumerate():
+            if thread is main or thread is me or thread is watch._thread:
+                continue
+            if thread.native_id is not None and thread.native_id == watch._loop_thread:
+                continue
+            watch._sleeping_at_stop.add(thread)
+        with _REGISTRY_LOCK:
+            _CLOSING.add(watch)
 
 
 def _reopen_launches(watch: "StopWatch") -> None:
     """This Body has ended: the program may launch again, but not the threads the Body left running."""
-    with _REGISTRY_LOCK:
-        _LEFT_RUNNING.update(watch._left_threads())
-        _CLOSING.discard(watch)
+    main = threading.main_thread()
+    me = threading.current_thread()
+    # Strict ascending lock order: watch._lock (1) -> watch._labels_lock (2) -> _REGISTRY_LOCK (4).
+    with watch._lock:
+        sleeping = set(watch._sleeping_at_stop)
+        with watch._labels_lock:
+            left = watch._left_threads_unlocked()
+            left.extend(t for t in sleeping if t is not main and t is not me and t is not watch._thread
+                        and not (t.native_id is not None and t.native_id == watch._loop_thread))
+            with _REGISTRY_LOCK:
+                _LEFT_RUNNING.update(left)
+                _CLOSING.discard(watch)
 
 
 def _launch_refused() -> bool:
@@ -435,7 +610,7 @@ def _make_tracked_popen_init(orig):
                 except Exception:
                     # Never lose the caller's Popen handle after the child has already spawned.
                     try:
-                        info = _process_stat(pid)
+                        info = _process_stat_strict(pid)
                     except Exception:
                         info = None
                     ident = (pid, info[3]) if info is not None else None
@@ -461,36 +636,44 @@ def _make_tracked_thread_start(orig):
             return orig(self, *args, **kwargs)
         with _REGISTRY_LOCK:
             watches = list(_ACTIVE_WATCHES)
+            closing_owned = any(w.owns_process for w in _CLOSING)
         added: list[tuple[StopWatch, bool, dict | None, bool]] = []
+        tracked_only: list[StopWatch] = []
         if watches:
             name = self.name
             is_build_or_dispatch = name.startswith(("greg-build ", "greg-dispatch "))
             is_team = name.startswith("team-")
-            if not is_build_or_dispatch:
-                creator = threading.current_thread()
-                creator_tid = threading.get_native_id()
-                for watch in watches:
-                    if watch._detached:
-                        continue
-                    inherited = watch._inherited_thread_label(creator, creator_tid)
-                    if inherited is None:
-                        continue
-                    label, from_guard = inherited
-                    if is_team and not from_guard:
-                        continue
-                    was_new, prev_label, prev_from_guard = watch._record_spawned_thread(
-                        self, label, from_guard=from_guard
-                    )
-                    if was_new:
-                        added.append((watch, was_new, prev_label, prev_from_guard))
+            creator = threading.current_thread()
+            creator_tid = threading.get_native_id()
+            for watch in watches:
+                if watch._detached:
+                    continue
+                inherited = watch._inherited_thread_label(creator, creator_tid)
+                if is_build_or_dispatch or is_team or inherited is not None:
+                    with watch._labels_lock:
+                        watch._tracked_threads.add(self)
+                    tracked_only.append(watch)
+                if is_build_or_dispatch or inherited is None:
+                    continue
+                label, from_guard = inherited
+                if is_team and not from_guard:
+                    continue
+                was_new, prev_label, prev_from_guard = watch._record_spawned_thread(
+                    self, label, from_guard=from_guard
+                )
+                if was_new:
+                    added.append((watch, was_new, prev_label, prev_from_guard))
         with _REGISTRY_LOCK:                  # after it was recorded: a stop ending now sees one or the other
-            if threading.current_thread() in _LEFT_RUNNING:
+            if threading.current_thread() in _LEFT_RUNNING or (closing_owned and self is not threading.main_thread()):
                 _LEFT_RUNNING.add(self)
         try:
             return orig(self, *args, **kwargs)
         except BaseException:
             for watch, was_new, prev_label, prev_from_guard in added:
                 watch._rollback_spawned_thread(self, was_new, prev_label, prev_from_guard)
+            for watch in tracked_only:
+                with watch._labels_lock:
+                    watch._tracked_threads.discard(self)
             raise
     return _tracked_thread_start
 
@@ -551,8 +734,10 @@ def _maybe_restore_globals() -> None:
             _SUBREAPER_ORIG = None
 
 
-def _cleanup_watch_resources(registry: OwnedProcessRegistry) -> None:
+def _cleanup_watch_resources(registry: OwnedProcessRegistry, status_holder: list[int | None]) -> None:
+    # Never acquire watch._lock or watch._labels_lock inside a weakref.finalize callback.
     registry.close()
+    _close_status_holder(status_holder)
     _maybe_restore_globals()
 
 
@@ -565,6 +750,7 @@ def _detach_watch(watch: "StopWatch") -> None:
         _ACTIVE_WATCHES.discard(watch)
         _CLOSING.discard(watch)
     watch._registry.close()
+    _close_status_holder(watch._status_holder)
     _maybe_restore_globals()
 
 
@@ -589,9 +775,14 @@ class StopWatch:
         self._unattributed: set[tuple[int, str]] = set()
         self._seen_descendants: set[tuple[int, str]] = set()
         self._signalled_orphans: set[tuple[int, str]] = set()
+        self._unowned_adopted: set[tuple[int, str]] = set()
+        self._unowned_adopted_live: set[tuple[int, str]] = set()
+        self._signalled_any = False
         self._labels_lock = threading.RLock()
         self._labels: dict[int, dict] = {}    # thread -> the dispatch whose adapter it runs
         self._owned_spawned_threads: weakref.WeakSet[threading.Thread] = weakref.WeakSet()
+        self._tracked_threads: weakref.WeakSet[threading.Thread] = weakref.WeakSet()
+        self._sleeping_at_stop: weakref.WeakSet[threading.Thread] = weakref.WeakSet()
         self._spawned_labels: weakref.WeakKeyDictionary[threading.Thread, dict] = weakref.WeakKeyDictionary()
         self._guard_spawned_threads: weakref.WeakSet[threading.Thread] = weakref.WeakSet()
         self._rows: dict[tuple, dict] = {}    # (pid, start time) of a child the Body started -> its row
@@ -606,11 +797,20 @@ class StopWatch:
         self._own_children: set[int] | None = None     # what no sweep may reap; None unless finish is on thread one
         self._clean_scans = 0
         self._unread = False                           # /proc could not be read at the last look
+        stop_file = getattr(getattr(body, "layout", None), "stop_file", None)
+        self._status_holder: list[int | None] = [_open_status_fd(stop_file) if isinstance(stop_file, Path) else None]
         table = process_table() or {}
         self._before = {(pid, p[2]) for pid, p in table.items() if p[0] == os.getpid()}
         self._thread = threading.Thread(target=self._watch, name="greg-stop", daemon=True)
         _attach_watch(self)
-        self._finalizer = weakref.finalize(self, _cleanup_watch_resources, self._registry)
+        self._finalizer = weakref.finalize(self, _cleanup_watch_resources, self._registry, self._status_holder)
+
+    def _record_status(self, payload: dict) -> None:
+        if _write_status_fd(self._status_holder, payload):
+            return
+        stop_file = getattr(getattr(self.body, "layout", None), "stop_file", None)
+        if isinstance(stop_file, Path):
+            write_stop_status(stop_file, payload)
 
     def start(self) -> "StopWatch":
         self._thread.start()
@@ -645,6 +845,14 @@ class StopWatch:
             now = time.monotonic()
             waited = max(0.0, time.time() - arrived) if arrived is not None else 0.0
             self.cause, self.accepted = cause, now
+            # Record pending unconfirmed marker (never creates STOP file, so plain SIGTERM does not block restart).
+            self._record_status({
+                "state": "pending",
+                "cause": self.cause,
+                "boot_id": getattr(self.body, "boot_id", None),
+                "confirmed": False,
+                "not_confirmed": ["STOP in progress; no measured end of this stop is recorded"],
+            })
             try:
                 self._observe()
             except Exception:                 # nothing here may keep a STOP from being acted on
@@ -688,12 +896,14 @@ class StopWatch:
                 if seen in self._refused or time.monotonic() - self._waiting.setdefault(seen, time.monotonic()) \
                         < TURN_SECONDS:
                     continue
-                if self.body._authenticate_stop(path):
+                verdict = self.body._authenticate_stop(path)
+                if verdict:
                     self.authenticated = True
                     self.notice(info.st_ctime, "signed founder BODY_STOP")
                     self.body.stop_requested = True
                     return
-                self._refused.add(seen)       # not a STOP, or not a valid one: the turn reads it and says why
+                if verdict is False:
+                    self._refused.add(seen)   # definitively not a valid STOP; None (transient OSError) retries
             except Exception:
                 continue
 
@@ -792,13 +1002,12 @@ class StopWatch:
             return {"boundary": "genesis.build", "mission_id": name.split(" ")[1]}
         return {"boundary": "worker.team" if name.startswith("team-") else "body child"}
 
-    def _own_threads(self) -> set[int]:
-        with self._labels_lock:
-            label_tids = tuple(self._labels)
-            spawned_tids = tuple(
-                t.native_id for t in list(self._owned_spawned_threads)
-                if t.is_alive() and t.native_id is not None
-            )
+    def _own_threads_unlocked(self) -> set[int]:
+        label_tids = tuple(self._labels)
+        spawned_tids = tuple(
+            t.native_id for t in list(self._owned_spawned_threads) + list(self._tracked_threads)
+            if t.is_alive() and t.native_id is not None
+        )
         return {
             self._loop_thread,
             *label_tids,
@@ -807,18 +1016,30 @@ class StopWatch:
               if t.native_id is not None and t.name.startswith(_OWNED_THREAD_PREFIXES)),
         }
 
+    def _own_threads(self) -> set[int]:
+        with self._labels_lock:
+            return self._own_threads_unlocked()
+
     def _mark_cut_off(self, thread: int) -> None:
         with self._labels_lock:
             label = self._labels.get(thread)
             if label is not None:
                 label["ended_by_stop"] = True
 
+    def _left_threads_unlocked(self) -> list[threading.Thread]:
+        """The Body's threads that still run (caller holds _labels_lock)."""
+        own = self._own_threads_unlocked() - {self._loop_thread, threading.get_native_id()}
+        started = list(self._owned_spawned_threads) + list(self._tracked_threads)
+        return [
+            t for t in started
+            if t is not threading.main_thread()
+            and not (t.native_id is not None and t.native_id == self._loop_thread)
+        ] + [t for t in threading.enumerate() if t.native_id in own and t is not threading.main_thread()]
+
     def _left_threads(self) -> list[threading.Thread]:
         """The Body's threads that still run: dispatches, builds, teams and what those started."""
-        own = self._own_threads() - {self._loop_thread, threading.get_native_id()}
         with self._labels_lock:
-            started = list(self._owned_spawned_threads)          # one may be recorded and not yet running
-        return started + [t for t in threading.enumerate() if t.native_id in own and t is not threading.main_thread()]
+            return self._left_threads_unlocked()
 
     def _observe(self) -> None:
         """Follow every process the Body started and its descendants; note when each is gone (caller holds the lock)."""
@@ -836,12 +1057,15 @@ class StopWatch:
         except (OSError, ValueError):
             starters = {}
         own = None if self.owns_process else self._own_threads()
+        own_tids = self._own_threads() if self.owns_process else own
         children: dict[int, list[int]] = {}
         for pid, (parent, *_) in table.items():
             children.setdefault(parent, []).append(pid)
         me = os.getpid()
         if self.owns_process:
-            todo = list(children.get(me, ()))
+            # Walk descendants only from positively registered/tracked GREG roots, never from foreign adopted orphans.
+            known_root_pids = self._registry.pids() | {pid for pid, _ in self._rows}
+            todo = [pid for pid in children.get(me, ()) if pid in known_root_pids]
             seen_pids = set(todo)
             while todo:
                 parent_pid = todo.pop()
@@ -851,6 +1075,10 @@ class StopWatch:
                     seen_pids.add(child_pid)
                     self._seen_descendants.add((child_pid, table[child_pid][2]))
                     todo.append(child_pid)
+            self._unowned_adopted = {
+                (p, s) for p, s in self._unowned_adopted
+                if table.get(p, (0, 0, None))[2] == s
+            }
         for pid in children.get(me, ()):
             child = (pid, table[pid][2])
             if child in self._before or child in self._rows:
@@ -858,8 +1086,34 @@ class StopWatch:
             entry = self._registry.get(child)
             if entry is not None:
                 self._unattributed.discard(child)
+                self._unowned_adopted.discard(child)
                 self._rows[child] = {"label": entry.label, "program": table[pid][3], "at_stop": False,
                                      "processes": {}}
+                continue
+            if self.owns_process:
+                if child in self._seen_descendants:
+                    self._unattributed.discard(child)
+                    self._rows[child] = {"label": self._label(None), "program": table[pid][3], "at_stop": False,
+                                         "processes": {}}
+                    continue
+                if child in self._unowned_adopted:
+                    continue
+                if pid in starters and starters[pid] != me and starters[pid] in own_tids:
+                    self._unattributed.discard(child)
+                    self._rows[child] = {"label": self._label(starters[pid]), "program": table[pid][3],
+                                         "at_stop": False, "processes": {}}
+                    continue
+                if self._signalled_any and self._rows:
+                    self._rows[child] = {"label": self._label(None), "program": table[pid][3], "at_stop": False,
+                                         "processes": {}}
+                    continue
+                with _REGISTRY_LOCK:
+                    launching = _IN_FLIGHT_POPENS > 0
+                if launching or self._registry.has_unobserved():
+                    self._unattributed.add(child)
+                    continue
+                # Orphan adopted onto thread 1 with no registered lineage: foreign sibling, never killed.
+                self._unowned_adopted.add(child)
                 continue
             # An embedded Body may see a process without knowing which thread started it.
             # Never guess ownership. Only a positive attribution for this same PID and
@@ -872,6 +1126,11 @@ class StopWatch:
                 continue
             self._rows[child] = {"label": self._label(starters.get(pid)), "program": table[pid][3], "at_stop": False,
                                  "processes": {}}
+        if self.owns_process:
+            self._unowned_adopted_live = {
+                ident for ident in self._unowned_adopted
+                if table.get(ident[0], (0, 0, None))[2] == ident[1]
+            }
         for (root, started), row in self._rows.items():
             known = row["processes"]
             todo = [pid for pid, start in [(root, started), *known] if table.get(pid, (0, 0, None))[2] == start]
@@ -910,8 +1169,11 @@ class StopWatch:
                 continue
             stats[pid] = st
             children_by_ppid.setdefault(st[1], []).append(pid)
+        with self._lock:
+            known_root_pids = self._registry.pids() | {pid for pid, _ in self._rows}
+            unowned_snapshot = set(self._unowned_adopted)
         discovered: set[tuple[int, str]] = set()
-        todo = list(children_by_ppid.get(me, ()))
+        todo = [pid for pid in children_by_ppid.get(me, ()) if pid in known_root_pids]
         seen_pids = set(todo)
         while todo:
             parent_pid = todo.pop()
@@ -946,7 +1208,7 @@ class StopWatch:
                 continue
             ident = (pid, st[3])
             state = self._registry.reap_state(ident)
-            if ident in self._before or state == "active":
+            if ident in self._before or ident in unowned_snapshot or state == "active":
                 continue
             is_reparented_orphan = ident in seen_descendants
             is_abandoned_popen = state == "abandoned"
@@ -985,14 +1247,16 @@ class StopWatch:
             if process["term"] is None:
                 if now - process["since"] < patience:
                     continue
-                process["term"], process["how"], signum = now, "terminated", signal.SIGTERM
+                process["term"], next_how, signum = now, "terminated", signal.SIGTERM
             elif now - process["term"] >= TERMINATE_SECONDS:
-                process["how"], signum = "killed", signal.SIGKILL
+                next_how, signum = "killed", signal.SIGKILL
             else:
                 continue
             row["label"]["ended_by_stop"] = True          # before the signal: its adapter may return at once
+            self._signalled_any = True
             ident = (pid, started)
             if _signal(pid, started, signum):
+                process["how"] = next_how
                 if (self.owns_process and ident not in self._before
                         and not self._registry.has_pid(ident)
                         and ident not in self._unattributed):
@@ -1022,13 +1286,17 @@ class StopWatch:
             return
         unread = False
         for pid in {*names, *direct}:
-            st = _process_stat(pid)
+            try:
+                st = _process_stat_strict(pid)
+            except OSError:
+                unread = True
+                continue
+            except (ValueError, IndexError):
+                continue
             if st is not None:
                 stats[pid] = st
                 children.setdefault(st[1], []).append(pid)
-            elif os.path.exists(f"/proc/{pid}"):       # it is there and cannot be read
-                unread = True
-        left, dead, foreign = set(), set(), set()
+        left, dead, foreign, unowned = set(), set(), set(), set()
         moved = any(pid not in stats or stats[pid][1] != me for pid in direct)     # reaped while this was read
         todo = list(children.get(me, ()))
         while todo:
@@ -1039,23 +1307,29 @@ class StopWatch:
                     dead.add(ident)
             elif ident in self._before:
                 foreign.add(ident)
+            elif ident in self._unowned_adopted:
+                unowned.add(ident)
             else:
                 left.add(ident)
                 todo += children.get(pid, ())
         clean = not (left or moved or launching or unread) and dead <= self._dead
         self._clean_scans = self._clean_scans + 1 if clean else 0
         self._left, self._dead, self._foreign = left, dead, foreign
+        self._unowned_adopted_live = unowned
 
     def _kill(self, pid: int, started: str) -> None:
         ident = (pid, started)
         entry = self._registry.get(ident)
         if entry is not None:
             entry.label["ended_by_stop"] = True       # before the signal, as in _end_running
+        targets = []
         for row in self._rows.values():
             if ident in row["processes"]:
                 row["label"]["ended_by_stop"] = True
-                row["processes"][ident]["how"] = "killed"
-        _signal(pid, started, signal.SIGKILL)
+                targets.append(row["processes"][ident])
+        if _signal(pid, started, signal.SIGKILL):
+            for proc_entry in targets:
+                proc_entry["how"] = "killed"
 
     def _sweep(self, seconds: float) -> None:
         """SIGKILL every descendant, then, without a pause, each orphan this process adopts, for ``seconds``.
@@ -1073,12 +1347,16 @@ class StopWatch:
 
         A child new in the first thread's list is an orphan nobody waits for: that thread is in ``finish`` and starts
         nothing. The exceptions are guarded: what any thread had already started, which moves to that list when its
-        thread ends, and every registered Popen. Those are never reaped, and neither is anything when ``finish`` runs
-        on another thread. Only this thread reaps the others, so their pids cannot be reused before the signal; a
-        shorter path than ``_signal`` matters here, because it has to overtake a process that copies itself."""
+        thread ends, every registered Popen, and any foreign orphan classified in ``_unowned_adopted``. Those are never
+        reaped, and neither is anything when ``finish`` runs on another thread. Only this thread reaps the others, so
+        their pids cannot be reused before the signal; a shorter path than ``_signal`` matters here, because it has to
+        overtake a process that copies itself."""
         mine = self._own_children is not None and self._subreaper_active
-        guarded = self._own_children | self._registry.pids() if mine else set()
+        unowned_pids = {pid for pid, _ in self._unowned_adopted}
+        guarded = (self._own_children | self._registry.pids() | unowned_pids) if mine else set()
         for pid in _adopted():
+            if pid in unowned_pids:
+                continue
             if mine and pid not in guarded:
                 try:
                     if kill:
@@ -1088,7 +1366,8 @@ class StopWatch:
                     continue
             elif kill:
                 st = _process_stat(pid)
-                if st is not None and st[1] == os.getpid() and not _is_dead(st) and (pid, st[3]) not in self._before:
+                if (st is not None and st[1] == os.getpid() and not _is_dead(st)
+                        and (pid, st[3]) not in self._before and (pid, st[3]) not in self._unowned_adopted):
                     self._kill(pid, st[3])
 
     # -- the end -------------------------------------------------------------------
@@ -1179,12 +1458,13 @@ class StopWatch:
                          "how": "killed" if "killed" in hows else "terminated" if hows else "by its own supervisor"})
         missing = [f"{r['boundary']} (pid {r['pid']})" if "pid" in r else r["boundary"]
                    for r in rows if not r["confirmed"]]
-        if self._unattributed:
+        if self._unattributed or self._registry.has_unobserved():
             missing.append("child process ownership could not be established")
         if self.owns_process and self.observed:
             named = {pid for row in self._rows.values() for pid, p in row["processes"].items() if p["ended"] is None}
             missing += [f"descendant process (pid {pid})" for pid, start in sorted(self._left - named)]
             missing += [f"process older than this watch (pid {pid})" for pid, start in sorted(self._foreign)]
+            missing += [f"unowned adopted process (pid {pid})" for pid, start in sorted(self._unowned_adopted_live)]
             if self._clean_scans < CLEAN_SCANS and not missing and not self._unread:
                 missing.append("descendant processes: new ones kept appearing")
             if sys.platform.startswith("linux") and not self._subreaper_active:
@@ -1198,11 +1478,25 @@ class StopWatch:
                 "confirmed": not missing, "not_confirmed": missing, "boundaries": rows}
 
     def _force_exit(self) -> None:
-        """The turn did not return: end every child, leave the measurement in the STOP file and exit as a deliberate
-        stop. No ledger record is written over a turn that may hold it; ``last_stop`` reads the file."""
+        """The turn did not return: end every child, leave the measurement in STOP.status (and STOP file when
+        not a plain signal) and exit as a deliberate stop. No ledger record is written over a turn that may hold it;
+        ``last_stop`` reads the file."""
         _close_launches(self)                 # until the process is gone: whatever holds the turn may try again
         try:
             with self._lock:
+                self._record_status({
+                    "state": "forced_exit",
+                    "cause": self.cause,
+                    "boot_id": getattr(self.body, "boot_id", None),
+                    "enforcement": {
+                        "cause": self.cause,
+                        "confirmed": False,
+                        "not_confirmed": ["forced exit in progress"],
+                        "forced_exit": True,
+                    },
+                })
+                if self._rows:
+                    self._signalled_any = True
                 until = time.monotonic() + CONFIRM_SECONDS
                 self._observe()
                 self._clean_scans = 0
@@ -1213,19 +1507,32 @@ class StopWatch:
                     else:
                         self._sweep(POLL)
                     self._observe()
-                me = process_table() or {}
+                try:
+                    me = process_table() or {}
+                except OSError:
+                    me = {}
                 record = {**self.record(), "forced_exit": True, "body_process": [os.getpid(), (
                     me.get(os.getpid()) or (None, None, None))[2]], "exited_after_seconds":
                     round(time.monotonic() - self.arrived, 3)}
+            # Always persist via pre-opened fd (works under EMFILE and for SIGTERM without creating a STOP file).
+            self._record_status({
+                "state": "forced_exit",
+                "cause": self.cause,
+                "boot_id": getattr(self.body, "boot_id", None),
+                "enforcement": record,
+            })
             path = self.body.layout.stop_file
             if self.cause != "signal":        # a founder's or a local STOP lasts; a signal leaves nothing behind
                 try:
-                    kept = json.loads(path.read_text())
-                except (OSError, ValueError):
-                    kept = {"reason": self.cause}
-                tmp = path.with_suffix(".tmp")
-                tmp.write_text(json.dumps({**kept, "enforcement": record}))
-                tmp.replace(path)
+                    try:
+                        kept = json.loads(path.read_text())
+                    except (OSError, ValueError):
+                        kept = {"reason": self.cause}
+                    tmp = path.with_suffix(".tmp")
+                    tmp.write_text(json.dumps({**kept, "enforcement": record}))
+                    tmp.replace(path)
+                except OSError:
+                    pass                      # STOP.status already holds the forced-exit record via pre-opened fd
         finally:
             try:
                 os._exit(0)
@@ -1233,26 +1540,120 @@ class StopWatch:
                 _reopen_launches(self)
 
 
+def _resolve_forced_body_process(forced: dict) -> dict:
+    pid, started = forced.pop("body_process", (0, None))
+    if started is None and pid == 0:
+        return forced
+    try:
+        table = process_table() or {}
+    except OSError:
+        return forced                         # unreadable /proc: never claim the body exited
+    if table.get(pid, (0, 0, None))[2] != started:      # the Body's process is gone: seen now
+        loop = forced["boundaries"][0]
+        loop.update(seconds=forced["exited_after_seconds"], confirmed=True, how="its process exited")
+        forced["not_confirmed"] = [n for n in forced["not_confirmed"] if n != "body loop"]
+        forced.update(confirmed=not forced["not_confirmed"],
+                      seconds=max(r["seconds"] for r in forced["boundaries"] if r["seconds"] is not None))
+    return forced
+
+
+def _read_status_json(stop_file: Path) -> tuple[dict | None, os.stat_result | None]:
+    target = _status_path(stop_file)
+    try:
+        st = target.stat()
+        if not stat.S_ISREG(st.st_mode) or st.st_size == 0 or st.st_size > MAX_INBOX_BYTES:
+            return None, None
+        data = json.loads(target.read_text())
+        return (data if isinstance(data, dict) else None), st
+    except (OSError, ValueError):
+        return None, None
+
+
 def last_stop(journal, stop_file: Path) -> dict | None:
     """The last STOP this body was given and how far it is confirmed, for ``greg status``; None if there was none."""
-    try:
-        forced = json.loads(stop_file.read_text()).get("enforcement")
-    except (OSError, ValueError, AttributeError):
-        forced = None
-    if isinstance(forced, dict):
-        pid, started = forced.pop("body_process", (0, None))
-        if (process_table() or {}).get(pid, (0, 0, None))[2] != started:      # the Body's process is gone: seen now
-            loop = forced["boundaries"][0]
-            loop.update(seconds=forced["exited_after_seconds"], confirmed=True, how="its process exited")
-            forced["not_confirmed"] = [n for n in forced["not_confirmed"] if n != "body loop"]
-            forced.update(confirmed=not forced["not_confirmed"],
-                          seconds=max(r["seconds"] for r in forced["boundaries"] if r["seconds"] is not None))
-        return forced
     last = None
+    last_persisted_digest = None
+    last_stopped_digest = None
+    stopped_boots: set[str] = set()
+    stopped_with_record_after: dict[str, bool] = {}
+    boot_order: list[str] = []
     for event in journal.replay("body."):
+        if event.type == "greg.body.booted":
+            bid = event.payload.get("boot_id")
+            if isinstance(bid, str):
+                boot_order.append(bid)
         if event.type == "greg.body.stop_persisted":
+            last_persisted_digest = event.payload.get("command_digest")
             last = {"at": event.payload["at"], "confirmed": False,
                     "not_confirmed": ["no measured end of this stop is recorded"]}
-        elif event.type == "greg.body.stopped" and event.payload.get("stop"):
-            last = {"at": event.payload["at"], **event.payload["stop"]}
+        elif event.type == "greg.body.stopped":
+            bid = event.payload.get("boot_id")
+            if isinstance(bid, str):
+                stopped_boots.add(bid)
+                if event.payload.get("stop"):
+                    stopped_with_record_after[bid] = True
+            if event.payload.get("stop"):
+                last_stopped_digest = last_persisted_digest
+                last = {"at": event.payload["at"], **event.payload["stop"]}
+    try:
+        stop_stat = stop_file.stat()
+        stop_exists = True
+    except OSError as exc:
+        stop_stat = None
+        stop_exists = exc.errno not in (errno.ENOENT, errno.ENOTDIR)
+    if stop_exists:
+        try:
+            data = json.loads(stop_file.read_text())
+        except (OSError, ValueError):
+            data = None
+        forced = data.get("enforcement") if isinstance(data, dict) else None
+        if isinstance(forced, dict):
+            forced = dict(forced)
+            pid, started = forced.pop("body_process", (0, None))
+            if started is not None or pid != 0:
+                try:
+                    unreadable = False
+                    if (process_table() or {}).get(pid, (0, 0, None))[2] != started:      # the Body's process is gone: seen now
+                        loop = forced["boundaries"][0]
+                        loop.update(seconds=forced["exited_after_seconds"], confirmed=True, how="its process exited")
+                        forced["not_confirmed"] = [n for n in forced["not_confirmed"] if n != "body loop"]
+                        forced.update(confirmed=not forced["not_confirmed"],
+                                      seconds=max(r["seconds"] for r in forced["boundaries"] if r["seconds"] is not None))
+                except OSError:
+                    unreadable = True
+                if unreadable:
+                    return forced
+            return forced
+        if isinstance(data, dict) and "command_digest" in data:
+            if (last is not None and last.get("confirmed") is True
+                    and data["command_digest"] != last_stopped_digest):
+                return {"at": data.get("at"), "confirmed": False,
+                        "not_confirmed": ["STOP file present; no measured end of this stop is recorded"]}
+            return last
+        status_data, status_stat = _read_status_json(stop_file)
+        if (stop_stat is not None and status_data is not None and status_stat is not None
+                and status_data.get("state") == "forced_exit"
+                and isinstance(status_data.get("enforcement"), dict)
+                and status_data["enforcement"].get("confirmed") is False
+                and status_stat.st_mtime_ns >= stop_stat.st_mtime_ns):
+            return _resolve_forced_body_process(dict(status_data["enforcement"]))
+        return {"at": data.get("at") if isinstance(data, dict) else None, "confirmed": False,
+                "not_confirmed": ["STOP file present; no measured end of this stop is recorded"]}
+    status_data, _status_stat = _read_status_json(stop_file)
+    if status_data is not None and status_data.get("state") in ("pending", "forced_exit"):
+        s_boot = status_data.get("boot_id")
+        superseded = False
+        if isinstance(s_boot, str):
+            if s_boot in stopped_boots:
+                superseded = True
+            elif s_boot in boot_order:
+                idx = boot_order.index(s_boot)
+                superseded = any(later in stopped_with_record_after for later in boot_order[idx + 1:])
+        if not superseded:
+            if status_data["state"] == "pending":
+                return {"at": status_data.get("at"), "cause": status_data.get("cause"), "confirmed": False,
+                        "not_confirmed": list(status_data.get("not_confirmed")
+                                              or ["STOP in progress; no measured end of this stop is recorded"])}
+            if isinstance(status_data.get("enforcement"), dict):
+                return _resolve_forced_body_process(dict(status_data["enforcement"]))
     return last

@@ -135,7 +135,7 @@ def enveloped(tmp_path, monkeypatch):
 def test_a_worker_in_the_envelope_runs_under_its_keeper(enveloped, number):
     """Found by CI's systemd job on 2026-12-24: the envelope ends a worker whose parent is not the Body, the keeper is
     that parent, and every worker in the default envelope was killed before its first instruction."""
-    start = enveloped(detached(number) + "; print('reported')")
+    start = enveloped(detached(number) + "; s = open('/proc/self/status').read(); assert 'NoNewPrivs:\\t1' in s; print('reported')")
     done = workers.supervised_run(start.pop("args"), timeout=30, text=True, **start)
     assert done.returncode == 0 and done.stdout == "reported\n" and sleeping(number) == []
 
@@ -178,9 +178,10 @@ def test_a_closing_body_that_waits_for_nobody_still_ends_the_whole_tree(tmp_path
 def test_kill_worker_tree_lets_the_keeper_reap_its_worker_instead_of_killing_the_keeper(tmp_path):
     """kill_worker_tree leaves a registered keeper alive so orphans land on it and it reaps its worker."""
     leader_file = tmp_path / "leader"
-    proc = subprocess.Popen(
+    proc = workers._spawn_keeper(
         [sys.executable, "-c", f"import os, time; open({str(leader_file)!r}, 'w').write(str(os.getpid())); time.sleep(60)"],
-        cwd=tmp_path, preexec_fn=workers._keep(os.getpid(), None), start_new_session=True,
+        incoming=subprocess.DEVNULL, outgoing=subprocess.DEVNULL, errors=subprocess.DEVNULL,
+        cwd=tmp_path, env={"PATH": "/usr/bin:/bin"}, pass_fds=(), spec=None, body_pid=os.getpid(),
     )
     try:
         work.wait_for(lambda: leader_file.exists() and leader_file.read_text().strip().isdigit(),

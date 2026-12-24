@@ -72,8 +72,23 @@ def test_metrics_follow_cubff_definitions():
     assert m["higher_entropy"] > 1.0                      # structure compresses
 
 
-def test_the_lab_is_not_wired_to_greg():
+def test_the_soup_reaches_greg_by_one_read_only_path():
+    """Until 2026-12-24 this test required that no GREG file mention the soup. The founder objected: "U sanboxed what
+    makes my alien mind an alien mind". The soup now has one path in, and what stays enforced is containment."""
+    import ast
     import pathlib
     root = pathlib.Path(soup.__file__).parents[2]
-    for path in (root / "greg").rglob("*.py"):
-        assert "symbiosoup" not in path.read_text(), path
+    users = {p.relative_to(root).as_posix() for p in (root / "greg").rglob("*.py")
+             if "developmental.symbiosoup" in p.read_text()}
+    assert users == {"greg/cognition/genomes/symbiosoup.py"}
+    allowed = {"greg/cognition/genomes/symbiosoup.py": {"__future__", "time", "numpy", "contract",
+                                                        "developmental.symbiosoup", "developmental.symbiosoup.vector"},
+               "developmental/symbiosoup/vector.py": {"__future__", "numpy"},
+               "developmental/symbiosoup/spec.py": {"__future__"}}
+    for path, names in allowed.items():                    # no file, network, process or authority module
+        tree = ast.parse((root / path).read_text())
+        found = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+        found |= {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        assert found <= names, path
+        assert not {"open", "exec", "eval", "__import__", "compile"} & {
+            n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}, path

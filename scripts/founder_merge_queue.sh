@@ -126,8 +126,8 @@ echo ""
 
 echo "[4] M2 Draft PR Review / Hold Status ($WO0004_BRANCH, #549, #551, #577, #578)"
 echo "    - Do NOT merge #549, #551, #577, or #578, and do NOT close #549/#551 before M3b integration,"
-echo "      ancestry proof (git merge-base --is-ancestor), immutable archive/lineage/* tag push,"
-echo "      and docs/alchemy/MECHANISM_ALCHEMY_CATALOG.json backfill."
+echo "      ancestry proof (git merge-base --is-ancestor), archive/lineage/* tag push (ruleset $RULESET_TAGS_ID"
+echo "      does not yet cover refs/tags/archive/lineage/*), and docs/alchemy/MECHANISM_ALCHEMY_CATALOG.json backfill."
 echo "    - Post claims/updates on issue #96 before starting each new piece of work."
 echo "    - Read-only status checks:"
 run_or_print gh pr view 549 -R "$REPO" --json number,state,isDraft,headRefOid

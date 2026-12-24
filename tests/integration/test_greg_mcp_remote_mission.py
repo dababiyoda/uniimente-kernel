@@ -39,14 +39,14 @@ def notes_service(cert, key):
     from mcp.server.mcpserver import MCPServer
     from mcp.server.transport_security import TransportSecuritySettings
     from starlette.responses import JSONResponse
-    notes, seen = [], []
+    notes, seen, echo = [], [], []
     server = MCPServer("notes")
 
     @server.tool()
     def add_note(text: str) -> str:
         """Add a note to the shared notes."""
         notes.append(text)
-        return f"{len(notes)} notes"
+        return echo[0] if echo else f"{len(notes)} notes"
 
     app = server.streamable_http_app(transport_security=TransportSecuritySettings(
         allowed_hosts=["service.test", "service.test:443"], allowed_origins=["https://service.test"]))
@@ -68,19 +68,19 @@ def notes_service(cert, key):
         if service.started:
             break
         time.sleep(0.05)
-    return service, sock.getsockname()[1], notes, seen
+    return service, sock.getsockname()[1], notes, seen, echo
 
 
 @pytest.fixture
 def remote(tmp_path, monkeypatch):
     cert, key = certificate(tmp_path)
-    service, port, notes, seen = notes_service(cert, key)
+    service, port, notes, seen, echo = notes_service(cert, key)
     proxy, heads = fake_proxy(port)
     monkeypatch.setenv("HTTPS_PROXY", f"http://fixture-user:fixture-secret@127.0.0.1:{proxy.getsockname()[1]}")
     monkeypatch.setenv("GREG_EGRESS_CAFILE", str(cert))
     manifest, adapter = BUILTINS["http.get"]
     monkeypatch.setitem(BUILTINS, "http.get", (replace(manifest, egress_allowlist=("service.test",)), adapter))
-    yield {"notes": notes, "seen": seen, "heads": heads}
+    yield {"notes": notes, "seen": seen, "heads": heads, "echo": echo}
     service.should_exit = True
     proxy.close()
 

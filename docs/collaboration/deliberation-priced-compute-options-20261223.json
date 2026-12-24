@@ -1,0 +1,234 @@
+{
+ "decision_id": "PRICED-COMPUTE-OPTIONS-WU05-20261223",
+ "title": "A COMPUTE ask tests the optimization first, then compares priced options at measured use",
+ "problem": "Directive sections 48 and 71 (S48.A2, S71.A2): measure the bottleneck, test software optimization, then compare local, cloud and new hardware with costs. On #196 4227a8ac the ask lists cloud and a node with no price, so nothing is compared, and an ask raised again does not say whether the optimization it recommended helped.",
+ "founder_intent_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md sections 48 and 71, asks S48.A2 and S71.A2",
+  "acceptance/directive-sections.json gap-map unit WU-05"
+ ],
+ "baseline": "greg/compute.py recommend: four fixed options, both capacity options unpriced, the same recommendation every time",
+ "alternatives": [
+  {
+   "name": "Founder-written prices and measured step times (selected)",
+   "description": "compute-prices.json in the body's home, compared at the constrained hours telemetry measured; the last ask's workload timed before and after its answer.",
+   "advantages": [
+    "No network, no invented figure, every number traceable"
+   ],
+   "disadvantages": [
+    "The founder must write two prices"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Fetch live prices",
+   "description": "GREG reads cloud and shop pages itself.",
+   "advantages": [
+    "No typing"
+   ],
+   "disadvantages": [
+    "Network use, scraping terms and stale parsing on a founder decision"
+   ],
+   "revival_evidence": "A governed price source exists on the mission path"
+  },
+  {
+   "name": "Ship default prices",
+   "description": "Constants in the code.",
+   "advantages": [
+    "Works at once"
+   ],
+   "disadvantages": [
+    "They go stale silently and look measured"
+   ],
+   "revival_evidence": "Never for a spending decision"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The founder gets options with no cost and no news of the last attempt.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "S48.A2 and S71.A2 stay unbuilt"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The order in section 48 is now enforced: test, then compare.",
+   "material_concerns": [
+    "The founder still decides and buys"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_compute_options.py::test_the_first_ask_recommends_optimizing_and_never_hardware_even_when_prices_are_known"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "Reuses the telemetry rules, step timing and rank-sum test already in greg/compute.py.",
+   "material_concerns": [
+    "One new read-only module, no new record kind"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/compute_options.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Bad, stale, future, oversized and nested price files; downtime; disk; too few steps.",
+   "material_concerns": [
+    "Step times also move with inputs and load"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_compute_options.py::test_a_price_file_that_cannot_be_read_never_stops_the_ask"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "A bad price entry is named and ignored; the loop never stops.",
+   "material_concerns": [
+    "The 90-day limit is declared"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_compute_options.py::test_a_malformed_price_is_named_and_not_used"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "The ask names what it does not count: power, installation time, data transfer.",
+   "material_concerns": [
+    "The monthly figure is a projection and says so"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_compute_options.py::test_less_than_a_day_of_history_is_not_projected"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The cheaper option follows measured use",
+   "finding": "30 hours a month picks cloud, 360 picks the node, break-even 50",
+   "reference": "tests/unit/test_greg_compute_options.py::test_the_cheaper_option_follows_measured_hours_against_the_break_even",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "A faster step proves the optimization worked",
+   "finding": "Inputs and load change step time too; the result says measured, not caused",
+   "reference": "greg/compute_options.py optimization_result",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "The founder sees whether optimizing helped and what each capacity option would cost at real use.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Spending is asked for only after the free option was measured",
+    "amplified_value": "Each ask improves on the last"
+   },
+   {
+    "id": "A2",
+    "statement": "The founder's own prices make the figure auditable",
+    "amplified_value": "Source and date travel into the ledger"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "The next month may not look like the last",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "The ask calls the figure a projection and shows the history it rests on"
+   }
+  ],
+  "selected_design": "greg/compute_options.py; recommend takes the home; the body passes it; greg compute status shows the same facts",
+  "comparisons": {
+   "baseline": "Unpriced options",
+   "do_nothing": "S48.A2 stays open",
+   "simplest_viable_alternative": "Ship default prices",
+   "strongest_competing_architecture": "Fetch live prices",
+   "reversible_experiment": "Revert the commit"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Fetch live prices",
+    "rejection_reason": "Network use, scraping terms and stale parsing on a founder decision",
+    "revival_evidence": "A governed price source exists on the mission path"
+   },
+   {
+    "name": "Ship default prices",
+    "rejection_reason": "They go stale silently and look measured",
+    "revival_evidence": "Never for a spending decision"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for false precision, a price file that breaks the loop, and hardware sold before optimization.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "overfit",
+    "statement": "A projection from one busy day could favour a purchase",
+    "strengthening_response": "At least a day of history is needed, and buying stays a separate founder decision"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "A price file edited by hand can be wrong",
+    "strengthening_response": "Entries are checked one by one and a bad one is named"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "Machine size is not compared: GREG cannot tell whether the priced machine is big enough",
+    "mitigation": "The founder picks the machine; the benchmark checks it after enrollment",
+    "owner": "the #196 integrator",
+    "review_trigger": "A node is kept without a verified improvement"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "The ask calls the figure a projection and shows the history it rests on",
+    "review_trigger": "A governed price source is built"
+   }
+  ],
+  "final_design": "greg/compute_options.py; recommend takes the home; the body passes it; greg compute status shows the same facts",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None. Without a price file the options stay unpriced.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; recorded asks stay as history"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "The ask recommends spending before an optimization result exists",
+  "A figure appears that no telemetry row or founder price produced"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "A governed price source is built"
+}

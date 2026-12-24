@@ -231,6 +231,10 @@ CONFINED_EGRESS = frozenset({"http.get", "github.pulls", "brief.engineering", "b
                              "venture.assess", "mcp.act", "organs.exchange"})
 
 
+class StopRequested(Exception):
+    """A stop arrived inside a mission's step; caught by MissionEngine.tick, never recorded as a failure."""
+
+
 class Unbound(Exception):
     """A bound input is not available yet (or no longer matches its declared type)."""
 
@@ -1068,6 +1072,9 @@ class MissionState:
     # A persistent goal's pull (greg/goal_gravity.py) not yet served while the mission waits on an APPROVAL:
     # only ``observe_now`` sets it, so a mission no goal is bound to never has one.
     pull: str | None = None
+    # A goal's pull that came sooner than its rate limit allows, kept until it may be made (``defer_pull``): its
+    # cause and the time it falls due. The evidence behind it is never dropped.
+    owed_pull: dict | None = None
     # (action_id, attempt) -> worst-case USD of a dispatch whose completion is unknown (UNCERTAIN). It counts
     # against the signed budget until a founder reconciliation settles that one dispatch: executed books it as
     # spent, not executed releases it (except a metered run's, which is booked: its provider may have spent while it
@@ -1541,7 +1548,7 @@ class MissionBook:
         elif kind == "mission.lifecycle":
             m.paused = data["state"] == "PAUSED"
             if m.paused:              # a founder pause ends any goal pull; a later wake pulls afresh
-                m.pull = None
+                m.pull = m.owed_pull = None
             if data["state"] in ("ABANDONED", "SUPERSEDED"):
                 m.status = data["state"]
                 m.ended_command = data.get("command_digest")
@@ -1653,10 +1660,13 @@ class MissionBook:
             m.next_observe_at = data["next_observe_at"]
             if "cause" in data:       # a persistent goal pulled this observation forward (observe_now)
                 m.pull = data["next_observe_at"]
+                m.owed_pull = None    # that observation is later than the evidence an owed pull was for
+        elif kind == "mission.pull_deferred":
+            m.owed_pull = {"cause": data["cause"], "due": data["due"]}
         elif kind == "mission.prepared":
             m.pull = None             # the pull was served while the mission waited on the founder
         elif kind == "mission.pull_released":
-            m.pull = None             # released unserved: no open, unstopped goal binds the mission any more
+            m.pull = m.owed_pull = None   # released unserved: no open, unstopped goal binds the mission any more
         elif kind == "mission.strategy_excluded":
             m.excluded[data["action_id"]] = data["reason"]
         elif kind == "decision.requested":
@@ -2180,18 +2190,32 @@ class MissionEngine:
         an APPROVAL may be pulled, one pull pending at a time: it then re-observes and repairs its
         other checks inside its cone while the decision stays open (``_prepare``); the asked scope
         itself still runs only after a signed approve."""
+        if not self._pullable(mission_id, now):
+            return False
+        self.journal.record("mission.schedule", {"mission_id": mission_id, "next_observe_at": iso(now),
+                                                 "cause": str(cause)[:300]},
+                            key=[mission_id, "observe-now", str(cause)[:300]])
+        self.book.rebuild()
+        return True
+
+    def _pullable(self, mission_id: str, now: datetime) -> bool:
         self.book.rebuild()
         m = self.book.missions.get(mission_id)
         if m is None or m.status in TERMINAL or m.paused:
             return False
         if self._awaiting_approval(m):
-            if m.pull is not None:
-                return False
-        elif not m.next_observe_at or datetime.fromisoformat(m.next_observe_at.replace("Z", "+00:00")) <= now:
+            return m.pull is None
+        return bool(m.next_observe_at) and datetime.fromisoformat(m.next_observe_at.replace("Z", "+00:00")) > now
+
+    def defer_pull(self, mission_id: str, now: datetime, *, cause: str, due: datetime) -> bool:
+        """Keep a pull that came too soon after the last one until ``due`` (greg/goal_gravity.py rate-limits pulls).
+        One is owed at a time: the observation it leads to is later than all the evidence that arrived meanwhile.
+        A mission ``observe_now`` would not touch owes none. Timing only, like ``observe_now``."""
+        if not self._pullable(mission_id, now) or self.book.missions[mission_id].owed_pull is not None:
             return False
-        self.journal.record("mission.schedule", {"mission_id": mission_id, "next_observe_at": iso(now),
-                                                 "cause": str(cause)[:300]},
-                            key=[mission_id, "observe-now", str(cause)[:300]])
+        self.journal.record("mission.pull_deferred", {"mission_id": mission_id, "cause": str(cause)[:300],
+                                                      "due": iso(due), "at": iso(now)},
+                            key=[mission_id, "pull-deferred", str(cause)[:300]])
         self.book.rebuild()
         return True
 
@@ -2201,11 +2225,12 @@ class MissionEngine:
         while it waits on an APPROVAL it only waits, as a mission no goal is bound to does."""
         self.book.rebuild()
         m = self.book.missions.get(mission_id)
-        if m is None or m.pull is None:
+        if m is None or (m.pull is None and m.owed_pull is None):
             return False
-        self.journal.record("mission.pull_released", {"mission_id": mission_id, "pull": m.pull,
+        pull = m.pull if m.pull is not None else m.owed_pull["due"]
+        self.journal.record("mission.pull_released", {"mission_id": mission_id, "pull": pull,
                                                       "why": str(why)[:300], "at": iso(now)},
-                            key=[mission_id, "pull-released", m.pull])
+                            key=[mission_id, "pull-released", pull])
         self.book.rebuild()
         return True
 
@@ -2320,8 +2345,9 @@ class MissionEngine:
 
     # -- the loop ---------------------------------------------------------------
     def tick(self, now: datetime, *, should_stop=None) -> list[dict]:
-        """One turn per mission. ``should_stop`` is consulted before every mission step:
-        a stop that arrives mid-tick admits no further dispatch (from #112)."""
+        """One turn per mission. ``should_stop`` is consulted before every mission step (from #112) and, within a
+        step, before each sensor, before a repair or a capability formation and before an action (``_admit``): a stop that arrives mid-tick,
+        during one of a mission's own sensors included, admits no further dispatch."""
         self._stop_check = should_stop
         self.book.rebuild()
         summary = []
@@ -2352,8 +2378,23 @@ class MissionEngine:
             if should_stop is not None and should_stop():
                 summary.append({"mission_id": m.mission_id, "state": "NOT_STEPPED", "why": "stop requested"})
                 continue
-            summary.append({"mission_id": m.mission_id, **self._step_off_turn_builds(m, now)})
+            try:
+                summary.append({"mission_id": m.mission_id, **self._step_off_turn_builds(m, now)})
+            except StopRequested:
+                # The step ends where the stop found it. Every record it made stands on its own, as it does for a
+                # body killed at that point, and the next start takes the mission up from the ledger.
+                summary.append({"mission_id": m.mission_id, "state": "NOT_STEPPED",
+                                "why": "stop requested during this step; it dispatched nothing further"})
         return summary
+
+    def _admit(self) -> None:
+        """Called inside a step before it dispatches or repairs anything more: a stop that has arrived ends it here.
+
+        A step is many calls long (each sensor, then the action they decide). Before this, only the start of a step
+        read the stop, so a founder STOP delivered while a sensor ran still let the same step's remaining sensors
+        and its action through the Gate."""
+        if self._stop_check is not None and self._stop_check():
+            raise StopRequested()
 
     def _step_off_turn_builds(self, m: MissionState, now: datetime) -> dict:
         """Step one mission; a Genesis builder call it starts runs off the turn (greg.background.OffTurnBuilds).
@@ -2567,12 +2608,30 @@ class MissionEngine:
                 return False, why
             return ok, why
         if b["type"] == "no_strategy":
-            return True, "re-evaluate strategies at cadence"
+            return self._reevaluate_no_strategy(m)
         if b["type"] == "outage":                # _after_outage re-runs the search when its back-off elapses
             return False, "host outage: the search re-runs after the back-off"
         if b["type"] == "human_work":            # an answer is not the work; only observing the deliverable is
             return False, f"awaiting the deliverable for {b['function']}; GREG does not perform or fake it"
         return False, "unknown blocker"
+
+    @staticmethod
+    def _unreadable(manifest) -> dict:
+        return {"type": "no_strategy", "why": f"sensor {manifest.capability_id} is not read-only"}
+
+    def _reevaluate_no_strategy(self, m: MissionState) -> tuple[bool, str]:
+        """Whether observing now would stop at this same blocker again (it holds, and stays one retained fact) or
+        something changed (it is lifted, and that observation says what the mission waits on now, if anything). Asked
+        of the first check ``_observe`` would stop at, over the sensors resolved now. Records nothing."""
+        for check in m.current_checks():
+            manifest = self._resolve(check["sensor"])[0]
+            if manifest is None:
+                return True, "a capability an earlier check needs is missing"      # _observe reports that one first
+            if manifest.consequence_class != "read_only":
+                if m.blocker == self._unreadable(manifest):
+                    return False, m.blocker["why"]
+                return True, self._unreadable(manifest)["why"]                     # another cause: its own blocker
+        return True, "every check's sensor is read-only now"
 
     def _schedule(self, m: MissionState, now: datetime, seconds: int):
         at = iso(now + timedelta(seconds=seconds))
@@ -2769,7 +2828,10 @@ class MissionEngine:
             return self._after_outage(m, now)
         if m.blocker and m.blocker.get("failing_checks") and not self._blocker_resolved(m)[0]:
             return self._watch_while_blocked(m, now)
-        if m.blocker:
+        # A no_strategy blocker that still holds is kept while the mission observes below, so its readable checks and
+        # any missing capability are still seen; ``_block`` records nothing for a blocker already in place.
+        holds = (m.blocker or {}).get("type") == "no_strategy" and not self._blocker_resolved(m)[0]
+        if m.blocker and not holds:
             resolved, why = self._blocker_resolved(m)
             if not resolved and self._shared_ask_lapsed(m):
                 # the shared ask no longer stands for this mission's need and part of it was never decided: that part
@@ -2954,8 +3016,8 @@ class MissionEngine:
             return None
         record = record or {}
         reserved = float(record.get("reserved_usd", signed_cost(m.spec, aid)) or 0.0)
-        # what the founder's "not executed" would book: a provider report over the cap is booked as reported, so it
-        # counts against the signed ceiling below and leaves no room for the retry (the founder then decides)
+        # The figure every "not executed" books (reconciled_booking): the cap, or the run's own report when it is higher.
+        # Counted against the signed ceiling too, so a run that overspent leaves no room and the founder is asked.
         booked = reconciled_booking(manifest.capability_id, "reconcile_not_executed", reserved,
                                     self._interrupted_output(record))["cost_usd"]
         spent = sum(float(e.payload.get("cost_usd", 0.0) or 0.0) for e in self.journal.replay("mission.action")
@@ -2964,7 +3026,7 @@ class MissionEngine:
         proof = retry.proof(strategy=s, capability_id=manifest.capability_id,
                             consequence_class=manifest.consequence_class,
                             mission_workspace=self.workspace_root / m.mission_id.replace(":", "_"), attempt=attempt,
-                            grant_id=record.get("grant_id"), spent_on_strategy_usd=spent + booked, now=now)
+                            grant_id=record.get("grant_id"), spent_on_strategy_usd=spent + max(booked, reserved), now=now)
         if not proof["holds"]:
             return None
         self.journal.record("mission.action", {
@@ -3139,6 +3201,7 @@ class MissionEngine:
 
     def _self_repair(self, m: MissionState, now: datetime):
         """A formed capability that faults twice in a row on the same check is re-formed, not escalated."""
+        self._admit()             # the sensors before it may have run for minutes
         for check_id, (manifest, detail, params) in sorted(self.capability_faults.items()):
             # Only faults of *this* implementation count: a replacement starts with a clean record.
             since = max((e.payload["at"] for e in self.journal.replay("deficit.resolved")
@@ -3191,6 +3254,7 @@ class MissionEngine:
         self.awaiting_repair = set()    # faulted checks at their first strike: self-repair acts on the second
         self.disagreements = {}
         for check in m.current_checks():
+            self._admit()
             sensor = check["sensor"]
             failure_class = None          # typed where a capability failure was raised, when one was
             declined = None               # why the Mind gave no answer, where its receipt says the host did not stop it
@@ -3199,7 +3263,7 @@ class MissionEngine:
                 self._deficit(m, sensor, now, purpose=f"sensor for {check['check_id']}")
                 return None, None
             if manifest.consequence_class != "read_only":
-                self._block(m, {"type": "no_strategy", "why": f"sensor {manifest.capability_id} is not read-only"})
+                self._block(m, self._unreadable(manifest))
                 return None, None
             # A new observation must not reuse a prior sensor receipt merely
             # because the wall clock repeated its timestamp (clock freeze/NTP).
@@ -3492,6 +3556,7 @@ class MissionEngine:
             return None                              # an unreadable refusal is never assumed
         attempt = sum(1 for e in self.journal.replay("human.refusal_observed")
                       if e.payload["mission_id"] == m.mission_id)
+        self._admit()
         outcome = self.office.act(
             mission_id=m.mission_id, cone=m.cone, command_digest=m.command_digest, manifest=manifest,
             adapter=adapter, ctx=self._context(m, manifest), params=watch["sensor"].get("params", {}),
@@ -3638,6 +3703,7 @@ class MissionEngine:
         if resource is not None:                  # never searched, built or attached: a person does this work
             return self._escalate_human(m, spec, function, resource, purpose, now)
         if self.genesis is not None:
+            self._admit()         # a formation may search, qualify or commission a paid build
             # a cognition residual carries the compiler's own deficit (geometry, inputs, fitting methods) to Genesis
             extra = {"deficit": cognition} if cognition is not None else {}
             capability, deferred = self._form(m, function, now, lambda: self.genesis.resolve(
@@ -4627,6 +4693,7 @@ class MissionEngine:
                                              consequence_class=manifest.consequence_class,
                                              cost_usd=float(s.get("cost_usd", 0.0)),
                                              spent_usd=m.committed_usd, budget_usd=m.cone.budget_usd)
+        self._admit()            # last, before the write-ahead: an intent on the ledger is always one to be settled
         self.journal.record("mission.dispatching", {
             "mission_id": m.mission_id, "action_id": aid, "attempt": attempt, "capability": manifest.capability_id,
             "scope_digest": scope, "proposal_id": AuthorityOffice.proposal_id(scope, attempt)},

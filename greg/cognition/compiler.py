@@ -222,6 +222,653 @@ def _high(g):
     return g.consequence_class in HIGH_CONSEQUENCE
 
 
+# ------------------------------------------------------------------ mental-model operators that compute (section 6)
+# The 19 directive models the coverage record listed as carried elsewhere, as executable operators (v11 lane D). Each
+# reads its own declared inputs from ``compile.models.<operator_id>`` (never ``compile.data``, so no method's inputs
+# and no existing request change), validates them strictly, and either computes the model's quantity (the analysis
+# the receipt carries under ``operator_analyses`` and on its transformation) or, for a reasoning stance, adds a typed
+# slot with a testable effect. Where a mechanism already executes the model the operator calls that code and says so
+# (``routed_to``). An analysis is the compiler's own arithmetic on declared numbers: it is never an answer of the
+# executed method, never independently verified unless it says so, and it creates no authority.
+MODEL_KEYS = ("first_principles", "bayesian_updating", "fermi_decomposition", "expected_value", "opportunity_cost",
+              "optionality", "counterfactuals", "steelmanning", "constraint_analysis", "systems_thinking",
+              "control_point_analysis", "dependency_analysis", "backcasting", "weakest_link_reasoning",
+              "marginal_analysis", "power_law_reasoning", "portfolio_concentration", "asymmetry_analysis",
+              "regenerative_impact_analysis")
+MAX_MODEL_ITEMS = 2000
+PROB_TOLERANCE = 1e-9
+
+
+def _models(req) -> dict:
+    models = req.get("models") if isinstance(req, dict) else None
+    return models if isinstance(models, dict) else {}
+
+
+def _declared(operator_id):
+    """The signature of a computing operator: the request declares its inputs under compile.models.<operator_id>."""
+    return lambda g, r: operator_id in _models(r)
+
+
+def _bad(operator_id, what):
+    return CognitionError(f"models.{operator_id}: {what}")
+
+
+def _block(raw, operator_id, required, optional=()):
+    if not isinstance(raw, dict) or not set(required) <= set(raw) or set(raw) - set(required) - set(optional):
+        raise _bad(operator_id, f"takes {sorted(required)}"
+                   + (f" and optionally {sorted(optional)}" if optional else ""))
+    return raw
+
+
+def _num(value, operator_id, name, low=-1e12, high=1e12):
+    if type(value) not in (int, float) or value != value or not low <= value <= high:
+        raise _bad(operator_id, f"{name}: finite number in [{low}, {high}] required")
+    return float(value)
+
+
+def _name(value, operator_id, what="name"):
+    if not isinstance(value, str) or not 0 < len(value) <= 256:
+        raise _bad(operator_id, f"{what}: a non-empty string of at most 256 characters required")
+    return value
+
+
+def _mapping(value, operator_id, what, *, low=1):
+    if not isinstance(value, dict) or not low <= len(value) <= MAX_MODEL_ITEMS:
+        raise _bad(operator_id, f"{what}: a mapping of {low} to {MAX_MODEL_ITEMS} named entries required")
+    for k in value:
+        _name(k, operator_id, what)
+    return value
+
+
+def _distribution(value, operator_id, what):
+    """[[probability, payoff], ...] with probabilities summing to 1."""
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_MODEL_ITEMS:
+        raise _bad(operator_id, f"{what}: [[probability, payoff], ...] required")
+    out = []
+    for pair in value:
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise _bad(operator_id, f"{what}: each outcome is [probability, payoff]")
+        out.append((_num(pair[0], operator_id, f"{what} probability", 0.0, 1.0), _num(pair[1], operator_id,
+                                                                                         f"{what} payoff")))
+    if abs(sum(p for p, _ in out) - 1.0) > 1e-6:
+        raise _bad(operator_id, f"{what}: probabilities must sum to 1")
+    return out
+
+
+def _best(values: dict, *, low=False):
+    """The name with the highest (lowest) value; ties broken by name, so the choice is deterministic."""
+    return sorted(values, key=lambda k: ((values[k] if low else -values[k]), k))[0]
+
+
+def _computes(operator_id, compute):
+    """An operator ``apply`` that runs ``compute`` on the declared block and records its analysis, requirements,
+    notes and dissent on the plan."""
+    def apply(g, req, plan):
+        out = compute(_models(req)[operator_id])
+        plan.setdefault("analyses", {})[operator_id] = out["analysis"]
+        plan["requirements"].extend(out.get("requirements", ()))
+        plan["notes"].extend(out.get("notes", ()))
+        plan["dissent"].extend(out.get("dissent", ()))
+    return apply
+
+
+def first_principles(raw) -> dict:
+    """Stance: restate a claim as the premises it rests on; every premise becomes a verification requirement and an
+    analogy is kept apart, never counted as a premise."""
+    b = _block(raw, "first_principles", ("claim", "premises"), ("analogies",))
+    claim = _name(b["claim"], "first_principles", "claim")
+    premises = b["premises"]
+    if not isinstance(premises, list) or not 1 <= len(premises) <= 100:
+        raise _bad("first_principles", "premises: one to 100 statements required")
+    premises = [_name(p, "first_principles", "premise") for p in premises]
+    analogies = [_name(a, "first_principles", "analogy") for a in b.get("analogies", [])]
+    return {"analysis": {"claim": claim, "premises": [{"premise": p, "status": "UNVERIFIED"} for p in premises],
+                         "analogies_not_premises": analogies,
+                         "holds_only_if": "every premise is verified; an analogy proves nothing about this case"},
+            "requirements": [f"first principles: verify premise {i + 1} of '{claim[:80]}': {p[:160]}"
+                             for i, p in enumerate(premises)]
+            + [f"first principles: analogy '{a[:120]}' is not evidence; replace it with a verified premise"
+               for a in analogies]}
+
+
+def bayesian_updating(raw) -> dict:
+    """Discrete hypotheses: posterior from a prior and one or more likelihood tables (computed here). The Beta-
+    Bernoulli form routes to the cognition.probabilistic solver (greg/cognition/solvers.py::bayesian), unchanged."""
+    if isinstance(raw, dict) and set(raw) >= {"alpha", "beta", "successes", "failures"}:
+        from .solvers import bayesian
+        out = bayesian(raw, {"compute_limit": 100})["output"]
+        return {"analysis": {"form": "beta_bernoulli", "posterior": out,
+                             "routed_to": "greg/cognition/solvers.py::bayesian (cognition.probabilistic beta_update)"}}
+    b = _block(raw, "bayesian_updating", ("prior", "likelihoods"))
+    prior = {h: _num(p, "bayesian_updating", "prior", 0.0, 1.0)
+             for h, p in _mapping(b["prior"], "bayesian_updating", "prior", low=2).items()}
+    if abs(sum(prior.values()) - 1.0) > 1e-6:
+        raise _bad("bayesian_updating", "prior probabilities must sum to 1")
+    tables = b["likelihoods"]
+    if not isinstance(tables, list) or not 1 <= len(tables) <= 100:
+        raise _bad("bayesian_updating", "likelihoods: one to 100 tables {hypothesis: P(evidence | hypothesis)}")
+    joint = dict(prior)
+    likelihood = {h: 1.0 for h in prior}
+    for table in tables:
+        if not isinstance(table, dict) or set(table) != set(prior):
+            raise _bad("bayesian_updating", "each likelihood table names exactly the prior's hypotheses")
+        for h in prior:
+            p = _num(table[h], "bayesian_updating", "likelihood", 0.0, 1.0)
+            joint[h] *= p
+            likelihood[h] *= p
+    evidence = sum(joint.values())
+    if evidence <= 0:
+        raise _bad("bayesian_updating", "the evidence has probability 0 under every hypothesis")
+    posterior = {h: joint[h] / evidence for h in sorted(prior)}
+    best, by_prior, by_likelihood = _best(posterior), _best(prior), _best(likelihood)
+    notes = []
+    if by_likelihood != best:
+        notes.append(f"bayesian updating: the evidence alone favours {by_likelihood!r}; with the base rate the most "
+                     f"probable hypothesis is {best!r} (base-rate neglect would choose wrongly)")
+    return {"analysis": {"form": "discrete", "posterior": posterior, "most_probable": best,
+                         "most_probable_by_prior": by_prior, "most_likely_by_evidence_alone": by_likelihood,
+                         "evidence_probability": evidence}, "notes": notes}
+
+
+def fermi_decomposition(raw) -> dict:
+    """Routes to the Fermi solver (greg/cognition/solvers.py::fermi, the estimate family's
+    cognition.cortex.estimation.fermi): the operator adds no estimator of its own."""
+    from .solvers import fermi
+    if not isinstance(raw, dict) or "factors" not in raw or set(raw) - {"factors", "expected_units", "assumptions",
+                                                                         "outside_view_anchor", "next_measurement"}:
+        raise _bad("fermi_decomposition", "takes the estimate family's inputs: factors [, expected_units, assumptions, "
+                                          "outside_view_anchor, next_measurement]")
+    try:
+        solved = fermi(raw, {})
+    except (KeyError, TypeError) as exc:
+        raise _bad("fermi_decomposition", f"malformed factor ({type(exc).__name__})") from exc
+    proof = solved["proof"]
+    return {"analysis": {"range": solved["output"], "dominant_variable": proof["dominant_variable"],
+                         "sensitivity": proof["sensitivity"], "dependence": proof["dependence"],
+                         "routed_to": "greg/cognition/solvers.py::fermi (cognition.cortex.estimation.fermi)"},
+            "requirements": [f"fermi: measure the dominant factor {proof['dominant_variable']!r} before relying on "
+                             f"the central estimate"]}
+
+
+def expected_value(raw) -> dict:
+    b = _block(raw, "expected_value", ("options",))
+    options = {k: _distribution(v, "expected_value", k)
+               for k, v in _mapping(b["options"], "expected_value", "options").items()}
+    ev = {k: sum(p * x for p, x in d) for k, d in options.items()}
+    sd = {k: max(0.0, sum(p * (x - ev[k]) ** 2 for p, x in d)) ** 0.5 for k, d in options.items()}
+    modal = {k: sorted(d, key=lambda o: (-o[0], -o[1]))[0][1] for k, d in options.items()}
+    best, by_mode = _best(ev), _best(modal)
+    return {"analysis": {"expected_value": dict(sorted(ev.items())), "standard_deviation": dict(sorted(sd.items())),
+                         "most_probable_payoff": dict(sorted(modal.items())), "best_by_expected_value": best,
+                         "best_by_most_probable_payoff": by_mode, "changes_choice": best != by_mode},
+            "notes": [f"expected value: {best!r} has the highest probability-weighted payoff ({ev[best]:.6g})"]}
+
+
+def opportunity_cost(raw) -> dict:
+    b = _block(raw, "opportunity_cost", ("options", "chosen"))
+    values = {k: _num(v, "opportunity_cost", k) for k, v in _mapping(b["options"], "opportunity_cost", "options",
+                                                                        low=2).items()}
+    chosen = b["chosen"]
+    if chosen not in values:
+        raise _bad("opportunity_cost", "chosen must name one of the options")
+    others = {k: v for k, v in values.items() if k != chosen}
+    forgone = _best(others)
+    profit = values[chosen] - values[forgone]
+    best = _best(values)
+    return {"analysis": {"chosen": chosen, "chosen_value": values[chosen], "best_forgone": forgone,
+                         "opportunity_cost": values[forgone], "economic_profit": profit, "best": best,
+                         "chosen_is_best": best == chosen},
+            "requirements": ([f"opportunity cost: {chosen!r} forgoes {forgone!r}, worth {values[forgone]:.6g}; its "
+                              f"economic profit is {profit:.6g}"] if profit < 0 else [])}
+
+
+def optionality(raw) -> dict:
+    """Value of keeping the decision open until the state is observed, net of the cost of delay. Assumes waiting
+    reveals the state and every action stays available (stated in the analysis)."""
+    b = _block(raw, "optionality", ("probabilities", "actions"), ("delay_cost",))
+    probs = {s: _num(p, "optionality", "probability", 0.0, 1.0)
+             for s, p in _mapping(b["probabilities"], "optionality", "probabilities").items()}
+    if abs(sum(probs.values()) - 1.0) > 1e-6:
+        raise _bad("optionality", "state probabilities must sum to 1")
+    actions = {}
+    for a, row in _mapping(b["actions"], "optionality", "actions").items():
+        if not isinstance(row, dict) or set(row) != set(probs):
+            raise _bad("optionality", f"action {a!r} gives a payoff for exactly the declared states")
+        actions[a] = {s: _num(row[s], "optionality", "payoff") for s in probs}
+    delay = _num(b.get("delay_cost", 0.0), "optionality", "delay_cost", 0.0)
+    ev = {a: sum(probs[s] * row[s] for s in probs) for a, row in actions.items()}
+    commit = _best(ev)
+    wait = sum(probs[s] * max(row[s] for row in actions.values()) for s in probs) - delay
+    value = wait - ev[commit]
+    return {"analysis": {"commit_now": commit, "commit_now_value": ev[commit], "wait_value": wait,
+                         "delay_cost": delay, "option_value": value,
+                         "recommendation": "keep the option open until the state is observed" if value > 0
+                         else "commit now",
+                         "assumes": "waiting reveals the state and every action stays available"}}
+
+
+def counterfactuals(raw) -> dict:
+    b = _block(raw, "counterfactuals", ("interventions",))
+    effect, outcome = {}, {}
+    for k, row in _mapping(b["interventions"], "counterfactuals", "interventions").items():
+        if not isinstance(row, dict) or set(row) != {"outcome", "counterfactual"}:
+            raise _bad("counterfactuals", f"intervention {k!r} takes outcome and counterfactual")
+        outcome[k] = _num(row["outcome"], "counterfactuals", "outcome")
+        effect[k] = outcome[k] - _num(row["counterfactual"], "counterfactuals", "counterfactual")
+    best, by_outcome = _best(effect), _best(outcome)
+    return {"analysis": {"effect": dict(sorted(effect.items())), "best_by_effect": best,
+                         "best_by_outcome_alone": by_outcome, "changes_choice": best != by_outcome},
+            "requirements": [f"counterfactuals: {by_outcome!r} has the best outcome but {best!r} the largest effect "
+                             f"over what would have happened anyway"] if best != by_outcome else []}
+
+
+def steelmanning(raw) -> dict:
+    """Stance: a structured dissent slot for the strongest case against the position; when no one has stated it the
+    slot is OPEN and stating it becomes a requirement."""
+    b = _block(raw, "steelmanning", ("position",), ("opposing_case", "evidence"))
+    position = _name(b["position"], "steelmanning", "position")
+    case = b.get("opposing_case")
+    evidence = [_name(e, "steelmanning", "evidence") for e in b.get("evidence", [])]
+    slot = {"position": position, "strongest_opposing_case": None if case is None else _name(case, "steelmanning",
+                                                                                               "opposing_case"),
+            "evidence_for_opposing_case": evidence, "status": "STATED" if case is not None else "OPEN",
+            "answered": False}
+    return {"analysis": slot,
+            "dissent": [f"steelman against '{position[:80]}': " + (case[:300] if case is not None else
+                                                                   "OPEN: not yet stated")],
+            "requirements": ([f"steelmanning: state the strongest case against '{position[:80]}' before acting"]
+                             if case is None else
+                             [f"steelmanning: answer the strongest opposing case to '{position[:80]}' on its merits"])}
+
+
+def constraint_analysis(raw) -> dict:
+    b = _block(raw, "constraint_analysis", ("capacities", "per_unit"))
+    caps = {r: _num(c, "constraint_analysis", "capacity", 0.0)
+            for r, c in _mapping(b["capacities"], "constraint_analysis", "capacities").items()}
+    per = _mapping(b["per_unit"], "constraint_analysis", "per_unit")
+    if set(per) != set(caps):
+        raise _bad("constraint_analysis", "per_unit names exactly the capacities' resources")
+    use = {r: _num(per[r], "constraint_analysis", "per_unit", 0.0) for r in caps}
+    limits = {r: caps[r] / use[r] for r in caps if use[r] > 0}
+    if not limits:
+        raise _bad("constraint_analysis", "at least one resource must be used per unit")
+    binding = _best(limits, low=True)
+    units = limits[binding]
+    slack = {r: caps[r] - use[r] * units for r in sorted(caps)}
+    return {"analysis": {"max_units": units, "binding_constraint": binding,
+                         "limit_by_resource": dict(sorted(limits.items())), "slack": slack,
+                         "non_binding": sorted(r for r in caps if r != binding)},
+            "notes": [f"constraint analysis: {binding!r} binds at {units:.6g} units; relaxing any other resource "
+                      f"adds nothing until it does"]}
+
+
+def _loops(links: dict, limit=1000):
+    import networkx as nx
+    g = nx.DiGraph()
+    g.add_edges_from(links)
+    out = []
+    for cycle in nx.simple_cycles(g):
+        if len(out) >= limit:
+            break
+        start = cycle.index(min(cycle))                 # one rotation per loop, so the record is deterministic
+        cycle = cycle[start:] + cycle[:start]
+        gain = 1.0
+        for i, node in enumerate(cycle):
+            gain *= links[(node, cycle[(i + 1) % len(cycle)])]
+        out.append({"nodes": cycle, "polarity": "reinforcing" if gain > 0 else "balancing", "gain": gain,
+                    "gain_per_link": abs(gain) ** (1.0 / len(cycle))})
+    return sorted(out, key=lambda c: (len(c["nodes"]), c["nodes"]))
+
+
+def systems_thinking(raw) -> dict:
+    """Feedback loops of a declared signed influence graph: each simple cycle, its polarity (product of link signs)
+    and gain. A loop whose per-link gain reaches 1 can amplify a disturbance without limit."""
+    b = _block(raw, "systems_thinking", ("links",))
+    links = {}
+    if not isinstance(b["links"], list) or not 1 <= len(b["links"]) <= 400:
+        raise _bad("systems_thinking", "links: one to 400 [from, to, signed weight] entries")
+    for e in b["links"]:
+        if not isinstance(e, list) or len(e) != 3:
+            raise _bad("systems_thinking", "each link is [from, to, signed weight]")
+        u, v = _name(e[0], "systems_thinking", "node"), _name(e[1], "systems_thinking", "node")
+        w = _num(e[2], "systems_thinking", "weight", -1e6, 1e6)
+        if w == 0 or (u, v) in links:
+            raise _bad("systems_thinking", "each link appears once with a nonzero weight")
+        links[(u, v)] = w
+    if len({n for k in links for n in k}) > 60:
+        raise _bad("systems_thinking", "at most 60 variables")
+    loops = _loops(links)
+    reinforcing = [c for c in loops if c["polarity"] == "reinforcing"]
+    peak = max((c["gain_per_link"] for c in loops), default=0.0)
+    return {"analysis": {"loops": loops, "reinforcing": len(reinforcing), "balancing": len(loops) - len(reinforcing),
+                         "max_loop_gain_per_link": peak, "can_amplify": peak >= 1.0,
+                         "variables_in_reinforcing_loops": sorted({n for c in reinforcing for n in c["nodes"]})},
+            "requirements": ([f"systems thinking: a feedback loop has per-link gain {peak:.3g} >= 1; state the limit "
+                              f"that stops it amplifying"] if peak >= 1.0 else [])}
+
+
+def control_point_analysis(raw) -> dict:
+    """The binding control points of a declared network, by the admitted flow genomes' own solve and independent
+    verify, in process: [from, to, capacity] edges with source and sink -> flow_maxflow (minimum edge cut);
+    [from, to] edges with source and target -> graph_node_cut_exact (minimum vertex cut)."""
+    from .genomes import flow, node_cut
+    from .genomes.contract import GenomeError
+    if not isinstance(raw, dict):
+        raise _bad("control_point_analysis", "takes edges with source and sink, or edges with source and target")
+    vertex = "target" in raw
+    module, solve, verify, family = ((node_cut, node_cut.node_cut_solve, node_cut.node_cut_verify,
+                                      "graph_node_cut_exact") if vertex else
+                                     (flow, flow.maxflow_solve, flow.maxflow_verify, "flow_maxflow"))
+    _block(raw, "control_point_analysis", ("edges", "source", "target") if vertex else ("edges", "source", "sink"))
+    try:
+        solved = solve(raw, None)
+    except GenomeError as exc:
+        raise _bad("control_point_analysis", str(exc)) from exc
+    if solved["status"] != "ANSWER":
+        return {"analysis": {"status": solved["status"], "missing": solved["missing"], "engine": family}}
+    checks = verify(raw, solved["output"], solved["certificate"])
+    verified = all(v is True for v in checks.values())
+    out = solved["output"]
+    points = out["cut"] if vertex else out["cut_edges"]
+    return {"analysis": {"kind": "vertex" if vertex else "edge", "control_points": points,
+                         **({"separating_size": out["k"]} if vertex else {"max_flow": out["value"]}),
+                         "independently_verified": verified, "checks": checks,
+                         "routed_to": f"greg/cognition/genomes/{module.__name__.rsplit('.', 1)[1]}.py ({family} "
+                                      f"solve and verify, in process)"},
+            "notes": [f"control points: {points} bind; capacity anywhere else changes nothing"]}
+
+
+def _graph_of(raw_map, operator_id, what):
+    """{node: [prerequisites]} -> (nodes, prerequisites), every named prerequisite a node."""
+    m = _mapping(raw_map, operator_id, what)
+    pre = {}
+    for node, deps in m.items():
+        if not isinstance(deps, list) or len(deps) > MAX_MODEL_ITEMS:
+            raise _bad(operator_id, f"{what}: each entry lists its prerequisites")
+        pre[node] = sorted({_name(d, operator_id, "prerequisite") for d in deps} - {node})
+    for deps in list(pre.values()):
+        for d in deps:
+            pre.setdefault(d, [])
+    if len(pre) > MAX_MODEL_ITEMS:
+        raise _bad(operator_id, f"at most {MAX_MODEL_ITEMS} nodes")
+    return pre
+
+
+def _topological(pre: dict) -> list | None:
+    """Prerequisites first, ties by name; None when the graph has a cycle."""
+    remaining = {n: set(d) for n, d in pre.items()}
+    order = []
+    ready = sorted(n for n, d in remaining.items() if not d)
+    while ready:
+        n = ready.pop(0)
+        order.append(n)
+        for m in sorted(remaining):
+            if n in remaining[m]:
+                remaining[m].discard(n)
+                if not remaining[m] and m not in order and m not in ready:
+                    ready.append(m)
+        ready.sort()
+        remaining.pop(n, None)
+    return order if len(order) == len(pre) else None
+
+
+def _dependents(pre: dict) -> dict:
+    """node -> every node that transitively depends on it."""
+    users = {n: set() for n in pre}
+    for n, deps in pre.items():
+        for d in deps:
+            users[d].add(n)
+    out = {}
+    for n in pre:
+        seen, stack = set(), list(users[n])
+        while stack:
+            m = stack.pop()
+            if m not in seen:
+                seen.add(m)
+                stack.extend(users[m])
+        out[n] = seen - {n}
+    return out
+
+
+def dependency_analysis(raw) -> dict:
+    """Failure propagates from a dependency to everything that depends on it: transitive dependents per node, the
+    most critical single points of failure, cycles, and the articulation points of the undirected structure."""
+    import networkx as nx
+    b = _block(raw, "dependency_analysis", ("depends_on",))
+    pre = _graph_of(b["depends_on"], "dependency_analysis", "depends_on")
+    dependents = _dependents(pre)
+    impact = {n: len(v) for n, v in dependents.items()}
+    direct = {n: sum(n in d for d in pre.values()) for n in pre}
+    order = _topological(pre)
+    g = nx.Graph()
+    g.add_nodes_from(pre)
+    g.add_edges_from((d, n) for n, ds in pre.items() for d in ds)
+    critical = _best(impact)
+    return {"analysis": {"transitive_dependents": dict(sorted(impact.items())),
+                         "direct_dependents": dict(sorted(direct.items())), "most_critical": critical,
+                         "ranking": sorted(pre, key=lambda n: (-impact[n], n))[:20],
+                         "acyclic": order is not None, "build_order": order,
+                         "articulation_points": sorted(nx.articulation_points(g))},
+            "requirements": ([f"dependency analysis: {critical!r} takes down {impact[critical]} dependents when it "
+                              f"fails; harden it or give it a fallback"] if impact[critical] else [])
+            + ([] if order is not None else ["dependency analysis: the dependencies contain a cycle; break it before "
+                                             "planning a build order"])}
+
+
+def backcasting(raw) -> dict:
+    """From a declared goal backwards: only the unfinished tasks the goal needs, prerequisites first, with the
+    critical-path length when durations are declared."""
+    b = _block(raw, "backcasting", ("goal", "requires"), ("done", "durations"))
+    pre = _graph_of(b["requires"], "backcasting", "requires")
+    goal = b["goal"]
+    if goal not in pre:
+        raise _bad("backcasting", "goal must be a declared task")
+    done = set(b.get("done", []))
+    if not done <= set(pre):
+        raise _bad("backcasting", "done names declared tasks only")
+    durations = {t: _num(d, "backcasting", "duration", 0.0) for t, d in (b.get("durations") or {}).items()}
+    needed, stack = set(), [goal]
+    while stack:
+        t = stack.pop()
+        if t in needed or t in done:
+            continue
+        needed.add(t)
+        stack.extend(pre[t])
+    order = _topological({t: [d for d in pre[t] if d in needed] for t in needed})
+    if order is None:
+        raise _bad("backcasting", "the goal's prerequisites contain a cycle")
+    finish = {}
+    for t in order:
+        finish[t] = durations.get(t, 1.0) + max((finish[d] for d in pre[t] if d in needed), default=0.0)
+    # declared durations that miss a step on the path: the length then mixes measured and assumed values, so say which
+    assumed = [t for t in order if t not in durations] if durations else []
+    return {"analysis": {"goal": goal, "plan": order, "steps": len(order),
+                         "not_needed": sorted(set(pre) - needed - done), "already_done": sorted(done),
+                         "work": sum(durations.get(t, 1.0) for t in order),
+                         "critical_path_length": finish.get(goal, 0.0),
+                         **({"assumed_unit_duration": assumed} if assumed else {}),
+                         "routes_beside": "greg.path Backcast GPS (the founder's path graph) is not rewritten"},
+            "notes": [f"backcasting: {len(order)} step(s) reach {goal!r}; {len(set(pre) - needed - done)} declared "
+                      f"task(s) are not needed for it"]}
+
+
+def weakest_link_reasoning(raw) -> dict:
+    b = _block(raw, "weakest_link_reasoning", ("chain",))
+    chain = {k: _num(v, "weakest_link_reasoning", k) for k, v in _mapping(b["chain"], "weakest_link_reasoning",
+                                                                          "chain").items()}
+    weakest = _best(chain, low=True)
+    ordered = sorted(chain.values())
+    out = {"weakest_link": weakest, "chain_strength": chain[weakest],
+           "gap_to_next": (ordered[1] - ordered[0]) if len(ordered) > 1 else None}
+    if all(0.0 <= v <= 1.0 for v in chain.values()):
+        product = 1.0
+        for v in chain.values():
+            product *= v
+        out["series_reliability"] = product
+    return {"analysis": out, "notes": [f"weakest link: {weakest!r} ({chain[weakest]:.6g}) bounds the chain; "
+                                       f"strengthening any other link does not raise it"]}
+
+
+def marginal_analysis(raw) -> dict:
+    """Continue while the next increment's marginal benefit covers its marginal cost; the level where it stops is the
+    recommendation. The global maximum of net value is reported beside it, so a non-concave case shows."""
+    b = _block(raw, "marginal_analysis", ("levels",))
+    levels = b["levels"]
+    if not isinstance(levels, list) or not 2 <= len(levels) <= MAX_MODEL_ITEMS:
+        raise _bad("marginal_analysis", "levels: two or more {quantity, benefit, cost} rows")
+    rows = []
+    for row in levels:
+        if not isinstance(row, dict) or set(row) != {"quantity", "benefit", "cost"}:
+            raise _bad("marginal_analysis", "each level is {quantity, benefit, cost} (totals at that quantity)")
+        rows.append(tuple(_num(row[k], "marginal_analysis", k) for k in ("quantity", "benefit", "cost")))
+    rows.sort()
+    if len({q for q, *_ in rows}) != len(rows):
+        raise _bad("marginal_analysis", "quantities must be distinct")
+    steps = [{"from": a[0], "to": c[0], "marginal_benefit": c[1] - a[1], "marginal_cost": c[2] - a[2]}
+             for a, c in zip(rows, rows[1:])]
+    stop = rows[0]
+    for step, row in zip(steps, rows[1:]):
+        if step["marginal_benefit"] < step["marginal_cost"]:
+            break
+        stop = row
+    best = max(rows, key=lambda r: (r[1] - r[2], -r[0]))
+    profitable = [r for r in rows if r[1] >= r[2]]
+    return {"analysis": {"steps": steps, "recommended_quantity": stop[0], "net_at_recommended": stop[1] - stop[2],
+                         "max_net_quantity": best[0], "max_net": best[1] - best[2],
+                         "agrees_with_max_net": stop[0] == best[0],
+                         "largest_quantity_with_benefit_covering_cost": profitable[-1][0] if profitable else None},
+            "dissent": ([] if stop[0] == best[0] else
+                        [f"marginal analysis: the marginal stop at {stop[0]:.6g} is not the net maximum at "
+                         f"{best[0]:.6g}; the returns are not diminishing throughout"])}
+
+
+def power_law_reasoning(raw) -> dict:
+    """Hill estimator of the tail index on the k largest of declared positive samples. alpha <= 2: the variance is
+    infinite and sample means are unreliable; alpha <= 1: the mean itself is infinite."""
+    import math
+    b = _block(raw, "power_law_reasoning", ("samples",), ("k",))
+    xs = b["samples"]
+    if not isinstance(xs, list) or not 10 <= len(xs) <= MAX_MODEL_ITEMS * 5:
+        raise _bad("power_law_reasoning", f"samples: 10 to {MAX_MODEL_ITEMS * 5} positive numbers")
+    xs = sorted((_num(x, "power_law_reasoning", "sample", 1e-300) for x in xs), reverse=True)
+    if xs[0] <= 0:
+        raise _bad("power_law_reasoning", "samples must be positive")
+    k = b.get("k", max(2, int(math.sqrt(len(xs)))))
+    if type(k) is not int or not 2 <= k < len(xs):
+        raise _bad("power_law_reasoning", "k: an integer from 2 to len(samples) - 1")
+    h = sum(math.log(x / xs[k]) for x in xs[:k]) / k
+    alpha = 1.0 / h if h > 0 else float("inf")
+    total = sum(xs)
+    tenth = max(1, len(xs) // 10)
+    out = {"tail_index": alpha, "k": k, "threshold": xs[k], "mean_unreliable": alpha <= 2.0,
+           "mean_undefined": alpha <= 1.0, "top_share": xs[0] / total, "top_decile_share": sum(xs[:tenth]) / total,
+           "estimator": "Hill (k largest over the (k+1)-th order statistic)"}
+    if alpha == float("inf"):
+        out["tail_index"] = None
+    return {"analysis": out,
+            "requirements": ([f"power law: tail index about {alpha:.3g}; the sample mean and variance are unreliable, "
+                              f"plan on quantiles and the largest values"] if alpha <= 2.0 else [])}
+
+
+def portfolio_concentration(raw) -> dict:
+    b = _block(raw, "portfolio_concentration", ("weights",), ("k", "threshold"))
+    w = {n: _num(v, "portfolio_concentration", "weight", 0.0) for n, v in _mapping(b["weights"],
+                                                                                    "portfolio_concentration",
+                                                                                    "weights").items()}
+    total = sum(w.values())
+    if total <= 0:
+        raise _bad("portfolio_concentration", "weights must not all be zero")
+    shares = {n: v / total for n, v in sorted(w.items())}
+    hhi = sum(s * s for s in shares.values())
+    k = b.get("k", 3)
+    if type(k) is not int or k < 1:
+        raise _bad("portfolio_concentration", "k: a positive integer")
+    threshold = _num(b.get("threshold", 0.25), "portfolio_concentration", "threshold", 0.0, 1.0)
+    top = sorted(shares, key=lambda n: (-shares[n], n))
+    return {"analysis": {"shares": shares, "hhi": hhi, "effective_number": 1.0 / hhi, "top_k": top[:k],
+                         "top_k_share": sum(shares[n] for n in top[:k]), "largest": top[0],
+                         "concentrated": hhi > threshold, "threshold": threshold},
+            "requirements": ([f"concentration: HHI {hhi:.3f} > {threshold:.3g}; {top[0]!r} holds "
+                              f"{shares[top[0]]:.1%}; state what one failure there costs"] if hhi > threshold else [])}
+
+
+def asymmetry_analysis(raw) -> dict:
+    """Upside against downside per option; with a declared ruin bound, the option of highest expected value among
+    those whose worst loss stays inside it, else the best ratio of expected gain to expected loss."""
+    b = _block(raw, "asymmetry_analysis", ("options",), ("ruin_bound",))
+    options = {k: _distribution(v, "asymmetry_analysis", k)
+               for k, v in _mapping(b["options"], "asymmetry_analysis", "options").items()}
+    rows = {}
+    for k, d in options.items():
+        gain, loss = sum(p * max(x, 0.0) for p, x in d), sum(p * max(-x, 0.0) for p, x in d)
+        worst = max((-x for p, x in d if p > 0), default=0.0)
+        rows[k] = {"expected_value": gain - loss, "expected_gain": gain, "expected_loss": loss,
+                   "max_gain": max((x for p, x in d if p > 0), default=0.0), "max_loss": max(worst, 0.0),
+                   "gain_to_loss": (gain / loss) if loss > 0 else None}
+    bound = b.get("ruin_bound")
+    if bound is not None:
+        bound = _num(bound, "asymmetry_analysis", "ruin_bound", 0.0)
+        eligible = {k: r["expected_value"] for k, r in rows.items() if r["max_loss"] <= bound}
+        choice = _best(eligible) if eligible else None
+        rule = "highest expected value whose worst loss is within the ruin bound"
+    else:
+        ratio = {k: (r["gain_to_loss"] if r["gain_to_loss"] is not None else 1e300)
+                 for k, r in rows.items() if r["expected_value"] > 0}
+        choice = _best(ratio) if ratio else None
+        rule = "highest expected gain per unit of expected loss among options of positive expected value"
+    by_ev = _best({k: r["expected_value"] for k, r in rows.items()})
+    return {"analysis": {"options": dict(sorted(rows.items())), "recommended": choice, "rule": rule,
+                         "ruin_bound": bound, "best_by_expected_value": by_ev, "changes_choice": choice != by_ev},
+            "requirements": ([f"asymmetry: {by_ev!r} has the highest expected value but its worst loss "
+                              f"{rows[by_ev]['max_loss']:.6g} exceeds the ruin bound"]
+                             if bound is not None and rows[by_ev]["max_loss"] > bound else [])}
+
+
+def regenerative_impact_analysis(raw) -> dict:
+    """Per plan, who is better and worse off; the recommendation is the plan of highest total change that leaves no
+    participant worse off, and when none does, that is said instead of hidden."""
+    b = _block(raw, "regenerative_impact_analysis", ("plans",))
+    plans = {}
+    for name, row in _mapping(b["plans"], "regenerative_impact_analysis", "plans").items():
+        changes = {p: _num(v, "regenerative_impact_analysis", "change")
+                   for p, v in _mapping(row, "regenerative_impact_analysis", f"plan {name}").items()}
+        plans[name] = {"total": sum(changes.values()), "worse_off": sorted(p for p, v in changes.items() if v < 0),
+                       "better_off": sorted(p for p, v in changes.items() if v > 0),
+                       "least_change": min(changes.values())}
+        plans[name]["no_one_worse_off"] = not plans[name]["worse_off"]
+    safe = {k: r["total"] for k, r in plans.items() if r["no_one_worse_off"]}
+    choice = _best(safe) if safe else None
+    by_total = _best({k: r["total"] for k, r in plans.items()})
+    reqs = []
+    if choice is None:
+        reqs.append("regenerative impact: every plan leaves a participant worse off; name who bears it and obtain "
+                    "their consent or compensate them")
+    elif choice != by_total:
+        reqs.append(f"regenerative impact: {by_total!r} has the largest total but leaves "
+                    f"{plans[by_total]['worse_off']} worse off; {choice!r} harms no one")
+    return {"analysis": {"plans": dict(sorted(plans.items())), "recommended": choice,
+                         "best_by_total": by_total, "changes_choice": choice != by_total}, "requirements": reqs}
+
+
+MODEL_FUNCTIONS = {"first_principles": first_principles, "bayesian_updating": bayesian_updating,
+                   "fermi_decomposition": fermi_decomposition, "expected_value": expected_value,
+                   "opportunity_cost": opportunity_cost, "optionality": optionality,
+                   "counterfactuals": counterfactuals, "steelmanning": steelmanning,
+                   "constraint_analysis": constraint_analysis, "systems_thinking": systems_thinking,
+                   "control_point_analysis": control_point_analysis, "dependency_analysis": dependency_analysis,
+                   "backcasting": backcasting, "weakest_link_reasoning": weakest_link_reasoning,
+                   "marginal_analysis": marginal_analysis, "power_law_reasoning": power_law_reasoning,
+                   "portfolio_concentration": portfolio_concentration, "asymmetry_analysis": asymmetry_analysis,
+                   "regenerative_impact_analysis": regenerative_impact_analysis}
+
+
+def _model_op(operator_id, signature, transformation, inputs, outputs, assumptions, failures, counter, evidence,
+              cost, benchmark, effect_kind="evaluation"):
+    return Operator(operator_id, (signature,), transformation, inputs, outputs, assumptions, failures, counter,
+                    evidence, cost, "sub-second", benchmark, _declared(operator_id),
+                    _computes(operator_id, MODEL_FUNCTIONS[operator_id]), effect_kind)
+
+
 OPERATORS = (
     Operator("consequence_raises_requirements", ("consequence_class in external_contact|financial|irreversible",),
              "adds independent-verification, fresh-evidence and Gate requirements; never changes the method family",
@@ -318,6 +965,159 @@ OPERATORS = (
         lambda g, r: g.objective_type == "multi",
         _require("pareto analysis: return the non-dominated alternatives with each objective, not a single scalar"),
         "evaluation"),
+    # the 19 section-6 models that were carried elsewhere, now executed (v11 lane D); benchmark: measured effect on
+    # declared synthetic decisions, scripts/compiler_operator_effects.py (development only, seeded)
+    _model_op("first_principles", "compile.models.first_principles: claim and the premises it rests on",
+              "restates the claim as its premises; each premise becomes a verification requirement and an analogy is "
+              "kept apart from the premises", ("models.first_principles.claim", "models.first_principles.premises"),
+              ("operator_analyses", "requirements"), ("the declared premises are the ones the claim rests on",),
+              ("an omitted premise", "a premise stated as an analogy"), ("questions with a verified answer",),
+              "decision_analysis", "none", "stance: no decision-quality benchmark; tested effect: one requirement "
+              "per premise and analogies kept apart (tests/unit/test_greg_compiler_operators.py)", "evidence_request"),
+    _model_op("bayesian_updating", "compile.models.bayesian_updating: prior and likelihood tables (or Beta counts)",
+              "posterior over declared hypotheses; the Beta-Bernoulli form routes to the cognition.probabilistic "
+              "solver", ("models.bayesian_updating.prior", "models.bayesian_updating.likelihoods"),
+              ("operator_analyses",), ("the likelihoods are conditionally independent given the hypothesis",),
+              ("a wrong prior", "dependent evidence counted twice"), ("no stated prior",), "posterior",
+              "one pass over the tables",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, "
+              "definitional): P(chosen hypothesis is true) 0.745 with vs 0.452 without (baseline: most likely "
+              "by the evidence alone (base-rate neglect)); delta +0.293; 99-101-0 win-tie-loss"),
+    _model_op("fermi_decomposition", "compile.models.fermi_decomposition: the estimate family's factors",
+              "routes to greg/cognition/solvers.py::fermi (cognition.cortex.estimation.fermi); no estimator of its own",
+              ("models.fermi_decomposition.factors",), ("operator_analyses", "requirements"),
+              ("the factors multiply to the quantity",), ("a missing factor", "dependent bounds"),
+              ("a quantity measured directly",), "bounded_estimate", "one interval product",
+              "routes: no operator effect benchmark (the estimate is the Fermi solver's; this operator adds none)"),
+    _model_op("expected_value", "compile.models.expected_value: options as [[probability, payoff], ...]",
+              "probability-weighted payoff and spread per option; names the best by expected value and the best by "
+              "most probable payoff", ("models.expected_value.options",), ("operator_analyses",),
+              ("payoffs are additive and risk-neutral",), ("ruin hidden in a mean",), ("ruinous tails",),
+              "decision_analysis", "one pass",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, "
+              "definitional): expected payoff of the choice 3.793 with vs 3.158 without (baseline: best "
+              "most-probable payoff); delta +0.635; 53-147-0 win-tie-loss"),
+    _model_op("opportunity_cost", "compile.models.opportunity_cost: options with net values and the chosen one",
+              "values the chosen option against the best forgone alternative (economic profit)",
+              ("models.opportunity_cost.options", "models.opportunity_cost.chosen"), ("operator_analyses",
+                                                                                      "requirements"),
+              ("the option values are net of explicit costs",), ("an unlisted alternative",), (),
+              "decision_analysis", "one pass",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, "
+              "definitional): value realised 7.171 with vs 3.552 without (baseline: accept the proposed "
+              "option when it is profitable); delta +3.619; 152-48-0 win-tie-loss"),
+    _model_op("optionality", "compile.models.optionality: state probabilities, action payoffs per state, delay cost",
+              "value of keeping the decision open until the state is observed, net of the cost of delay",
+              ("models.optionality.probabilities", "models.optionality.actions"), ("operator_analyses",),
+              ("waiting reveals the state", "every action stays available"), ("an option that expires",),
+              ("decisions that cannot be deferred",), "decision_analysis", "one pass",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, "
+              "definitional under its stated assumption): expected value 6.659 with vs 6.496 without "
+              "(baseline: always commit now); delta +0.163; 47-153-0 win-tie-loss"),
+    _model_op("counterfactuals", "compile.models.counterfactuals: interventions with outcome and counterfactual",
+              "credits each intervention with its effect over what would have happened anyway",
+              ("models.counterfactuals.interventions",), ("operator_analyses", "requirements"),
+              ("the counterfactual estimate is unbiased",), ("a counterfactual chosen to flatter",), (),
+              "decision_analysis", "one pass",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, noisy "
+              "counterfactual estimates (sd 1.5)): true effect of the choice 2.458 with vs 2.017 without "
+              "(baseline: best outcome level (no counterfactual)); delta +0.441; 75-90-35 win-tie-loss"),
+    _model_op("steelmanning", "compile.models.steelmanning: a position (and its strongest opposing case, if stated)",
+              "adds a structured dissent slot for the strongest case against the position; OPEN until stated",
+              ("models.steelmanning.position",), ("operator_analyses", "dissent", "requirements"),
+              ("a strongest opposing case exists",), ("a strawman entered as the steelman",), (),
+              "decision_analysis", "none", "stance: no decision-quality benchmark; tested effect: a STATED or OPEN "
+              "dissent slot the receipt carries (tests/unit/test_greg_compiler_operators.py)"),
+    _model_op("constraint_analysis", "compile.models.constraint_analysis: capacities and per-unit use per resource",
+              "the binding constraint, the most units it allows and the slack of every other resource",
+              ("models.constraint_analysis.capacities", "models.constraint_analysis.per_unit"),
+              ("operator_analyses",), ("linear use per unit",), ("constraints that interact",), (),
+              "decision_analysis", "one pass",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, "
+              "definitional): units after a 20% expansion 12.337 with vs 11.514 without (baseline: expand the "
+              "heaviest per-unit use); delta +0.824; 91-109-0 win-tie-loss"),
+    _model_op("systems_thinking", "compile.models.systems_thinking: signed weighted influence links",
+              "enumerates feedback loops with polarity and gain; flags loops that can amplify a disturbance",
+              ("models.systems_thinking.links",), ("operator_analyses", "requirements"),
+              ("linear influence along declared links",), ("unmodelled links", "nonlinear saturation"), (),
+              "decision_analysis", "one cycle enumeration",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, "
+              "predictive, not definitional): accuracy predicting divergence of x(t+1)=Wx(t) 0.925 with vs "
+              "0.675 without (baseline: chains never diverge); delta +0.250; 54-142-4 win-tie-loss; always "
+              "predicting the majority class scores 0.675"),
+    _model_op("control_point_analysis", "compile.models.control_point_analysis: a network with source and sink (or "
+              "target)", "minimum edge cut by flow_maxflow or minimum vertex cut by graph_node_cut_exact, each with "
+              "its independent verifier", ("models.control_point_analysis.edges",), ("operator_analyses",),
+              ("the network is the system",), ("multi-commodity flows",), (), "optimality_certificate",
+              "one max flow",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, not "
+              "definitional (cuts need not be unique)): max-flow gain from +5 on one edge 4.155 with vs 1.580 "
+              "without (baseline: upgrade the lowest-capacity edge); delta +2.575; 128-69-3 win-tie-loss"),
+    _model_op("dependency_analysis", "compile.models.dependency_analysis: each node's dependencies",
+              "transitive dependents per node, the most critical single point of failure, cycles and articulation "
+              "points", ("models.dependency_analysis.depends_on",), ("operator_analyses", "requirements"),
+              ("a failure propagates to every dependent",), ("redundant dependencies counted as single",), (),
+              "decision_analysis", "one traversal per node",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, fault "
+              "rates unknown to both rules): minus expected nodes lost to single faults -3.332 with vs -3.410 "
+              "without (baseline: harden the node with most direct dependents); delta +0.078; 45-124-31 "
+              "win-tie-loss"),
+    _model_op("backcasting", "compile.models.backcasting: a goal task and each task's prerequisites",
+              "plans backwards from the goal: only the unfinished tasks it needs, prerequisites first, with the "
+              "critical path", ("models.backcasting.goal", "models.backcasting.requires"), ("operator_analyses",),
+              ("the declared prerequisites are complete",), ("a hidden prerequisite",), (),
+              "decision_analysis", "one traversal",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, "
+              "definitional): minus time to the goal -15.575 with vs -30.240 without (baseline: work the "
+              "declared task list in order); delta +14.665; 192-8-0 win-tie-loss"),
+    _model_op("weakest_link_reasoning", "compile.models.weakest_link_reasoning: a chain of link strengths",
+              "the chain is as strong as its minimum link; names it and the gap to the next",
+              ("models.weakest_link_reasoning.chain",), ("operator_analyses",), ("links act in series",),
+              ("redundant links treated as series",), ("parallel systems",), "decision_analysis", "one pass",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, "
+              "definitional): chain strength after +0.1 on one link 0.652 with vs 0.604 without (baseline: an "
+              "uninformed (random) link); delta +0.047; 168-32-0 win-tie-loss"),
+    _model_op("marginal_analysis", "compile.models.marginal_analysis: total benefit and cost at increasing quantities",
+              "continues while marginal benefit covers marginal cost; reports the global net maximum beside it",
+              ("models.marginal_analysis.levels",), ("operator_analyses", "dissent"),
+              ("returns diminish",), ("non-concave returns",), (), "decision_analysis", "one pass",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, noisy, "
+              "possibly non-concave benefits): net value at the chosen level 74.835 with vs 71.170 without "
+              "(baseline: largest quantity whose benefit covers its cost); delta +3.665; 123-48-29 "
+              "win-tie-loss"),
+    _model_op("power_law_reasoning", "compile.models.power_law_reasoning: positive samples",
+              "Hill tail-index estimate; flags when the sample mean and variance are unreliable",
+              ("models.power_law_reasoning.samples",), ("operator_analyses", "requirements"),
+              ("the k largest samples follow a Pareto tail",), ("small samples", "a wrong k"), (),
+              "decision_analysis", "one sort",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, "
+              "predictive, 200 samples, k = sqrt(n)): accuracy flagging alpha <= 2 0.915 with vs 0.710 "
+              "without (baseline: assume the mean is reliable); delta +0.205; 49-143-8 win-tie-loss; always "
+              "predicting the majority class scores 0.710"),
+    _model_op("portfolio_concentration", "compile.models.portfolio_concentration: weights by holding",
+              "shares, Herfindahl-Hirschman index, effective number and top-k share; flags concentration",
+              ("models.portfolio_concentration.weights",), ("operator_analyses", "requirements"),
+              ("holdings fail independently",), ("correlated holdings that look diverse",), (),
+              "decision_analysis", "one pass",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, one-factor "
+              "normal model): minus P(loss > 15%) -0.173 with vs -0.189 without (baseline: highest expected "
+              "return); delta +0.016; 75-123-2 win-tie-loss"),
+    _model_op("asymmetry_analysis", "compile.models.asymmetry_analysis: options as [[probability, payoff], ...]",
+              "expected gain against expected loss and worst loss per option; with a ruin bound, the best option "
+              "that cannot breach it", ("models.asymmetry_analysis.options",), ("operator_analyses", "requirements"),
+              ("the distributions are complete",), ("an unlisted tail",), (), "decision_analysis", "one pass",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, trade-off: "
+              "may give up expected value): survival over 20 rounds (ruin bound 30 of 100) 0.819 with vs "
+              "0.841 without (baseline: highest expected value); delta -0.022; 7-176-17 win-tie-loss"),
+    _model_op("regenerative_impact_analysis", "compile.models.regenerative_impact_analysis: per-participant change "
+              "under each plan", "who is better and worse off under each plan; prefers the largest total that "
+              "harms no one", ("models.regenerative_impact_analysis.plans",), ("operator_analyses",
+                                                                                 "requirements"),
+              ("participants are named and their changes measured",), ("an unnamed affected party",), (),
+              "decision_analysis", "one pass",
+              "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, "
+              "definitional): minus participants made worse off -0.920 with vs -0.970 without (baseline: "
+              "largest total change); delta +0.050; 8-192-0 win-tie-loss"),
 )
 
 # Directive section 6, every listed model -> the operator that executes it, or the mechanism that carries it.
@@ -339,7 +1139,9 @@ DIRECTIVE_MODELS = {
     "asymmetry analysis": "asymmetry_analysis", "regenerative-impact analysis": "regenerative_impact_analysis",
 }
 
-# Directive section 6 models already carried by a mechanism elsewhere on the one path (not duplicated here):
+# The mechanism elsewhere on the one path that each of these models was carried by before it became an executable
+# operator (v11 lane D). The operator does not replace it: it routes to it (fermi_decomposition, bayesian_updating's
+# Beta form, control_point_analysis) or computes the model on its own declared inputs beside it.
 OPERATOR_HOMES = {
     "first_principles": "CompetencyGeometry: the problem is restated as typed fields before any method is chosen",
     "bayesian_updating": "cognition.probabilistic (beta_update) and the forecasting/decision genomes",
@@ -1888,12 +2690,16 @@ def validate(params) -> tuple[str, dict]:
         raise CognitionError("a compilation request takes problem_id and compile")
     body = params.get("compile")
     if not isinstance(body, dict) or set(body) - {"geometry", "data", "consequence", "evidence_refs", "execute",
-                                                  "human", "assumptions", "bounds", "decision"}:
+                                                  "human", "assumptions", "bounds", "decision", "models"}:
         raise CognitionError("compile takes geometry, data, consequence, evidence_refs, assumptions, human, execute, "
-                             "bounds, decision")
+                             "bounds, decision, models")
     from .budget import DecisionRule
     DecisionRule.parse(body.get("decision"))            # refuse a malformed decision before anything runs
     strict_data(body)
+    models = body.get("models")
+    if models is not None and (not isinstance(models, dict) or not models or set(models) - set(MODEL_KEYS)):
+        raise CognitionError("compile.models maps mental-model operator ids to their declared inputs: "
+                             + ", ".join(MODEL_KEYS))
     if len(canonical(params).encode()) > 4 * 1024 * 1024:
         raise CognitionError("compilation request exceeds 4 MiB")
     pid = params.get("problem_id")
@@ -1973,6 +2779,89 @@ def _host_stop(receipt: dict, noted: list, budget) -> dict | None:
 
 def run(params, *, registry, journal=None, model_config=None, caller_window=None, shared_deadline=None,
         shared_compute_limit=None) -> dict:
+    """One compiled decision, carrying the reality-ledger tier and the buildability of what it ran or found missing
+    (``_with_ledgers``)."""
+    return _with_ledgers(_run(params, registry=registry, journal=journal, model_config=model_config,
+                              caller_window=caller_window, shared_deadline=shared_deadline,
+                              shared_compute_limit=shared_compute_limit), params)
+
+
+def _victim_review(receipt: dict, params) -> bool:
+    """Section 2 on the human route: a protection matter goes to qualified humans before any candidate search, so the
+    protection model (greg.cognition.protection.assess) used to stay unread exactly when a person was being harmed.
+    The pending judgment now carries its review packet: the review priorities and the supplied interventions in
+    safety-first order (victim exposure before deterrence strength). A packet that cannot be modeled says why; the
+    route is human either way, and the packet recommends nothing."""
+    result = receipt.get("result")
+    if receipt.get("state") != "HUMAN_JUDGMENT_REQUIRED" or not isinstance(result, dict):
+        return False
+    try:
+        data = validate(params)[1].get("data") or {}
+    except CognitionError:
+        return False
+    if not isinstance(data.get("affected_party"), dict):
+        return False
+    from .protection import assess
+    try:
+        review = assess(data, None)
+        result["victim_protection_review"] = {**review["output"], "status": review["status"],
+                                              "missing_information": review["missing_information"]}
+    except (CognitionError, KeyError, TypeError, ValueError) as exc:
+        result["victim_protection_review"] = {"status": "NOT_MODELED", "why": f"{type(exc).__name__}: {exc}"[:300],
+                                              "authority_created": False}
+    return True
+
+
+def _with_ledgers(receipt: dict, params=None) -> dict:
+    """Two Layer 5 ledgers on the receipt (directive 2026-10-07). They inform the reader; they change no answer and
+    create no authority.
+
+    * Section 31.17, ``reality_ledger``: the selected method's held-out support by the reality ledger's own rule
+      (greg.cognition.worlds.reality, which scripts/mind_status.py labels with). A method measured only on a
+      simulated world says so in the dissent: its competence there says nothing yet about the real process.
+    * Section 25, ``buildability``: the selected method's buildability from the IntelligenceGenome library, and for
+      a capability deficit the reserved families that declare its geometry with theirs. A method or deficit that is
+      not BUILDABLE_NOW says so in the dissent: forming or running it is an experiment, never presented as an
+      acquisition."""
+    from . import genome_library, worlds
+    method = receipt.get("method_or_composition_selected")
+    notes = []
+    tier = worlds.reality(method, evidence_index())
+    if tier is not None:
+        receipt["reality_ledger"] = tier
+        if tier["label"] == "SIMULATED":
+            notes.append(f"reality ledger: {tier['method']} is SIMULATED, held-out support {tier['basis'][:240]}; "
+                         f"it says nothing yet about the real process")
+    build = genome_library.buildability_of(method)
+    if build is not None:
+        receipt["buildability"] = {"method": method, "class": build, "source": "greg.cognition.genome_library"}
+        if build != "BUILDABLE_NOW":
+            notes.append(f"buildability: {method} is {build}, not BUILDABLE_NOW; its answer comes from an "
+                         f"experimental capability")
+    deficit = receipt.get("capability_deficit")
+    if isinstance(deficit, dict):
+        reserved = genome_library.reserved_for((deficit.get("geometry") or {}).get("geometry"))
+        classes = {r["buildability"] for r in reserved}
+        deficit["buildability"] = {
+            "class": ("BUILDABLE_NOW" if "BUILDABLE_NOW" in classes else
+                      min(classes, key=genome_library.BUILDABILITY.index) if classes else None),
+            "reserved_families": reserved,
+            "basis": ("the best buildability among reserved families that declare this geometry" if reserved else
+                      "no reserved family declares this geometry: Capability Genesis's search decides")}
+        if classes and "BUILDABLE_NOW" not in classes:
+            notes.append(f"buildability: every reserved family for this geometry is "
+                         f"{deficit['buildability']['class']} ({', '.join(r['family'] for r in reserved)}): forming "
+                         f"the missing capability is an experiment, not an acquisition")
+    reviewed = _victim_review(receipt, params)
+    if tier is None and build is None and not isinstance(deficit, dict) and not reviewed:
+        return receipt
+    receipt["dissent"] = list(dict.fromkeys(receipt["dissent"] + notes))
+    receipt["receipt_id"] = digest({k: v for k, v in receipt.items() if k != "receipt_id"})
+    return receipt
+
+
+def _run(params, *, registry, journal=None, model_config=None, caller_window=None, shared_deadline=None,
+         shared_compute_limit=None) -> dict:
     """One compiled decision. Worker processes the host ends while it runs are collected for ``host_stop``."""
     from .budget import host_stops
     with host_stops() as noted:
@@ -2022,6 +2911,10 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
         if result is None:
             receipt["host_stop"] = _host_stop(receipt, noted, budget)
         receipt["requirements"] = list(dict.fromkeys(plan["requirements"]))
+        if (state in ("ANSWERED", "WORLD_UNVERIFIED") and "sensitivity" in plan["evaluate"]
+                and not receipt.get("sensitivity")):
+            receipt["dissent"].append("sensitivity: asked for and not run on this route; whether the answer moves with "
+                                      "its inputs is untested")
         receipt["requirements_audit"] = _audit_requirements(receipt) if result is not None else []
         receipt["overlooked"] = [a["requirement"] for a in receipt["requirements_audit"] if a["status"] == "unmet"]
         if receipt["overlooked"]:
@@ -2029,6 +2922,9 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
                                       + "; ".join(a["requirement"].split(":")[0] + f" ({a['why']})"
                                                   for a in receipt["requirements_audit"] if a["status"] == "unmet"))
         receipt["dissent"] = list(dict.fromkeys(receipt["dissent"] + plan["dissent"]))
+        if plan.get("analyses"):
+            # only when a computing operator applied, so no earlier request's receipt changes
+            receipt["operator_analyses"] = plan["analyses"]
         receipt["latency_s"] = round(time.monotonic() - started, 4)
         receipt["receipt_id"] = digest({k: v for k, v in receipt.items() if k != "receipt_id"})
         return receipt
@@ -2080,7 +2976,18 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
             op.apply(g, body, plan)
             receipt["transformations"].append({"operator_id": op.operator_id, "transformation": op.transformation,
                                                "effect_kind": op.effect_kind, "evidence_type": op.evidence_type,
-                                               "benchmark": op.benchmark})
+                                               "benchmark": op.benchmark,
+                                               **({"analysis_digest": digest(plan["analyses"][op.operator_id])}
+                                                  if op.operator_id in plan.get("analyses", {}) else {})})
+    if body.get("models") and not data:
+        # a request that declares only mental-model inputs: the analyses are the whole of it. Not an answer: they are
+        # the compiler's own arithmetic on declared numbers, with no executed method and no independent verifier
+        # (greg.missions reads ANALYZED as unanswered)
+        receipt["method_or_composition_selected"] = "operators:" + "+".join(sorted(plan.get("analyses", {})))
+        receipt["selection_level"] = "declared_mental_models"
+        receipt["verification_method"] = "none: the compiler's own arithmetic on declared inputs"
+        return finish("ANALYZED", {"operator_analyses": plan.get("analyses", {}),
+                                   "acts": "nothing: an analysis reaches the world only through the Gate"})
     # 2b. representation operators rewrite the problem itself, so a different intelligence can solve it
     inverted = None
     if isinstance(data.get("claim"), dict):
@@ -2090,7 +2997,8 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
             "transformation": "claim 'constraints imply property' -> satisfiability of constraints AND NOT property",
             "input_digest": digest(data["claim"]), "output_digest": digest(inverted),
             "evidence_type": "exact_negation", "benchmark": "tests/unit/test_greg_inversion_operator.py"})
-        data = inverted
+        # the caller's statement that the formal model is complete covers the claim, so it goes with its negation
+        data = {**inverted, **{k: data[k] for k in PART_FLAGS if k in data}}
     # 3. candidates by native geometry and inputs; frozen negative evidence excludes
     rows = candidates(data, g, evidence) + constructed_candidates(data, g, registry)
     # the geometry the inputs themselves imply (methods whose native inputs they carry), against the declaration
@@ -2448,7 +3356,8 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
         verdict = claim_verdict(inner["output"])
         if verdict["claim"] == "HOLDS_WITHIN_MODEL":
             verdict = _premises_check(pid, chosen["operation"], body["data"]["claim"], geometry_hint, verdict,
-                                      registry, journal, model_config, receipt, extra, budget)
+                                      registry, journal, model_config, receipt, extra, budget,
+                                      {k: data[k] for k in PART_FLAGS if k in data})
         return finish(done, verdict)
     rule = budget.decision_rule
     if rule is not None:
@@ -2484,7 +3393,7 @@ def _has_answer(inner: dict) -> bool:
 
 
 def _premises_check(pid, operation, claim, hint, verdict, registry, journal, model_config, receipt, extra,
-                    budget) -> dict:
+                    budget, flags) -> dict:
     """An UNSAT negation proves the claim only if the constraints are satisfiable on their own; otherwise every
     property 'holds' vacuously and the claim is PREMISES_INCONSISTENT. The check is required evidence, so the
     thinking budget never prices it away; without room for it the verdict stays undecided."""
@@ -2495,7 +3404,8 @@ def _premises_check(pid, operation, claim, hint, verdict, registry, journal, mod
     if limit is None:
         return {**verdict, "premises": f"UNDECIDED ({budget.stops()[-1]['reason']}): the claim may hold vacuously"}
     cpu_started = _cpu_seconds()
-    check = reason({"problem_id": f"{pid}/premises"[:96], "operation": operation, "data": premises(claim),
+    check = reason({"problem_id": f"{pid}/premises"[:96], "operation": operation,
+                    "data": {**premises(claim), **flags},
                     "geometry": {**hint, "latency_limit": limit}, **extra}, registry=registry, journal=journal,
                    model_config=model_config, **budget.inner)
     budget.done("premises", cpu_seconds=_cpu_delta(cpu_started))
@@ -2553,46 +3463,71 @@ def _sensitivity_runs(pid, operation, data, baseline, hint, registry, journal, m
 
 BOUNDED_RUNS = 8          # compile runs a bounded answer may spend, the bounds included
 ANSWER_STATES = ("ANSWERED", "WORLD_UNVERIFIED")
+# Outputs that measure an answer rather than state it. They move with a continuous input while the decision stands, so
+# a bounded answer reports their range and never counts them as a change of answer. A method not named here has every
+# output compared: an undeclared diagnostic makes a finding too cautious, never too sure.
+DIAGNOSTIC_OUTPUTS = {"cognition.queue_erlang": {"erlang_c", "occupancy", "p_wait_exceeds_target"}}
+
+
+def _whole_only(receipt, name) -> bool:
+    """True when the method's own validator refused the value of ``name`` for not being a whole number
+    (contracts' ``bounded_int``: "MODEL_INVALID: <name>: integer in [...] required")."""
+    return any(f"MODEL_INVALID: {name}: integer" in str(a) for a in receipt.get("abstentions") or [])
 
 
 def _bounded_answer(pid, body, name, low, high, registry, journal, model_config, receipt, budget) -> dict:
     """The answer across the declared range of the one input the request lacks (Mind directive item 1: "calculate
     a range ... or give a conditional recommendation and say what would overturn it").
 
-    The same compile path answers with the input set to values in [low, high]: every integer when the range holds
-    at most BOUNDED_RUNS of them; otherwise both bounds, then bisection of the intervals whose ends disagree,
-    the widest first (when the bounds agree, three evenly spaced interior points instead). Each run is optional
+    The same compile path answers with the input set to values in [low, high]: every whole number when the method
+    takes only whole numbers and the range holds at most BOUNDED_RUNS of them; otherwise both bounds, then bisection
+    of the intervals whose ends disagree, the widest first (when the bounds agree, three evenly spaced interior
+    points instead). Whether the input is a whole number is the method's to say, not the notation of the bounds: when
+    the range holds a whole number, one fraction in it is tried first, and only the method's own refusal of it for
+    not being whole makes the domain ``integer``. Nothing else is ever called exhaustive. Each run is optional
     cognition on the decision's one thinking budget. The finding is conditional: it names the answer on each side
     of every change point found, the value that would overturn it, and what was not computed. It answers nothing
     and creates no authority."""
     from .cortex import _cpu_delta, _cpu_seconds, reason
-    integer = isinstance(low, int) and isinstance(high, int)
-    exhaustive = integer and high - low + 1 <= BOUNDED_RUNS
     inner = {k: v for k, v in body.items() if k != "bounds"}
-    points, not_run = {}, None
+    points, not_run, whole_only = {}, None, False
 
-    def at(value):
-        nonlocal not_run
+    def at(value, step="bound"):
+        nonlocal not_run, whole_only
         if value in points or not_run is not None:
             return
-        limit = budget.allot(f"bound:{name}={value}", required=False)
+        limit = budget.allot(f"{step}:{name}={value}", required=False)
         if limit is None:
             not_run = budget.stops()[-1]["reason"]
             return
         cpu_started = _cpu_seconds()
-        out = reason({"problem_id": f"{pid}/bound/{len(points)}"[:96],
+        out = reason({"problem_id": f"{pid}/{step}/{len(points)}"[:96],
                       "compile": {**inner, "data": {**body["data"], name: value},
                                   "geometry": {**body.get("geometry", {}), "latency_budget": limit}}},
                      registry=registry, journal=journal, model_config=model_config, **budget.inner)
-        budget.done(f"bound:{name}={value}", cpu_seconds=_cpu_delta(cpu_started))
+        budget.done(f"{step}:{name}={value}", cpu_seconds=_cpu_delta(cpu_started))
         receipt["intermediate_receipts"].append(out["receipt_id"])
+        if step == "domain" and _whole_only(out, name):
+            whole_only = True                                    # not a value the input can take: no point
+            return
         answered = out["state"] in ANSWER_STATES
         points[value] = {"value": value, "state": out["state"], "method": out["method_or_composition_selected"],
                          "result": out["result"] if answered else None, "receipt_id": out["receipt_id"]}
 
     def key(value):
         p = points[value]
-        return canonical({"state": p["state"], "result": p["result"]})
+        aside = DIAGNOSTIC_OUTPUTS.get(p["method"], ())
+        result = {k: v for k, v in p["result"].items() if k not in aside} if aside and p["result"] else p["result"]
+        return canonical({"state": p["state"], "result": result})
+
+    first, last = math.ceil(low), math.floor(high)                # the whole numbers the range holds
+    if first <= last:
+        at(next((b for b in (low, high) if b != int(b)), first + 0.5), step="domain")
+    integer = whole_only
+    asked = [low, high]
+    if integer:
+        low, high = first, last
+    exhaustive = integer and high - low + 1 <= BOUNDED_RUNS
 
     if exhaustive:
         for value in range(low, high + 1):
@@ -2600,7 +3535,7 @@ def _bounded_answer(pid, body, name, low, high, registry, journal, model_config,
     else:
         at(low)
         at(high)
-        if len(points) == 2 and key(low) == key(high):
+        if low in points and high in points and key(low) == key(high):
             for i in range(1, 4):
                 at(low + (high - low) * i // 4 if integer else low + (high - low) * i / 4)
         while len(points) < BOUNDED_RUNS and not_run is None:
@@ -2614,20 +3549,34 @@ def _bounded_answer(pid, body, name, low, high, registry, journal, model_config,
     changes = [{"between": [a, b], "exact": integer and b - a == 1, "below": points[a]["result"],
                 "below_state": points[a]["state"], "above": points[b]["result"], "above_state": points[b]["state"]}
                for a, b in zip(done, done[1:]) if key(a) != key(b)]
+    moved = {}
+    for p in points.values():
+        for output in DIAGNOSTIC_OUTPUTS.get(p["method"], ()) if p["result"] else ():
+            moved.setdefault(output, []).append(p["result"][output])
+    moved = {k: [min(v), max(v)] for k, v in sorted(moved.items())}
     covered = (f"every integer {name} in [{low}, {high}] was computed" if exhaustive and not not_run else
                f"computed at {name} = {done} only; no other value was computed")
-    finding = {"unknown": name, "range": [low, high], "evaluated": [points[v] for v in done],
+    finding = {"unknown": name, "range": asked, "domain": "integer" if integer else "continuous",
+               "evaluated": [points[v] for v in done],
                "exhaustive": exhaustive and not_run is None, "change_points": changes, "coverage": covered,
-               "not_run": not_run, "authority": "none: a conditional finding, never an answer the Gate acts on"}
+               "not_run": not_run, **({"diagnostics": moved} if moved else {}),
+               "authority": "none: a conditional finding, never an answer the Gate acts on"}
     if not done:
         finding.update(decisive_fact=name, conditional_recommendation=None,
                        would_overturn=f"nothing was computed ({not_run}); ask for {name}")
+    elif not any(points[v]["state"] in ANSWER_STATES for v in done):
+        states = sorted({points[v]["state"] for v in done})
+        finding.update(decisive_fact=name,
+                       conditional_recommendation=f"no value computed gives an answer ({', '.join(states)}); {covered}",
+                       would_overturn=f"a {name} the method answers for: ask for {name}")
     elif not changes:
         same = points[done[0]]
+        varies = "; ".join(f"{k} varies from {a} to {b}" for k, (a, b) in moved.items() if a != b)
         finding.update(
             decisive_fact=None,
             conditional_recommendation=(f"if {name} lies in [{low}, {high}], the answer is the same: "
-                                        f"{_shown(same['state'], same['result'])}; {covered}"),
+                                        f"{_shown(same['state'], json.loads(key(done[0]))['result'])}"
+                                        + (f" ({varies})" if varies else "") + f"; {covered}"),
             would_overturn=f"{name} outside [{low}, {high}]" + ("" if finding["exhaustive"] else
                                                                 ", or a value that was not computed"))
     else:

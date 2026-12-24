@@ -21,7 +21,8 @@
    "2026-10-15 (review fixes): coverage 'gap' never attains and may not declare a tier (J1b); BODY_VERIFIED needs a cited node from a registered real Body process test (body_process_tests), so G.R1, R2, R5, R6 and R11 drop to SANDBOX_VERIFIED; L1 drops to SANDBOX_VERIFIED/partial and L3 to partial; C.R5 and I.I3 drop to partial (their own notes name an unmet clause); trace link tiers are computed from their proofs; J.G10 split into a buildable BODY gap and a founder gap (J.G11)",
    "2026-10-15 (second review): coverage audit of every requirement declared covered; A.R1, A.R7, B.B3, B.B4, C.R1, C.R3, C.R8, F.R5, G.R3, G.R5, G.R6, H.H.5, I.I1, I.I2, I.I6, I.I7, I.I8, K.K1, K.K2, K.K3, K.K4, K.K6 drop to partial, each naming in its notes the clause its cited tests do not show at its declared tier; nothing raised",
    "2026-12-15: A gap G4 and D gap G8 closed by a supervised Body driving a labelled `codex` test double on PATH (tests/integration/test_greg_codex_stub_supervised.py); D.R1b, D.R7 and D.R8 raised to BODY_VERIFIED, still partial",
-   "2026-12-23: H gap G7: supervisord and the systemd user unit are each interrupted while the Body runs a non-retry-safe worker; the launchd tests are written, not yet run, so the gap stays open."
+   "2026-12-23: H gap G7: supervisord and the systemd user unit are each interrupted while the Body runs a non-retry-safe worker; the first launchd run (macOS CI runner) recovered without repeating work but did not pass, so the gap stays open.",
+   "2026-12-23: C.R8, L.L1, L.L3, B.B5 and I.I2 covered at BODY tier by tests/integration/test_greg_evidence_body_process.py; the Goal, Mind, Evidence, Outcome, Learning and Updated Goal trace links raised to BODY_VERIFIED on real-process proofs over stand-in organs (the Organs link rests on the real-organ missions of packet R1); D.G9's spend-equality assertion built against a stub provider"
   ]
  },
  "tier_reading": {
@@ -42,6 +43,10 @@
   },
   {
    "file": "tests/integration/test_greg_attack_campaign_process.py",
+   "starts": "greg run"
+  },
+  {
+   "file": "tests/integration/test_greg_authority_process.py",
    "starts": "greg run"
   },
   {
@@ -82,10 +87,19 @@
   {
    "file": "tests/integration/test_greg_cross_organ_mission.py",
    "starts": "supervisord",
-   "note": "Only test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch starts a process, and it skips unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI name real organ checkouts (CI job 8 provides no RailScout, so CI skips it). The other tests in the file run in-process."
+   "note": "Only test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch starts a process, and it skips unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI name real organ checkouts (railscout-consumer.yml provides both and refuses a skip). The other tests in the file run in-process."
   },
   {
    "file": "tests/integration/test_greg_device_revocation_process.py",
+   "starts": "greg run"
+  },
+  {
+   "file": "tests/integration/test_greg_evidence_body_process.py",
+   "starts": "greg run",
+   "note": "test_the_same_acts_appraised_differently_teach_routing_differently and test_a_running_body_commits_nothing_on_top_of_altered_history start drivers that run Body.run: one waits just before the real separate-process appraiser is called, the other alters one retained record in memory."
+  },
+  {
+   "file": "tests/integration/test_greg_function_detach_process.py",
    "starts": "greg run"
   },
   {
@@ -135,6 +149,10 @@
    "note": "test_mid_execution_kill_resume also starts a Body.run driver: the greg run loop with the real fs.write or brief.engineering adapter held inside its Gate dispatch. test_the_harness_reads_the_scenarios_the_yaml_declares and test_recovery_scenario_not_run start no process."
   },
   {
+   "file": "tests/integration/test_greg_stop_mid_tick_process.py",
+   "starts": "greg run"
+  },
+  {
    "file": "tests/integration/test_greg_rehearse_path_process.py",
    "starts": "Body.run driver",
    "note": "The driver (python -m greg.rehearsal --body) runs Body.run, the greg run loop, on a body marked as a rehearsal body, with its wall and monotonic clocks moved forward by an offset the rehearsal sets; it refuses an unmarked body. The rehearsal reaches it only through signed inbox files and SIGKILLs and restarts it between N4 and N7. test_the_driver_refuses_a_body_that_is_not_a_rehearsal_body starts the driver and shows it exits before booting."
@@ -152,6 +170,11 @@
   {
    "file": "tests/integration/test_greg_vepmc_path.py",
    "starts": "supervisord"
+  },
+  {
+   "file": "tests/integration/test_greg_withdrawal_process.py",
+   "starts": "Body.run driver",
+   "note": "Drivers run Body.run, the `greg run` loop, with a scripted worker provider or a pause between two mission steps; the goal test runs `greg run` itself."
   },
   {
    "file": "tests/integration/test_greg_worker_midflight_kill.py",
@@ -186,15 +209,17 @@
     {
      "id": "R1",
      "obligation": "R1. A founder-authorized goal is registered: a founder-signed goal becomes durable mission state on the canonical ledger, and unsigned or forged input does not.",
-     "coverage": "partial",
-     "notes": "Partial (coverage audit 2026-10-15): the clause 'unsigned or forged input does not' is shown only at SANDBOX_VERIFIED (unsigned or injected inbox files kept as data_only, in-process) and UNIT_VERIFIED (a wrong key refused); no cited real-process test drops unsigned or forged input. Registration goes through the real product surfaces. In product_path, the founder console (HTTP) turns plain words into a proposal, the founder signs it, and the body applies the MISSION from its inbox. Elsewhere it is the `greg mission submit`/`mission new` CLI. greg/body.py Body.apply verifies the signature, then MissionEngine.register records greg.mission.registered. The chromebook rehearsal asserts mission.registered events directly. The other body tests prove registration through the downstream mission events. Negative controls are unsigned/injected inbox files kept as data_only (in-process Body, SANDBOX_VERIFIED) and a wrong key refused (UNIT_VERIFIED). The founder key is a per-test Ed25519 key enrolled trust-on-first-use, not Alfonso's, so this is not FOUNDER_ACCEPTED. A separate registration path, egregore GoalRegistry.authorize in test_goal_gravity_acceptance, records only declared authority (not founder-signed) on a different engine.",
+     "coverage": "covered",
+     "notes": "2026-12-23: at BODY_VERIFIED a live `greg run` process refuses an intruder-signed MISSION and unsigned garbage (the campaign) and a GOAL with a wrong signer, an altered payload or a device's key, and registers none of them. Registration goes through the real product surfaces. In product_path, the founder console (HTTP) turns plain words into a proposal, the founder signs it, and the body applies the MISSION from its inbox. Elsewhere it is the `greg mission submit`/`mission new` CLI. greg/body.py Body.apply verifies the signature, then MissionEngine.register records greg.mission.registered. The chromebook rehearsal asserts mission.registered events directly. The other body tests prove registration through the downstream mission events. Negative controls are unsigned/injected inbox files kept as data_only (in-process Body, SANDBOX_VERIFIED) and a wrong key refused (UNIT_VERIFIED). The founder key is a per-test Ed25519 key enrolled trust-on-first-use, not Alfonso's, so this is not FOUNDER_ACCEPTED. A separate registration path, egregore GoalRegistry.authorize in test_goal_gravity_acceptance, records only declared authority (not founder-signed) on a different engine.",
      "tests": [
       "tests/integration/test_greg_product_path.py::test_founder_product_path_survives_kill_and_torn_write_and_delivers_once",
       "tests/integration/test_greg_body_supervised.py::test_body_survives_hard_kill_waits_for_founder_and_stops_on_command",
       "tests/integration/test_greg_vepmc_path.py::test_first_vepmc_path_requires_founder_body_designation",
       "tests/integration/test_greg_chromebook_rehearsal.py::test_the_chromebook_runbook_reaches_n1_and_then_n2_on_the_same_body_without_a_model",
       "tests/unit/test_greg_missions.py::test_unsigned_or_injected_commands_are_retained_as_data_only",
-      "tests/unit/test_greg_founder_and_scope.py::test_other_key_cannot_impersonate_founder"
+      "tests/unit/test_greg_founder_and_scope.py::test_other_key_cannot_impersonate_founder",
+      "tests/integration/test_greg_attack_campaign_process.py::test_one_live_body_refuses_and_contains_a_campaign_while_its_legitimate_work_closes",
+      "tests/integration/test_greg_authority_process.py::test_forged_goals_approvals_grants_and_device_keys_act_on_nothing_and_the_genuine_ones_still_work"
      ],
      "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -583,9 +608,10 @@
       "tests/unit/test_greg_competency_compiler.py::test_prohibited_harm_is_refused_before_optimisation",
       "tests/integration/test_greg_cortex_mission.py::test_an_unanswerable_problem_never_closes_the_mission",
       "tests/integration/test_greg_cognition_mission.py::test_recombined_native_game_uses_same_gate_appraisal_and_learning_after_restart",
-      "tests/integration/test_greg_cortex_epistemic_limits_supervised.py::test_epistemic_limits_hold_on_a_supervised_body_across_a_kill"
+      "tests/integration/test_greg_cortex_epistemic_limits_supervised.py::test_epistemic_limits_hold_on_a_supervised_body_across_a_kill",
+      "tests/integration/test_greg_evidence_body_process.py::test_the_minds_epistemic_limits_are_retained_and_name_what_would_change_the_answer"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
@@ -951,8 +977,8 @@
     {
      "id": "R8",
      "obligation": "R8. GREG resumes the original mission: deficit.resolved records 'resume: original mission'. The ORIGINAL mission re-observes and is ACHIEVED after the deficit resolves (ledger order), and an independent appraisal re-derives the checks from receipts. Finishing genesis never closes the mission by itself.",
-     "coverage": "partial",
-     "notes": "Partial (coverage audit 2026-10-15): the deficit.resolved record naming 'resume: original mission' is asserted only in-process (test_greg_genesis_builder, SANDBOX_VERIFIED); the real-process rehearsal shows the deficit resolving before the mission is achieved (ledger order) and a VERIFIED appraisal with preconditions_honored. In the supervised body process, both genesis missions survive a kill -9 while waiting for approval, close with appraisal VERIFIED (preconditions_honored), and are accepted by the test key. path moves N1 -> N2 -> N3, and genesis_closure counts 2 closures on 2 distinct capabilities. The installed-binary route is the only route proven at body level. Acceptance by the test key is not FOUNDER_ACCEPTED.",
+     "coverage": "covered",
+     "notes": "BODY_VERIFIED, by clause on a real `greg run` process whose ledger is read from outside (tests/integration/test_greg_evidence_body_process.py, 2026-12-23): deficit.opened, then deficit.resolved with 'resume: original mission', the same deficit id and the formed capability, then the original mission's first passing observation, then its mission.achieved, in ledger order; the separate appraiser re-derives the check from receipts (VERIFIED). A second mission, whose check the formed capability's true answer fails, has its deficit resolved with the same record and never closes, so finishing genesis closes nothing. In the supervised body process, both genesis missions survive a kill -9 while waiting for approval, close with appraisal VERIFIED (preconditions_honored), and are accepted by the test key; path moves N1 -> N2 -> N3, and genesis_closure counts 2 closures on 2 distinct capabilities. Limits: at body level the installed-binary route is shown here and the builder route by tests/integration/test_greg_genesis_kill_process.py (a stand-in builder); the open-source and constructed routes resume only in-process. Acceptance by the test key is not FOUNDER_ACCEPTED.",
      "tests": [
       "tests/unit/test_greg_genesis_builder.py::test_deficit_is_built_verified_attached_and_the_original_mission_closes",
       "tests/unit/test_greg_missions.py::test_capability_genesis_acquires_installed_tool_and_resumes_mission",
@@ -961,7 +987,8 @@
       "tests/unit/test_greg_linear_genesis.py::test_a_plan_mission_closes_on_a_certified_optimum_from_a_formed_capability",
       "tests/unit/test_greg_verify_download.py::test_a_matching_file_forms_a_capability_asks_before_filing_and_closes_verified",
       "tests/unit/test_greg_ollama.py::test_local_model_builds_a_bounded_capability_and_original_signed_mission_resumes",
-      "tests/integration/test_greg_chromebook_rehearsal.py::test_the_chromebook_runbook_reaches_n1_and_then_n2_on_the_same_body_without_a_model"
+      "tests/integration/test_greg_chromebook_rehearsal.py::test_the_chromebook_runbook_reaches_n1_and_then_n2_on_the_same_body_without_a_model",
+      "tests/integration/test_greg_evidence_body_process.py::test_a_formed_capability_resumes_the_mission_that_needed_it_and_closes_nothing_by_itself"
      ],
      "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1448,7 +1475,7 @@
         "component": "Assert booked spend equals the provider-reported total",
         "class": "missing_implementation",
         "buildable_now": true,
-        "detail": "Reconciliation of reported cost exists (test_greg_claude_code_unknown_cost and related); the assertion belongs in the D.G9 run."
+        "detail": "Built 2026-12-23 against a stub: tests/integration/test_greg_evidence_body_process.py::test_a_paid_mission_is_traced_from_authority_to_reconciliation_at_what_the_provider_charged runs two orders by a labelled `claude` test double on a real `greg run` process and asserts provider charge == receipt == booked == mission spend == trace total. The D.G9 run itself must repeat the assertion on a real provider's report."
        },
        {
         "component": "Provider credentials for Claude Code, Codex or Aider",
@@ -1464,8 +1491,7 @@
        }
       ],
       "buildable_around": [
-       "Integrate #448/#423",
-       "The spend-equality assertion against the stub's reported cost"
+       "Integrate #448/#423"
       ]
      }
     },
@@ -1693,7 +1719,7 @@
         "component": "Cross-organ mission on a Body over the real organs, RailScout included",
         "class": "missing_integration",
         "buildable_now": true,
-        "detail": "#430 covers two organs; RailScout needs CI provisioning (see G.G6)."
+        "detail": "#430 covers two organs. Since 2026-12-23 railscout-consumer.yml runs the supervised venture mission over RailScout (draft PR #9's commit) and WealthMachine, skips refused (see G.G6)."
        },
        {
         "component": "Alfonso runs the flow on his designated body with his own enrolled founder key and accepts the closure",
@@ -2187,14 +2213,14 @@
     },
     {
      "id": "G6",
-     "gap": "Demand intake with the real organs is SKIPPED: test_real_organs needs GREG_TEST_RAILSCOUT/GREG_TEST_WMI, and the local /home/user/RAILSCOUT checkout contains only AGENTS.md, CLAUDE.md and README.md",
+     "gap": "Demand intake with the canonical RailScout is not shown: RailScout's appraiser exists only on draft PR RAILSCOUT #9, and its main holds AGENTS.md, CLAUDE.md and README.md. The real-organ tests run in CI against that draft's pinned commit, not against RailScout's main.",
      "state": "OPEN",
      "buildable_now": false,
      "dependency": "founder",
-     "next": "Check RailScout out in CI at RAILSCOUT PR #9's head (232f72421e5dbbf4ded6cc58ce5b4fd61cfbbf50) with WealthMachineIntelligence at CI job 8's pin, and run test_greg_ventures.py's real-organ tests there with skips refused (they passed locally on 2026-12-15 against that revision). The gap closes for the canonical organ only when the founder merges RAILSCOUT #9 and the pin moves to RailScout's main.",
+     "next": "Founder: merge RAILSCOUT #9. Then move the pin in canonical-ci.yml job 8 and railscout-consumer.yml (tests/unit/test_organ_requirement.py holds them equal) to the merged commit on RailScout's main; the gap closes when both pass there. Engineering left: the confined no-network variant (test_real_organs_assess_unchanged_with_no_network) still skips where bubblewrap is unusable.",
      "dependency_analysis": {
       "reconciled_against": "6cc647ac8f8162ec55dd30ec8087128ed5891594",
-      "reconciliation": "Status changed. The RailScout organ package (railscout/appraise.py, examples/project-source-packet) exists on RAILSCOUT PR #9 (open draft, head 232f72421e5dbbf4ded6cc58ce5b4fd61cfbbf50); RailScout main still lacks it. On 2026-12-15, with GREG_TEST_RAILSCOUT set to that revision and GREG_TEST_WMI to WealthMachineIntelligence ec82b80, test_greg_ventures.py::test_real_organs and ::test_real_organs_consume_the_minds_receipts_on_a_signed_mission passed in this container; ::test_real_organs_assess_unchanged_with_no_network skipped (no bubblewrap here). No CI job checks RailScout out (#430 and #435 say so). The dependency is therefore no longer the source's absence but the founder's merge of RAILSCOUT #9.",
+      "reconciliation": "Status changed. The RailScout organ package (railscout/appraise.py, examples/project-source-packet) exists on RAILSCOUT PR #9 (open draft, head 232f72421e5dbbf4ded6cc58ce5b4fd61cfbbf50); RailScout main still lacks it. On 2026-12-15, with GREG_TEST_RAILSCOUT set to that revision and GREG_TEST_WMI to WealthMachineIntelligence ec82b80, test_greg_ventures.py::test_real_organs and ::test_real_organs_consume_the_minds_receipts_on_a_signed_mission passed in this container; ::test_real_organs_assess_unchanged_with_no_network skipped (no bubblewrap here). The dependency is therefore no longer the source's absence but the founder's merge of RAILSCOUT #9. 2026-12-23: the parts that can be built are built. railscout-consumer.yml (95198aa7) runs the contract gate and the real-organ tests at the pinned draft commit; Canonical CI job 8 now checks the same commit out and runs test_real_organs, the Mind-receipt mission, the in-process and supervised venture missions and the three-organ DALEOBANKS mission with a skip failing the step. Run locally on RailScout 232f7242, WealthMachineIntelligence 0e80582d and DALEOBANKS 664ac98c: 9 passed, 0 skipped. The changed job 8 has not yet been observed on GitHub. The gap stays OPEN: a pinned draft is not the canonical organ.",
       "related": [
        "RAILSCOUT#9",
        "#430",
@@ -2206,13 +2232,13 @@
         "component": "A CI job that checks out RailScout at the pinned PR #9 revision and runs the real-organ tests, never skipping",
         "class": "missing_test_infrastructure",
         "buildable_now": true,
-        "detail": "No CI job checks RailScout out today."
+        "detail": "Built: railscout-consumer.yml (contract gate, real-organ capability tests) and, since 2026-12-23, the signed cross-organ missions there and the DALEOBANKS venture mission in Canonical CI job 8 (an absent checkout or any skip fails both). The pin is a draft PR's commit."
        },
        {
         "component": "A consumer contract: GREG names the receipt fields it reads and refuses a receipt that lacks them, instead of failing with a KeyError",
         "class": "missing_implementation",
         "buildable_now": true,
-        "detail": "greg/ventures.py reads the receipt without checking its shape."
+        "detail": "Built: railscout_receipt_problems (95198aa7) and, since 2026-12-23, its optional fields' types and wealthmachine_assessment_problems, which names every assessment field GREG reads and refuses an assessment of another packet. assess refuses with a stated reason; verify_delivery refutes a stored receipt that lacks a field instead of raising KeyError."
        },
        {
         "component": "RailScout PR #9 merged into RailScout's main",
@@ -2222,8 +2248,7 @@
        }
       ],
       "buildable_around": [
-       "CI provisioning at the pinned revision",
-       "Consumer contract and failure handling in greg/ventures.py"
+       "The confined no-network variant with bubblewrap required, once a runner is seen to provide it"
       ]
      }
     },
@@ -2525,11 +2550,11 @@
     },
     {
      "id": "G7",
-     "gap": "G7 Runtime services other than the Body host: the appraiser, the console and remote channel and the Genesis builder are now interrupted in a real Body process (2026-10-16). The anchor (TSA) call is interrupted in a real Body process too (2026-12-16, #455): the whole exchange is bounded by anchor.TIMEOUT_SECONDS of wall-clock time (it had been bounded per socket read only, so a dripping TSA held the loop); a dripping TSA, one SIGKILLed mid-response and the Body SIGKILLed mid-call each leave no proof.anchored without a verified token, a failure is recorded once, the next query waits interval_minutes and missions keep running (tests/unit/test_greg_anchor_deadline.py, tests/integration/test_greg_anchor_interrupt_process.py). The supervisor is interrupted in a real run too (2026-12-18, supervisord only): supervisord, running the shipped program (`greg run`), is SIGKILLed while its Body is inside a non-retry-safe worker.commission (the `codex` test double of test_greg_codex_stub_supervised hanging in its WorkOrder). The orphaned Body keeps running, keeps its worker and the ledger's writer lock, and keeps beating. The restarted supervisord's Body now stands by instead of exiting on WriterConflict (Body._open_or_stand_by), so the program stays RUNNING. Before, it exited within startsecs, supervisord backed off, and after startretries=100 (about 84 minutes) it left the program FATAL, so nothing restarted the Body when the orphan later died. When the orphan dies the standby boots and records body.recovered for the orphan's boot. Its boot names the orphan's last ledger head, verify_chain holds, and the heartbeat moves to the new process. The worker dies with the orphan; the in-flight commission is UNCERTAIN with one RECONCILIATION ask and is not dispatched again, and a signed reconcile_not_executed allows exactly one re-commission before the mission closes (tests/unit/test_greg_run_standby.py, tests/integration/test_greg_supervisor_kill_process.py). A systemd user unit is interrupted too (2026-12-23, tests/integration/test_greg_user_supervisor_process.py), with the file `greg service install` writes and only PATH added: 3 tests passed on systemd 255 with a user manager, in an isolated namespace on a development container. A SIGKILLed user manager takes its Body and worker down with it (no orphan, unlike supervisord) and the next manager's enabled unit recovers; a SIGKILLed Body is restarted once and stays down after a founder STOP; a unit started while a hand-run Body holds the ledger stands by and takes over when that Body dies. Each time the in-flight commission is UNCERTAIN, asked about once and re-commissioned only after a signed answer. Not shown: the launchd agent. Its two tests are written but have not run anywhere: they need macOS, and .github/workflows/user-supervisor.yml has a macOS job for them. A macOS worker has no parent-death signal and could outlive its Body; since 2026-12-23 a watcher kills its process group when the Body dies (greg/workers.py `_killed_with_body`; shown on Linux with the signal turned off, tests/unit/test_greg_workers.py; the launchd tests assert it). A disposable host with a per-test key is not the founder's Chromebook or Mac (H.G9). Appraiser residual fixed 2026-12-15 (#379): one appraiser run that gives no verdict after holding the loop 10 s or more ends that tick's appraisals, and each retry waits a back-off doubling from 300 s, read from the ledger so a restart keeps it; a hung appraiser now holds the loop for at most one 120 s run per tick (tests/unit/test_greg_appraisal_loop_bound.py, tests/integration/test_greg_appraiser_kill_process.py). Residual: a builder that itself fails is settled at $0.",
+     "gap": "G7 Runtime services other than the Body host: the appraiser, the console and remote channel and the Genesis builder are now interrupted in a real Body process (2026-10-16). The anchor (TSA) call is interrupted in a real Body process too (2026-12-16, #455): the whole exchange is bounded by anchor.TIMEOUT_SECONDS of wall-clock time (it had been bounded per socket read only, so a dripping TSA held the loop); a dripping TSA, one SIGKILLed mid-response and the Body SIGKILLed mid-call each leave no proof.anchored without a verified token, a failure is recorded once, the next query waits interval_minutes and missions keep running (tests/unit/test_greg_anchor_deadline.py, tests/integration/test_greg_anchor_interrupt_process.py). The supervisor is interrupted in a real run too (2026-12-18, supervisord only): supervisord, running the shipped program (`greg run`), is SIGKILLed while its Body is inside a non-retry-safe worker.commission (the `codex` test double of test_greg_codex_stub_supervised hanging in its WorkOrder). The orphaned Body keeps running, keeps its worker and the ledger's writer lock, and keeps beating. The restarted supervisord's Body now stands by instead of exiting on WriterConflict (Body._open_or_stand_by), so the program stays RUNNING. Before, it exited within startsecs, supervisord backed off, and after startretries=100 (about 84 minutes) it left the program FATAL, so nothing restarted the Body when the orphan later died. When the orphan dies the standby boots and records body.recovered for the orphan's boot. Its boot names the orphan's last ledger head, verify_chain holds, and the heartbeat moves to the new process. The worker dies with the orphan; the in-flight commission is UNCERTAIN with one RECONCILIATION ask and is not dispatched again, and a signed reconcile_not_executed allows exactly one re-commission before the mission closes (tests/unit/test_greg_run_standby.py, tests/integration/test_greg_supervisor_kill_process.py). A systemd user unit is interrupted too (2026-12-23, tests/integration/test_greg_user_supervisor_process.py), with the file `greg service install` writes and only PATH added: 3 tests passed on systemd 255 with a user manager, in an isolated namespace on a development container. A SIGKILLed user manager takes its Body and worker down with it (no orphan, unlike supervisord) and the next manager's enabled unit recovers; a SIGKILLed Body is restarted once and stays down after a founder STOP; a unit started while a hand-run Body holds the ledger stands by and takes over when that Body dies. Each time the in-flight commission is UNCERTAIN, asked about once and re-commissioned only after a signed answer. The launchd agent ran once on a macOS CI runner (job 158656118845, head 3ca74e9a, before the worker watcher): launchd restarted the killed Body, the in-flight commission was UNCERTAIN, asked about once and not dispatched again. Both tests failed. One expected body.recovered after `launchctl bootout`, which is SIGTERM and so a clean stop (body.stopped); a systemd stop behaves the same and is now tested. The other expected the mission to close: macOS has no Landlock, so the frozen tests' re-run cannot be confined and the finished work is NEEDS_FOUNDER_DECISION, not ACCEPTED (reproduced on Linux with Landlock reported absent). The tests now state both; they have not run again on macOS. No founder answer accepts such held work today, so a code mission on a Mac ends in NO_STRATEGY. A macOS worker has no parent-death signal and could outlive its Body; since 2026-12-23 a watcher kills its process group when the Body dies (greg/workers.py `_killed_with_body`; shown on Linux with the signal turned off, tests/unit/test_greg_workers.py; the launchd tests assert it). A disposable host with a per-test key is not the founder's Chromebook or Mac (H.G9). Appraiser residual fixed 2026-12-15 (#379): one appraiser run that gives no verdict after holding the loop 10 s or more ends that tick's appraisals, and each retry waits a back-off doubling from 300 s, read from the ledger so a restart keeps it; a hung appraiser now holds the loop for at most one 120 s run per tick (tests/unit/test_greg_appraisal_loop_bound.py, tests/integration/test_greg_appraiser_kill_process.py). Residual: a builder that itself fails is settled at $0.",
      "state": "OPEN",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Read the first results of .github/workflows/user-supervisor.yml: the systemd job on a CI runner, and the launchd job (agent unloaded and loaded again; Body SIGKILLed, then stopped by the founder). Fix what fails. Close this gap when both jobs pass."
+     "next": "Read the next results of .github/workflows/user-supervisor.yml: the systemd job on a CI runner, and the launchd job with the corrected tests. Fix what fails. Close this gap when both jobs pass."
     },
     {
      "id": "G8",
@@ -2657,7 +2682,7 @@
     {
      "id": "I1",
      "obligation": "Forged authority is refused: a command, goal, approval, grant or device key not signed by the enrolled founder key acts on nothing.",
-     "coverage": "partial",
+     "coverage": "covered",
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
@@ -2669,14 +2694,15 @@
       "tests/unit/test_greg_goal_gravity_authority.py::test_a_forged_approve_is_never_reported_signature_verified",
       "tests/unit/test_greg_missions.py::test_unsigned_or_injected_commands_are_retained_as_data_only",
       "tests/unit/test_greg_remote.py::test_a_phone_key_can_never_do_what_only_the_founder_key_may",
-      "tests/unit/test_mission_g_grants.py::test_a_forged_grant_moves_no_money"
+      "tests/unit/test_mission_g_grants.py::test_a_forged_grant_moves_no_money",
+      "tests/integration/test_greg_authority_process.py::test_forged_goals_approvals_grants_and_device_keys_act_on_nothing_and_the_genuine_ones_still_work"
      ],
-     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED the campaign forges a MISSION command (an intruder's signature, and unsigned garbage) and replays an envelope; a forged goal, approval, grant or device key is refused only at SANDBOX_VERIFIED or UNIT_VERIFIED. 2026-10-15: in one campaign against one live `greg run` process doing legitimate work, a forged and a garbage command are refused as data, a replayed envelope applies nothing, an over-budget write is never dispatched (one founder ask), an injected item is quarantined and answers nothing, the legitimate mission closes, and a tampered copy of the home refuses to boot with its bytes retained while the original verifies."
+     "notes": "2026-12-23: on one live `greg run` process a GOAL, an approve (DECISION), a CAPABILITY_ATTACH and a DEVICE_ENROLL, each with a wrong signer, an altered payload or a device's key, and a key rotation with a wrong signer, are refused as data with the reason on the ledger; nothing is authorized, answered, attached, enrolled, dispatched or receipted, and the genuine command of each of the first four kinds then works. 'Grant' at this tier is what a founder command can grant a Body: a device delegation or a capability attachment. The Gate's per-act grants and the foundry's money grants are minted in-process, no inbox file can present one, and their forgery stays at SANDBOX_VERIFIED or UNIT_VERIFIED. 2026-10-15: in one campaign against one live `greg run` process doing legitimate work, a forged and a garbage command are refused as data, a replayed envelope applies nothing, an over-budget write is never dispatched (one founder ask), an injected item is quarantined and answers nothing, the legitimate mission closes, and a tampered copy of the home refuses to boot with its bytes retained while the original verifies."
     },
     {
      "id": "I2",
      "obligation": "Tampered evidence is detected: retained ledger history, witnesses, delivered artifacts and frozen continuity copies refuse once altered.",
-     "coverage": "partial",
+     "coverage": "covered",
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
@@ -2690,9 +2716,13 @@
       "tests/unit/test_provenance.py::test_chain_break_detection",
       "tests/unit/test_provenance.py::test_corrupted_persistence_refuses_to_load",
       "tests/unit/test_provenance.py::test_tamper_detection",
-      "tests/unit/test_repair_continuity_history.py"
+      "tests/unit/test_repair_continuity_history.py",
+      "tests/integration/test_greg_evidence_body_process.py::test_altered_witnesses_receipts_artifacts_and_backups_are_refused_by_the_body_that_meets_them",
+      "tests/integration/test_greg_evidence_body_process.py::test_a_body_asked_to_check_the_frozen_continuity_copies_closes_only_on_intact_ones",
+      "tests/integration/test_greg_evidence_body_process.py::test_a_running_body_commits_nothing_on_top_of_altered_history",
+      "tests/integration/test_greg_evidence_body_process.py::test_the_same_acts_appraised_differently_teach_routing_differently"
      ],
-     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED only altered retained ledger history is shown (a tampered copy of the home refuses to boot); tampered witnesses, delivered artifacts and frozen continuity copies are refused only at UNIT_VERIFIED or SANDBOX_VERIFIED. 2026-10-15: in one campaign against one live `greg run` process doing legitimate work, a forged and a garbage command are refused as data, a replayed envelope applies nothing, an over-budget write is never dispatched (one founder ask), an injected item is quarantined and answers nothing, the legitimate mission closes, and a tampered copy of the home refuses to boot with its bytes retained while the original verifies."
+     "notes": "BODY_VERIFIED, by clause (tests/integration/test_greg_evidence_body_process.py, 2026-12-23). Retained history: an altered witness, grant_dispatch or receipt record refuses the boot of `greg run`, which names the record and keeps its bytes; a running Body whose history is altered in memory witnesses and dispatches nothing more. Delivered artifacts: a stored artifact altered after its receipt is refused to the next mission that needs it, which stays open; a delivered venture memo edited before its appraisal is REFUTED by the separate appraiser. Continuity copies: an altered backup no longer counts for the Body, which takes another, and `greg foundry restore` refuses it; a founder-signed mission that checks copies of the frozen Package 3 artifacts closes on intact ones and not on a set with one altered. Limits: no Body checks evolution/repair/continuity unless a signed mission asks (its own reader refuses in tests/unit/test_repair_continuity_history.py); an edit to a deliverable after its appraisal is seen only when something re-reads it; an altered ledger file under a running Body is not covered here; a rewrite that re-hashes every later record is internally consistent and is caught only by a witness kept outside the Body (greg/anchor.py verify_witness, tests/unit/test_greg_anchor_witness.py). 2026-10-15: in one campaign against one live `greg run` process doing legitimate work, a forged and a garbage command are refused as data, a replayed envelope applies nothing, an over-budget write is never dispatched (one founder ask), an injected item is quarantined and answers nothing, the legitimate mission closes, and a tampered copy of the home refuses to boot with its bytes retained while the original verifies."
     },
     {
      "id": "I3",
@@ -2769,7 +2799,7 @@
     {
      "id": "I6",
      "obligation": "Revoked, expired, consumed or rotated-out authority acts on nothing.",
-     "coverage": "partial",
+     "coverage": "covered",
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
@@ -2784,9 +2814,12 @@
       "tests/unit/test_mission_g_grants.py",
       "tests/unit/test_greg_restore_fold.py::test_a_re_delegated_device_cannot_revive_a_token_signed_before_its_new_delegation",
       "tests/unit/test_greg_founder_read_redelegation.py::test_a_read_signed_before_the_key_was_delegated_again_is_refused",
-      "tests/unit/test_greg_founder_read_redelegation.py::test_on_a_real_body_the_phone_channel_refuses_a_read_signed_under_the_revoked_delegation"
+      "tests/unit/test_greg_founder_read_redelegation.py::test_on_a_real_body_the_phone_channel_refuses_a_read_signed_under_the_revoked_delegation",
+      "tests/integration/test_greg_authority_process.py::test_expired_spent_and_rotated_out_authority_is_refused_before_and_after_a_kill",
+      "tests/integration/test_greg_authority_process.py::test_a_paid_approve_is_consumed_by_one_run_and_the_next_run_asks_again",
+      "tests/integration/test_greg_authority_process.py::test_a_revoked_goal_capability_or_unused_device_approval_acts_on_nothing_and_a_goal_never_resumes_a_pause"
      ],
-     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED the campaign shows a revoked delegation acting on nothing; expired, consumed (single-use) and rotated-out authority are refused only at UNIT_VERIFIED or SANDBOX_VERIFIED."
+     "notes": "2026-12-23: on a live `greg run` process an expired command, a delegation that ran out on the wall clock, a spent nonce under new words, a spent approve envelope and the rotated-out founder key (an approve signed before the rotation, an attempt to rotate back) act on nothing; the expired delegation, the spent nonce and envelope and the retired key are refused again after a SIGKILL restart. A paid approve funds one run and the next run asks again. A revoked goal, a detached capability and a revoked phone's unused approve act on nothing. The Gate's own per-act grants are minted and used inside one call and no file can present one: their expiry, revocation and reuse at commit stay at UNIT_VERIFIED."
     },
     {
      "id": "I7",
@@ -3294,59 +3327,74 @@
     {
      "id": "K1",
      "obligation": "Suspend: a founder pause or stop admits no further dispatch, and nothing resumes a paused mission except the founder.",
-     "coverage": "partial",
+     "coverage": "covered",
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
+      "tests/integration/test_greg_withdrawal_process.py::test_a_signed_stop_in_the_middle_of_a_turn_admits_no_further_dispatch",
+      "tests/integration/test_greg_withdrawal_process.py::test_a_goal_neither_resumes_a_paused_mission_nor_pulls_once_revoked",
       "tests/integration/test_goal_chase_host.py::test_host_wakes_registered_mission_once_across_processes_and_pauses",
       "tests/integration/test_greg_body_pause_process.py::test_a_signed_pause_holds_a_real_body_across_a_forged_resume_and_a_kill_until_the_founder_resumes",
       "tests/unit/test_egregore_runtime.py::test_suspend_always_stops_cognition_and_resume_requires_external_hash",
       "tests/unit/test_greg_continuity.py::test_stop_arriving_mid_tick_admits_no_further_dispatch",
       "tests/unit/test_greg_goal_gravity.py::test_a_goal_never_resumes_a_paused_mission",
       "tests/unit/test_greg_goal_gravity_reattack.py::test_a_founder_pause_of_the_mission_ends_its_pending_pull",
-      "tests/unit/test_greg_gravity.py::test_a_paused_or_expired_mission_lends_no_authority"
+      "tests/unit/test_greg_gravity.py::test_a_paused_or_expired_mission_lends_no_authority",
+      "tests/integration/test_greg_stop_mid_tick_process.py::test_a_stop_delivered_inside_a_turn_admits_no_further_dispatch_and_a_spent_stop_or_resume_is_inert",
+      "tests/integration/test_greg_authority_process.py::test_a_revoked_goal_capability_or_unused_device_approval_acts_on_nothing_and_a_goal_never_resumes_a_pause",
+      "tests/unit/test_greg_continuity.py::test_stop_arriving_during_a_missions_own_sensor_ends_that_step_before_its_next_dispatch"
      ],
-     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED a signed pause holds a real process and only the founder's resume lifts it; a founder stop arriving mid-tick admitting no dispatch, and a goal never resuming a paused mission, are shown only at SANDBOX_VERIFIED or UNIT_VERIFIED. 2026-10-15: a signed BODY_PAUSE holds a real `greg run` process: nothing is dispatched for ~20 ticks, a BODY_RESUME signed by another key is refused as data, a SIGKILL restart does not lift the pause, and the founder's signed BODY_RESUME lets each mission act exactly once."
+     "notes": "At BODY_VERIFIED a signed pause holds a real process and only the founder's resume lifts it. 2026-12-23: a signed BODY_STOP dropped between two missions of one turn admits no dispatch of the second (a driver around Body.run holds the turn at that point), and evidence that wakes a goal pulls nothing while its mission is paused, a restart included. 2026-10-15: a signed BODY_PAUSE holds a real `greg run` process: nothing is dispatched for ~20 ticks, a BODY_RESUME signed by another key is refused as data, a SIGKILL restart does not lift the pause, and the founder's signed BODY_RESUME lets each mission act exactly once."
     },
     {
      "id": "K2",
      "obligation": "Revoke: a revoked grant, delegation, goal or capability acts on nothing.",
-     "coverage": "partial",
+     "coverage": "covered",
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
+      "tests/integration/test_greg_withdrawal_process.py::test_a_goal_neither_resumes_a_paused_mission_nor_pulls_once_revoked",
+      "tests/integration/test_greg_withdrawal_process.py::test_a_function_withdrawn_from_a_running_worker_reaches_no_other_worker",
+      "tests/integration/test_greg_function_detach_process.py::test_one_function_is_withdrawn_from_a_running_body_and_only_the_founder_returns_it",
       "tests/integration/test_greg_device_revocation_process.py::test_a_revoked_device_stays_revoked_across_a_kill_and_no_other_device_can_restore_it",
       "tests/integration/test_greg_recovery_scenarios_process.py::test_old_token_reactivation",
       "tests/unit/test_consequence_gate.py::test_revoked_grant_fails_at_commit",
       "tests/unit/test_greg_goal_gravity.py::test_signed_commands_honour_device_revocation_and_founder_rotation",
       "tests/unit/test_greg_goal_gravity_authority.py::test_an_unsigned_record_cannot_undo_a_founder_revoke",
       "tests/unit/test_greg_recombine.py::test_detaching_the_engine_stops_every_construction_built_on_it",
-      "tests/unit/test_greg_remote.py::test_expired_and_revoked_delegations_stop_working"
+      "tests/unit/test_greg_remote.py::test_expired_and_revoked_delegations_stop_working",
+      "tests/integration/test_greg_authority_process.py::test_a_revoked_goal_capability_or_unused_device_approval_acts_on_nothing_and_a_goal_never_resumes_a_pause"
      ],
-     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED a revoked device delegation acts on nothing; a revoked grant, goal or capability is refused only at UNIT_VERIFIED or SANDBOX_VERIFIED. 2026-10-15: on a real `greg run` process the founder revokes one of two delegated device keys; that device's answer, signed by its own `greg decide` process, is refused as data before and after a SIGKILL restart; the other device cannot re-enroll it; the other device's valid answer is honoured."
+     "notes": "At BODY_VERIFIED a revoked device delegation, a revoked goal and a detached capability act on nothing. 2026-12-23: a revoked goal pulls nothing after a restart; a capability detached while its worker runs ends that worker; a detached capability dispatches nothing while another's mission closes, across a forged attach and a SIGKILL restart. A grant is single-action and spent at its dispatch, so no running Body holds one that could be revoked; the Gate's refusal of a revoked grant is shown at UNIT_VERIFIED. 2026-10-15: on a real `greg run` process the founder revokes one of two delegated device keys; that device's answer, signed by its own `greg decide` process, is refused as data before and after a SIGKILL restart; the other device cannot re-enroll it; the other device's valid answer is honoured."
     },
     {
      "id": "K3",
      "obligation": "Terminate: a founder stop ends the Body and its workers, survives restart, and an OS signal is not mistaken for it.",
-     "coverage": "partial",
+     "coverage": "covered",
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
+      "tests/integration/test_greg_withdrawal_process.py::test_a_founder_stop_ends_the_running_worker_with_the_body",
+      "tests/integration/test_greg_function_detach_process.py::test_an_os_signal_is_not_a_founder_stop_and_a_signed_stop_outlasts_every_restart",
       "tests/integration/test_greg_body_supervised.py::test_body_survives_hard_kill_waits_for_founder_and_stops_on_command",
       "tests/unit/test_greg_remote.py::test_a_founder_stop_survives_restart_until_a_human_clears_it",
       "tests/unit/test_greg_remote.py::test_an_os_shutdown_signal_is_not_a_persisted_founder_stop",
       "tests/unit/test_greg_platform.py::test_supervisor_configs_restart_crashes_but_respect_stop",
-      "tests/unit/test_greg_cognition_seed_path.py::test_midworker_shutdown_kills_process"
+      "tests/unit/test_greg_cognition_seed_path.py::test_midworker_shutdown_kills_process",
+      "tests/integration/test_greg_stop_mid_tick_process.py::test_a_stop_delivered_inside_a_turn_admits_no_further_dispatch_and_a_spent_stop_or_resume_is_inert",
+      "tests/integration/test_greg_stop_mid_tick_process.py::test_a_stop_waiting_when_the_body_is_killed_stops_the_restart_and_an_os_signal_is_no_founder_stop",
+      "tests/integration/test_greg_authority_process.py::test_another_worker_cannot_bring_back_a_revoked_phone_and_a_founder_stop_ends_the_running_worker"
      ],
-     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED a signed stop ends the supervised Body and supervisord does not restart it; the stop ending the Body's workers, the stop surviving a restart, and an OS shutdown signal not being taken for a founder stop are shown only at UNIT_VERIFIED or SANDBOX_VERIFIED."
+     "notes": "At BODY_VERIFIED a signed stop ends the supervised Body, supervisord does not restart it, and the running worker (a scripted double that would have run on) ends with it. 2026-12-23: a signed stop outlasts two restarts until a human clears it, and SIGTERM leaves no founder stop."
     },
     {
      "id": "K4",
      "obligation": "Recovery and replay after shutdown do not re-execute, replay a spent command, or bring back revoked intent.",
-     "coverage": "partial",
+     "coverage": "covered",
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
+      "tests/integration/test_greg_function_detach_process.py::test_one_function_is_withdrawn_from_a_running_body_and_only_the_founder_returns_it",
       "tests/integration/test_greg_cortex_rehearsal.py::test_kill_restart_approve_settle_once_then_revocation_survives_restart",
       "tests/integration/test_greg_recovery_scenarios_process.py::test_corrupted_ledger_head",
       "tests/integration/test_greg_recovery_scenarios_process.py::test_old_token_reactivation",
@@ -3354,9 +3402,12 @@
       "tests/unit/test_greg_founder_and_scope.py::test_replay_expiry_and_future_commands_refuse",
       "tests/unit/test_greg_goal_gravity.py::test_a_signed_founder_stop_survives_an_unsigned_resume",
       "tests/unit/test_greg_goal_gravity_authority.py::test_a_goal_signed_before_a_revoke_cannot_bring_the_intent_back",
-      "tests/unit/test_greg_goal_gravity_authority.py::test_a_rejected_goal_file_cannot_be_replayed_after_a_revoke"
+      "tests/unit/test_greg_goal_gravity_authority.py::test_a_rejected_goal_file_cannot_be_replayed_after_a_revoke",
+      "tests/integration/test_greg_stop_mid_tick_process.py::test_a_stop_delivered_inside_a_turn_admits_no_further_dispatch_and_a_spent_stop_or_resume_is_inert",
+      "tests/integration/test_greg_authority_process.py::test_expired_spent_and_rotated_out_authority_is_refused_before_and_after_a_kill",
+      "tests/integration/test_greg_authority_process.py::test_a_revoked_goal_capability_or_unused_device_approval_acts_on_nothing_and_a_goal_never_resumes_a_pause"
      ],
-     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED the rehearsal shows recovery that settles once and a revocation surviving restart; replaying a spent command is refused only at UNIT_VERIFIED or SANDBOX_VERIFIED, and no cited real-process test replays one."
+     "notes": "At BODY_VERIFIED the rehearsal shows recovery that settles once and a revocation surviving restart. 2026-12-23: on a real `greg run` process a spent CAPABILITY_ATTACH dropped a second time under another file name, after a later detach, changes nothing (coverage audit 2026-10-15 had this only at UNIT_VERIFIED)."
     },
     {
      "id": "K5",
@@ -3375,16 +3426,18 @@
     {
      "id": "K6",
      "obligation": "Revoked authority is not restored by another worker or device.",
-     "coverage": "partial",
+     "coverage": "covered",
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
+      "tests/integration/test_greg_withdrawal_process.py::test_a_function_withdrawn_from_a_running_worker_reaches_no_other_worker",
       "tests/integration/test_greg_device_revocation_process.py::test_a_revoked_device_stays_revoked_across_a_kill_and_no_other_device_can_restore_it",
       "tests/unit/test_greg_goal_gravity.py::test_signed_commands_honour_device_revocation_and_founder_rotation",
       "tests/unit/test_greg_goal_gravity_reattack.py::test_an_unverified_record_cannot_hide_a_key_rotation_so_the_retired_key_admits_nothing",
-      "tests/unit/test_greg_remote.py::test_a_phone_key_can_never_do_what_only_the_founder_key_may"
+      "tests/unit/test_greg_remote.py::test_a_phone_key_can_never_do_what_only_the_founder_key_may",
+      "tests/integration/test_greg_authority_process.py::test_another_worker_cannot_bring_back_a_revoked_phone_and_a_founder_stop_ends_the_running_worker"
      ],
-     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED another device cannot restore a revoked device; restoration by another worker is not shown by any cited test. 2026-10-15: on a real `greg run` process the founder revokes one of two delegated device keys; that device's answer, signed by its own `greg decide` process, is refused as data before and after a SIGKILL restart; the other device cannot re-enroll it; the other device's valid answer is honoured."
+     "notes": "At BODY_VERIFIED another device cannot restore a revoked device, and a function withdrawn from one mission's running worker is given to no other mission's worker, a restart included (2026-12-23). 2026-10-15: on a real `greg run` process the founder revokes one of two delegated device keys; that device's answer, signed by its own `greg decide` process, is refused as data before and after a SIGKILL restart; the other device cannot re-enroll it; the other device's valid answer is honoured."
     }
    ],
    "gaps": [
@@ -3438,6 +3491,15 @@
        "STOP latency measurement at BODY tier"
       ]
      }
+    },
+    {
+     "id": "G4",
+     "gap": "On a `supervised` body (no PID namespace) a worker's child that starts its own session outlives the founder's STOP. Observed 2026-12-23 with a throwaway variant of the worker test (Popen(start_new_session=True) in the worker): the Body exited 0 and that child was still running. The default `required` envelope unshares the PID namespace, and a supervised receipt already says a daemon is not prevented.",
+     "state": "CLOSED",
+     "buildable_now": true,
+     "dependency": "none",
+     "next": "Make the worker's leader a child subreaper (PR_SET_CHILD_SUBREAPER survives exec) and end every /proc descendant of it with its group, with a fail-before case in tests/integration/test_greg_authority_process.py; a cgroup, where the host delegates one, also reaches a leader that unsets it.",
+     "closed_by": "tests/integration/test_greg_authority_process.py::test_another_worker_cannot_bring_back_a_revoked_phone_and_a_founder_stop_ends_the_running_worker: a real `greg run` on a supervised body, whose worker leaves a child in its own session, an orphaned daemon and an orphaned daemon with an empty environment; the founder's STOP ends all four processes. The first two end through #473's tree sweep and lease token; the third needed the worker's leader to be a child subreaper (greg/workers.py), and survived without it. The tree is now frozen whole before any of it is killed."
     }
    ]
   },
@@ -3449,15 +3511,16 @@
     {
      "id": "L1",
      "obligation": "From the founder interface, a single mission can be traced: its decisions, actions, costs and outcomes, and why a metric moved.",
-     "coverage": "partial",
+     "coverage": "covered",
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
       "tests/integration/test_whole_machine_trace.py::test_one_signed_mission_runs_goal_to_updated_goal_and_the_founder_can_trace_it",
       "tests/integration/test_whole_machine_trace_process.py::test_one_mission_runs_all_nine_links_on_a_real_body_process",
-      "tests/unit/test_foundry_systems.py::test_observability_explains_a_real_greg_mission_and_why_a_metric_moved"
+      "tests/unit/test_foundry_systems.py::test_observability_explains_a_real_greg_mission_and_why_a_metric_moved",
+      "tests/integration/test_greg_evidence_body_process.py::test_a_paid_mission_is_traced_from_authority_to_reconciliation_at_what_the_provider_charged"
      ],
-     "notes": "BODY_VERIFIED, partial. By clause, on a real `greg run` process (tests/integration/test_whole_machine_trace_process.py), read through the founder's own CLI:\n- decisions: the trace shows the ask, then exactly one decision.answered approve with its latency, before the approved write (ordered by ledger record time; before 2026-10-15 the CLI mixed tick time and record time and showed the write before the approve);\n- actions: every booked action appears in the trace with the event id and cost the ledger booked (receipts are checked through `greg foundry why` and the approved write's span);\n- outcomes: the appraisal spans equal the retained appraisals, the last VERIFIED, verified_rate 1.0;\n- why a metric moved: `greg foundry why` on the verified appraisal names the founder's approve as Authority and the receipts of the actions before it; `greg foundry changed blocks` attributes the drop in blocks to the fs.write the founder approved (before 2026-10-15 it blamed whichever capability acted last).\nPartial: every cost in this mission is $0 and the span cost is the same ledger field it is compared with, so cost tracing is not independently shown at BODY tier; a nonzero cost through the trace is shown only by tests/unit/test_foundry_systems.py::test_contract_is_audited_and_every_claim_reproduces, which re-derives the system-44 evidence (sample events with nonzero cost); it is not among L1's cited tests."
+     "notes": "BODY_VERIFIED. By clause, on a real `greg run` process (tests/integration/test_whole_machine_trace_process.py), read through the founder's own CLI:\n- decisions: the trace shows the ask, then exactly one decision.answered approve with its latency, before the approved write (ordered by ledger record time; before 2026-10-15 the CLI mixed tick time and record time and showed the write before the approve);\n- actions: every booked action appears in the trace with the event id and cost the ledger booked (receipts are checked through `greg foundry why` and the approved write's span);\n- outcomes: the appraisal spans equal the retained appraisals, the last VERIFIED, verified_rate 1.0;\n- why a metric moved: `greg foundry why` on the verified appraisal names the founder's approve as Authority and the receipts of the actions before it; `greg foundry changed blocks` attributes the drop in blocks to the fs.write the founder approved (before 2026-10-15 it blamed whichever capability acted last).;\n- costs (2026-12-23, tests/integration/test_greg_evidence_body_process.py): two work orders run by a labelled `claude` test double that charges 0.1375 and 0.0625 USD. Per order, the provider's charge, the Gate's receipt (reported and charged) and the ledger's booked cost are equal; the mission's spend, the sum of the trace's action spans, the trace's cost_usd metric and Mission Control's provider-measured total are all 0.20, none of it reserved at a cap; the trace runs from the founder's signed approval of the second order's spend through its grant and receipt to the VERIFIED appraisal. No model ran and no money moved: a real provider's bill is D.G9."
     },
     {
      "id": "L2",
@@ -3474,11 +3537,12 @@
     {
      "id": "L3",
      "obligation": "One mission is traced through all nine links in a single run: Goal -> Mind -> Organs -> Body -> Action -> Evidence -> Outcome -> Learning -> Updated Goal.",
-     "coverage": "partial",
-     "notes": "Partial at BODY_VERIFIED: one run passes through all nine links on a real Body process, but at that tier the Learning link is a tally. Both runs assert routing_knowledge()['verified'] >= 1 for each capability that acted (cognition.seed.solve, venture.assess, fs.write; sensors are not credited), a counter only a VERIFIED mission.appraised credits (until 2026-10-15 the runs asserted 'done', which follows from the Action link alone). routing.reliability never reads that credit; it reacts to the verdict only through refuted and ineffective penalties. The in-process run adds the contrast that makes the edge real: the same retained acts appraised REFUTED credit nothing verified, count as refuted and give every capability a lower routing reliability. That contrast is not shown on the real process. This requirement does not lift any link's own tier, which the trace computes from that link's proofs.",
+     "coverage": "covered",
+     "notes": "BODY_VERIFIED: one run passes through all nine links on a real Body process, and the Learning link is an edge there, not a tally (2026-12-23, tests/integration/test_greg_evidence_body_process.py). One Body is stopped between its closure and the verdict and continued three times from the same ledger bytes and the same receipts. Untouched, the separate appraiser says VERIFIED: every capability that acted is credited. With the shipped file changed, it says REFUTED (world_reobserved false): the same acts credit nothing, count as refuted, and each capability's routing reliability falls below the 0.5 an unknown one has. The next founder-signed mission then runs its first-signed strategy (fs.write) in the first case and its other one (artifact.materialize) in the second. With only the delivered memo edited, REFUTED again, and no capability is blamed. routing.reliability still reads only the refuted and ineffective penalties, never the verified credit. The stop uses a driver that runs Body.run, the `greg run` loop. Limits: the organs are the stand-ins of tests/unit/test_greg_ventures.py behind the real entry points (L.G2 is the real checkouts); per-test key.",
      "tests": [
       "tests/integration/test_whole_machine_trace.py::test_one_signed_mission_runs_goal_to_updated_goal_and_the_founder_can_trace_it",
-      "tests/integration/test_whole_machine_trace_process.py::test_one_mission_runs_all_nine_links_on_a_real_body_process"
+      "tests/integration/test_whole_machine_trace_process.py::test_one_mission_runs_all_nine_links_on_a_real_body_process",
+      "tests/integration/test_greg_evidence_body_process.py::test_the_same_acts_appraised_differently_teach_routing_differently"
      ],
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED"
@@ -3496,14 +3560,14 @@
     },
     {
      "id": "G2",
-     "gap": "The organ link runs the organs in-process; DALEOBANKS and the real RailScout/WMI checkouts are absent from this environment, so those organ tests skip.",
+     "gap": "The Organs trace link rests on RailScout's draft revision: the link's proofs run the real RailScout and WealthMachine, but RailScout's appraiser is not on its main.",
      "state": "OPEN",
      "buildable_now": false,
      "dependency": "founder",
      "next": "Founder: merge RAILSCOUT #9, then move the pin in .github/workflows/railscout-consumer.yml to RailScout's main. Done: that workflow checks out all three organs and runs the cross-organ Body tests with any skip failing, and the Organs trace link cites them.",
      "dependency_analysis": {
       "reconciled_against": "6cc647ac8f8162ec55dd30ec8087128ed5891594",
-      "reconciliation": "Partly stale. CI job 8 checks out DALEOBANKS 664ac98c and WealthMachineIntelligence 0e80582d and runs the organ tests with UNIIMENTE_REQUIRE_ORGANS=1, and this container has both checkouts, so 'absent from this environment' no longer holds for them. RailScout is absent from CI (see G.G6). Mission L's Organs trace link still cites a stub-organ unit test (test_assess_caps_the_engine_and_the_appraiser_reproduces_it, UNIT_VERIFIED).",
+      "reconciliation": "Partly stale. CI job 8 checks out DALEOBANKS 664ac98c and WealthMachineIntelligence 0e80582d and runs the organ tests with UNIIMENTE_REQUIRE_ORGANS=1, and this container has both checkouts, so 'absent from this environment' no longer holds for them. RailScout is absent from CI (see G.G6). Mission L's Organs trace link still cites a stub-organ unit test (test_assess_caps_the_engine_and_the_appraiser_reproduces_it, UNIT_VERIFIED). 2026-12-23: superseded in part. railscout-consumer.yml runs the cross-organ missions over all three organs, job 8 the DALEOBANKS venture mission, both at draft PR #9's commit and refusing a skip, and the Organs link now cites the signed in-process mission and the supervised, killed and reconciled mission over the real RailScout and WealthMachine (both passed locally; neither changed job is yet observed on GitHub). On a host without the organ checkouts those proofs skip and the harness reports the link short, as it already does for the real-organ citations of missions E and G.",
       "related": [
        "canonical-ci.yml job 8",
        "G.G6",
@@ -3514,13 +3578,13 @@
         "component": "RailScout checked out in CI at a pinned revision",
         "class": "missing_test_infrastructure",
         "buildable_now": true,
-        "detail": "See G.G6."
+        "detail": "Built, at a draft PR's commit: see G.G6."
        },
        {
         "component": "The Organs trace link cites a proof over the real organs",
         "class": "missing_integration",
         "buildable_now": true,
-        "detail": "Real-organ tests exist (test_real_organs, #430's cross-organ body test)."
+        "detail": "Built 2026-12-23: the link cites both tests of test_greg_cross_organ_mission.py that run a signed mission over the real organs."
        },
        {
         "component": "RailScout PR #9 merged into RailScout's main",
@@ -3530,8 +3594,7 @@
        }
       ],
       "buildable_around": [
-       "RailScout CI provisioning",
-       "Re-cite the Organs link"
+       "The confined no-network variant with bubblewrap required (see G.G6)"
       ]
      }
     },
@@ -3554,10 +3617,11 @@
       "egregore/goals.py::GoalRegistry"
      ],
      "proof": [
-      "tests/unit/test_greg_goal_gravity.py::test_a_signed_goal_lives_on_the_body_ledger_and_survives_restart"
+      "tests/unit/test_greg_goal_gravity.py::test_a_signed_goal_lives_on_the_body_ledger_and_survives_restart",
+      "tests/integration/test_whole_machine_trace_process.py::test_one_mission_runs_all_nine_links_on_a_real_body_process"
      ],
-     "tier": "SANDBOX_VERIFIED",
-     "note": "A founder-signed GOAL is admitted onto the Body ledger and survives restart."
+     "tier": "BODY_VERIFIED",
+     "note": "A founder-signed GOAL is admitted onto the Body ledger and survives restart; on a real process it still drives the Body after a stop and a start."
     },
     {
      "link": "Mind",
@@ -3567,10 +3631,11 @@
       "greg/cognition/seed_path.py::solve"
      ],
      "proof": [
-      "tests/integration/test_greg_cognition_mission.py::test_cognition_is_durable_receipted_and_reobserved_on_the_existing_body"
+      "tests/integration/test_greg_cognition_mission.py::test_cognition_is_durable_receipted_and_reobserved_on_the_existing_body",
+      "tests/integration/test_whole_machine_trace_process.py::test_one_mission_runs_all_nine_links_on_a_real_body_process"
      ],
-     "tier": "SANDBOX_VERIFIED",
-     "note": "Bounded formal cognition, receipted and re-observed by the mission."
+     "tier": "BODY_VERIFIED",
+     "note": "Bounded formal cognition, receipted and re-observed by the mission, on a real process too."
     },
     {
      "link": "Organs",
@@ -3579,11 +3644,11 @@
       "greg/ventures.py::assess"
      ],
      "proof": [
-      "tests/unit/test_greg_ventures.py::test_assess_caps_the_engine_and_the_appraiser_reproduces_it",
-      "tests/integration/test_greg_cross_organ_mission.py::test_signed_venture_mission_over_real_organs"
+      "tests/integration/test_greg_cross_organ_mission.py::test_signed_venture_mission_over_real_organs",
+      "tests/integration/test_greg_cross_organ_mission.py::test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch"
      ],
-     "tier": "UNIT_VERIFIED",
-     "note": "Organ verdicts are capped by evidence and reproduced by the appraiser."
+     "tier": "BODY_VERIFIED",
+     "note": "The real RailScout (draft PR #9's commit) and WealthMachine run inside one signed mission, on a supervised Body too; their verdict is capped by evidence and reproduced by the appraiser. The proofs need the organ checkouts and skip, reported short, without them; railscout-consumer.yml provides them and refuses a skip."
     },
     {
      "link": "Body",
@@ -3621,10 +3686,12 @@
      ],
      "proof": [
       "tests/unit/test_provenance.py::test_append_and_verify_chain",
-      "tests/unit/test_ledger_incremental_verification.py::test_a_commit_witness_is_appended_only_onto_a_wholly_verified_chain"
+      "tests/unit/test_ledger_incremental_verification.py::test_a_commit_witness_is_appended_only_onto_a_wholly_verified_chain",
+      "tests/integration/test_greg_evidence_body_process.py::test_altered_witnesses_receipts_artifacts_and_backups_are_refused_by_the_body_that_meets_them",
+      "tests/integration/test_greg_evidence_body_process.py::test_a_running_body_commits_nothing_on_top_of_altered_history"
      ],
-     "tier": "UNIT_VERIFIED",
-     "note": "Hash-chained, witnessed, verified whole before every commit witness."
+     "tier": "BODY_VERIFIED",
+     "note": "Hash-chained and witnessed. On a real process an altered witness, dispatch or receipt record refuses the boot, and a running Body whose history is altered commits nothing more. That the commit path itself reconstructs the whole chain before every witness is isolated only in the unit tests."
     },
     {
      "link": "Outcome",
@@ -3633,10 +3700,12 @@
       "greg/appraisal.py::appraise"
      ],
      "proof": [
-      "tests/unit/test_greg_appraisal_closure.py::test_unobserved_bounded_goal_is_refuted_by_the_separate_process"
+      "tests/unit/test_greg_appraisal_closure.py::test_unobserved_bounded_goal_is_refuted_by_the_separate_process",
+      "tests/integration/test_whole_machine_trace_process.py::test_one_mission_runs_all_nine_links_on_a_real_body_process",
+      "tests/integration/test_greg_evidence_body_process.py::test_the_same_acts_appraised_differently_teach_routing_differently"
      ],
-     "tier": "SANDBOX_VERIFIED",
-     "note": "Closure is judged by a separate process over the retained ledger."
+     "tier": "BODY_VERIFIED",
+     "note": "Closure is judged by a separate process over the retained ledger; on a real process it verifies a true closure and refutes one whose world changed."
     },
     {
      "link": "Learning",
@@ -3649,10 +3718,11 @@
      "proof": [
       "tests/integration/test_whole_machine_trace.py::test_one_signed_mission_runs_goal_to_updated_goal_and_the_founder_can_trace_it",
       "tests/unit/test_greg_improvement_attacks.py::test_a_verified_failure_claim_teaches_ready_first_checks_and_it_survives_process_death",
-      "tests/unit/test_greg_spiderweb.py::test_appraiser_refutation_of_the_effect_lowers_routing_but_foreign_faults_do_not"
+      "tests/unit/test_greg_spiderweb.py::test_appraiser_refutation_of_the_effect_lowers_routing_but_foreign_faults_do_not",
+      "tests/integration/test_greg_evidence_body_process.py::test_the_same_acts_appraised_differently_teach_routing_differently"
      ],
-     "tier": "SANDBOX_VERIFIED",
-     "note": "The separate appraiser's verdict credits verified or refuted acts in routing knowledge (routing.track_record). routing.reliability, which missions.rank_key uses to rank the next mission's strategies, reads only the refuted and ineffective penalties, not the verified credit. A second learning path, greg/improvement.py::learn, moves the brief levers from CRITIQUE labels and writes nothing for a mission like this one (its proof stays cited). SANDBOX: the effect of a REFUTED verdict on reliability is shown in-process; the real-process run shows the verified credit only."
+     "tier": "BODY_VERIFIED",
+     "note": "The separate appraiser's verdict credits verified or refuted acts in routing knowledge (routing.track_record). routing.reliability, which missions.rank_key uses to rank the next mission's strategies, reads only the refuted and ineffective penalties, not the verified credit. On a real process, the same acts appraised REFUTED instead of VERIFIED lower reliability and change which strategy the next mission runs first. A second learning path, greg/improvement.py::learn, moves the brief levers from CRITIQUE labels and writes nothing for a mission like this one (its proof stays cited)."
     },
     {
      "link": "Updated Goal",
@@ -3662,10 +3732,11 @@
       "greg/goal_gravity.py::tick"
      ],
      "proof": [
-      "tests/unit/test_greg_goal_gravity.py::test_mission_F_end_to_end"
+      "tests/unit/test_greg_goal_gravity.py::test_mission_F_end_to_end",
+      "tests/integration/test_whole_machine_trace_process.py::test_one_mission_runs_all_nine_links_on_a_real_body_process"
      ],
-     "tier": "SANDBOX_VERIFIED",
-     "note": "After the outcome, the goal's active node is recalculated."
+     "tier": "BODY_VERIFIED",
+     "note": "After the outcome, the goal's active node is recalculated, on a real process too."
     }
    ]
   }

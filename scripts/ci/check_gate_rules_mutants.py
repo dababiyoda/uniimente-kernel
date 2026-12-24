@@ -44,6 +44,7 @@ UNWIRED_TEST = "test_unwired_gates_match_the_shrink_only_list"   # what the plan
 CAUGHT_RULE = ('caught = (result.returncode == 1 and f"FAILED {tests}::" in result.stdout\n'
                '                      and "ERROR collecting" not in result.stdout)')
 RUNNER_MUTANTS = [
+    (RUNNER, "an empty list of mutants passes", "    if not mutants:\n", "    if False:\n"),
     (RUNNER, "any non-zero pytest exit counts as caught", CAUGHT_RULE, "caught = result.returncode != 0"),
     (RUNNER, "a failed test in a run that did not finish counts as caught",
      'result.returncode == 1 and f"FAILED', 'f"FAILED'),
@@ -96,7 +97,17 @@ RUNNER_MUTANTS = [
      "repo, env, command = copies[-1]               # the copy the baseline ran in"),
 ]
 LIVENESS_MUTANTS = [
-    (REVIEW, "every gate reads as wired", '"wired": gate.name in workflows,', '"wired": True,'),
+    (REVIEW, "every gate reads as wired", "commands) is not None,", "commands) is not None or True,"),
+    (REVIEW, "a comment that names a gate wires it", 're.split(r"(?:^|\\s)#", x)[0] for x', "x for x"),
+    (REVIEW, "a workflow a person has to start wires a gate", "- MANUAL_TRIGGERS:", "- set():"),
+    (REVIEW, "a step switched off wires a gate", "                if not _switched_off(step):", "                if True:"),
+    (REVIEW, "a job switched off wires a gate", "[] if _switched_off(job) else job.get", "job.get"),
+    (REVIEW, "any mention in a command wires a gate", "rf\"python3?\\b[^\\n;&|]*\\bscripts/ci/{re.escape(gate.name)}\\b\"",
+     "re.escape(gate.name)"),
+    (REVIEW, "a gate that lists no mutant reads as listing one",
+     "max(_mutants_listed(gate), len(counts)),", "max(_mutants_listed(gate), len(counts), 1),"),
+    (REVIEW, "the shared runner's order is not read", "anchor = vals[2] if name_second", "anchor = vals[2] if False"),
+    (REVIEW, "a named constant is not read", "        return names.get(node.id)\n", "        return None\n"),
     (REVIEW, "an anchor that left its target is not reported",
      'for t, a, c in counts if c == 0],', 'for t, a, c in counts if False],'),
 ]
@@ -126,7 +137,8 @@ def main() -> int:
         planted = Path(temp) / "repo"
         shutil.copytree(ROOT, planted, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
         (planted / "scripts" / "ci" / PLANTED).write_text(
-            '"""Planted by check_gate_rules_mutants.py: a mutation gate no workflow names."""\nMUTANTS = []\n')
+            '"""Planted by check_gate_rules_mutants.py: a mutation gate no workflow runs."""\n'
+            'MUTANTS = [("no-op", "scripts/repo_review.py", "def gate_liveness(", "def gate_liveness(", "")]\n')
         # The planted gate makes the liveness test fail before any mutant; the mutant is caught only when the pin
         # fails in its place. Until 2026-11-12 the runner took the planted failure itself for a catch.
         status |= run(GROWTH_MUTANTS, LIVENESS_TESTS, prefix="gate-rules-growth-", root=planted,

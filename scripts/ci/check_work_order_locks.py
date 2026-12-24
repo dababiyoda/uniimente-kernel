@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import hashlib
+import json
 import os
 from pathlib import Path, PurePosixPath
 import posixpath
 import re
 import subprocess
 import sys
+import tempfile
 from typing import Any
 import unicodedata
 
@@ -54,16 +57,16 @@ STATION_RANK = {
 VALID_STATIONS = set(STATION_RANK.keys())
 ACTIVE_LOCK_STATIONS = {"S2", "S3", "S4", "S5", "S6"}
 VALID_TIERS = {"Lightweight", "Standard", "Constitutional"}
+GATE_PATH = "policy/consequence_gate.py"
 FOUNDER_ONLY_PATHS = (
     "constitution",
     "authority",
     "identity",
-    "policy/consequence_gate.py",
+    GATE_PATH,
     "governance/integrity/manifest.json",
     "governance/integrity/founder-keys.json",
     ".github/CODEOWNERS",
 )
-FOUNDER_ONLY_REVIEWED_STATIONS = {"S5", "S6", "DONE"}
 
 
 INVISIBLE_FILLER_CHARS = frozenset({
@@ -342,6 +345,19 @@ def paths_overlap(a: str, b: str) -> bool:
     return path_covered_by(a, b) or path_covered_by(b, a)
 
 
+def shadows_gate_module(path: str) -> bool:
+    """True if Python could load `path` instead of, or before, policy/consequence_gate.py.
+
+    Covers a package of the same name, .so/.pyc/.pyd files, their __pycache__ copies and
+    policy/__init__.*, in any letter case. The Gate file itself also matches.
+    """
+    parts = posixpath.normpath(_norm(path)).casefold().split("/")
+    if parts[0] != "policy" or len(parts) < 2:
+        return False
+    name = parts[2] if parts[1] == "__pycache__" and len(parts) > 2 else parts[1]
+    return name.split(".")[0] in {"consequence_gate", "__init__"}
+
+
 def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> list[str]:
     """Return founder-only paths equal to, inside, or enclosed by `path`.
 
@@ -370,6 +386,8 @@ def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> l
             fp_cf = fp.casefold()
             if _segments_overlap(np_cf, fp_cf) or _segments_overlap(np_collapsed_cf, fp_cf):
                 hit_set.add(fp)
+        if shadows_gate_module(np):
+            hit_set.add(GATE_PATH)
 
     if repo_root is not None:
         candidate = raw if (raw and not raw.startswith("/") and ".." not in PurePosixPath(np).parts) else np_collapsed
@@ -383,6 +401,8 @@ def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> l
                     for fp in FOUNDER_ONLY_PATHS:
                         if _segments_overlap(res_cf, fp.casefold()):
                             hit_set.add(fp)
+                    if shadows_gate_module(resolved_rel):
+                        hit_set.add(GATE_PATH)
 
     return [fp for fp in FOUNDER_ONLY_PATHS if fp in hit_set]
 
@@ -414,19 +434,6 @@ def is_work_order_yaml_path(rel: str) -> bool:
     parent_cf = parts[0].casefold()
     name_cf = parts[1].casefold()
     return parent_cf == "work_orders" and name_cf.startswith("wo-") and name_cf.endswith((".yaml", ".yml"))
-
-
-def has_distinct_three_sessions(wo: dict[str, Any]) -> bool:
-    """True iff author, red-team, and verifier sessions are valid ASCII IDs and pairwise distinct."""
-    a_raw = wo.get("author_session")
-    r_raw = wo.get("red_team_session")
-    v_raw = wo.get("verifier_session")
-    if not (is_valid_session_id(a_raw) and is_valid_session_id(r_raw) and is_valid_session_id(v_raw)):
-        return False
-    a = _norm_session(a_raw)
-    r = _norm_session(r_raw)
-    v = _norm_session(v_raw)
-    return bool(a and r and v) and len({a, r, v}) == 3
 
 
 def parse_utc(ts: str) -> datetime | None:
@@ -979,48 +986,20 @@ def validate_work_orders(
     return errors, warnings
 
 
-def _wo_has_valid_constitutional_schema(wo: dict[str, Any]) -> bool:
-    """True iff `wo` satisfies required schema fields for a Constitutional diff cover."""
-    if any(k not in wo for k in REQUIRED):
-        return False
-    if not is_valid_wo_id(wo.get("id")):
-        return False
-    lane = wo.get("lane")
-    if not isinstance(lane, str) or lane not in VALID_LANES:
-        return False
-    station = wo.get("station")
-    if not isinstance(station, str) or station not in VALID_STATIONS:
-        return False
-    if wo.get("authority_tier") != "Constitutional":
-        return False
-    if _validate_schema_fields("<constitutional>", wo):
-        return False
-    if not is_valid_branch_name(wo.get("branch")):
-        return False
-    owned = wo.get("owned_paths")
-    if not isinstance(owned, list) or not owned or not all(isinstance(x, str) for x in owned):
-        return False
-    if any(is_invalid_repo_path(op) for op in owned):
-        return False
-    alch = wo.get("alchemy_checked")
-    if not isinstance(alch, list) or not alch or not all(_is_nonempty_clean_str(x) for x in alch):
-        return False
-    if not isinstance(wo.get("expires_utc"), str) or parse_utc(wo["expires_utc"]) is None:
-        return False
-    if not isinstance(wo.get("updated_utc"), str) or parse_utc(wo["updated_utc"]) is None:
-        return False
-    return has_distinct_three_sessions(wo)
-
-
 def check_base_work_order_protection(
     base_orders: dict[str, dict[str, Any]] | None,
     rel: str,
     *,
     branch_clean: str | None,
-    repo: str | None,
-    now: datetime,
+    repo: str | None = None,
+    now: datetime | None = None,
+    deleted: bool = False,
 ) -> list[str]:
-    """Refuse modifying, deleting, evicting, or case-colliding an active base-ref Work Order."""
+    """Refuse deleting any base-ref Work Order, or changing an active one from another branch.
+
+    `repo` and `now` are accepted for existing callers and deliberately ignored: an order for
+    another repository, or an expired lock, is protected like any other.
+    """
     if not base_orders:
         return []
     rel_cf = rel.casefold()
@@ -1032,59 +1011,136 @@ def check_base_work_order_protection(
             f"BASE WORK ORDER CASE COLLISION: '{rel}' case-collides with base-ref Work Order '{matched_key}'"
         ]
     base_wo = base_orders[matched_key]
-    if repo is not None and _norm_repo(base_wo.get("repo")) != _norm_repo(repo):
-        return []
     base_station = str(base_wo.get("station") or "").strip()
-    if base_station not in ACTIVE_LOCK_STATIONS:
-        return []
     base_branch = str(base_wo.get("branch") or "").strip()
     base_id = str(base_wo.get("id") or PurePosixPath(rel).name)
-    if branch_clean is None or base_branch == branch_clean:
-        return []
-    # Expired S2 WOs retain base-ref lock protection until explicitly released.
-    return [
-        f"BASE WORK ORDER LOCK COLLISION: '{rel}' belonged to active {base_station} {base_id} "
-        f"on branch '{base_branch or '<empty>'}' in base ref (PR branch is '{branch_clean}'); "
-        "cannot modify, delete, or reassign it from another branch"
-    ]
+    if base_station in ACTIVE_LOCK_STATIONS and branch_clean is not None and base_branch != branch_clean:
+        # Expired S2 WOs retain base-ref lock protection until explicitly released.
+        return [
+            f"BASE WORK ORDER LOCK COLLISION: '{rel}' belonged to active {base_station} {base_id} "
+            f"on branch '{base_branch or '<empty>'}' in base ref (PR branch is '{branch_clean}'); "
+            "cannot modify, delete, or reassign it from another branch"
+        ]
+    if deleted:
+        return [f"WORK ORDER DELETION REFUSED: '{rel}' ({base_id}) is a record; set station DONE instead"]
+    return []
 
 
-def check_founder_only_diff(
-    orders: list[tuple[Path, dict[str, Any]]],
+def is_own_release(
+    base_orders: dict[str, dict[str, Any]] | None,
+    wo: dict[str, Any] | None,
     rel: str,
     *,
     branch_clean: str | None,
-    repo: str | None,
-    min_station: str | None = None,
-    required_paths: list[str] | None = None,
-) -> list[str]:
-    """Require a schema-valid Constitutional WO at >= max(S5, min_station) with 3 distinct normalized sessions."""
-    if min_station is not None and min_station not in STATION_RANK:
-        return [f"invalid --min-station '{min_station}' (expected one of {', '.join(STATION_RANK)})"]
-    min_rank = STATION_RANK[min_station] if min_station is not None else STATION_RANK["S5"]
-    floor_rank = max(STATION_RANK["S5"], min_rank)
-    allowed_stations = {st for st in FOUNDER_ONLY_REVIEWED_STATIONS if STATION_RANK[st] >= floor_rank}
-    floor_label = "/".join(st for st in ("S5", "S6", "DONE") if st in allowed_stations)
+) -> bool:
+    """True when the owning branch only releases its own base-ref lock (to DONE, or back to S1).
 
-    targets = list(dict.fromkeys([rel, *(required_paths or [])]))
-    for target in targets:
-        candidates = find_covering_work_orders(
-            orders, target, allowed_stations=allowed_stations, repo=repo
-        )
-        valid_const: list[tuple[Path, dict[str, Any]]] = []
-        for p, wo in candidates:
-            if branch_clean is not None and str(wo.get("branch") or "").strip() != branch_clean:
+    A released order is no longer active, so it cannot cover the edit that releases it. The
+    base copy decides who owns the lock, and the scope must not change on the way out.
+    """
+    base_wo = (base_orders or {}).get(rel)
+    if base_wo is None or wo is None or branch_clean is None:
+        return False
+    return (
+        base_wo.get("station") in ACTIVE_LOCK_STATIONS
+        and base_wo.get("branch") == branch_clean
+        and wo.get("station") in {"S1", "DONE"}
+        and all(wo.get(k) == base_wo.get(k) for k in ("id", "repo", "branch", "owned_paths", "authority_tier"))
+    )
+
+
+def check_base_lock_overlap(
+    orders: list[tuple[Path, dict[str, Any]]],
+    base_orders: dict[str, dict[str, Any]] | None,
+    *,
+    branch_clean: str | None,
+) -> list[str]:
+    """Refuse this branch's active orders where they overlap another branch's lock on the base.
+
+    A merge ref can be older than the base, so the PR tree alone does not show every lock.
+    """
+    errors: list[str] = []
+    if branch_clean is None:
+        return errors
+    for path, wo in orders:
+        if wo.get("station") not in ACTIVE_LOCK_STATIONS or wo.get("branch") != branch_clean:
+            continue
+        for key, base_wo in (base_orders or {}).items():
+            if (
+                base_wo.get("station") not in ACTIVE_LOCK_STATIONS
+                or base_wo.get("branch") == branch_clean
+                or _norm_repo(base_wo.get("repo")) != _norm_repo(wo.get("repo"))
+            ):
                 continue
-            if not _wo_has_valid_constitutional_schema(wo):
-                continue
-            valid_const.append((p, wo))
-        if not valid_const:
-            return [
-                f"FOUNDER-ONLY PATH REFUSED: '{rel}' requires a schema-valid Constitutional Work Order "
-                f"at {floor_label} with 3 distinct normalized sessions covering '{target}'"
-                + (f" on branch '{branch_clean}'" if branch_clean else "")
-            ]
-    return []
+            for pa in wo.get("owned_paths") or []:
+                for pb in base_wo.get("owned_paths") or []:
+                    if isinstance(pa, str) and isinstance(pb, str) and paths_overlap(pa, pb):
+                        errors.append(
+                            f"BASE LOCK COLLISION: {path.name} ('{pa}') overlaps {base_wo.get('id') or key} "
+                            f"('{pb}'), active on the base ref for branch '{base_wo.get('branch')}'"
+                        )
+    return errors
+
+
+def founder_authorized_paths(repo_root: Path, base_ref: str, changed: list[str]) -> set[str]:
+    """Return the changed founder-only paths whose exact new bytes the founder signed.
+
+    Nothing the PR writes can authorize itself: the baseline and the founder public keys
+    are read from the base ref, and the verifier is `governance.integrity` beside this
+    script. Only the signed records come from the PR, and they must extend the base's.
+    """
+    wanted = [p for p in changed if matched_founder_only_paths(p, repo_root=repo_root)]
+    if not wanted:
+        return set()
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from governance import integrity
+
+    def blob(ref: str, path: str) -> bytes:
+        proc = subprocess.run(["git", "-C", str(repo_root), "cat-file", "blob", f"{ref}:{path}"],
+                              capture_output=True, check=False)
+        if proc.returncode != 0:
+            raise ValueError(f"{ref}:{path} is not readable")
+        return proc.stdout
+
+    try:
+        with tempfile.TemporaryDirectory() as base_dir:
+            for record in integrity.RECORD_FILES:
+                target = Path(base_dir) / record
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(blob(base_ref, record))
+            manifest = integrity.load_manifest(base_dir)
+            keys = integrity.load_founder_keys(base_dir)
+            before = integrity.load_authorizations(base_dir)
+        after = integrity.authorizations_from(json.loads(blob("HEAD", integrity.AUTHORIZATIONS)))
+        if after[: len(before)] != before:
+            raise ValueError("the authorization record was rewritten instead of extended")
+        state = integrity.authorized_state(manifest, keys, after)
+    except ValueError as exc:  # IntegrityRecordError and JSON errors are ValueErrors
+        print(f"NOTE: no founder authorization verifies ({exc})")
+        return set()
+    authorized: set[str] = set()
+    for path in wanted:
+        entry = subprocess.run(["git", "-C", str(repo_root), "ls-tree", "-z", "HEAD", "--", path],
+                               capture_output=True, check=False).stdout
+        # A signature covers the bytes of a regular file, never a symlink or a deletion.
+        if state.counts.get(path) and entry.startswith((b"100644 ", b"100755 ")) \
+                and hashlib.sha256(blob("HEAD", path)).hexdigest() == state.digests[path]:
+            authorized.add(path)
+    return authorized
+
+
+def check_founder_only_diff(rel: str, fo_hits: list[str], founder_authorized: set[str] | None) -> list[str]:
+    """Refuse a founder-only path unless its new bytes carry a verified founder signature.
+
+    Station and session names are self-declared text, so they never unlock these paths.
+    """
+    if rel in (founder_authorized or set()):
+        return []
+    return [
+        f"FOUNDER-ONLY PATH REFUSED: '{rel}' touches or shadows {fo_hits}; it needs a founder signature "
+        "over its exact bytes that verifies with the base ref's keys (python -m governance.integrity authorize)"
+    ]
 
 
 def validate_new_work_order_self_cover(
@@ -1287,6 +1343,7 @@ def validate_diff_coverage(
     base_orders: dict[str, dict[str, Any]] | None = None,
     typechanged_files: set[str] | None = None,
     raw_paths_by_norm: dict[str, list[str]] | None = None,
+    founder_authorized: set[str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Verify every changed file is owned by an active/claimed Work Order (S2..S6).
 
@@ -1294,9 +1351,9 @@ def validate_diff_coverage(
     schema-valid, non-colliding regular-file `work_orders/WO-*.yaml` files are
     self-covering when `added_files` is provided. Pre-existing active Work Orders
     loaded from `base_ref` (`base_orders`) cannot be modified, deleted, or evicted
-    from another branch. Founder-only paths (case-insensitive and symlink-resolved)
-    require a schema-valid Constitutional Work Order at S5/S6/DONE with 3 distinct
-    normalized sessions.
+    from another branch; the owning branch may release its own. Founder-only paths
+    (case-insensitive, symlink-resolved, and anything that shadows the Gate) are refused
+    unless they are in `founder_authorized`.
     """
     now = now or datetime.now(timezone.utc)
     effective_root = repo_root if repo_root is not None else (wo_dir.parent if wo_dir.name == "work_orders" else None)
@@ -1314,6 +1371,7 @@ def validate_diff_coverage(
     errors.extend(check_duplicate_work_order_ids(orders))
 
     branch_clean = (branch.strip() or None) if branch is not None else None
+    errors.extend(check_base_lock_overlap(orders, base_orders, branch_clean=branch_clean))
     added_raw = set(added_files) if added_files is not None else set()
     tc_raw = set(typechanged_files) if typechanged_files is not None else set()
     validated_schema_paths: set[Path] = set()
@@ -1326,15 +1384,13 @@ def validate_diff_coverage(
             continue
 
         if fo_hits:
-            errors.extend(
-                check_founder_only_diff(
-                    orders, rel, branch_clean=branch_clean, repo=repo, required_paths=fo_hits
-                )
-            )
-            continue
+            fo_errs = check_founder_only_diff(rel, fo_hits, founder_authorized)
+            if fo_errs:
+                errors.extend(fo_errs)
+                continue
 
         base_errs = check_base_work_order_protection(
-            base_orders, rel, branch_clean=branch_clean, repo=repo, now=now
+            base_orders, rel, branch_clean=branch_clean, deleted=not (wo_dir / rel.split("/")[-1]).is_file()
         )
         if base_errs:
             errors.extend(base_errs)
@@ -1353,6 +1409,11 @@ def validate_diff_coverage(
             )
             errors.extend(sc_errs)
             warnings.extend(sc_warns)
+            continue
+
+        own = next((wo for p, wo in orders if f"work_orders/{p.name}" == rel), None)
+        if is_own_release(base_orders, own, rel, branch_clean=branch_clean):
+            errors.extend(validate_wo_schema(PurePosixPath(rel).name, own, repo_root=effective_root))
             continue
 
         if is_work_order_yaml_path(rel) and not is_canonical_work_order_yaml_path(rel):
@@ -1490,6 +1551,9 @@ def main(argv: list[str] | None = None) -> int:
                 elif st == "T":
                     typechanged_files.add(raw_path)
         changed_count = len(changed)
+        founder_authorized = (
+            founder_authorized_paths(args.repo_root, args.base_ref, changed) if args.base_ref is not None else set()
+        )
         if not changed:
             print("NOTE: empty diff (0 changed files); diff lock coverage check satisfied")
         else:
@@ -1503,6 +1567,7 @@ def main(argv: list[str] | None = None) -> int:
                 base_orders=base_orders,
                 typechanged_files=typechanged_files,
                 raw_paths_by_norm=raw_paths_by_norm,
+                founder_authorized=founder_authorized,
             )
             errors.extend(de)
             warnings.extend(dw)

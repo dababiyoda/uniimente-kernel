@@ -117,11 +117,11 @@ def test_n6_and_n7_gates_stay_external_and_every_later_predicate_reports_its_str
         assert "founder tier" in nodes[node]["smallest_next_build"]
     empty = type("J", (), {"replay": lambda self, *a: [], "ledger": type("L", (), {"by_type": lambda s, t: []})()})()
     for name in ("vepmc_at_least_one", "genesis_closure", "business_loop_closed", "sop_compounding",
-                 "human_work_shared", "venture_compounding", "infrastructure_scaling"):
+                 "organization_beats_simpler", "human_work_shared", "venture_compounding", "infrastructure_scaling"):
         result = devpath.PREDICATES[name](empty)
         assert result["met"] is False and result["structurally_met"] is False and result["evidence_level"] == "NONE"
     assert set(devpath.PREDICATES) == {"vepmc_at_least_one", "genesis_closure", "business_loop_closed",
-                                       "sop_compounding", "human_work_shared", "venture_compounding",
+                                       "sop_compounding", "organization_beats_simpler", "human_work_shared", "venture_compounding",
                                        "infrastructure_scaling"}
     vepmc = metrics.vepmc(empty)
     assert vepmc["VEPMC"] == vepmc["structural_candidate_count"] == vepmc["founder_tier_count"] == 0
@@ -173,3 +173,12 @@ def test_fixture_closures_never_move_the_path_in_any_predicate(monkeypatch):
     for predicate, mid in ((devpath.business_loop_closed, "m:a"), (devpath.human_work_shared, "m:b")):
         [row] = [r for r in predicate(journal)["incomplete"] if r["mission_id"] == mid]
         assert "no_fixture_evidence" in row["missing"], (predicate.__name__, row)
+
+    from greg import organizations          # N5 (WU-04): a won trial whose accepted arms rest on fixture evidence
+    arms = {f: {"state": "ACCEPTED", "mission_id": m} for f, m in (("team", "m:a"), ("one_worker", "m:b"))}
+    monkeypatch.setattr(organizations, "trials", lambda journal: [{
+        "trial": "t", "verdict": organizations.KEEP_TEAM, "metric": "hours", "shape": "s", "cases": [{"arms": arms}]}])
+    monkeypatch.setattr(organizations, "settled", lambda judged: {"s": judged[0]})
+    n5 = devpath.organization_beats_simpler(journal)
+    assert not n5["met"] and not n5["structurally_met"]
+    assert {"fixture_evidence:m:a", "fixture_evidence:m:b"} <= set(n5["incomplete"][0]["missing"])

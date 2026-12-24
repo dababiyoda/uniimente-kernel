@@ -404,7 +404,14 @@ def github_metrics(repo: str, token: str | None, limit: int = 100) -> dict:
     """SOP-06 proxies from public PR metadata. Proxies, not the SOP's measures:
     a receipt block is a declaration, not a verified handoff."""
     base = f"https://api.github.com/repos/{repo}"
-    open_prs = _get(f"{base}/pulls?state=open&per_page=100", token)
+    # Every page: with more than 100 open PRs the first page alone under-reported them (283 open on 2026-12-15).
+    open_prs, page = [], 1
+    while True:
+        batch = _get(f"{base}/pulls?state=open&per_page=100&page={page}", token)
+        open_prs += batch
+        if len(batch) < 100:
+            break
+        page += 1
     closed = _get(f"{base}/pulls?state=closed&per_page={min(limit, 100)}", token)
     marker = "<!-- uniimente:receipt -->"
     merged = [p for p in closed if p.get("merged_at")]
@@ -422,6 +429,11 @@ def github_metrics(repo: str, token: str | None, limit: int = 100) -> dict:
         if closed else None,
         "recent_closed_mentioning_rework_words": sum(
             1 for p in closed if words.search(p.get("body") or "")),
+        # One branch with several open PRs: CI on its head is reported on each route (branch_catalog.route_findings).
+        "open_duplicate_routes": sorted(
+            {(p["head"].get("label") or p["head"]["ref"]) for p in open_prs
+             if sum(1 for q in open_prs if (q["head"].get("label") or q["head"]["ref"])
+                    == (p["head"].get("label") or p["head"]["ref"])) > 1}),
         "open_pr_base_branches": dict(sorted(
             {b: sum(1 for p in open_prs if p["base"]["ref"] == b)
              for b in {p["base"]["ref"] for p in open_prs}}.items())),

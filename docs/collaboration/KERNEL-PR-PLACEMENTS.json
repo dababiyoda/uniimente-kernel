@@ -334,6 +334,24 @@
    }
   },
   {
+   "number": 137,
+   "head_sha": "85b44caaf548938a3400d8655d30b839b7ffd7cb",
+   "disposition": "SUPERSEDED IMPLEMENTATION",
+   "basis": "Integration route superseded, not its work. #137 (opened 2026-09-30, base main) and #380 (base the line) are two open PRs on one branch, claude/uniimente-greg-reconciliation-39syff, so CI on every head ran and reported once per PR. Every code commit #137's description names (e2440a6, bd0c17d, 3884493, 933b0c7, cf6e2fb, 087ddbb, ddae4c5, 5255774, 291e037, 73f0425, 6527b12, fc0860a) is an ancestor of the line at 6cc647ac; its records (FINDING-LEDGER-APPEND-COST, LINEAGE-MAP-2026-10-13, the 2026-10-28 handoff, the full-machine correction INTENT-20261001) are on the line. The remaining commits of the branch reach the line through #380. Whiteboard W2 (#96 comment 6853523457, carried on #137 comment 7067966658) had already decided: do not merge #137 first. Closed by founder instruction of 2026-12-15 in session_01Wy6qJuxKgeiYK3xXXAE6QD; the branch is kept.",
+   "intended_effect": "One converged GREG path installable on Body 1, with its developmental nodes N2 to N7 given executable machinery",
+   "nine": {
+    "founder_intention": "'BODY + ORGANS + MIND = GREG / UNIIMENTE is the fixed completion boundary' (correction of 2026-10-01/02, INTENT-20261001-FULL-MACHINE-COMPLETION); INTENT-2026-09-30-OPUS-MAXIMUS-CONVERGENCE; INTENT-2026-09-30-DEVELOPMENTAL-INHERITANCE; INTENT-2026-09-30-MASTER-BUILD-DIRECTIVE sections 60, 61, 76; and 2026-12-15: 'Close #137 as superseded by #380, but metabolize its entire informational and developmental value'",
+    "intended_effect": "one installable GREG; asks on the merits including licensed professionals (section 60); N2 without a model; N3 business case in commercial order; N4 SOP compounding; N6 shared work with refusal honored; N7 venture transplant with obligations before surplus; ledger and mission book cost flat in history",
+    "useful_mechanisms": "all on the line: greg/asks.py HUMAN_WORK; templates human_work, business-case, shared-work; greg/sop.py least-general-generalization workflows; greg/venture_books.py over capital/treasury.py; business.reconcile exact matching; incremental ledger verification and indexed lookups; incremental MissionBook; scripts/lineage_map.py; greg/path.py archive rule",
+    "evidence": "#137 body: full suite 1,383 passed, 6 skipped at 3884493; CI 5 of 5 green on 6527b12, ddae4c5, 087ddbb, cf6e2fb, 73f0425, e2440a6, 291e037, bd0c17d, 3884493, 933b0c7; verifier V1-V5 PASS at e2440a6; mutation rounds N3 10/10, N4 23/23, N6 16/16, N7 14/15 (1 equivalent), ledger 31/33 (2 redundant guards)",
+    "negative_evidence": "a frozen-payload ledger version broke #168 silently (exact type checks) and was replaced by plain copies; a Gate claim-scan patch failed 13 repair-harness tests (SR002) and was reverted; a shortfall rendered as '0' would have counted as reinvestable; three N4 defects survived a first mutation round; the earlier handoff 'only your run can move it' / 'stack #132 after VEPMC' was superseded as local optimisation; two open PRs on one branch made every #137 receipt failure appear on #380 (2026-12-15)",
+    "remaining_capability_gap": "a pay-after-delivery business variant (the case follows the Kernel's pay-before-delivery order; recorded nowhere else); priced build-versus-buy asks once a real price source exists; a body's tick still grows with the Gate's claim scan (patch and options in FINDING-LEDGER-APPEND-COST, a founder decision with SR002); ledger memory about 46 MB a day per minutely mission (FINDING-BODY-MEMORY, whiteboard W5)",
+    "canonical_owner": "the integration line claude/greg-full-machine-completion-whgiee (#196 integrator); the branch's open route is #380 (session_01Wy6qJuxKgeiYK3xXXAE6QD)",
+    "developmental_node": "N0 (achieved on the review branch); N2 to N7 machinery; N1 remains the founder's Chromebook run",
+    "prerequisites": "founder decisions carried forward: the Gate claim-scan patch and SR002 re-binding; the ledger memory bound; the Chromebook run; a real buyer for N3; PumpStation #16 (security: replayable wallet login on PumpStation main, still open and unmerged on 2026-12-15)"
+   }
+  },
+  {
    "number": 114,
    "head_sha": "14b44e5128a18bb00e46e5f5132c1e8b29eac7f9",
    "disposition": "HISTORICAL",

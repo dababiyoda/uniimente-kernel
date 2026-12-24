@@ -61,6 +61,7 @@ Unrelated work continues.
 - Run anything that could delete, reboot or reconfigure a machine through `scripts/disposable_host.py`, never directly. If files or state vanish and you cannot say why, find the cause before you run the command again ([incident of 2026-12-23](../incidents/2026-12-23-shared-tmp-wipe.md)).
 - Record a material experiment with: hypothesis, environment, baseline, change, expected and actual result, other explanations, limits, and what would overturn the conclusion. A queued job is not a pass, and a simulated platform is not that platform.
 - Do not invent a fresh convergence trunk whenever a base moves. Use the acknowledged integration destination; unresolved ownership blocks only the affected merge.
+- One branch, one open PR. When a branch's destination changes, open the PR to the new destination and, in the same session, close the old one with section 53's nine items recorded in `docs/collaboration/KERNEL-PR-PLACEMENTS.json` (or after confirming its head is on the line). Two open PRs on one head run CI twice on the same commit and report each route's failures on the other (#137 and #380, 2026-12-15). `scripts/branch_catalog.py` lists duplicate routes, and open PRs whose work is already on the line, under "Routes that need an owner's decision"; the weekly review publishes it. Closing someone else's PR stays its owner's or the founder's call.
 
 ## Integration and review
 

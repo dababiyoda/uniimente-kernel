@@ -485,6 +485,26 @@ def _sop(home: str, args) -> dict:
     return {"dropped": str(_drop(home, "MISSION", spec, args)), "signing_lets_greg": summary}
 
 
+def _organizations(home: str, args) -> dict:
+    """``greg organizations``: read the verdicts, or drop one whole trial's founder-signed missions at once."""
+    from greg import organizations
+    from greg.missions import MissionError, validate_mission
+    if args.organizations_cmd == "list":
+        with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+            return {"trials": organizations.trials(journal),
+                    "rule": "a temporary team is kept only when it beat every simpler form; a tie keeps the simpler one"}
+    try:
+        specs = organizations.compose(json.loads(Path(args.file).read_text()))
+        for spec in specs:                                 # all of them, before the first is signed
+            validate_mission(spec)
+    except (organizations.OrganizationError, MissionError, OSError, ValueError) as exc:
+        raise BodyError(str(exc)) from None
+    total = round(sum(s["light_cone"]["budget_usd"] for s in specs), 2)
+    if args.print_only:
+        return {"missions": specs, "worst_case_spend_usd": total}
+    return {"dropped": [str(_drop(home, "MISSION", spec, args)) for spec in specs], "worst_case_spend_usd": total}
+
+
 def _model_builder(secrets, config, egress=None):
     """Builder factory for ``run --builder models``: every reachable model route behind one router (behind the body's
     #26 relay when confined egress is on)."""
@@ -667,10 +687,15 @@ def main(argv=None) -> int:
             q.add_argument("--venture", help="business-case: the venture this case serves (short lowercase name)")
             q.add_argument("--approve-writes", action="store_true",
                            help="business-case: ask before GREG drafts the offer or writes the settlement")
+            q.add_argument("--pay-after-delivery", action="store_true",
+                           help="business-case: invoice after delivery (default: payment before delivery)")
             q.add_argument("--task", help="shared-work: the work, in your words")
             q.add_argument("--person", help="shared-work: the named person who will do it")
             q.add_argument("--relationship", choices=["contract", "employment"],
                            help="shared-work: the engagement you arrange and pay yourself")
+            q.add_argument("--ai-task", help="shared-work: the part an AI worker prepares first, for the person to "
+                                             "work from (do not name the person)")
+            q.add_argument("--ai-budget-usd", type=float, default=0.5, help="shared-work: that worker's spend cap")
             q.add_argument("--statement", default="statement.csv",
                            help="business-case: file name of the payment statement you export into the case folder")
             q.add_argument("--print-only", action="store_true", help="show the mission without signing")
@@ -796,6 +821,15 @@ def main(argv=None) -> int:
     pq.add_argument("--build", action="store_true",
                     help="the build frontier beside the acceptance frontier: per node STRUCTURALLY_BUILT, BUILD_OPEN "
                          "or NO_PREDICATE; structural evidence moves only the build frontier, never the founder's path")
+    og = sub.add_parser("organizations", help="does a temporary team beat one worker, a fixed sequence or a smaller team? "
+                                              "(node N5); measured from the ledger, it runs nothing")
+    ogs = og.add_subparsers(dest="organizations_cmd", required=True)
+    ogs.add_parser("list", help="every declared trial, its verdict and which form to keep")
+    ogt = ogs.add_parser("trial", help="founder-signed: every mission of one trial, declared before any of them runs")
+    ogt.add_argument("file", help="the trial as JSON: team, one_worker, cases, metric, min_lift, max_cost_ratio, horizon")
+    ogt.add_argument("--print-only", action="store_true", help="show the missions without signing")
+    ogt.add_argument("--key"); ogt.add_argument("--no-passphrase", action="store_true")
+    ogt.add_argument("--ttl-hours", type=int, default=24)
     tr = sub.add_parser("treasury", help="venture books: verified revenue through your waterfall (node N7); moves no money")
     trs = tr.add_subparsers(dest="treasury_cmd", required=True)
     trs.add_parser("books", help="per venture: verified revenue, obligations and reserves, reinvestable surplus, transfers")
@@ -1004,7 +1038,9 @@ def main(argv=None) -> int:
                                                    price=args.price, currency=args.currency,
                                                    acceptance=args.acceptance, statement=args.statement,
                                                    workspace_root=Layout(home).workspace, venture=args.venture,
-                                                   approve_writes=args.approve_writes)
+                                                   approve_writes=args.approve_writes,
+                                                   payment_terms="after_delivery" if args.pay_after_delivery
+                                                   else "before_delivery")
                 elif args.target == "cognition":
                     if not args.problem:
                         raise BodyError('cognition needs --problem')
@@ -1016,7 +1052,8 @@ def main(argv=None) -> int:
                         raise BodyError("shared-work needs " + ", ".join("--" + f for f in missing))
                     spec = templates.shared_work(task=args.task, person=args.person, relationship=args.relationship,
                                                  function=args.function, deliverable=args.deliverable,
-                                                 acceptance=args.acceptance, workspace_root=Layout(home).workspace)
+                                                 acceptance=args.acceptance, workspace_root=Layout(home).workspace,
+                                                 ai_task=args.ai_task, ai_budget_usd=args.ai_budget_usd)
                 elif args.target == "human-work":
                     if not (args.function and args.purpose):
                         raise BodyError("human-work needs --function and --purpose")
@@ -1180,6 +1217,8 @@ def main(argv=None) -> int:
             from greg import autonomy
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                 print(json.dumps(autonomy.report(journal), indent=1))
+        elif args.cmd == "organizations":
+            print(json.dumps(_organizations(home, args), indent=1))
         elif args.cmd == "path":
             from greg import path as devpath
 
@@ -1658,13 +1697,15 @@ def main(argv=None) -> int:
             if args.mark_reviewed:  # advancing the review window writes history: the body must be stopped
                 try:
                     with Body(home) as body:
-                        report = morning_report(body.journal, body.engine)
+                        from greg import cathedral
+                        report = morning_report(body.journal, body.engine,
+                                                kill_conditions=[cathedral.brief(body.journal)])
                         mark_reviewed(body.journal, report)
                 except WriterConflict:
                     raise BodyError("the body is running and owns the ledger; read the report without "
                                     "--mark-reviewed, or accept/critique the closure (signed) instead")
             else:
-                report = morning_projection(home)
+                report = morning_projection(home, kill_conditions=True)
             print(json.dumps(report, indent=1, default=str))
         elif args.cmd == "run":
             if args.clear_stop:

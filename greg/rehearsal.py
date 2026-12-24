@@ -147,7 +147,8 @@ def rehearse(*, directory: Path | None = None, kernel_root: Path | None = None, 
 
 
 # The buildable business path this command can close without a founder key, a payment provider, or a change to
-# the treasury. N1 and N2 stay on `greg rehearse` without --path; N5 and N8 have no ledger predicate; N6 is a
+# the treasury. N1 and N2 stay on `greg rehearse` without --path; N5 needs a trial of
+# at least five cases (greg/organizations.py); N8 has no ledger predicate; N6 is a
 # different mission shape and is not part of this sequence.
 PATH_NODES = ("N3", "N4", "N7")
 STATEMENT_HEADER = "date,description,amount,currency\n"

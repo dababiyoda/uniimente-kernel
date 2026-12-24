@@ -36,6 +36,13 @@
         "lineage dispositions",
         "open-source-first routing",
         "measured presence"
+      ],
+      "eases": [
+        {
+          "to": "N1",
+          "asset": "one installable GREG path",
+          "how": "the founder installs one branch on the body instead of choosing among competing GREG lineages"
+        }
       ]
     },
     {
@@ -76,7 +83,24 @@
       "pivot_condition": "If ChromeOS Linux cannot be enabled (managed device), Alfonso chooses another body he owns or rents; GREG may research candidates only as a read-only mission",
       "kill_condition": "A closure counted with a test key, a fixture or a human manually ticking after interruption",
       "open_founder_decision": "The founder tier is the key holder's claim of passphrase custody, not verified custody (review of 2026-10-14): the CLI refuses an unprotected key, but anything holding an enrolled key can sign FOUNDER_TIER directly, so this kill condition holds against accidents through the supported tools, not against a deliberate self-attestation. Decide whether N1 counts on that claim plus your inspection and acceptance, or waits for an authenticated external-verification contract (#138) before it moves.",
-      "founder_attention": "about one hour on the Chromebook, once"
+      "founder_attention": "about one hour on the Chromebook, once",
+      "durable_assets": [
+        "a founder-enrolled body with its signed, hash-chained ledger",
+        "a VEPMC-counting closure and its independent appraisal",
+        "the founder's acceptance record for the designated device"
+      ],
+      "eases": [
+        {
+          "to": "N2",
+          "asset": "a founder-enrolled body with its signed, hash-chained ledger",
+          "how": "Capability Genesis runs on a body whose missions, approvals and receipts are already trusted, so a formed capability attaches under an existing signed scope"
+        },
+        {
+          "to": "N3",
+          "asset": "a VEPMC-counting closure and its independent appraisal",
+          "how": "the business loop reuses the same closure and appraisal path instead of a new acceptance mechanism"
+        }
+      ]
     },
     {
       "id": "N2",
@@ -107,7 +131,23 @@
       "pivot_condition": "If model-built candidates keep failing verification, prefer installed software or open-source acquisition routes before any new builder",
       "kill_condition": "Ported from PR #68 node 1: if a candidate can read or alter its evaluator, stop; the result would be worthless",
       "founder_attention": "sign one mission and one capability contract",
-      "smallest_next_build": "done agent-side: strategy preconditions (`requires`) and two no-model genesis missions (`verify-download`, `word-limit`), rehearsed on one body as two structural genesis closures on unrelated functions (tests/integration/test_greg_chromebook_rehearsal.py); the rehearsal's test key keeps them STRUCTURAL_CANDIDATEs, and they move the path only when signed at the founder tier (greg/metrics.py founder_tier); remains: the founder's run on Body 1"
+      "smallest_next_build": "done agent-side: strategy preconditions (`requires`) and two no-model genesis missions (`verify-download`, `word-limit`), rehearsed on one body as two structural genesis closures on unrelated functions (tests/integration/test_greg_chromebook_rehearsal.py); the rehearsal's test key keeps them STRUCTURAL_CANDIDATEs, and they move the path only when signed at the founder tier (greg/metrics.py founder_tier); remains: the founder's run on Body 1",
+      "durable_assets": [
+        "a capability formed, verified and attached on a real mission, with its Mechanism Card",
+        "a deficit-to-resolution trace on the founder's body"
+      ],
+      "eases": [
+        {
+          "to": "N3",
+          "asset": "a capability formed, verified and attached on a real mission, with its Mechanism Card",
+          "how": "a missing step in the business loop is formed by the proven route instead of stalling the loop"
+        },
+        {
+          "to": "N5",
+          "asset": "a deficit-to-resolution trace on the founder's body",
+          "how": "a temporary team is proposed only for a deficit the trace shows one worker cannot close"
+        }
+      ]
     },
     {
       "id": "N3",
@@ -142,7 +182,23 @@
         "commercial order enforced by strategy preconditions and re-checked by the separate appraiser",
         "founder acceptance attests that the buyer is real"
       ],
-      "smallest_next_build": "done agent-side (2026-10-01, full-machine correction): `greg mission new business-case` runs one customer case in commercial order on the body; tests/unit/test_greg_business_case.py closes it end to end; the predicate is structurally met only after founder acceptance, and met (the path moves) only when the case was signed by the enrolled founder key at the founder tier (greg/metrics.py founder_tier), never with a test key or a --no-passphrase rehearsal. Remains founder-only: a real buyer and their consent, the legal operator, and the payment account whose statement GREG reconciles"
+      "smallest_next_build": "done agent-side (2026-10-01, full-machine correction): `greg mission new business-case` runs one customer case in commercial order on the body; tests/unit/test_greg_business_case.py closes it end to end; the predicate is structurally met only after founder acceptance, and met (the path moves) only when the case was signed by the enrolled founder key at the founder tier (greg/metrics.py founder_tier), never with a test key or a --no-passphrase rehearsal. Remains founder-only: a real buyer and their consent, the legal operator, and the payment account whose statement GREG reconciles",
+      "durable_assets": [
+        "one reconciled business case: buyer, acceptance, delivery and outcome",
+        "an owned relationship or business result with its causal episode"
+      ],
+      "eases": [
+        {
+          "to": "N4",
+          "asset": "one reconciled business case: buyer, acceptance, delivery and outcome",
+          "how": "the verified procedure behind the case is the first candidate for a ratified SOP"
+        },
+        {
+          "to": "N7",
+          "asset": "one reconciled business case: buyer, acceptance, delivery and outcome",
+          "how": "a second venture starts from a case whose economics are already reconciled"
+        }
+      ]
     },
     {
       "id": "N4",
@@ -176,7 +232,23 @@
         "`greg sop run` instantiates a run with zero model calls; Alfonso signs every run",
         "per-procedure trend of founder interventions, model calls and model cost per verified outcome, before and after ratification (greg/sop.py trend)"
       ],
-      "smallest_next_build": "done agent-side: `greg sop show|ratify|run|trend`; tests/unit/test_greg_sop_compounding.py reaches N4's structural exit on a booted, designated body; it moves the path only when every closure it rests on was signed at the founder tier. Remains founder-only: three verified closures of one real procedure on Body 1, your ratification, then three runs from it"
+      "smallest_next_build": "done agent-side: `greg sop show|ratify|run|trend`; tests/unit/test_greg_sop_compounding.py reaches N4's structural exit on a booted, designated body; it moves the path only when every closure it rests on was signed at the founder tier. Remains founder-only: three verified closures of one real procedure on Body 1, your ratification, then three runs from it",
+      "durable_assets": [
+        "a ratified SOP compiled into a workflow",
+        "measured interventions and cost per verified outcome"
+      ],
+      "eases": [
+        {
+          "to": "N5",
+          "asset": "measured interventions and cost per verified outcome",
+          "how": "a team must beat a measured single-worker baseline, which these meters supply"
+        },
+        {
+          "to": "N7",
+          "asset": "a ratified SOP compiled into a workflow",
+          "how": "the transplant into a second venture carries a ratified procedure, not an ad hoc one"
+        }
+      ]
     },
     {
       "id": "N5",
@@ -187,16 +259,36 @@
         "name": "measured lift of a temporary organization over one worker",
         "baseline": 0,
         "target": "> 0 on held-out missions",
-        "measured_by": null
+        "measured_by": "greg.path.organization_beats_simpler"
       },
       "exit_evidence": [
         "team with identities, leases, output contracts and independent evaluation beats the single-worker baseline",
+        "it also beats the same workers run as a fixed sequence, and a smaller team when it has three or more members",
         "the coordinator minted no authority"
       ],
       "evidence_source": "ledger",
-      "predicate": null,
-      "evidence_status": "unresolved",
-      "evidence_refs": []
+      "predicate": "organization_beats_simpler",
+      "evidence_status": "verified_by_execution",
+      "evidence_refs": [
+        "tests/unit/test_greg_organizations.py",
+        "greg/organizations.py",
+        "greg/teams.py"
+      ],
+      "rehearsal": [
+        "tests/unit/test_greg_organizations.py::test_a_team_that_beats_every_simpler_form_closes_n5"
+      ],
+      "smallest_next_build": "done agent-side: `greg organizations trial FILE` signs one declared trial and `greg organizations list` gives its verdict; tests/unit/test_greg_organizations.py reaches N5's structural exit with scripted workers. Remains founder-only: a trial with real AI workers, whose spend you cap and sign",
+      "durable_assets": [
+        "a team record with identities, leases, output contracts and independent evaluation",
+        "a dissolution record showing the coordinator minted no authority"
+      ],
+      "eases": [
+        {
+          "to": "N6",
+          "asset": "a team record with identities, leases, output contracts and independent evaluation",
+          "how": "a human worker joins through the same lease, contract and evaluation fields an AI worker uses"
+        }
+      ]
     },
     {
       "id": "N6",
@@ -210,7 +302,8 @@
         "measured_by": "greg.path.human_work_shared"
       },
       "exit_evidence": [
-        "handoff, review and outcome recorded; human refusal honored as legitimate"
+        "handoff, review and outcome recorded; human refusal honored as legitimate",
+        "an AI worker's receipted part, accepted by a separate appraisal before the person was asked to build on it"
       ],
       "evidence_source": "external",
       "predicate": "human_work_shared",
@@ -221,7 +314,7 @@
         "greg/missions.py"
       ],
       "rehearsal": [
-        "tests/unit/test_greg_shared_work.py::test_a_named_person_agrees_delivers_is_reviewed_and_the_outcome_is_recorded"
+        "tests/unit/test_greg_shared_work.py::test_a_person_and_an_ai_worker_share_one_closure"
       ],
       "components": [
         "founder-signed shared-work mission naming the person, a contract or employment Alfonso arranges and pays, the deliverable and the acceptance terms (greg/templates.py shared_work)",
@@ -230,7 +323,17 @@
         "a refusal observed through declined_if is honored: the ask is withdrawn, the step is never asked again, Alfonso chooses the next move (greg/missions.py)",
         "GREG records the outcome; its own actions stay internal; Alfonso's acceptance attests the person and the relationship"
       ],
-      "smallest_next_build": "done agent-side: `greg mission new shared-work`; tests/unit/test_greg_shared_work.py reaches N6's structural exit on a booted, designated body and honors refusals; it moves the path only on a case signed at the founder tier. Remains founder-only: a real person, their consent, and the contract or employment you arrange and pay"
+      "smallest_next_build": "done agent-side: `greg mission new shared-work --ai-task ...`; tests/unit/test_greg_shared_work.py reaches N6's structural exit on a booted, designated body and honors refusals; it moves the path only on a case signed at the founder tier. Remains founder-only: a real person, their consent, and the contract or employment you arrange and pay",
+      "durable_assets": [
+        "one shared workflow record: handoff, review, outcome and an honored refusal"
+      ],
+      "eases": [
+        {
+          "to": "N7",
+          "asset": "one shared workflow record: handoff, review, outcome and an honored refusal",
+          "how": "a second venture can staff a step with a person under a handoff already shown to work"
+        }
+      ]
     },
     {
       "id": "N7",
@@ -264,7 +367,18 @@
         "founder-only TREASURY_REQUIREMENTS signs per-tier obligation and reserve amounts for one venture and currency",
         "reconciled revenue from closed N3 cases runs through the Kernel's own waterfall (capital/treasury.py over capital/allocation-policy.yaml); surplus exists only after every tier above reinvestment is fully funded; GREG moves no money"
       ],
-      "smallest_next_build": "done agent-side: `greg mission new business-case --venture --approve-writes`, `greg sop run --venture`, `greg treasury set|books`; tests/unit/test_greg_venture_books.py reaches N7's structural exit on a booted, designated body; it moves the path only when every closure it rests on was signed at the founder tier. Remains founder-only: two real ventures with real buyers, your signed obligations and reserves, and the judgment that the second venture could stand alone"
+      "smallest_next_build": "done agent-side: `greg mission new business-case --venture --approve-writes`, `greg sop run --venture`, `greg treasury set|books`; tests/unit/test_greg_venture_books.py reaches N7's structural exit on a booted, designated body; it moves the path only when every closure it rests on was signed at the founder tier. Remains founder-only: two real ventures with real buyers, your signed obligations and reserves, and the judgment that the second venture could stand alone",
+      "durable_assets": [
+        "a measured capability transplant between two ventures",
+        "revenue reconciled against obligations and reserves"
+      ],
+      "eases": [
+        {
+          "to": "N8",
+          "asset": "revenue reconciled against obligations and reserves",
+          "how": "a compute or body acquisition is proposed from reconciled surplus, never from unreconciled revenue"
+        }
+      ]
     },
     {
       "id": "N8",
@@ -288,7 +402,18 @@
       "evidence_source": "ledger",
       "predicate": null,
       "evidence_status": "unresolved",
-      "evidence_refs": []
+      "evidence_refs": [],
+      "durable_assets": [
+        "a second body or resource enrolled under its own identity and bounded permissions",
+        "before-and-after measurements of availability, cost or latency"
+      ],
+      "eases": [
+        {
+          "to": "N9",
+          "asset": "a second body or resource enrolled under its own identity and bounded permissions",
+          "how": "a sensor or actuator enrolls the same way, with its own identity and a narrower envelope"
+        }
+      ]
     },
     {
       "id": "N9",
@@ -307,7 +432,18 @@
       "evidence_source": "external",
       "predicate": null,
       "evidence_status": "unresolved",
-      "evidence_refs": []
+      "evidence_refs": [],
+      "durable_assets": [
+        "one receipted, reversible physical effect under a founder-authorized envelope",
+        "a tested physical kill switch"
+      ],
+      "eases": [
+        {
+          "to": "N10",
+          "asset": "a tested physical kill switch",
+          "how": "a laboratory or facility starts from an actuation path whose shutdown is already proven"
+        }
+      ]
     },
     {
       "id": "N10",
@@ -326,7 +462,17 @@
       "evidence_source": "external",
       "predicate": null,
       "evidence_status": "unresolved",
-      "evidence_refs": []
+      "evidence_refs": [],
+      "durable_assets": [
+        "an externally reviewed research outcome financed from lawful surplus"
+      ],
+      "eases": [
+        {
+          "to": "horizon:scientific_embodiments",
+          "asset": "an externally reviewed research outcome financed from lawful surplus",
+          "how": "the next research program starts from a reviewed result and a funding pattern that already passed review"
+        }
+      ]
     }
   ],
   "horizons": [
@@ -462,6 +608,7 @@
         "functional regeneration",
         "increasingly general resourcefulness",
         "many heterogeneous tools",
+        "large heterogeneous tool ecosystems",
         "tools",
         "APIs",
         "plugins/connectors"
@@ -510,6 +657,7 @@
       "covers": [
         "richer computer use",
         "broad computer control",
+        "broad computer operation",
         "computer use",
         "browser use",
         "filesystem use"
@@ -816,6 +964,7 @@
       "id": "multi_body",
       "covers": [
         "multi-body deployment",
+        "multi-device embodiment",
         "multiple physical bodies",
         "multiple physical computing bodies"
       ],
@@ -897,7 +1046,8 @@
         "sensors",
         "actuators",
         "physical systems",
-        "physical-world capabilities"
+        "physical-world capabilities",
+        "physical-world actuation"
       ],
       "intended_effect": "Sense and act in the physical world through the same Gate and receipts",
       "node": "N9",

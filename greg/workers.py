@@ -57,7 +57,7 @@ import tempfile
 import threading
 import time
 
-from greg import evidence_strength, isolation
+from greg import evidence_strength, isolation, patch_screen
 from greg.capabilities import CapabilityError, InvocationContext, _inside
 from greg.worker_isolation import LEASE_MARKER, WorkerIsolationError, envelope_cannot_confine, prepare_worker
 
@@ -1927,6 +1927,20 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
             if evaluator["replaced"]:
                 findings.append(f"the worker changed the frozen evaluator it is judged by: {evaluator['replaced']}")
                 verdict = "REJECTED"
+        # Static screen before any test runs (S35.A2): a file that does not parse is rejected; new third-party
+        # code or a new network, process or dynamic-execution reach waits for the founder (decided below).
+        def _new(path):
+            target = fresh / path
+            return target.read_bytes() if target.is_file() and not target.is_symlink() else None
+
+        def _old(path):
+            shown = _git(fresh, "show", f"{base}:{path}", check=False, text=False)
+            return shown.stdout if shown.returncode == 0 else None
+        static = patch_screen.screen(names, _new, _old)
+        static_findings, static_reject, static_founder = patch_screen.findings(static)
+        if static_reject:
+            findings.extend(f for f in static_findings if "does not parse" in f)
+            verdict = "REJECTED"
         compiled = evidence_strength.compiled_modules(names)
         if compiled:
             findings.append(f"the patch delivers compiled modules {compiled}; Python would run them in place of "
@@ -2031,6 +2045,9 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
         if scope["protected_touched"] and verdict == "ACCEPTED":
             findings.append(f"protected surfaces changed: {scope['protected_touched']}; founder decision required")
             verdict = "NEEDS_FOUNDER_DECISION"
+        if static_founder and verdict == "ACCEPTED":
+            findings.extend(f for f in static_findings if "does not parse" not in f)
+            verdict = "NEEDS_FOUNDER_DECISION"
         if evaluator["shared"] and verdict == "ACCEPTED":
             findings.append(f"project files that can configure the test runner changed: {evaluator['shared']}; "
                             "founder decision required")
@@ -2043,7 +2060,7 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
             "independence": "fresh clone of the source at the recorded base, retained patch re-applied, "
                             "acceptance re-run with no network; worker claim and collector tests not used",
             "worker": summary.get("worker", {}).get("identity"), "receipt_binding": receipt_binding,
-            "spend": spend, **mind,
+            "spend": spend, **mind, "static_screen": static,
             "evidence_strength": strength and {k: v for k, v in strength.items() if k != "findings"},
             "held_out": held and {k: v for k, v in held.items() if k != "findings"},
             "held_tests": [{k: v for k, v in r.items() if k != "findings"} for r in held_tests],

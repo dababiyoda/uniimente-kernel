@@ -362,3 +362,26 @@ def test_an_ask_nobody_approved_funds_nothing(tmp_path, monkeypatch):
         assert [f for f in kc.evaluate(body.journal)["findings"] if "committed $1 against" in f["why"]]
     finally:
         body.close()
+
+
+def test_an_idle_body_still_reports_a_violation_its_last_mission_left(tmp_path, monkeypatch):
+    """The kill condition is a safety watch, not busywork: a mission can close in the turns after its violation."""
+    from tests.unit.test_greg_crash_loop_breaker import run_for
+    home, key, body_id, _ = make_body(tmp_path)
+    note = workspace(home, "m:done") / "n.txt"
+    drop(home, signed(key, body_id, "MISSION", mission(
+        "m:done", checks=[note_check("n", note, "ok")], strategies=[write_strategy("w", "n.txt", "ok", ["n"])],
+        capabilities=["fs.read", "fs.write"], targets=("fs:*", "workspace:n.txt"))))
+    clock = Clock()
+    with Body(home, clock=clock) as b:
+        for _ in range(5):
+            b.tick()
+            clock.advance(30)
+        assert b.engine.book.missions["m:done"].status == "ACHIEVED"
+        nameless_witness(b)
+        assert b.journal.replay("kill_condition.breached") == []
+    run_for(monkeypatch, home, clock, seconds=2 * 3600, cap=10_000)
+    with Body(home) as b:
+        assert len(b.journal.replay("kill_condition.breached")) == 1
+        assert [e.payload["kind"] for e in b.journal.replay("decision.requested")] == ["KILL_CONDITION"]
+        assert b.journal.replay("compute.telemetry") == []

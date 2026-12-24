@@ -20,7 +20,9 @@
    approval: the approval moves to the signature he gives this run; it is not inherited. The cone is
    not widened, so every other step still asks exactly as it did in the verified runs.
 5. **Measure.** ``trend`` reports, per procedure, founder interventions, GREG's own model calls and
-   model cost per verified outcome for the runs before ratification and the runs from the SOP.
+   model cost per verified outcome for the runs before ratification and the runs from the SOP, with worker
+   calls, the dispatch failure rate and recovery events beside them (section 40). Human minutes are not
+   recorded anywhere, and the report says so rather than inventing them.
    Quality held means every finished SOP run was appraised VERIFIED and none was rejected.
 
 Compounding is measured, not asserted; its absence is reported as plainly as its presence.
@@ -756,16 +758,56 @@ def _mission_costs(journal: Journal) -> dict:
     return out
 
 
+# Section 40's remaining meters (S40.A3; unit S40-B), read from the mission's own action records.
+NOT_ATTEMPTS = ("NEEDS_DECISION", "OUTSIDE_SCOPE")     # an ask for approval, not a dispatch that failed
+HUMAN_MINUTES_UNRECORDED = ("not recorded: GREG keeps no record of the minutes a person worked; founder "
+                            "interventions are counted instead")
+
+
+def _mission_work(journal: Journal) -> dict:
+    """mission_id -> dispatch attempts, worker calls, failed attempts and recovery events.
+
+    An attempt is a ``mission.action`` the engine dispatched or tried to: every one but an ask for approval
+    (NEEDS_DECISION, OUTSIDE_SCOPE) and a dispatch settled as never executed. It failed unless it ended DONE.
+    A worker call is an attempt on a ``worker.*`` capability. Recovery events are what the body had to settle
+    after the fact: an interrupted dispatch, an attempt whose completion was unknown, a reconciliation, and a
+    compensation."""
+    out = defaultdict(lambda: {"attempts": 0, "worker_calls": 0, "failed_attempts": 0, "recovery_events": 0})
+    for event in journal.replay("mission.action"):
+        p = event.payload
+        status, row = str(p.get("status", "")), out[p["mission_id"]]
+        if status.startswith("RECONCILED"):
+            row["recovery_events"] += 1
+            continue
+        if status in NOT_ATTEMPTS:
+            continue
+        row["attempts"] += 1
+        row["worker_calls"] += str(p.get("capability") or "").startswith("worker.")
+        row["failed_attempts"] += status != "DONE"
+        row["recovery_events"] += status == "UNCERTAIN"
+    for kind in ("mission.dispatch_interrupted", "mission.compensated"):
+        for event in journal.replay(kind):
+            out[event.payload["mission_id"]]["recovery_events"] += 1
+    return out
+
+
 def _summary(rows: list) -> dict:
     n = len(rows)
     if not n:
         return {"verified_outcomes": 0, "interventions_per_outcome": None, "model_calls_per_outcome": None,
-                "model_cost_usd_per_outcome": None, "cost_known": True}
+                "model_cost_usd_per_outcome": None, "cost_known": True, "worker_calls_per_outcome": None,
+                "failure_rate": None, "recovery_events_per_outcome": None,
+                "human_minutes_per_outcome": None, "human_minutes": HUMAN_MINUTES_UNRECORDED}
+    attempts = sum(r["attempts"] for r in rows)
     return {"verified_outcomes": n,
             "interventions_per_outcome": round(sum(r["interventions"] for r in rows) / n, 4),
             "model_calls_per_outcome": round(sum(r["model_calls"] for r in rows) / n, 4),
             "model_cost_usd_per_outcome": round(sum(r["model_cost_usd"] for r in rows) / n, 6),
-            "cost_known": all(r["cost_known"] for r in rows)}
+            "cost_known": all(r["cost_known"] for r in rows),
+            "worker_calls_per_outcome": round(sum(r["worker_calls"] for r in rows) / n, 4),
+            "failure_rate": round(sum(r["failed_attempts"] for r in rows) / attempts, 4) if attempts else None,
+            "recovery_events_per_outcome": round(sum(r["recovery_events"] for r in rows) / n, 4),
+            "human_minutes_per_outcome": None, "human_minutes": HUMAN_MINUTES_UNRECORDED}
 
 
 def trend(journal: Journal) -> dict:
@@ -785,6 +827,7 @@ def trend(journal: Journal) -> dict:
     terminal = {e.payload["mission_id"] for e in journal.replay("mission.lifecycle")
                 if e.payload["state"] in ("ABANDONED", "SUPERSEDED")}
     costs = _mission_costs(journal)
+    work = _mission_work(journal)
     accepted = ratified(journal)
 
     closed_at = {e.payload["mission_id"]: e.occurred_at for e in journal.replay("mission.achieved")}
@@ -798,7 +841,7 @@ def trend(journal: Journal) -> dict:
         return {"mission_id": mid, "interventions": sum(c["interventions"].values()),
                 "by_kind": dict(sorted(c["interventions"].items())), "model_calls": c["model_calls"],
                 "model_cost_usd": round(c["model_cost_usd"], 6), "cost_known": c["cost_known"],
-                "hours_to_close": hours}
+                "hours_to_close": hours, **work[mid]}
 
     report = []
     for event in journal.replay("sop.proposed"):
@@ -859,7 +902,11 @@ def trend(journal: Journal) -> dict:
         report.append(entry)
     return {"procedures": report, "compounding": [p["procedure_id"] for p in report if p["compounding"]],
             "measures": "founder interventions = decision requests, lifecycle commands and strategy exclusions on "
-                        "the mission; model cost = GREG's own planning and capability-build model spend",
+                        "the mission; model cost = GREG's own planning and capability-build model spend; "
+                        "worker calls = dispatch attempts on worker.* capabilities; failure rate = attempts that "
+                        "did not end DONE over all attempts (asks for approval are not attempts); recovery events "
+                        "= interrupted, completion-unknown, reconciled and compensated dispatches; human minutes "
+                        "are not recorded. Only interventions, model calls and model cost decide compounding",
             "reality": "local separate-process appraisal and the founder's critiques; external outcomes unproven"}
 
 

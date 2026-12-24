@@ -39,7 +39,7 @@ def _window(journal: Journal):
 
 
 def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict | None = None,
-                   pending=()) -> dict:
+                   pending=(), kill_conditions: list | None = None) -> dict:
     events, previous = _window(journal)
     by = lambda kind: [e.payload for e in events if e.type == "greg." + kind]
     all_events, fresh = journal.replay(), {e.event_id for e in events}
@@ -156,6 +156,8 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
     report["goal_gravity"] = goal_gravity.morning_section(journal)
     from greg import blockers               # section 29: each open blocker, typed (what lifts it, who must act)
     report["blockers"] = blockers.section(journal, engine=engine)
+    if kill_conditions is not None:         # section 55: inside the digest a signed review names (greg/cathedral.py)
+        report["kill_conditions"] = kill_conditions
     report["report_digest"] = sha256_json(report)
     return report
 

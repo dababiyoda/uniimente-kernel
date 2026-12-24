@@ -291,6 +291,14 @@ function_owner_records:
         why: >-
           the worker.team adapter's refusal before any team forms (unmetered paid role, caps above the signed cap,
           shared role or order); every team itself is formed, acted and dissolved by #48 through foundry.apply
+      - module: greg.organizations
+        qualnames: [KEEP_TEAM, team_shape]
+        why: >-
+          judges a team against every simpler form of the same work (WU-04, node N5): the verdict that keeps it and the
+          shape a trial is about. It forms, runs and dissolves no team; the arms it reads ran through greg.teams and #48
+      - module: greg.path
+        qualnames: [_team_overreach]
+        why: "N5's reading of one team's receipts against its one grant; forms no team"
     migration_path: >-
       a GREG-level team runner (the program's WU-03 greg/teams.py) forms its teams through #48 on foundry.apply, or is
       recorded here as an ALTERNATE with its retirement condition; the guard refuses it otherwise

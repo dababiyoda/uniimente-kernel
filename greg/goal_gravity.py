@@ -26,7 +26,7 @@ recomputed from Gate receipts), never a claim of external verification.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta, timezone
 import json
 import re
@@ -576,6 +576,10 @@ def _spec(payload: Any, digest_: str) -> GoalSpec:
     if not isinstance(goal, dict) or set(goal) & set(DERIVED_GOAL_FIELDS):
         raise MissionError("a GOAL's goal must not carry goal_id, authority or execution_authority: the body "
                            "derives them from your signature")
+    unheld = sorted(set(goal) - {f.name for f in fields(GoalSpec)})
+    if unheld:
+        raise MissionError(f"a GOAL's goal cannot hold {', '.join(unheld)}: GREG would drop what you signed. State "
+                           "constraints and unacceptable outcomes on the missions the goal binds")
     if not isinstance(missions, list) or not all(isinstance(m, str) and m for m in missions) \
             or len(set(missions)) != len(missions):
         raise MissionError("a GOAL's missions must be a list of distinct mission ids")

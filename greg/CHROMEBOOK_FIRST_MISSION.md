@@ -319,18 +319,29 @@ greg sop trend                                  # before and after, per verified
   - and every closure it rests on (the three that taught it and the three runs) was signed at the
     founder tier; otherwise it is a structural candidate only.
 
-## The fifth node (N5): where `greg path` stops for now
+## The fifth node (N5): does a temporary team beat something simpler?
 
-N5 (a broader worker ecology and temporary organizations) has no ledger predicate yet, so
-`greg path` stops at N5 whatever you do next: a node without a measurement is never counted as
-passed. N6 and N7 below are still measured, one node at a time:
+A team is worth keeping only if it beats one worker, the same workers one after another, and (from
+three members) a smaller team, on the same work under the same budget. You describe one trial in a JSON
+file; GREG writes its missions and you sign them all at once, before any of them runs:
 
 ```bash
-greg path --node N6        # its own measurement; it says the path stops at N5
-greg path --node N7
+greg organizations trial team-trial.json --print-only   # every mission, and the most it could spend
+greg organizations trial team-trial.json --key ~/.greg-founder.pem
+greg organizations list                                 # each trial's verdict and the form to keep
 ```
 
-That reading is reported, not counted: it moves `greg path` only once N5 can be measured.
+- **It needs at least five cases,** each with one piece of work per role that this body has never done.
+  Fewer could never pass the test, so GREG refuses them.
+- **A tie keeps the simpler form.** So does losing a case the simpler form got accepted, costing more than
+  the ratio you signed, or asking you more often.
+- **Trying again costs evidence:** the second trial of the same team must pass at half the threshold.
+- A team that lost still runs if it is the only route you sign. Beside another route, it goes last.
+
+`greg path --node N5` measures N5. It needs a trial the team won, every accepted closure signed at the
+founder tier, and receipts showing that each team worked under your one grant and dissolved. `greg path`
+stops at N8 (more than one body), which has no ledger predicate yet; `greg path --node N6` and `--node N7`
+read a later node at any time.
 
 ## The seventh node (N7): a second venture, and books that pay obligations first
 
@@ -369,7 +380,7 @@ greg treasury books
   act, appraised VERIFIED and accepted by you.
 - **Surplus is what remains** after every tier above reinvestment is fully funded.
 - **GREG moves and allocates no money;** these are books.
-- **`greg path --node N7` measures N7** (the path itself stops at N5 for now). It is met when a
+- **`greg path --node N7` measures N7** wherever the path stops. It is met when a
   procedure taught by one venture made at least two closed cases in another cheaper or faster per
   outcome, and that venture's books show surplus, with every closure that rests on signed at the
   founder tier.
@@ -384,7 +395,8 @@ acceptance terms:
 ```bash
 greg mission new shared-work --task "Design the GREG logo" --person "Dana Reyes" \
   --relationship contract --function human.design_logo --deliverable logo.png \
-  --acceptance "a square PNG, 1024 px, two colors" --key ~/.greg-founder.pem
+  --acceptance "a square PNG, 1024 px, two colors" \
+  --ai-task "Collect three logo directions with the reasons for each" --ai-budget-usd 0.5 --key ~/.greg-founder.pem
 ```
 
 - GREG writes `handoff.md` first, with the task, the terms, a reference such as
@@ -400,10 +412,12 @@ greg mission new shared-work --task "Design the GREG logo" --person "Dana Reyes"
   - GREG withdraws its ask and never asks that step again;
   - it asks you to choose: name someone else in a new mission, do it yourself, or abandon.
 
-`greg path --node N6` measures N6 from the ledger (the path itself stops at N5 for now). It needs:
+`greg path --node N6` measures N6 from the ledger wherever the path stops. It needs:
 
 - the handoff written before anything was asked;
 - every step of the person's, and your review, observed;
+- an AI worker's part of the work, accepted by a separate appraisal before the person was asked to build on
+  it (add `--ai-task "..."`, and cap its spend with `--ai-budget-usd`; it starts only once the person agrees);
 - GREG's own actions internal only, and none of them a write to a file the person's steps are
   measured by;
 - the closure appraised VERIFIED and accepted by you;

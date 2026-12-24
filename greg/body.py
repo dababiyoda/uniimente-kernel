@@ -44,7 +44,7 @@ from greg.capabilities import BUILTINS, CapabilityRegistry, SecretBroker
 from greg.founder import FounderAuthError, FounderVerifier, instant, key_id, spent_nonce, validate_device_grant
 from greg.genesis import Genesis
 from greg.journal import Journal, iso, utcnow
-from greg.missions import MissionEngine, MissionError
+from greg.missions import TERMINAL, MissionEngine, MissionError
 from greg import kill_conditions
 from greg import revocation   # its own line: the D-LIC-1 draft patch is anchored on the import line above
 from greg import bottlenecks  # its own line, for the same reason
@@ -1581,6 +1581,13 @@ class Body:
                  "attempt": entry.get("attempt"), "since": iso(entry["since"]) if entry.get("since") else None}
                 for mid, entry in sorted(running.items())]
 
+    def _live(self, result: dict) -> bool:
+        """Whether this turn served anything a goal needs: a mission that is not closed, work running off the turn,
+        or an awake founder-signed goal. Read after the turn; a body with none of these is idle."""
+        if result.get("gravity") is not None or self._working():
+            return True
+        return any(m.status not in TERMINAL for m in self.engine.book.missions.values())
+
     def _heartbeat(self, state: str, summary: list):
         data = {"pid": os.getpid(), "boot_id": getattr(self, "boot_id", None), "at": iso(self.clock()),
                 "state": state, "ledger_head": self.ledger.head, "missions": summary}
@@ -1637,7 +1644,7 @@ class Body:
             self.engine.background = Background(self._turn, clock=self.clock, stop_check=self._stop_flag)
             # A Genesis builder call (a coding agent, up to its timeout) leaves the turn the same way.
             self.engine.builds = OffTurnBuilds(clock=self.clock)
-            ticks = active = 0
+            ticks = active = running = 0
             last_seen = None
             while True:
                 if self.layout.stop_file.exists():
@@ -1658,7 +1665,18 @@ class Body:
                     reason = "founder BODY_STOP or signal"
                     break
                 ticks += 1
-                idle = bool(result.get("paused"))  # paused or held: no mission steps, so nothing is measured or due
+                # Paused or held: no mission steps, so nothing is measured or due. Running with no live mission and
+                # no awake goal is idle too: no autonomous busywork (directive section 29, S29-A), so no telemetry
+                # sample, which would also leave the ledger unanchored and ask the founder about work never done.
+                with self._turn:          # _live reads the mission book, which an off-turn dispatch also writes
+                    idle = bool(result.get("paused")) or not self._live(result)
+                # The constitution's kill condition is watched whether or not anything is live: a mission can close in
+                # the turns after its violation, and an idle body must still report it. A clean reading writes nothing.
+                if not result.get("paused"):
+                    running += 1
+                    if running % telemetry_every == 1:
+                        with self._turn:
+                            kill_conditions.watch(self.journal, now=self.clock())
                 if not idle:
                     active += 1
                     if active % telemetry_every == 1:
@@ -1666,7 +1684,6 @@ class Body:
                             compute.record_telemetry(self.journal, self.layout.home)
                             compute.recommend(self.journal, self.layout.home)
                             bottlenecks.recommend(self.journal, now=self.clock())
-                            kill_conditions.watch(self.journal, now=self.clock())
                             presence.recommend(self.journal, now=self.clock(),
                                                platform_hint="chromeos" if doctor.is_crostini() else None)
                 with self._turn:
@@ -1812,8 +1829,10 @@ def inbox_digests(layout: "Layout") -> set[str]:
     return out
 
 
-def morning_projection(home: str | Path) -> dict:
-    """The morning report from a read-only view; works while the body runs."""
+def morning_projection(home: str | Path, *, kill_conditions: bool = False) -> dict:
+    """The morning report from a read-only view; works while the body runs. ``kill_conditions`` evaluates the
+    constitution's cathedral condition too: a git read, so `greg morning` asks for it and the polled console does not."""
+    from greg import cathedral
     from types import SimpleNamespace
     from greg.missions import MissionBook
     layout = Layout(home)
@@ -1823,7 +1842,8 @@ def morning_projection(home: str | Path) -> dict:
         heartbeat = None
     with observe(home, actor="spiffe://uniimente.internal/greg/morning-reader") as journal:
         return tribunal.morning_report(journal, SimpleNamespace(book=MissionBook(journal)), heartbeat=heartbeat,
-                                       pending=inbox_digests(layout))
+                                       pending=inbox_digests(layout),
+                                       kill_conditions=[cathedral.brief(journal)] if kill_conditions else None)
 
 
 def _attach_waiting(journal, achieved: set) -> list[dict]:
@@ -1883,13 +1903,15 @@ def status(home: str | Path) -> dict:
             if event.payload["capability_id"] in registry.manifests:
                 registry.set_state(event.payload["capability_id"], event.payload["state"])
         ok, chain = ledger.verify_chain()
+        from greg import guarantees
         from greg.missions import MissionBook, active_constraint
         book = MissionBook(journal)
         paused = body_pauses(journal, pause_file=layout.pause_file.exists())
         missions = [{"mission_id": mid, "intended_effect": spec["intended_effect"],
                      "closure": spec["closure"]["kind"], "achieved": mid in achieved,
                      "active_constraint": active_constraint(book.missions[mid], book, body_paused=paused)
-                     if mid in book.missions else None}
+                     if mid in book.missions else None,
+                     "guarantees": guarantees.classify(spec)}
                     for mid, spec in registered.items()]
         from greg import goal_gravity
         return {

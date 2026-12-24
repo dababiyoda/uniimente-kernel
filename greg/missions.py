@@ -41,7 +41,7 @@ from greg.authority import RECEIPT_LIST_LIMIT, ActionOutcome, AuthorityOffice, t
 from greg.background import BACKGROUND_CAPABILITIES, BuildHandedOff
 from greg.capabilities import CapabilityError, InvocationContext, ROUTES
 from greg.genesis import is_capability_fault
-from greg import asks, improvement, retry, routing
+from greg import asks, guarantees, improvement, regulated, retry, routing
 from greg.founder import instant
 from greg.journal import Journal, fact_id, iso
 from greg.lightcone import LightCone
@@ -101,6 +101,13 @@ def validate_mission(spec: dict) -> dict:
     if errors:
         raise MissionError(f"mission contract: {errors[0].message} at {list(errors[0].path)}")
     cone = LightCone.from_dict(spec["light_cone"])
+    # Section 19: a stated constraint or unacceptable outcome that the signed cone itself permits is not a
+    # guarantee. Refused here, so the founder corrects the words or the cone before the mission runs.
+    contradicted = guarantees.contradictions(spec)
+    if contradicted:
+        first = contradicted[0]
+        raise MissionError(f"{first['field']} entry {first['text']!r} is contradicted by the signed light cone "
+                           f"({first['basis']}); narrow the cone or correct the words")
     checks = {c["check_id"] for c in spec["success_checks"]}
     if len(checks) != len(spec["success_checks"]):
         raise MissionError("duplicate check ids")
@@ -1171,6 +1178,9 @@ def pursued_checks(spec: dict) -> set:
     return {c["check_id"] for c in spec["success_checks"]}
 
 
+LAST_RESORT = 1e6        # above any real cost or value (dollars), and finite, so a routing record stays valid JSON
+
+
 def rank_key(s: dict, index: int, failing: set, manifest, record: dict | None, value_per_check_usd: float) -> tuple:
     """(-expected value, route rank, signed order, reliability): the order ``MissionEngine._pursue`` selects
     candidates in (most expected discrepancy closed per cost, structured routes before visual ones, then the
@@ -1180,6 +1190,12 @@ def rank_key(s: dict, index: int, failing: set, manifest, record: dict | None, v
     estimate = routing.reliability(record)
     expected = routing.score(gain=gain, reliability_estimate=estimate, cost_usd=float(s.get("cost_usd", 0.0)),
                              value_per_check_usd=value_per_check_usd)
+    if s.get("capability") == "worker.team" and (record or {}).get("outperformed"):
+        # Section 39: a team shape that lost its trial to a simpler form runs only after every other signed route.
+        # It is not refused: the founder signed it, and alone it still runs (greg/organizations.py).
+        from greg.organizations import team_shape
+        if team_shape(s.get("params") or {}) in record["outperformed"]:
+            return LAST_RESORT - expected, route, index, estimate
     return -expected, route, index, estimate
 
 
@@ -3440,6 +3456,11 @@ class MissionEngine:
         if m.next_observe_at and now < datetime.fromisoformat(m.next_observe_at.replace("Z", "+00:00")) \
                 and not self._deliverable_arrived(m):
             return {"state": "WAITING", "blocker": m.blocker, "until": m.next_observe_at}
+        if m.blocker.get("regulated"):
+            # Held before closure for a licensed professional (section 43): no observation lifts it. The signed
+            # mission cannot change under GREG, so only a revision or an abandonment by the founder ends the hold.
+            self._schedule(m, now, m.spec["closure"].get("cadence_seconds", 3600))
+            return {"state": "WAITING", "blocker": m.blocker, "regulated": m.blocker["regulated"]}
         failing, evidence = self._observe(m, now)
         if failing is None:
             return {"state": "BLOCKED", "blocker": m.blocker}
@@ -3599,11 +3620,17 @@ class MissionEngine:
 
     def _setpoint_reached(self, m: MissionState, now: datetime, evidence: list) -> dict:
         closure = m.spec["closure"]
+        # Section 43: a regulated deliverable is not closed on GREG's checks alone. A domain the mission's own words
+        # name, that no professional step of it covers and the founder's signed closure does not waive, holds it here.
+        screened = regulated.screen(m.spec)
+        noted = {"regulated_screen": screened} if regulated.detected(screened) else {}
         if closure["kind"] == "bounded":
+            if screened["uncovered"]:
+                return self._hold_for_professional(m, now, screened)
             self.journal.record("mission.achieved", {
                 "mission_id": m.mission_id, "evidence": evidence, "actions_done": m.actions_done,
                 "closure_rule": "every success check re-observed passing through the Gate",
-                "founder_authenticated_mission": True, "at": iso(now)}, key=[m.mission_id, "achieved"])
+                "founder_authenticated_mission": True, "at": iso(now), **noted}, key=[m.mission_id, "achieved"])
             return {"state": "ACHIEVED", "evidence": evidence}
         ladder = closure.get("ladder") or []
         if m.rung + 1 < len(ladder):
@@ -3618,10 +3645,12 @@ class MissionEngine:
         held = {e.payload["actions_done"] for e in self.journal.replay("mission.held")
                 if e.payload["mission_id"] == m.mission_id}
         if m.actions_done and m.actions_done not in held:
+            if screened["uncovered"]:
+                return self._hold_for_professional(m, now, screened)
             self.journal.record("mission.held", {
                 "mission_id": m.mission_id, "evidence": evidence, "actions_done": m.actions_done,
                 "closure_rule": "every success check re-observed passing after new action",
-                "at": iso(now)}, key=[m.mission_id, "held", m.actions_done])
+                "at": iso(now), **noted}, key=[m.mission_id, "held", m.actions_done])
         self._schedule(m, now, closure.get("cadence_seconds", 3600))
         return {"state": "HOLDING", "evidence": evidence}
 
@@ -4050,6 +4079,51 @@ class MissionEngine:
                         "reconsider": "the deliverable is observed by the mission's own checks, or you revise or "
                                       "abandon the mission"})
         return None
+
+    def _hold_for_professional(self, m: MissionState, now: datetime, screened: dict) -> dict:
+        """Section 43, "escalation to licensed professionals": the mission's checks pass, but its own words name a
+        regulated deliverable no professional step of it covers and the founder did not waive. GREG does not close
+        it: one HUMAN_WORK ask for a licensed professional, nothing contacted or paid, and the hold lasts until the
+        founder revises the mission (a ``professional.<field>`` step, or a signed waiver) or abandons it."""
+        uncovered = screened["uncovered"]
+        function, domains = uncovered[0]["ask_for"], [u["domain"] for u in uncovered]
+        named = "; ".join(f"{u['domain']} ({', '.join(u['matched'])})" for u in uncovered)
+        rid = self._request(
+            m, kind="HUMAN_WORK", scope_digest=sha256_json({"function": function, "regulated": domains}),
+            action_id=None,
+            why=(f"the mission's checks pass, but its own words name a regulated deliverable: {named}; GREG does not "
+                 "close it without a licensed professional's step, which it may not perform or substitute"),
+            recommendation=(f"revise the mission with a {function} step whose check reads the professional's "
+                            "deliverable, or sign a revision whose closure waives the domain"),
+            requested={"function": function, "spend": "none requested; any engagement or payment is yours to make",
+                       "contact": "none; GREG contacts no one"},
+            now=now, resource={
+                "resource": "professional",
+                "evidence": {"function": function, "regulated_screen": screened,
+                             "screened": "the mission's declared words and the names of the deliverables its checks "
+                                         "read (greg/regulated.py)",
+                             "not_attempted": "no software review, search or build: this judgment is reserved for a "
+                                              "licensed professional (greg/asks.py HUMAN_WORK)"},
+                "expected_effect": "a revised mission closes when its checks, including the professional's "
+                                   "deliverable or your signed waiver, are observed; this one stays held",
+                "uncertainty": ("the screen reads the mission's words and deliverable names, not the deliverable's "
+                                "contents, and its phrase list can miss a regulated deliverable or name one that "
+                                "needs no professional; no price was looked up and no one was contacted"),
+                "options": [
+                    {"option": f"revise the mission with a {function} step and place the professional's deliverable",
+                     "cost": "their fee, unknown to GREG; you contract and pay them directly",
+                     "expected_effect": "the revision closes once its checks observe the deliverable"},
+                    {"option": "revise the mission with closure.professional_review_waived naming "
+                               + ", ".join(domains),
+                     "cost": "none in money; the closure then records that you chose to close without one",
+                     "expected_effect": "the revision closes on its checks; the waiver is kept on its closure"},
+                    self._abandon_option(m)]})
+        self._block(m, {"type": "human_work", "request_id": rid, "function": function, "resource": "professional",
+                        "regulated": domains,
+                        "why": f"a regulated deliverable ({', '.join(domains)}) is held for a licensed professional",
+                        "reconsider": "you revise the mission with a professional step or a signed waiver, or "
+                                      "abandon it"})
+        return {"state": "BLOCKED", "blocker": m.blocker}
 
     def _route_handoff(self, m: MissionState, spec: dict, function: str, rid: str, checks: list, purpose: str,
                        now: datetime) -> dict | None:

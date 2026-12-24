@@ -97,3 +97,43 @@ def test_conflicts_and_intake_queue(tmp_path):
     assert [r["branch"] for r in branch_catalog.intake_queue(list(rows.values()), "line")] == ["clean"]
     # the check merges nothing: the line is where it was
     assert _run(work, "rev-parse", "line") == _run(work, "rev-parse", "origin/line")
+
+
+def _routes_repo(tmp_path):
+    origin, work = tmp_path / "origin.git", tmp_path / "work"
+    _run(tmp_path, "init", "-q", "--bare", str(origin))
+    _run(tmp_path, "init", "-q", "-b", "line", str(work))
+    _commit(work, "a", "a")
+    for b in ("shared", "absorbed"):
+        _run(work, "branch", b)
+    _run(work, "checkout", "-q", "shared"); _commit(work, "s", "s")
+    _run(work, "checkout", "-q", "absorbed"); _commit(work, "b", "b")
+    _run(work, "checkout", "-q", "line")
+    _run(work, "merge", "-q", "--no-ff", "-m", "take absorbed", "absorbed")
+    _run(work, "remote", "add", "origin", str(origin))
+    _run(work, "push", "-q", "origin", "--all")
+    _run(work, "fetch", "-q", "origin")
+    pr = lambda n, ref, base, state="open": {  # noqa: E731
+        "number": n, "head": {"ref": ref}, "base": {"ref": base}, "state": state, "merged_at": None, "title": ref}
+    # #137/#380 (2026-12-15): two open PRs from one branch, to main and to the line. The catalog showed only one,
+    # and CI evidence for the shared head was reported on both.
+    prs = [pr(7, "shared", "main"), pr(9, "shared", "line"), pr(4, "absorbed", "main"), pr(2, "shared", "x", "closed")]
+    return work, prs
+
+
+def test_two_open_prs_on_one_branch_are_a_duplicate_route(tmp_path):
+    work, prs = _routes_repo(tmp_path)
+    rows = {r["branch"]: r for r in branch_catalog.classify(work, prs, line="line")}
+    assert rows["shared"]["open_prs"] == [9, 7] and rows["shared"]["pr"] == 9   # newest open PR is the row's PR
+    found = branch_catalog.route_findings(list(rows.values()))
+    assert found["duplicate_routes"] == [{"branch": "shared", "open_prs": [
+        {"number": 9, "base": "line"}, {"number": 7, "base": "main"}]}]
+
+
+def test_an_open_pr_whose_work_is_all_on_the_line_is_an_absorbed_route(tmp_path):
+    work, prs = _routes_repo(tmp_path)
+    rows = branch_catalog.classify(work, prs, line="line")
+    found = branch_catalog.route_findings(rows)
+    assert found["absorbed_open_prs"] == [{"branch": "absorbed", "number": 4, "base": "main"}]
+    md = branch_catalog.markdown(rows, "line", root=work)
+    assert "## Routes that need an owner's decision" in md and "#9" in md and "#4" in md

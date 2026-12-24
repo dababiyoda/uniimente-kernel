@@ -87,6 +87,22 @@
           "type": "integer",
           "minimum": 60,
           "maximum": 2592000
+        },
+        "professional_review_waived": {
+          "description": "Regulated domains (greg/regulated.py) the founder signs to close without a licensed professional's step. Absent: an uncovered domain holds closure for one.",
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 6,
+          "items": {
+            "enum": [
+              "legal",
+              "tax",
+              "medical",
+              "securities",
+              "engineering",
+              "audit"
+            ]
+          }
         }
       }
     },
@@ -450,6 +466,22 @@
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{1,40}$",
       "description": "The venture this mission serves (a short name). Books and capability transfer are measured per venture (greg/venture_books.py); it grants nothing."
+    },
+    "comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trial", "case", "form", "cases", "forms", "metric", "min_lift", "max_cost_ratio"],
+      "description": "This mission is one arm of a trial of a temporary organization against simpler forms, declared before any arm runs (greg/organizations.py). Every arm carries the same declaration except its own case and form. It grants nothing.",
+      "properties": {
+        "trial": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,40}$"},
+        "case": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,20}$"},
+        "form": {"enum": ["one_worker", "static_workflow", "simpler_organization", "team"]},
+        "cases": {"type": "array", "minItems": 5, "maxItems": 40, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,20}$"}},
+        "forms": {"type": "array", "minItems": 3, "maxItems": 4, "uniqueItems": true, "items": {"enum": ["one_worker", "static_workflow", "simpler_organization", "team"]}, "allOf": [{"contains": {"const": "one_worker"}}, {"contains": {"const": "static_workflow"}}, {"contains": {"const": "team"}}]},
+        "metric": {"enum": ["working_seconds", "cost_usd", "accepted"]},
+        "min_lift": {"type": "number", "minimum": 0.05, "maximum": 0.95},
+        "max_cost_ratio": {"type": "number", "minimum": 1, "maximum": 10}
+      }
     },
     "pre_approved_steps": {
       "type": "array",

@@ -92,6 +92,7 @@ def validate(data: dict) -> None:
                 and horizon["feasibility"] not in ("FRONTIER",):
             raise PathError(f"horizon {horizon['id']}: a later capability names its prerequisite")
     horizon_ids = {h["id"] for h in data.get("horizons") or []}
+    _validate_succession(nodes, ids, {h["id"]: h["node"] for h in data.get("horizons") or []})
     for item in data.get("frontier_backcasts") or []:
         missing = [f for f in BACKCAST_FIELDS if not item.get(f)]
         if missing:
@@ -100,6 +101,41 @@ def validate(data: dict) -> None:
             raise PathError(f"frontier {item['id']}: unknown buildability {item['buildability_status']}")
         if item.get("node") not in ids or item.get("horizon") not in horizon_ids:
             raise PathError(f"frontier {item['id']}: unknown node or horizon")
+
+
+def _validate_succession(nodes: list, ids: list, horizon_node: dict) -> None:
+    """Section 14, "Every node must make at least one future node easier": each node names the durable assets it
+    leaves and at least one edge forward, to a later node or (the last node) to a horizon placed on it or later,
+    with the asset that eases it and how. A declared plan, checked for shape and direction only."""
+    order = {node_id: i for i, node_id in enumerate(ids)}
+    for node in nodes:
+        assets = node.get("durable_assets")
+        if not (isinstance(assets, list) and assets and all(isinstance(a, str) and a.strip() for a in assets)):
+            raise PathError(f"{node['id']}: names no durable asset it leaves")
+        edges = node.get("eases")
+        if not (isinstance(edges, list) and edges):
+            raise PathError(f"{node['id']}: eases no later node")
+        for edge in edges:
+            if not isinstance(edge, dict) or set(edge) != {"to", "asset", "how"} or not str(edge["how"]).strip():
+                raise PathError(f"{node['id']}: an eases entry is {{to, asset, how}}")
+            if edge["asset"] not in assets:
+                raise PathError(f"{node['id']}: eases {edge['to']} with an asset it does not leave")
+            target = edge["to"]
+            if isinstance(target, str) and target.startswith("horizon:"):
+                placed = horizon_node.get(target.split(":", 1)[1])
+                if placed is None:
+                    raise PathError(f"{node['id']}: eases unknown {target}")
+                if order[placed] < order[node["id"]]:
+                    raise PathError(f"{node['id']}: eases {target}, placed backwards at {placed}")
+            elif target not in order:
+                raise PathError(f"{node['id']}: eases unknown node {target}")
+            elif order[target] <= order[node["id"]]:
+                raise PathError(f"{node['id']}: eases {target}, which is not later (backwards)")
+
+
+def succession(data: dict) -> list[dict]:
+    """Every succession edge in path order: ``{from, to, asset, how}``."""
+    return [{"from": node["id"], **edge} for node in data.get("nodes") or [] for edge in node.get("eases") or []]
 
 
 # -- ledger predicates: exit evidence the body itself holds --------------------------------
@@ -192,6 +228,7 @@ def _tiered(result: dict, *, structural: bool, passed: list, refused: dict) -> d
 N3_CONDITIONS = ("founder_signed", "interface_detached", "persistent_runtime", "real_capability",
                  "appraised_verified", "founder_accepted", "founder_body")
 INTERNAL_CLASSES = ("read_only", "internal_write")
+NOT_AI_WORKERS = ("script",)                    # greg.workers' deterministic worker: it runs a script it was given
 OBSERVED = "the deliverable is observed"        # the only withdrawal reason that counts a person's work done
 
 
@@ -409,6 +446,71 @@ def sop_compounding(journal: Journal) -> dict:
                    structural=bool(met), passed=passed, refused=refused)
 
 
+N5_CONDITIONS = N4_CONDITIONS          # every accepted arm is a founder-signed, appraised closure on his body
+
+
+def organization_beats_simpler(journal: Journal) -> dict:
+    """A temporary organization measurably beat every simpler form on held-out work, and minted no authority.
+
+    The trial and its verdict are greg/organizations.py's: declared and registered before any arm ran, the same
+    held-out work under the same budget, an exact paired test against one worker, a fixed sequence of the same
+    workers and (from three members) a smaller team. Only the latest decided trial of a team shape counts, so a
+    later loss withdraws an earlier win. Here each accepted arm must also be a founder-signed, appraised closure on
+    the designated body, and each team's own receipt must show that it dissolved, that every member worked under the
+    one grant the founder's action was given, and that no member held more than the team was allowed to pass on.
+    """
+    from greg import organizations
+    from greg.teams import MEMBER_CAPABILITIES
+    rows = {r["mission_id"]: r for r in metrics.vepmc(journal)["missions"]}
+    judged = organizations.trials(journal)
+    current = {t["trial"] for t in organizations.settled(judged).values()}
+    receipts = {}
+    for e in journal.replay("mission.action"):
+        if e.payload.get("capability") == "worker.team" and e.payload.get("status") == "DONE" and e.payload.get("receipt"):
+            receipts.setdefault(e.payload["mission_id"], []).append(journal.ledger.find(e.payload["receipt"]))
+    met, incomplete, evidence = [], [], {}
+    for t in judged:
+        missing = [] if t["verdict"] == organizations.KEEP_TEAM else [f"verdict_{t['verdict']}", *t.get("why", [])]
+        if not missing and t["trial"] not in current:
+            missing.append("a later trial of the same team decided against it")
+        arms = [(f, a) for c in t.get("cases", []) for f, a in c["arms"].items()]
+        accepted = [a["mission_id"] for _, a in arms if a["state"] == "ACCEPTED"]
+        if not missing:
+            missing += [f"{mid}_not_{c}" for mid in accepted for c in N5_CONDITIONS if not rows.get(mid, {}).get(c)]
+            missing += [f"fixture_evidence:{mid}" for mid in accepted if rows.get(mid, {}).get("fixture_evidence")]
+            for mid in [a["mission_id"] for f, a in arms if f == "team" and a["state"] == "ACCEPTED"]:
+                missing += _team_overreach(mid, receipts.get(mid, []), set(MEMBER_CAPABILITIES))
+        summary = {"trial": t["trial"], "verdict": t["verdict"], "metric": t["metric"],
+                   **({"versus": t["versus"]} if "versus" in t else {})}
+        (incomplete if missing else met).append({**summary, **({"missing": missing} if missing else {})})
+        if not missing:
+            evidence[t["trial"]] = sorted(a["mission_id"] for _, a in arms)
+    passed, refused = _at_founder_tier(journal, evidence)
+    return _tiered({"value": len(passed), "structural_value": len(met), "trials": met, "incomplete": incomplete,
+                    **({} if met or incomplete else {"missing": ["no trial of a temporary organization declared yet"]}),
+                    "reality": "acceptance, elapsed work, spend and founder interventions are measured from the ledger "
+                               "on this body's own held-out work; it shows this team on this work, not teams in general"},
+                   structural=bool(met), passed=passed, refused=refused)
+
+
+def _team_overreach(mid: str, records: list, passable: set) -> list[str]:
+    """What a team's own Gate receipts fail to show about its authority (empty: it minted none and it dissolved)."""
+    if not records or any(r is None for r in records):
+        return [f"{mid}_no_team_receipt"]
+    out = []
+    for r in records:
+        output = (r.payload.get("result") or {}).get("output") or {}
+        team, members = output.get("team") or {}, output.get("members") or {}
+        if team.get("state") != "DISSOLVED":
+            out.append(f"{mid}_team_not_dissolved")
+        if not members or {m.get("grant_id") for m in members.values()} != {r.payload.get("grant_id")}:
+            out.append(f"{mid}_member_outside_the_one_grant")
+        held = {c for m in (team.get("members") or {}).values() for c in m.get("capabilities", [])}
+        if output.get("authority_created") is not False or not held or not held <= passable:
+            out.append(f"{mid}_coordinator_minted_authority")
+    return out
+
+
 def human_work_shared(journal: Journal) -> dict:
     """Alfonso, GREG and a named person closed one piece of work together.
 
@@ -416,7 +518,10 @@ def human_work_shared(journal: Journal) -> dict:
     acceptance terms; GREG wrote the handoff before any person was asked anything; each of the
     person's steps (those they may decline) closed because its evidence was observed, never
     by an answer; Alfonso's own review closed the same way; no write of GREG's own landed on a
-    file those steps are measured by; GREG's actions stayed read-only or internal; the separate appraiser verified the closure and Alfonso accepted it. A refusal is
+    file those steps are measured by; an AI worker did a receipted part of the work, a separate appraisal accepted
+    it, and only then was the person asked to work from it (section 58's human + AI team; the scripted worker, which
+    reasons about nothing, is not an AI worker); GREG's actions stayed read-only or internal; the separate appraiser
+    verified the closure and Alfonso accepted it. A refusal is
     honored when GREG asked that step nothing more afterwards; a declined case is not a
     completed one. That the person is real and the relationship lawful is attested by
     Alfonso's acceptance, not provable here.
@@ -460,8 +565,10 @@ def human_work_shared(journal: Journal) -> dict:
         if external:
             missing.append(f"greg_external_action:{','.join(map(str, external))}")
         missing += [f"greg_wrote_human_evidence:{aid}" for aid in _greg_wrote_human_evidence(journal, mid, spec)]
+        ai, why = _ai_contribution(journal, mid, spec, person, by_step, seq)
+        missing += why
         (incomplete if missing else cases).append({"mission_id": mid, **({"missing": missing} if missing else {}),
-                                                   "person_steps": len(person)})
+                                                   "person_steps": len(person), "ai_worker_steps": ai})
     passed, refused = _at_founder_tier(journal, {c["mission_id"]: [c["mission_id"]] for c in cases})
     return _tiered({"value": len(passed), "structural_value": len(cases), "cases": cases, "incomplete": incomplete,
                     "external_evidence": _acceptances(journal, passed),
@@ -469,6 +576,38 @@ def human_work_shared(journal: Journal) -> dict:
                                "from the ledger; that the person is real and the relationship lawful is attested by "
                                "Alfonso's acceptance, not provable here"},
                    structural=bool(cases), passed=passed, refused=refused)
+
+
+def _ai_contribution(journal: Journal, mid: str, spec: dict, person: list, by_step: dict, seq: dict) -> tuple:
+    """(accepted AI-worker orders a person's step was built on, what is missing).
+
+    An order counts when its Gate receipt shows a worker other than the deterministic script finished it, a
+    ``worker.appraise`` check of exactly that order passed, and a person's step requires that check and was first
+    asked only after it passed."""
+    judged = {c["check_id"]: (c["sensor"].get("params") or {}).get("order") for c in spec.get("success_checks", [])
+              if c["sensor"].get("capability") == "worker.appraise"
+              and c["predicate"] == {"op": "equals", "field": "verdict", "value": "ACCEPTED"}}
+    done = set()
+    for e in journal.replay("mission.action"):
+        if (e.payload["mission_id"] != mid or e.payload.get("status") != "DONE" or not e.payload.get("receipt")
+                or e.payload.get("capability") not in ("worker.commission", "worker.team")):
+            continue
+        record = journal.ledger.find(e.payload["receipt"])
+        output = ((record.payload.get("result") or {}).get("output") or {}) if record is not None else {}
+        members = output["members"].values() if e.payload["capability"] == "worker.team" else [output]
+        done |= {m.get("work_order") for m in members
+                 if (m.get("worker") or {}).get("provider") not in (None, *NOT_AI_WORKERS)}
+    passed = {}
+    for e in journal.replay("mission.observed"):
+        if e.payload["mission_id"] == mid and e.payload["check_id"] in judged and e.payload["passed"]:
+            passed.setdefault(e.payload["check_id"], seq.get(e.event_id, 0))
+    accepted = {c for c, order in judged.items() if order in done and c in passed}
+    if not accepted:
+        return 0, ["no_appraised_ai_worker_contribution"]
+    built_on = {c for s in person for c in set(s.get("requires", [])) & accepted
+                if by_step.get(s["action_id"])
+                and min(seq.get(e.event_id, 0) for e in by_step[s["action_id"]]) > passed[c]}
+    return len(built_on), [] if built_on else ["ai_work_never_handed_to_the_person"]
 
 
 def venture_compounding(journal: Journal) -> dict:
@@ -622,6 +761,7 @@ EXTERNAL_GATE = ("an external node passes only on recorded external evidence (Al
 
 PREDICATES = {"vepmc_at_least_one": vepmc_at_least_one, "genesis_closure": genesis_closure,
               "business_loop_closed": business_loop_closed, "sop_compounding": sop_compounding,
+              "organization_beats_simpler": organization_beats_simpler,
               "human_work_shared": human_work_shared, "venture_compounding": venture_compounding,
               "infrastructure_scaling": infrastructure_scaling}
 
@@ -700,8 +840,8 @@ def position(journal: Journal | None, data: dict | None = None) -> dict:
 def measure(journal: Journal | None, node_id: str, data: dict | None = None) -> dict:
     """One node's own exit measurement, read directly even when an earlier node blocks the path.
 
-    ``position`` stops at the first node whose exit evidence does not hold; N5 has no ledger predicate
-    yet, so it can never pass and N6/N7 never show there (review of 2026-10-14). Reading a later node
+    ``position`` stops at the first node whose exit evidence does not hold, so a later node the ledger
+    already meets never shows there as achieved (review of 2026-10-14). Reading a later node
     here moves nothing: the path still stops where ``position`` says, and this says so."""
     data = data or load()
     nodes = {n["id"]: n for n in data["nodes"]}

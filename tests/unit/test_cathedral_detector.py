@@ -748,3 +748,30 @@ def test_the_cli_prints_what_the_module_computes(tmp_path):
     for days in ("1e6", "inf"):                                                 # refused, never a traceback
         code, _, err = greg("--home", tmp_path / "none", "cathedral", "--repo", repo, "--days", days)
         assert code == 2 and "outside the representable calendar" in err
+
+
+def test_every_greg_morning_evaluates_the_kill_condition_inside_the_digest_the_founder_signs(tmp_path, monkeypatch):
+    home, *_ = founders_body(tmp_path)
+    until = datetime.now(timezone.utc) + 29 * DAY                # a window that opens after the designation
+    repo = busy_repo(tmp_path, until)
+    real = cathedral.brief
+    monkeypatch.setattr(cathedral, "brief", lambda journal: real(journal, repo=repo, now=datetime.now(timezone.utc)
+                                                                 + 30 * DAY + timedelta(seconds=5)))
+
+    def morning(*args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            assert cli.main(["--home", str(home), "morning", *args]) == 0
+        return json.loads(out.getvalue())
+    before = ledger_digest(home)
+    report = morning()
+    [row] = report["kill_conditions"]
+    assert row["verdict"] == cathedral.CATHEDRAL and "stop horizontal expansion" in row["finding"]
+    assert row["activity_rose_by"] and row["outcomes_moved_by"] == [] and row["acts"] == cathedral.INERT
+    from provenance.ledger import sha256_json
+    assert report.pop("report_digest") == sha256_json(report)     # the verdict is part of what a review signs
+    assert ledger_digest(home) == before                          # evaluating it wrote nothing
+    assert morning("--mark-reviewed")["kill_conditions"][0]["verdict"] == cathedral.CATHEDRAL
+
+    from greg.body import morning_projection
+    assert "kill_conditions" not in morning_projection(home)      # the polled views do not pay for the git read

@@ -112,3 +112,21 @@ def test_review_workflow_is_read_only_and_never_gates_a_pr():
     text = (ROOT / ".github/workflows/repository-review.yml").read_text()
     for forbidden in ("write", "gh issue", "gh pr", "git push", "curl -X POST", "createComment"):
         assert forbidden not in text.split("jobs:", 1)[1], forbidden
+
+
+def test_github_metrics_reads_every_page_of_open_prs_and_names_duplicate_routes(monkeypatch):
+    """283 open PRs on 2026-12-15: the first page alone reported 100. #137 and #380 shared one head."""
+    def pr(n, ref):
+        return {"number": n, "draft": True, "head": {"ref": ref, "label": f"o:{ref}"}, "base": {"ref": "line"},
+                "body": ""}
+
+    pages = {1: [pr(i, f"b{i}") for i in range(100)], 2: [pr(100, "b0"), pr(101, "solo")]}
+
+    def fake_get(url, token):
+        if "state=open" in url:
+            return pages.get(int(url.rsplit("page=", 1)[1]), [])
+        return []
+
+    monkeypatch.setattr(review, "_get", fake_get)
+    got = review.github_metrics("o/r", None)
+    assert got["open_prs"] == 102 and got["open_duplicate_routes"] == ["o:b0"]

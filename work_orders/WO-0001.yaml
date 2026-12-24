@@ -13,9 +13,8 @@ owned_paths:
 - .github/workflows/disposable-host.yml
 - .github/workflows/railscout-consumer.yml
 - .github/workflows/repository-review.yml
-- .github/workflows/tier1-fast-pr.yml
-- .github/workflows/tier2-merge-gate.yml
-- .github/workflows/pr-base-gate.yml
+# tier1-fast-pr.yml, tier2-merge-gate.yml, and pr-base-gate.yml are founder-only paths
+# (FOUNDER_ONLY_PATHS) and cannot be owned by an S2 agent Work Order.
 - .github/workflows/user-supervisor.yml
 - .github/workflows/factory-retro.yml
 - work_orders/WO-0001.yaml

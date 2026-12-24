@@ -24,6 +24,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "docs/alchemy/MECHANISM_ALCHEMY_CATALOG.json"
 
 
+PROTECTED_PRS: frozenset[int] = frozenset({196})
+
+
 def _git(repo_dir: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", "-C", str(repo_dir), *args],
@@ -52,6 +55,22 @@ def find_contained_prs(
     exclude_prs: set[int],
 ) -> tuple[list[dict], list[dict]]:
     """Return (contained, not_contained) lists using live git merge-base checks."""
+    effective_excludes = set(exclude_prs) | PROTECTED_PRS
+    if target_ref.startswith("origin/"):
+        target_branch = target_ref.removeprefix("origin/")
+        fetch = _git(
+            repo_dir,
+            "fetch",
+            "--no-tags",
+            "origin",
+            f"+refs/heads/{target_branch}:refs/remotes/origin/{target_branch}",
+            check=False,
+        )
+        if fetch.returncode != 0:
+            raise RuntimeError(
+                f"failed to fetch latest {target_ref} from origin "
+                f"(exit {fetch.returncode}): {fetch.stderr.strip()}"
+            )
     raw = subprocess.check_output(
         [
             "gh", "api", f"repos/{repo_name}/pulls?state=open&per_page=100",
@@ -67,7 +86,7 @@ def find_contained_prs(
 
     for pr in prs:
         num = int(pr["number"])
-        if num in exclude_prs:
+        if num in effective_excludes:
             continue
         sha = pr["head_sha"]
         # Ensure object exists locally (fetch pull ref if missing)
@@ -182,7 +201,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo-dir", type=Path, default=ROOT)
     parser.add_argument("--repo", default="dababiyoda/uniimente-kernel")
     parser.add_argument("--target-ref", default="origin/claude/greg-full-machine-completion-whgiee")
-    parser.add_argument("--exclude", type=int, nargs="*", default=[196])
+    parser.add_argument(
+        "--exclude",
+        type=int,
+        nargs="*",
+        default=sorted(PROTECTED_PRS),
+        help="Additional PR numbers to exclude (#196 is always protected via PROTECTED_PRS)",
+    )
     parser.add_argument("--catalog", type=Path, default=CATALOG)
     parser.add_argument("--apply-tags", action="store_true")
     parser.add_argument("--close-prs", action="store_true")
@@ -190,8 +215,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     short_repo = args.repo.split("/")[-1]
+    effective_excludes = set(args.exclude) | PROTECTED_PRS
     contained, not_contained = find_contained_prs(
-        args.repo_dir, args.repo, args.target_ref, set(args.exclude)
+        args.repo_dir, args.repo, args.target_ref, effective_excludes
     )
     print(f"Target {args.target_ref}: {len(contained)} PRs 100% git-contained, {len(not_contained)} PRs NOT contained (untouched).")
     if args.limit > 0:
@@ -208,7 +234,10 @@ def main(argv: list[str] | None = None) -> int:
     tagged_count = 0
 
     for pr in contained:
-        num = pr["number"]
+        num = int(pr["number"])
+        if num in effective_excludes:
+            print(f"REFUSED #{num}: PR is protected/excluded", file=sys.stderr)
+            continue
         sha = pr["commit_sha"]
         tag = f"archive/lineage/{short_repo}-pr-{num}-{sha[:8]}"
         entry_id = f"ALC-{short_repo}-PR{num}"
@@ -254,6 +283,37 @@ def main(argv: list[str] | None = None) -> int:
         _save_catalog(args.catalog, catalog, now_iso)
 
         if args.close_prs:
+            live_proc = subprocess.run(
+                ["gh", "api", f"repos/{args.repo}/pulls/{num}", "--jq", "{state, head_sha: .head.sha}"],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            if live_proc.returncode != 0:
+                print(
+                    f"REFUSED close for #{num}: failed to re-query live PR state: {live_proc.stderr.strip()}",
+                    file=sys.stderr,
+                )
+                continue
+            try:
+                live = json.loads(live_proc.stdout)
+            except (ValueError, json.JSONDecodeError) as exc:
+                print(f"REFUSED close for #{num}: invalid live PR state response ({exc})", file=sys.stderr)
+                continue
+            if live.get("state") != "open" or live.get("head_sha") != sha:
+                print(
+                    f"REFUSED close for #{num}: PR state/head changed since listing "
+                    f"(state={live.get('state')!r}, head={str(live.get('head_sha') or '')[:12]}, expected={sha[:12]})",
+                    file=sys.stderr,
+                )
+                continue
+            anc_recheck = _git(args.repo_dir, "merge-base", "--is-ancestor", sha, pr["target_sha"], check=False)
+            if anc_recheck.returncode != 0:
+                print(
+                    f"REFUSED close for #{num}: commit {sha[:12]} is no longer an ancestor of {pr['target_sha'][:12]}",
+                    file=sys.stderr,
+                )
+                continue
             comment = (
                 f"**Zero-Deletion Mechanism Alchemy Archive (`{record_id}`)**\n\n"
                 f"Verified via live `git merge-base --is-ancestor`: 100% of this PR's commits "

@@ -453,19 +453,53 @@ def scan_paths(
         if f.suffix.lower() in BINARY_SUFFIXES:
             continue
         try:
-            text = f.read_text(encoding="utf-8-sig", errors="ignore").lstrip("\ufeff")
+            raw_bytes = f.read_bytes()
         except OSError as exc:
             findings.append(f"{disp}: ERROR: unreadable file ({type(exc).__name__})")
             continue
-        for lineno, line in enumerate(text.splitlines(), start=1):
-            line_scan = line.lstrip("\ufeff")
-            for label, rx in SECRET_PATTERNS:
-                if rx.search(line_scan):
-                    findings.append(f"{disp}:{lineno}: matched secret pattern '{label}'")
-            for label, rx in active_denylist:
-                if rx.search(line_scan):
-                    findings.append(f"{disp}:{lineno}: matched private/excluded scope term '{label}'")
+        variants = _decode_text_variants(raw_bytes)
+        emitted_line_hits: set[tuple[int, str, str]] = set()
+        for text in variants:
+            for lineno, line in enumerate(text.splitlines(), start=1):
+                line_scan = line.lstrip("\ufeff")
+                for label, rx in SECRET_PATTERNS:
+                    if rx.search(line_scan) and (lineno, "secret", label) not in emitted_line_hits:
+                        emitted_line_hits.add((lineno, "secret", label))
+                        findings.append(f"{disp}:{lineno}: matched secret pattern '{label}'")
+                for label, rx in active_denylist:
+                    if rx.search(line_scan) and (lineno, "denylist", label) not in emitted_line_hits:
+                        emitted_line_hits.add((lineno, "denylist", label))
+                        findings.append(f"{disp}:{lineno}: matched private/excluded scope term '{label}'")
     return findings
+
+
+def _decode_text_variants(raw: bytes) -> list[str]:
+    """Decode raw bytes as UTF-8, plus UTF-16 when a BOM or interleaved nulls appear."""
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return [raw.decode("utf-16", errors="ignore").lstrip("\ufeff")]
+    variants: list[str] = [raw.decode("utf-8-sig", errors="ignore").lstrip("\ufeff")]
+    if b"\x00" in raw and len(raw) >= 4:
+        # Handle UTF-16-LE/BE without BOM, including git diff chunks that may start with a lone NUL
+        # leftover from the preceding UTF-16-LE newline (`0a 00`).
+        candidates = [raw]
+        if raw.startswith(b"\x00"):
+            candidates.append(raw[1:])
+        for chunk in candidates:
+            if len(chunk) < 4:
+                continue
+            even = chunk[0::2]
+            odd = chunk[1::2]
+            even_nulls = even.count(0) / len(even)
+            odd_nulls = odd.count(0) / len(odd)
+            if odd_nulls >= 0.3 and even_nulls < 0.1:
+                decoded = chunk.decode("utf-16-le", errors="ignore").lstrip("\ufeff")
+                if decoded not in variants:
+                    variants.append(decoded)
+            elif even_nulls >= 0.3 and odd_nulls < 0.1:
+                decoded = chunk.decode("utf-16-be", errors="ignore").lstrip("\ufeff")
+                if decoded not in variants:
+                    variants.append(decoded)
+    return variants
 
 
 def scan_commit_history(
@@ -474,7 +508,7 @@ def scan_commit_history(
     *,
     denylist_patterns: list[tuple[str, re.Pattern[str]]] | None = None,
 ) -> list[str]:
-    """Scan every line added by any commit in base_ref..HEAD.
+    """Scan every commit message and every line added by any commit in base_ref..HEAD.
 
     A secret added and removed again inside one PR is absent from the net diff but is still
     published and merged with the history. --text stops a .gitattributes `-diff` hiding a file.
@@ -488,21 +522,49 @@ def scan_commit_history(
     )
     if proc.returncode != 0:
         raise RuntimeError(f"git log {base_ref}..HEAD failed: {proc.stderr.decode('utf-8', errors='replace').strip()}")
+    msg_proc = subprocess.run(
+        ["git", "-c", "core.quotepath=false", "-C", str(root), "log", "--no-show-signature",
+         "--format=%x1e%H%x1f%B", f"{base_ref}..HEAD"],
+        capture_output=True,
+        check=False,
+    )
+    if msg_proc.returncode != 0:
+        raise RuntimeError(
+            f"git log messages {base_ref}..HEAD failed: {msg_proc.stderr.decode('utf-8', errors='replace').strip()}"
+        )
     active = denylist_patterns or []
     findings: list[str] = []
+    for rec in msg_proc.stdout.decode("utf-8", errors="replace").split("\x1e"):
+        if not rec:
+            continue
+        full_hash, _, body = rec.partition("\x1f")
+        commit_short = full_hash.strip()[:12]
+        for lineno, line in enumerate(body.splitlines(), start=1):
+            for label, rx in (*SECRET_PATTERNS, *active):
+                if rx.search(line):
+                    findings.append(
+                        f"commit {commit_short} <commit-message>:{lineno}: matched '{label}' in commit message"
+                    )
     commit = path = ""
-    for line in proc.stdout.decode("utf-8", errors="replace").split("\n"):
-        if line.startswith("commit "):
-            commit = line[7:19]
+    for raw_line in proc.stdout.split(b"\n"):
+        if raw_line.startswith(b"commit "):
+            commit = raw_line[7:19].decode("ascii", errors="replace")
             continue
-        if line.startswith("+++ "):
-            path = line[4:].removeprefix("b/")
+        if raw_line.startswith(b"+++ "):
+            path = raw_line[4:].decode("utf-8", errors="replace").removeprefix("b/")
+            continue
         # Merge commits (-c) use one marker column per parent.
-        if not line.startswith(("+", " +")):
+        if raw_line.startswith(b" +"):
+            payload = raw_line[2:]
+        elif raw_line.startswith(b"+"):
+            payload = raw_line[1:]
+        else:
             continue
-        for label, rx in (*SECRET_PATTERNS, *active):
-            if rx.search(line):
-                findings.append(f"commit {commit} {_display_path(path, active)}: matched '{label}' in an added line")
+        for text in _decode_text_variants(payload):
+            line_scan = text.lstrip("\ufeff")
+            for label, rx in (*SECRET_PATTERNS, *active):
+                if rx.search(line_scan):
+                    findings.append(f"commit {commit} {_display_path(path, active)}: matched '{label}' in an added line")
     return list(dict.fromkeys(findings))
 
 

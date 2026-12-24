@@ -97,6 +97,19 @@ def _safe_sort_key(key: Any) -> tuple[str, str]:
     return (type(key).__name__, repr(key))
 
 
+def _safe_str(value: Any) -> str:
+    try:
+        return str(value)
+    except Exception:  # noqa: BLE001 — hostile __str__ must never abort sovereign refusal logging
+        return f"<unstringifiable:{type(value).__name__}>"
+
+
+def _snapshot_mapping(value: Any, *, field_name: str) -> dict[Any, Any]:
+    if not isinstance(value, Mapping):
+        raise MetabolismError(f"{field_name} must be a mapping")
+    return dict(value.items())
+
+
 def _utc_now_iso() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
@@ -194,6 +207,12 @@ def _require_non_blank_str(value: Any, *, field_name: str) -> str:
     return stripped
 
 
+def _require_strict_decimal(value: Any, *, field_name: str, allow_negative: bool = False) -> Decimal:
+    if type(value) is not Decimal:
+        raise MetabolismError(f"{field_name} must be a Decimal, got {type(value).__name__}")
+    return _parse_decimal(value, field_name=field_name, allow_negative=allow_negative)
+
+
 def _parse_state(value: Any) -> MetabolicState:
     if type(value) is MetabolicState:
         return value
@@ -239,10 +258,15 @@ def _validate_policy_invariants(policy: MetabolicPolicy) -> None:
     if type(policy.tiers) is not tuple or len(policy.tiers) != len(_EXPECTED_WATERFALL_RANKS):
         raise MetabolismError(f"regenerative_waterfall_v2 must define exactly {len(_EXPECTED_WATERFALL_RANKS)} tiers")
 
-    ranks = tuple(t.rank for t in policy.tiers if isinstance(t, WaterfallTier))
-    if len(ranks) != len(policy.tiers):
-        raise MetabolismError("all policy.tiers entries must be WaterfallTier instances")
-    if any(type(r) is not int for r in ranks) or ranks != _EXPECTED_WATERFALL_RANKS:
+    for idx_t, t in enumerate(policy.tiers):
+        if not isinstance(t, WaterfallTier):
+            raise MetabolismError("all policy.tiers entries must be WaterfallTier instances")
+        if type(t.rank) is not int:
+            raise MetabolismError(f"policy.tiers[{idx_t}].rank must be an int, got {type(t.rank).__name__}")
+        if type(t.name) is not str:
+            raise MetabolismError(f"tier[{t.rank}].name must be a non-blank string, got {type(t.name).__name__}")
+    ranks = tuple(t.rank for t in policy.tiers)
+    if ranks != _EXPECTED_WATERFALL_RANKS:
         raise MetabolismError(f"regenerative_waterfall_v2 must have exact contiguous integer ranks {_EXPECTED_WATERFALL_RANKS}, got {ranks!r}")
 
     seen_names: set[str] = set()
@@ -277,15 +301,24 @@ def _validate_policy_invariants(policy: MetabolicPolicy) -> None:
             tier.requires_clean_trust_floor,
             field_name=f"tier[{tier.rank}].requires_clean_trust_floor",
         )
-        _require_bool(tier.requires_payment_proof, field_name=f"tier[{tier.rank}].requires_payment_proof")
+        requires_payment_proof = _require_bool(
+            tier.requires_payment_proof,
+            field_name=f"tier[{tier.rank}].requires_payment_proof",
+        )
         halted_below_reserve = _require_bool(
             tier.halted_below_reserve_floor,
             field_name=f"tier[{tier.rank}].halted_below_reserve_floor",
         )
 
-        if tier.rank in (1, 2, 3):
-            if not protected:
-                raise MetabolismError(f"tier[{tier.rank}] must have protected=True")
+        if tier.rank in (1, 2, 3) and not protected:
+            raise MetabolismError(f"tier[{tier.rank}] must have protected=True")
+        if tier.rank in (1, 2, 3) or protected:
+            if blocked_by_debt:
+                raise MetabolismError(f"protected tier[{tier.rank}] must have blocked_by_debt=False")
+            if requires_clean_trust:
+                raise MetabolismError(f"protected tier[{tier.rank}] must have requires_clean_trust_floor=False")
+            if requires_payment_proof:
+                raise MetabolismError(f"protected tier[{tier.rank}] must have requires_payment_proof=False")
             if halted_below_reserve:
                 raise MetabolismError(f"tier[{tier.rank}] must have halted_below_reserve_floor=False")
         if tier.rank == 7:
@@ -328,10 +361,16 @@ def _validate_policy_invariants(policy: MetabolicPolicy) -> None:
         )
 
     with _decimal_ctx():
-        thriving_margin = _parse_decimal(policy.thriving_margin_ratio, field_name="metabolic_homeostasis.thriving_margin_ratio")
+        thriving_margin = _require_strict_decimal(
+            policy.thriving_margin_ratio,
+            field_name="metabolic_homeostasis.thriving_margin_ratio",
+        )
         if thriving_margin <= Decimal(1):
             raise MetabolismError("metabolic_homeostasis.thriving_margin_ratio must be > 1.0")
-        conserving_burn = _parse_decimal(policy.conserving_burn_ratio, field_name="metabolic_homeostasis.conserving_burn_ratio")
+        conserving_burn = _require_strict_decimal(
+            policy.conserving_burn_ratio,
+            field_name="metabolic_homeostasis.conserving_burn_ratio",
+        )
         if not (ZERO < conserving_burn <= Decimal(1)):
             raise MetabolismError("metabolic_homeostasis.conserving_burn_ratio must be in (0, 1]")
 
@@ -339,8 +378,14 @@ def _validate_policy_invariants(policy: MetabolicPolicy) -> None:
         _require_non_neg_int(policy.hibernation_kill_window_cycles, field_name="metabolic_homeostasis.hibernation_kill_window_cycles", minimum=1)
         _require_non_neg_int(policy.apoptosis_redesign_window_cycles, field_name="metabolic_homeostasis.apoptosis_redesign_window_cycles", minimum=1)
 
-        floor_months = _parse_decimal(policy.reserve_floor_months, field_name="metabolic_homeostasis.reserve_floor_months")
-        target_months = _parse_decimal(policy.reserve_target_months, field_name="metabolic_homeostasis.reserve_target_months")
+        floor_months = _require_strict_decimal(
+            policy.reserve_floor_months,
+            field_name="metabolic_homeostasis.reserve_floor_months",
+        )
+        target_months = _require_strict_decimal(
+            policy.reserve_target_months,
+            field_name="metabolic_homeostasis.reserve_target_months",
+        )
         if floor_months <= ZERO or target_months < floor_months:
             raise MetabolismError("reserve_floor_months must be > 0 and <= reserve_target_months")
 
@@ -605,6 +650,20 @@ def _verify_ledger_file_on_disk(raw_ledger: Any) -> tuple[bool, str] | None:
     expected_const_hash = getattr(raw_ledger, "constitution_hash", None)
     expected_head = getattr(raw_ledger, "head", None)
     raw_records = getattr(raw_ledger, "records", None)
+    resident_by_seq: dict[int, Any] | None = None
+    if raw_records is not None:
+        resident_by_seq = {}
+        try:
+            for rec in raw_records:
+                r_seq = getattr(rec, "seq", None)
+                if type(r_seq) is int:
+                    if r_seq in resident_by_seq:
+                        os.close(fd)
+                        return False, f"open ledger contains duplicate seq {r_seq}"
+                    resident_by_seq[r_seq] = rec
+        except (OSError, ValueError, TypeError, RuntimeError) as exc:
+            os.close(fd)
+            return False, f"cannot inspect open ledger records: {exc}"
     prev_hash = _GENESIS_PREV
     seq = 0
     last_hash: str | None = None
@@ -678,11 +737,19 @@ def _verify_ledger_file_on_disk(raw_ledger: Any) -> tuple[bool, str] | None:
                         return False, "on-disk genesis payload mismatch"
                     if _ledger_sha256_json({"seq": 0, "payload": payload, "prev_hash": _GENESIS_PREV}) != rec_hash:
                         return False, "on-disk genesis hash mismatch"
-                    if raw_records is not None and len(raw_records) > 0:
-                        gen_mem = raw_records[0]
+                    if resident_by_seq is not None and 0 in resident_by_seq:
+                        gen_mem = resident_by_seq[0]
+                        gen_hv = getattr(gen_mem, "hash_version", 1)
                         if (
                             getattr(gen_mem, "ts_utc", None) != ts_utc
+                            or getattr(gen_mem, "record_type", None) != record_type
+                            or getattr(gen_mem, "prev_hash", None) != rec_prev
                             or getattr(gen_mem, "hash", None) != rec_hash
+                            or getattr(gen_mem, "corrects", None) != corrects
+                            or type(gen_hv) is not int
+                            or gen_hv != hash_version
+                            or _ledger_sha256_json(getattr(gen_mem, "payload", None))
+                            != _ledger_sha256_json(payload)
                         ):
                             return False, "on-disk genesis differs from open ledger"
                 else:
@@ -701,6 +768,23 @@ def _verify_ledger_file_on_disk(raw_ledger: Any) -> tuple[bool, str] | None:
                         body.update(ts_utc=ts_utc, hash_version=2)
                     if _ledger_sha256_json(body) != rec_hash:
                         return False, f"on-disk payload hash mismatch at seq {seq}"
+                    # Check field parity against open ledger even for hash_version=1 records
+                    # (whose hash does not cover ts_utc).
+                    if resident_by_seq is not None and seq in resident_by_seq:
+                        resident = resident_by_seq[seq]
+                        res_hv = getattr(resident, "hash_version", 1)
+                        if (
+                            getattr(resident, "ts_utc", None) != ts_utc
+                            or getattr(resident, "record_type", None) != record_type
+                            or getattr(resident, "prev_hash", None) != rec_prev
+                            or getattr(resident, "hash", None) != rec_hash
+                            or getattr(resident, "corrects", None) != corrects
+                            or type(res_hv) is not int
+                            or res_hv != hash_version
+                            or _ledger_sha256_json(getattr(resident, "payload", None))
+                            != _ledger_sha256_json(payload)
+                        ):
+                            return False, f"on-disk record differs from open ledger at seq {seq}"
 
                 prev_hash = rec_hash
                 last_hash = rec_hash
@@ -710,7 +794,9 @@ def _verify_ledger_file_on_disk(raw_ledger: Any) -> tuple[bool, str] | None:
 
     if seq == 0:
         return False, "on-disk ledger file is empty"
-    if raw_records is not None and seq != len(raw_records):
+    if raw_records is not None and resident_by_seq is not None and (
+        seq != len(raw_records) or len(resident_by_seq) != len(raw_records)
+    ):
         return False, f"on-disk record count {seq} differs from open ledger {len(raw_records)}"
     if type(expected_head) is str and last_hash != expected_head:
         return False, "on-disk ledger head differs from open ledger head"
@@ -805,7 +891,7 @@ def _emit_if_store(
 # ---------------------------------------------------------------------------
 
 class _StrictSafeLoader(yaml.SafeLoader):
-    """SafeLoader subclass that rejects duplicate mapping keys and bool/int collisions."""
+    """SafeLoader subclass that rejects duplicate keys, numeric collisions, and merge keys."""
 
 
 def _construct_strict_mapping(
@@ -813,23 +899,31 @@ def _construct_strict_mapping(
     node: yaml.MappingNode,
     deep: bool = False,
 ) -> dict[Any, Any]:
+    for key_node, _value_node in node.value:
+        if key_node.tag == "tag:yaml.org,2002:merge":
+            raise MetabolismError("YAML merge keys ('<<:') are prohibited in metabolic policy")
     loader.flatten_mapping(node)
     mapping: dict[Any, Any] = {}
-    seen_typed_keys: set[tuple[type, Any]] = set()
+    typed_seen: set[tuple[type, Any]] = set()
     for key_node, value_node in node.value:
         key = loader.construct_object(key_node, deep=deep)
+        if type(key) is float and math.isnan(key):
+            raise MetabolismError("NaN YAML mapping key is prohibited")
         try:
             typed_key = (type(key), key)
-            duplicate = typed_key in seen_typed_keys
+            duplicate_typed = typed_key in typed_seen
+            duplicate_eq = key in mapping
         except TypeError as exc:
             raise MetabolismError(f"unhashable YAML mapping key: {key!r}") from exc
-        if duplicate:
+        if duplicate_typed:
             raise MetabolismError(f"duplicate YAML mapping key: {key!r}")
-        if type(key) is bool and any(t is int and k == int(key) for t, k in seen_typed_keys):
+        if type(key) is bool and any(t is int and k == int(key) for t, k in typed_seen):
             raise MetabolismError(f"colliding bool/int YAML mapping key: {key!r}")
-        if type(key) is int and any(t is bool and int(k) == key for t, k in seen_typed_keys):
+        if type(key) is int and any(t is bool and int(k) == key for t, k in typed_seen):
             raise MetabolismError(f"colliding int/bool YAML mapping key: {key!r}")
-        seen_typed_keys.add(typed_key)
+        if duplicate_eq:
+            raise MetabolismError(f"colliding YAML mapping key: {key!r}")
+        typed_seen.add(typed_key)
         mapping[key] = loader.construct_object(value_node, deep=deep)
     return mapping
 
@@ -1108,11 +1202,14 @@ def _enforce_sovereign_invariant(
             non_bool_falsy.append(name)
 
     if violations:
-        safe_organ = organ_id.strip() if type(organ_id) is str and organ_id.strip() else "<invalid>"
+        if type(organ_id) is str:
+            safe_organ = organ_id.strip() or "<invalid>"
+        else:
+            safe_organ = _safe_str(organ_id).strip() or "<invalid>"
         safe_state = (
             current_state.value
-            if isinstance(current_state, MetabolicState)
-            else (str(current_state) if current_state is not None else None)
+            if type(current_state) is MetabolicState
+            else (_safe_str(current_state) if current_state is not None else None)
         )
         payload: dict[str, Any] = {
             "action": action,
@@ -1566,12 +1663,11 @@ def archive_and_harvest(
     override_refusal: bool = False,
 ) -> HarvestManifest:
     """Seal the ledger head and emit a zero-deletion APOPTOSIS harvest manifest."""
-    if ledger is None:
-        raise MetabolismError("archive_and_harvest requires a durable ledger or journal")
-    adapter = _StoreAdapter(ledger)
+    adapter = _StoreAdapter(ledger) if ledger is not None else None
 
-    # Check sovereign invariant BEFORE pre-validating inputs so bypass attempts
-    # always log metabolism.refusal and raise SovereignInvariantError.
+    # Check sovereign invariant BEFORE checking ledger is None or pre-validating inputs
+    # so bypass attempts always log metabolism.refusal (when ledger is provided) and
+    # raise SovereignInvariantError.
     _enforce_sovereign_invariant(
         "archive_and_harvest",
         ledger=ledger,
@@ -1582,6 +1678,9 @@ def archive_and_harvest(
         override_refusal=override_refusal,
         evaluated_at=archived_at,
     )
+
+    if adapter is None:
+        raise MetabolismError("archive_and_harvest requires a durable ledger or journal")
 
     clean_organ = _require_non_blank_str(organ_id, field_name="organ_id")
     clean_reason = _require_non_blank_str(reason, field_name="reason")
@@ -1669,18 +1768,17 @@ def _split_shared_rd(
         if weights is None:
             resolved_weights = {organ: Decimal(1) for organ in organs}
         else:
-            if not isinstance(weights, Mapping):
-                raise MetabolismError("shared_rd_weights must be a mapping")
-            if any(type(k) is not str for k in weights):
+            weights_snap = _snapshot_mapping(weights, field_name="shared_rd_weights")
+            if any(type(k) is not str for k in weights_snap):
                 raise MetabolismError(
-                    f"shared_rd_weights keys must be strings, got {sorted(weights, key=_safe_sort_key)!r}"
+                    f"shared_rd_weights keys must be strings, got {sorted(weights_snap, key=_safe_sort_key)!r}"
                 )
-            unknown = sorted(set(weights) - set(organs))
+            unknown = sorted(set(weights_snap) - set(organs))
             if unknown:
                 raise MetabolismError(f"unknown shared R&D organs in weights: {unknown}")
             resolved_weights = {
                 organ: _parse_decimal(
-                    weights.get(organ, ZERO),
+                    weights_snap.get(organ, ZERO),
                     field_name=f"shared_rd_weights[{organ}]",
                     allow_negative=False,
                 )
@@ -1714,6 +1812,56 @@ def _split_shared_rd(
         if sum(result.values(), ZERO) != rounded_amount:
             raise MetabolismError("shared R&D split violated exact cent conservation")
         return result
+
+
+def _emit_allocation_events(
+    ledger: Any,
+    result: RegenerativeAllocationResult,
+    *,
+    policy_version: str,
+    founder_stop_active: bool,
+    evaluated_at: str | None = None,
+) -> None:
+    """Emit durable stop/shortfall/allocation events for a single computed result."""
+    if ledger is None:
+        return
+    idempotent = evaluated_at is not None
+    if founder_stop_active:
+        stop_payload: dict[str, Any] = {
+            "organ_id": "treasury",
+            "action": "allocate_regenerative",
+            "surplus_usd": _fmt_dec(result.surplus_usd),
+            "unallocated_usd": _fmt_dec(result.unallocated_usd),
+            "held_tiers": dict(result.held_tiers),
+        }
+        if evaluated_at is not None:
+            stop_payload["evaluated_at"] = evaluated_at
+        _emit_if_store(ledger, "metabolism.stop_honored", stop_payload, idempotent=idempotent)
+        return
+
+    if result.stopped_at is not None:
+        stopped_payload: dict[str, Any] = {
+            "stopped_at": result.stopped_at,
+            "shortfall_usd": _fmt_cents(result.shortfall_usd),
+            "unfunded_below": list(result.unfunded_below),
+            "held_tiers": dict(result.held_tiers),
+        }
+        if evaluated_at is not None:
+            stopped_payload["evaluated_at"] = evaluated_at
+        _emit_if_store(ledger, "metabolism.waterfall_stopped", stopped_payload, idempotent=idempotent)
+
+    alloc_payload: dict[str, Any] = {
+        "policy_version": policy_version,
+        "surplus_usd": _fmt_dec(result.surplus_usd),
+        "allocated": {k: _fmt_cents(v) for k, v in result.allocated.items()},
+        "unallocated_usd": _fmt_dec(result.unallocated_usd),
+        "held_tiers": dict(result.held_tiers),
+        "stopped_at": result.stopped_at,
+        "shared_rd_distribution": {k: _fmt_cents(v) for k, v in result.shared_rd_distribution.items()},
+    }
+    if evaluated_at is not None:
+        alloc_payload["evaluated_at"] = evaluated_at
+    _emit_if_store(ledger, "metabolism.waterfall_allocated", alloc_payload, idempotent=idempotent)
 
 
 def allocate_regenerative(
@@ -1760,13 +1908,23 @@ def allocate_regenerative(
 
     with _decimal_ctx():
         eval_ts = _require_non_blank_str(evaluated_at, field_name="evaluated_at") if evaluated_at is not None else None
-        idempotent = eval_ts is not None
 
         if obligations is not None and requirements is not None:
             raise MetabolismError("pass either obligations or requirements, not both")
-        raw_reqs = obligations if obligations is not None else (requirements if requirements is not None else {})
-        if not isinstance(raw_reqs, Mapping):
-            raise MetabolismError("obligations/requirements must be a mapping")
+        raw_reqs = (
+            _snapshot_mapping(obligations, field_name="obligations/requirements")
+            if obligations is not None
+            else (
+                _snapshot_mapping(requirements, field_name="obligations/requirements")
+                if requirements is not None
+                else {}
+            )
+        )
+        snap_weights = (
+            _snapshot_mapping(shared_rd_weights, field_name="shared_rd_weights")
+            if shared_rd_weights is not None
+            else None
+        )
 
         pol = _resolve_policy(policy, policy_path)
         surplus = _parse_decimal(surplus_usd, field_name="surplus_usd", allow_negative=False)
@@ -1800,22 +1958,12 @@ def allocate_regenerative(
         if rd_tier is None:
             raise MetabolismError("policy defines no tier carrying shared_organs")
         rd_organs = rd_tier.shared_organs
-        _split_shared_rd(ZERO, rd_organs, shared_rd_weights)
+        _split_shared_rd(ZERO, rd_organs, snap_weights)
 
         if stop_active:
             held = {t.name: "founder_stop_active" for t in pol.tiers if parsed_reqs[t.name] > ZERO}
             requested_names = [t.name for t in pol.tiers if parsed_reqs[t.name] > ZERO]
-            stop_payload: dict[str, Any] = {
-                "organ_id": "treasury",
-                "action": "allocate_regenerative",
-                "surplus_usd": _fmt_dec(surplus),
-                "unallocated_usd": _fmt_dec(surplus),
-                "held_tiers": held,
-            }
-            if eval_ts is not None:
-                stop_payload["evaluated_at"] = eval_ts
-            _emit_if_store(ledger, "metabolism.stop_honored", stop_payload, idempotent=idempotent)
-            return RegenerativeAllocationResult(
+            stop_result = RegenerativeAllocationResult(
                 surplus_usd=surplus,
                 allocated={},
                 unallocated_usd=surplus,
@@ -1825,6 +1973,14 @@ def allocate_regenerative(
                 unfunded_below=requested_names[1:] if len(requested_names) > 1 else [],
                 shared_rd_distribution={organ: ZERO for organ in rd_organs},
             )
+            _emit_allocation_events(
+                ledger,
+                stop_result,
+                policy_version=pol.version,
+                founder_stop_active=True,
+                evaluated_at=eval_ts,
+            )
+            return stop_result
 
         allocated: dict[str, Decimal] = {}
         held_tiers: dict[str, str] = {}
@@ -1888,36 +2044,11 @@ def allocate_regenerative(
             )
 
         rd_amount = allocated.get(rd_tier.name, ZERO)
-        shared_rd_distribution = _split_shared_rd(rd_amount, rd_organs, shared_rd_weights)
+        shared_rd_distribution = _split_shared_rd(rd_amount, rd_organs, snap_weights)
         if sum(shared_rd_distribution.values(), ZERO) != _quantize_cents(rd_amount):
             raise MetabolismError("shared R&D split violated exact cent conservation")
 
-        if ledger is not None:
-            if stopped_at is not None:
-                stopped_payload: dict[str, Any] = {
-                    "stopped_at": stopped_at,
-                    "shortfall_usd": _fmt_cents(shortfall),
-                    "unfunded_below": list(unfunded_below),
-                    "held_tiers": dict(held_tiers),
-                }
-                if eval_ts is not None:
-                    stopped_payload["evaluated_at"] = eval_ts
-                _emit_if_store(ledger, "metabolism.waterfall_stopped", stopped_payload, idempotent=idempotent)
-
-            alloc_payload: dict[str, Any] = {
-                "policy_version": pol.version,
-                "surplus_usd": _fmt_dec(surplus),
-                "allocated": {k: _fmt_cents(v) for k, v in allocated.items()},
-                "unallocated_usd": _fmt_dec(remaining),
-                "held_tiers": dict(held_tiers),
-                "stopped_at": stopped_at,
-                "shared_rd_distribution": {k: _fmt_cents(v) for k, v in shared_rd_distribution.items()},
-            }
-            if eval_ts is not None:
-                alloc_payload["evaluated_at"] = eval_ts
-            _emit_if_store(ledger, "metabolism.waterfall_allocated", alloc_payload, idempotent=idempotent)
-
-        return RegenerativeAllocationResult(
+        result = RegenerativeAllocationResult(
             surplus_usd=surplus,
             allocated=allocated,
             unallocated_usd=remaining,
@@ -1927,3 +2058,11 @@ def allocate_regenerative(
             unfunded_below=unfunded_below,
             shared_rd_distribution=shared_rd_distribution,
         )
+        _emit_allocation_events(
+            ledger,
+            result,
+            policy_version=pol.version,
+            founder_stop_active=False,
+            evaluated_at=eval_ts,
+        )
+        return result

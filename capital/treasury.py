@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import os
 import uuid
+from collections.abc import Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import (
@@ -28,12 +29,36 @@ import yaml
 
 # (2**53 - 1) / 100 — upper bound checked alongside exact str(float(val)) round-trip.
 MAX_EXACT_FLOAT_CENTS_USD = Decimal("90071992547409.91")
+_MIN_DYNAMIC_PREC = 128
+_MAX_DYNAMIC_PREC = 10000
+
+
+def _exact_sum_prec(values) -> int:
+    """Compute Decimal precision sufficient to add/subtract ``values`` without rounding."""
+    max_adj: int | None = None
+    min_exp: int | None = None
+    count = 0
+    for val in values:
+        count += 1
+        if not val.is_finite() or val.is_zero():
+            continue
+        adj = val.adjusted()
+        exp = val.as_tuple().exponent
+        if type(exp) is int:
+            if max_adj is None or adj > max_adj:
+                max_adj = adj
+            if min_exp is None or exp < min_exp:
+                min_exp = exp
+    if max_adj is None or min_exp is None:
+        return _MIN_DYNAMIC_PREC
+    span = max_adj - min_exp + 1 + len(str(count)) + 8
+    return max(_MIN_DYNAMIC_PREC, min(span, _MAX_DYNAMIC_PREC))
 
 
 @contextmanager
-def _decimal_ctx():
+def _decimal_ctx(prec: int = 64):
     with localcontext() as ctx:
-        ctx.prec = 64
+        ctx.prec = prec
         ctx.clear_flags()
         ctx.traps[Inexact] = False
         ctx.traps[Rounded] = False
@@ -47,13 +72,14 @@ def _decimal_ctx():
 
 def _is_exact_float_cents(value: Decimal) -> bool:
     """Return True iff ``value`` fits within exact float64 cent round-trip bounds."""
-    if not value.is_finite() or abs(value) > MAX_EXACT_FLOAT_CENTS_USD:
-        return False
     try:
+        if not value.is_finite() or abs(value) > MAX_EXACT_FLOAT_CENTS_USD:
+            return False
         as_float = float(value)
-    except OverflowError:
+        with _decimal_ctx():
+            return math.isfinite(as_float) and Decimal(str(as_float)) == value
+    except (InvalidOperation, OverflowError, ValueError, TypeError):
         return False
-    return math.isfinite(as_float) and Decimal(str(as_float)) == value
 
 POLICY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "allocation-policy.yaml")
@@ -114,56 +140,164 @@ class RegenerativeTreasury:
         self._decimal_balances: dict[str, Decimal] = {}
         self._debts: dict[str, RegenerativeDebt] = {}
 
+    @staticmethod
+    def _validate_legacy_amount(
+        value,
+        *,
+        field_name: str,
+        allow_zero: bool,
+    ) -> tuple[float, Decimal]:
+        vtype = type(value)
+        if vtype not in (int, float, Decimal):
+            raise TreasuryError(f"{field_name} must be a finite numeric value")
+        neg_msg = (
+            f"{field_name} may not be negative"
+            if allow_zero
+            else "postings move positive amounts; sign games are how consumption hides behind output"
+        )
+        if vtype is Decimal:
+            try:
+                if not value.is_finite():
+                    raise TreasuryError(f"{field_name} must be finite")
+                with _decimal_ctx():
+                    is_neg = value < Decimal(0)
+                    is_zero = value.is_zero()
+                if is_neg or (not allow_zero and is_zero):
+                    raise TreasuryError(neg_msg)
+                if is_zero:
+                    return 0.0, Decimal(0)
+                if not _is_exact_float_cents(value):
+                    raise TreasuryError(
+                        f"{field_name} value {value} exceeds exact float64 cent round-trip bounds "
+                        f"(MAX_EXACT_FLOAT_CENTS_USD={MAX_EXACT_FLOAT_CENTS_USD})"
+                    )
+                amount_f = float(value)
+            except TreasuryError:
+                raise
+            except (InvalidOperation, OverflowError, ValueError, TypeError) as exc:
+                raise TreasuryError(f"{field_name} must be a finite numeric value") from exc
+            return amount_f, value
+
+        if vtype is int:
+            try:
+                amount_f = float(value)
+            except OverflowError as exc:
+                raise TreasuryError(f"{field_name} must be finite") from exc
+            if not math.isfinite(amount_f):
+                raise TreasuryError(f"{field_name} must be finite")
+            if value < 0 or (not allow_zero and value == 0):
+                raise TreasuryError(neg_msg)
+            if value == 0:
+                return 0.0, Decimal(0)
+            amount_dec = Decimal(value)
+            with _decimal_ctx():
+                if Decimal(str(amount_f)) != amount_dec:
+                    raise TreasuryError(
+                        f"{field_name} integer {value} cannot be represented exactly in float64 "
+                        f"without precision loss"
+                    )
+            return amount_f, amount_dec
+
+        # Exact float
+        if not math.isfinite(value):
+            raise TreasuryError(f"{field_name} must be finite")
+        if value < 0.0 or (not allow_zero and value == 0.0):
+            raise TreasuryError(neg_msg)
+        if value == 0.0:
+            return 0.0, Decimal(0)
+        amount_dec = Decimal(str(value))
+        if not amount_dec.is_finite():
+            raise TreasuryError(f"{field_name} must be finite")
+        return value, amount_dec
+
     def allocate(self, surplus_usd: float,
                  requirements: dict[str, float]) -> dict[str, float]:
-        if isinstance(surplus_usd, bool) or not isinstance(surplus_usd, (int, float, Decimal)):
-            raise TreasuryError("surplus_usd must be a finite numeric value")
-        try:
-            remaining = float(surplus_usd)
-        except OverflowError as exc:
-            raise TreasuryError("surplus_usd must be finite") from exc
-        if not math.isfinite(remaining):
-            raise TreasuryError("surplus_usd must be finite")
-        if remaining < 0:
+        if not callable(getattr(self.ledger, "append", None)):
+            raise TreasuryError("treasury ledger must support append()")
+        surplus_f, surplus_dec = self._validate_legacy_amount(
+            surplus_usd,
+            field_name="surplus_usd",
+            allow_zero=True,
+        )
+        if surplus_dec < Decimal(0):
             raise TreasuryError("a negative surplus is a deficit; the waterfall allocates surplus only")
-        unknown = [t for t in requirements if t not in self.waterfall]
+        if not isinstance(requirements, Mapping):
+            raise TreasuryError("requirements must be a mapping")
+        req_snap = dict(requirements.items())
+        unknown = [t for t in req_snap if t not in self.waterfall]
         if unknown:
             raise TreasuryError(f"unknown waterfall tiers: {unknown}; the order is law, defined in allocation-policy.yaml")
-        for tier, raw_need in requirements.items():
-            if isinstance(raw_need, bool) or not isinstance(raw_need, (int, float, Decimal)):
-                raise TreasuryError(f"tier {tier} requirement must be a finite numeric value")
-            try:
-                need_f = float(raw_need)
-            except OverflowError as exc:
-                raise TreasuryError(f"tier {tier} requirement must be finite") from exc
-            if not math.isfinite(need_f):
-                raise TreasuryError(f"tier {tier} requirement must be finite")
-            if need_f < 0:
-                raise TreasuryError(f"tier {tier} requirement may not be negative")
-        allocation: dict[str, float] = {}
-        for tier in self.waterfall:
-            need = float(requirements.get(tier, 0.0))
-            if need == 0:
+        parsed_reqs: dict[str, tuple[float, Decimal]] = {}
+        for tier, raw_need in req_snap.items():
+            parsed_reqs[tier] = self._validate_legacy_amount(
+                raw_need,
+                field_name=f"tier {tier} requirement",
+                allow_zero=True,
+            )
+
+        planned: list[tuple[str, float, Decimal]] = []
+        remaining_dec = surplus_dec
+        stopped_at: str | None = None
+        below: list[str] = []
+        shortfall_f = 0.0
+        for idx, tier in enumerate(self.waterfall):
+            if tier not in parsed_reqs:
                 continue
-            funded = min(need, remaining)
-            if funded > 0:
-                allocation[tier] = funded
-                self.post(debit=tier, credit="surplus", amount_usd=funded,
-                          memo=f"waterfall allocation to {tier}")
-                remaining -= funded
-            if funded < need:
-                below = [t for t in self.waterfall[self.waterfall.index(tier) + 1:]
-                         if requirements.get(t, 0.0) > 0]
+            _need_f, need_dec = parsed_reqs[tier]
+            if need_dec == Decimal(0):
+                continue
+            funded_dec = min(need_dec, remaining_dec)
+            if funded_dec > Decimal(0):
+                if tier == "surplus":
+                    raise TreasuryError("a posting must move value between two accounts")
+                try:
+                    funded_f = float(funded_dec)
+                except OverflowError as exc:
+                    raise TreasuryError(f"tier {tier} allocation overflowed float64") from exc
+                with _decimal_ctx():
+                    if not math.isfinite(funded_f) or Decimal(str(funded_f)) != funded_dec:
+                        raise TreasuryError(
+                            f"waterfall allocation {funded_dec} for tier {tier!r} cannot be "
+                            f"represented exactly in float64 without precision loss"
+                        )
+                planned.append((tier, funded_f, funded_dec))
+                with _decimal_ctx(_exact_sum_prec((remaining_dec, funded_dec))):
+                    remaining_dec = remaining_dec - funded_dec
+            if funded_dec < need_dec:
+                below = [
+                    t for t in self.waterfall[idx + 1:]
+                    if t in parsed_reqs and parsed_reqs[t][1] > Decimal(0)
+                ]
                 if below:
-                    self.ledger.append("event", {
-                        "type": "treasury.waterfall_stopped",
-                        "stopped_at": tier, "unfunded_below": below,
-                        "shortfall_usd": need - funded})
+                    stopped_at = tier
+                    with _decimal_ctx(_exact_sum_prec((need_dec, funded_dec))):
+                        shortfall_f = float(need_dec - funded_dec)
                 break
-        self.ledger.append("event", {"type": "treasury.allocated",
-                                     "surplus_usd": surplus_usd,
-                                     "allocation": allocation,
-                                     "unallocated_usd": remaining})
+
+        remaining_f = 0.0 if remaining_dec == Decimal(0) else float(remaining_dec)
+        allocation: dict[str, float] = {}
+        for tier, funded_f, funded_dec in planned:
+            allocation[tier] = funded_f
+            self._post_with_decimal(
+                debit=tier,
+                credit="surplus",
+                amount_usd=funded_f,
+                amount_dec=funded_dec,
+                memo=f"waterfall allocation to {tier}",
+            )
+        if stopped_at is not None:
+            self.ledger.append("event", {
+                "type": "treasury.waterfall_stopped",
+                "stopped_at": stopped_at,
+                "unfunded_below": below,
+                "shortfall_usd": shortfall_f,
+            })
+        self.ledger.append("event", {
+            "type": "treasury.allocated",
+            "surplus_usd": surplus_f,
+            "allocation": allocation,
+            "unallocated_usd": remaining_f,
+        })
         return allocation
 
     def _post_with_decimal(self, *, debit: str, credit: str, amount_usd: float,
@@ -173,9 +307,11 @@ class RegenerativeTreasury:
         self.ledger.append("event", {"type": "treasury.posted", "debit": debit,
                                      "credit": credit, "amount_usd": p.amount_usd,
                                      "memo": memo})
-        with _decimal_ctx():
-            debit_dec = self._decimal_balances.get(debit, Decimal(0)) + amount_dec
-            credit_dec = self._decimal_balances.get(credit, Decimal(0)) - amount_dec
+        old_debit = self._decimal_balances.get(debit, Decimal(0))
+        old_credit = self._decimal_balances.get(credit, Decimal(0))
+        with _decimal_ctx(_exact_sum_prec((old_debit, old_credit, amount_dec))):
+            debit_dec = old_debit + amount_dec
+            credit_dec = old_credit - amount_dec
             debit_f = float(debit_dec)
             credit_f = float(credit_dec)
         self._postings.append(p)
@@ -187,24 +323,15 @@ class RegenerativeTreasury:
 
     def post(self, *, debit: str, credit: str, amount_usd: float,
              memo: str) -> Posting:
-        if isinstance(amount_usd, bool) or not isinstance(amount_usd, (int, float, Decimal)):
-            raise TreasuryError("amount_usd must be a finite numeric value")
-        try:
-            amount_f = float(amount_usd)
-        except OverflowError as exc:
-            raise TreasuryError("amount_usd must be finite") from exc
-        if not math.isfinite(amount_f):
-            raise TreasuryError("amount_usd must be finite")
-        if amount_f <= 0:
-            raise TreasuryError("postings move positive amounts; sign games are how consumption hides behind output")
+        amount_f, amount_dec = self._validate_legacy_amount(
+            amount_usd,
+            field_name="amount_usd",
+            allow_zero=False,
+        )
         if debit == credit:
             raise TreasuryError("a posting must move value between two accounts")
-        if not hasattr(self.ledger, "append"):
+        if not callable(getattr(self.ledger, "append", None)):
             raise TreasuryError("treasury ledger must support append()")
-        with _decimal_ctx():
-            amount_dec = amount_usd if type(amount_usd) is Decimal else Decimal(str(amount_f))
-        if not amount_dec.is_finite():
-            raise TreasuryError("amount_usd must be finite")
         return self._post_with_decimal(
             debit=debit,
             credit=credit,
@@ -217,12 +344,17 @@ class RegenerativeTreasury:
         return self._balances.get(account, 0.0)
 
     def trial_balance(self) -> float:
-        if self._decimal_balances.keys() == self._balances.keys() and all(
-            math.isfinite(self._balances[k]) for k in self._balances
-        ):
-            with _decimal_ctx():
-                total = sum(self._decimal_balances.values(), Decimal(0))
-            return 0.0 if total == 0 else float(total)
+        if self._decimal_balances.keys() == self._balances.keys():
+            vals = tuple(self._decimal_balances.values())
+            with _decimal_ctx(_exact_sum_prec(vals)):
+                dec_total = sum(vals, Decimal(0))
+            if dec_total == Decimal(0):
+                return 0.0
+            if dec_total.is_finite():
+                try:
+                    return round(float(dec_total), 10)
+                except OverflowError:
+                    return float("inf") if dec_total > 0 else float("-inf")
         return round(sum(self._balances.values()), 10)
 
     def post_regenerative(self, account: str, *, amount_usd: float,
@@ -294,7 +426,10 @@ class RegenerativeTreasury:
 
         from .metabolism import (
             MetabolismError,
+            _emit_allocation_events,
             _enforce_sovereign_invariant,
+            _require_non_blank_str,
+            _snapshot_mapping,
         )
         from .metabolism import (
             allocate_regenerative as _allocate_regenerative,
@@ -303,8 +438,8 @@ class RegenerativeTreasury:
             load_metabolic_policy as _load_metabolic_policy,
         )
 
-        # Sovereign flags are enforced first so refusal events are always logged
-        # even when post_to_books=True on a Journal without append().
+        # 1. Sovereign flags are enforced first so refusal events are always logged
+        # even when post_to_books=True on a Journal or with invalid arguments.
         _enforce_sovereign_invariant(
             "allocate_regenerative",
             ledger=self.ledger,
@@ -316,37 +451,70 @@ class RegenerativeTreasury:
             evaluated_at=evaluated_at,
         )
 
-        if post_to_books and not hasattr(self.ledger, "append"):
+        # 2. Enforce exact bool post_to_books and callable append() before mutating or emitting.
+        if type(post_to_books) is not bool:
+            raise TreasuryError(f"post_to_books must be a bool, got {type(post_to_books).__name__}")
+        if post_to_books and not callable(getattr(self.ledger, "append", None)):
             raise TreasuryError(
                 "post_to_books=True requires a ledger supporting append(); "
                 "pass an EvidenceLedger or set post_to_books=False for Journal"
             )
 
+        # 3. Snapshot caller mappings ONCE into plain dicts to eliminate TOCTOU.
+        if obligations is not None and requirements is not None:
+            raise MetabolismError("pass either obligations or requirements, not both")
+        snap_obligations = (
+            _snapshot_mapping(obligations, field_name="obligations/requirements")
+            if obligations is not None
+            else None
+        )
+        snap_requirements = (
+            _snapshot_mapping(requirements, field_name="obligations/requirements")
+            if requirements is not None
+            else None
+        )
+        snap_weights = (
+            _snapshot_mapping(shared_rd_weights, field_name="shared_rd_weights")
+            if shared_rd_weights is not None
+            else None
+        )
+        eval_ts = (
+            _require_non_blank_str(evaluated_at, field_name="evaluated_at")
+            if evaluated_at is not None
+            else None
+        )
+
+        # 4. Compute allocation EXACTLY ONCE on snapshotted plain dicts with ledger=None.
         pol = _load_metabolic_policy(self.policy_path)
-        preview = _allocate_regenerative(
+        result = _allocate_regenerative(
             surplus_usd,
-            obligations,
-            requirements=requirements,
+            snap_obligations,
+            requirements=snap_requirements,
             ledger=None,
             policy=pol,
             reserve_months=reserve_months,
             open_debts=len(self.open_debts()),
             trust_floor_broken=trust_floor_broken,
             payment_proven=payment_proven,
-            shared_rd_weights=shared_rd_weights,
+            shared_rd_weights=snap_weights,
             bypass_gate=bypass_gate,
             ignore_stop=ignore_stop,
             override_refusal=override_refusal,
             founder_stop_active=founder_stop_active,
-            evaluated_at=evaluated_at,
+            evaluated_at=eval_ts,
         )
 
+        # 5. Validate exact float64 cent bounds and cumulative projected balances BEFORE
+        # emitting any ledger event or mutating books.
+        planned_postings: list[tuple[str, float, Decimal]] = []
         if post_to_books:
             with _decimal_ctx():
                 projected = dict(self._decimal_balances)
-                for tier, amount in preview.allocated.items():
+                for tier, amount in result.allocated.items():
                     if amount <= Decimal(0):
                         continue
+                    if tier == "surplus":
+                        raise MetabolismError("tier name 'surplus' collides with credit account")
                     if not _is_exact_float_cents(amount):
                         raise MetabolismError(
                             f"cannot post {amount} for tier {tier!r} to float64 books without "
@@ -354,8 +522,11 @@ class RegenerativeTreasury:
                             f"MAX_EXACT_FLOAT_CENTS_USD={MAX_EXACT_FLOAT_CENTS_USD}); "
                             f"use post_to_books=False for ultra-large exact Decimal allocations"
                         )
-                    projected_debit = projected.get(tier, Decimal(0)) + amount
-                    projected_credit = projected.get("surplus", Decimal(0)) - amount
+                    old_debit = projected.get(tier, Decimal(0))
+                    old_credit = projected.get("surplus", Decimal(0))
+                    with _decimal_ctx(_exact_sum_prec((old_debit, old_credit, amount))):
+                        projected_debit = old_debit + amount
+                        projected_credit = old_credit - amount
                     if not _is_exact_float_cents(projected_debit):
                         raise MetabolismError(
                             f"posting {amount} to {tier!r} would push cumulative balance "
@@ -370,37 +541,28 @@ class RegenerativeTreasury:
                         )
                     projected[tier] = projected_debit
                     projected["surplus"] = projected_credit
+                    planned_postings.append((tier, float(amount), amount))
 
-        result = _allocate_regenerative(
-            surplus_usd,
-            obligations,
-            requirements=requirements,
-            ledger=self.ledger,
-            policy=pol,
-            reserve_months=reserve_months,
-            open_debts=len(self.open_debts()),
-            trust_floor_broken=trust_floor_broken,
-            payment_proven=payment_proven,
-            shared_rd_weights=shared_rd_weights,
-            bypass_gate=bypass_gate,
-            ignore_stop=ignore_stop,
-            override_refusal=override_refusal,
+        # 6. Emit events for that SINGLE result and post to books.
+        _emit_allocation_events(
+            self.ledger,
+            result,
+            policy_version=pol.version,
             founder_stop_active=founder_stop_active,
-            evaluated_at=evaluated_at,
+            evaluated_at=eval_ts,
         )
         postings: list[Posting] = []
         if post_to_books:
-            for tier, amount in result.allocated.items():
-                if amount > Decimal(0):
-                    postings.append(
-                        self._post_with_decimal(
-                            debit=tier,
-                            credit="surplus",
-                            amount_usd=float(amount),
-                            amount_dec=amount,
-                            memo=f"regenerative waterfall v2 allocation to {tier}",
-                        )
+            for tier, amount_f, amount_dec in planned_postings:
+                postings.append(
+                    self._post_with_decimal(
+                        debit=tier,
+                        credit="surplus",
+                        amount_usd=amount_f,
+                        amount_dec=amount_dec,
+                        memo=f"regenerative waterfall v2 allocation to {tier}",
                     )
+                )
         return replace(result, postings=tuple(postings))
 
     def evaluate_organ(self, metrics, *, evaluated_at: str | None = None):

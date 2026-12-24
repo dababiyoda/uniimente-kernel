@@ -1,9 +1,11 @@
 """Unit and adversarial tests for WO-0010 capital metabolism and regenerative waterfall."""
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import os
+from collections.abc import Mapping
 from decimal import Decimal, Inexact, localcontext
 
 import pytest
@@ -15,6 +17,7 @@ from capital.metabolism import (
     MetabolismError,
     OrganMetrics,
     SovereignInvariantError,
+    _StrictSafeLoader,
     allocate_regenerative,
     archive_and_harvest,
     evaluate_organ,
@@ -32,7 +35,7 @@ from capital.treasury import (
 from compiler.ucl_compiler import compile_constitution
 from events.spine import EventSpine
 from greg.journal import Journal
-from provenance.ledger import EvidenceLedger
+from provenance.ledger import EvidenceLedger, sha256_json
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -1346,4 +1349,356 @@ def test_unicode_digits_subclasses_and_sovereign_prevalidation_order(tmp_path):
     refusals = journal.replay("metabolism.refusal")
     assert len(refusals) == 2
     assert all(ev.payload["organ_id"] == "<invalid>" for ev in refusals)
+
+
+# ---------------------------------------------------------------------------
+# 9. Wave 2 -> Cycle #3 surgical hardening regression tests
+# ---------------------------------------------------------------------------
+
+def test_treasury_allocate_regenerative_toctou_and_post_to_books_bool_guard():
+    class _FlippingMapping(Mapping):
+        def __init__(self, first: dict, second: dict):
+            self._first = first
+            self._second = second
+            self.reads = 0
+
+        def _current(self) -> dict:
+            return self._first if self.reads == 0 else self._second
+
+        def __getitem__(self, key):
+            return self._current()[key]
+
+        def __iter__(self):
+            return iter(self._first)
+
+        def __len__(self):
+            return len(self._first)
+
+        def get(self, key, default=None):
+            val = self._current().get(key, default)
+            self.reads += 1
+            return val
+
+        def items(self):
+            cur = self._current()
+            self.reads += 1
+            return list(cur.items())
+
+    # (a) Flipping obligations mapping cannot bypass MAX_EXACT_FLOAT_CENTS_USD or invent +$0.99.
+    ledger = _make_ledger()
+    treasury = RegenerativeTreasury(ledger)
+    flip_ob = _FlippingMapping(
+        {"hard_survival_bills": Decimal("1.00")},
+        {"hard_survival_bills": Decimal("9007199254740993.01")},
+    )
+    res = treasury.allocate_regenerative(Decimal("9007199254740993.01"), flip_ob, post_to_books=True)
+    assert flip_ob.reads == 1
+    assert res.allocated == {"hard_survival_bills": Decimal("1.00")}
+    assert res.postings[0].amount_usd == 1.0
+    assert treasury.balance("hard_survival_bills") == 1.0
+    assert treasury._decimal_balances["hard_survival_bills"] == Decimal("1.00")
+    assert treasury.trial_balance() == 0.0
+
+    # (b) Flipping obligations that exposes an inexact amount on its single snapshot fails closed.
+    ledger2 = _make_ledger()
+    treasury2 = RegenerativeTreasury(ledger2)
+    bad_first = _FlippingMapping(
+        {"hard_survival_bills": Decimal("9007199254740993.01")},
+        {"hard_survival_bills": Decimal("1.00")},
+    )
+    with pytest.raises(MetabolismError, match="precision loss|exact float"):
+        treasury2.allocate_regenerative(Decimal("9007199254740993.01"), bad_first, post_to_books=True)
+    assert bad_first.reads == 1
+    assert treasury2._postings == []
+    assert not any(
+        r.payload.get("type") in ("metabolism.waterfall_allocated", "treasury.posted")
+        for r in ledger2.by_type("event")
+    )
+
+    # (c) Flipping shared_rd_weights mapping is also snapshotted strictly once.
+    ledger3 = _make_ledger()
+    treasury3 = RegenerativeTreasury(ledger3)
+    flip_w = _FlippingMapping(
+        {"RESEARCH-IN": Decimal(1), "RAILSCOUT": Decimal(0), "SymbioSoup": Decimal(0)},
+        {"RESEARCH-IN": Decimal(0), "RAILSCOUT": Decimal(0), "SymbioSoup": Decimal(1)},
+    )
+    res_w = treasury3.allocate_regenerative(
+        Decimal("100.00"),
+        {"long_horizon_rd_and_shared_organs": Decimal("100.00")},
+        shared_rd_weights=flip_w,
+        post_to_books=True,
+    )
+    assert flip_w.reads == 1
+    assert res_w.shared_rd_distribution == {
+        "RESEARCH-IN": Decimal("100.00"),
+        "RAILSCOUT": Decimal("0.00"),
+        "SymbioSoup": Decimal("0.00"),
+    }
+    alloc_events = [
+        r.payload for r in ledger3.by_type("event")
+        if r.payload.get("type") == "metabolism.waterfall_allocated"
+    ]
+    assert alloc_events[0]["shared_rd_distribution"] == {
+        "RESEARCH-IN": "100.00",
+        "RAILSCOUT": "0.00",
+        "SymbioSoup": "0.00",
+    }
+
+    # (d) Non-bool post_to_books raises TreasuryError; sovereign check still wins first.
+    for bad_flag in ("yes", 1, 0, None):
+        with pytest.raises(TreasuryError, match="post_to_books must be a bool"):
+            treasury3.allocate_regenerative(Decimal("10.00"), {}, post_to_books=bad_flag)
+    with pytest.raises(SovereignInvariantError, match="bypass_gate"):
+        treasury3.allocate_regenerative(Decimal("10.00"), {}, post_to_books="yes", bypass_gate=True)
+    assert any(r.payload.get("type") == "metabolism.refusal" for r in ledger3.by_type("event"))
+
+
+def test_legacy_allocate_decimal_atomicity_and_precision_guards():
+    ledger = _make_ledger()
+    treasury = RegenerativeTreasury(ledger)
+    tier0, tier1 = treasury.waterfall[0], treasury.waterfall[1]
+
+    # Decimal allocate succeeds atomically with JSON-serialized floats in ledger events.
+    alloc = treasury.allocate(Decimal("100.00"), {tier0: Decimal("50.00")})
+    assert alloc == {tier0: 50.0}
+    assert type(alloc[tier0]) is float
+    assert treasury.trial_balance() == 0.0
+    ev = [r.payload for r in ledger.by_type("event") if r.payload.get("type") == "treasury.allocated"][-1]
+    assert ev["surplus_usd"] == 100.0 and type(ev["surplus_usd"]) is float
+    assert ev["allocation"] == {tier0: 50.0} and type(ev["allocation"][tier0]) is float
+    assert ev["unallocated_usd"] == 50.0 and type(ev["unallocated_usd"]) is float
+
+    # Bad second tier leaves books and ledger completely untouched.
+    ledger2 = _make_ledger()
+    treasury2 = RegenerativeTreasury(ledger2)
+    events_before = len(ledger2.by_type("event"))
+    for bad_second in (
+        Decimal("10000000000000000.01"),
+        Decimal("sNaN"),
+        10**18 + 1,
+        float("nan"),
+    ):
+        with pytest.raises(TreasuryError):
+            treasury2.allocate(100.0, {tier0: 50.0, tier1: bad_second})
+        assert treasury2._postings == []
+        assert treasury2._balances == {}
+        assert treasury2._decimal_balances == {}
+        assert len(ledger2.by_type("event")) == events_before
+
+    # allocate(1e100, {t0: 1.0, t1: 1e100}) refuses to invent $1.00 in float64 books.
+    with pytest.raises(TreasuryError, match="precision loss"):
+        treasury2.allocate(1e100, {tier0: 1.0, tier1: 1e100})
+    assert treasury2._postings == []
+    assert treasury2._balances == {}
+    assert len(ledger2.by_type("event")) == events_before
+
+    # Non-callable append attribute fails cleanly with TreasuryError.
+    class _BadAppend:
+        append = 42
+
+    bad_t = RegenerativeTreasury(_BadAppend())
+    with pytest.raises(TreasuryError, match="append"):
+        bad_t.allocate(10.0, {tier0: 5.0})
+    with pytest.raises(TreasuryError, match="append"):
+        bad_t.post(debit="a", credit="b", amount_usd=5.0, memo="m")
+
+
+def test_legacy_post_rejects_inexact_decimal_int_snan_and_subclasses_without_mutation():
+    class _EvilFloat(float):
+        def __str__(self):
+            return "0.01"
+
+    class _EvilDecimal(Decimal):
+        def is_finite(self):
+            return True
+
+    ledger = _make_ledger()
+    treasury = RegenerativeTreasury(ledger)
+    events_before = len(ledger.by_type("event"))
+    for bad_amount in (
+        Decimal("10000000000000000.01"),
+        Decimal("9007199254740993.01"),
+        10**18 + 1,
+        Decimal("sNaN"),
+        _EvilFloat(999.99),
+        _EvilDecimal("1.00"),
+    ):
+        with pytest.raises(TreasuryError):
+            treasury.post(debit="a", credit="b", amount_usd=bad_amount, memo="bad")
+        assert treasury._postings == []
+        assert treasury._balances == {}
+        assert treasury._decimal_balances == {}
+        assert len(ledger.by_type("event")) == events_before
+
+
+def test_trial_balance_overflow_and_high_precision_imbalance_detection():
+    # Two 1e308 postings overflow float64 balances to ±inf, yet exact trial balance is 0.0 (not NaN).
+    t1 = RegenerativeTreasury(_make_ledger())
+    t1.post(debit="a", credit="b", amount_usd=1e308, memo="m1")
+    t1.post(debit="a", credit="b", amount_usd=1e308, memo="m2")
+    assert t1.trial_balance() == 0.0
+
+    # 1e100 + 1.00 posting preserves exact Decimal balance and balanced trial_balance.
+    t2 = RegenerativeTreasury(_make_ledger())
+    t2.post(debit="a", credit="z", amount_usd=1.00, memo="small")
+    t2.post(debit="a", credit="b", amount_usd=1e100, memo="huge")
+    assert t2._decimal_balances["a"] == Decimal("1" + "0" * 99 + "1.0")
+    assert t2.trial_balance() == 0.0
+
+    # Real imbalance of -1.00 masked by prec=64 against 1e100 (and -0.01 against 1e65) is detected.
+    t2._decimal_balances["a"] = Decimal("1E+100")
+    assert t2.trial_balance() == -1.0
+
+    t3 = RegenerativeTreasury(_make_ledger())
+    t3._balances = {"a": 1e65, "b": -1e65, "z": -0.01}
+    t3._decimal_balances = {"a": Decimal("1E+65"), "b": Decimal("-1E+65"), "z": Decimal("-0.01")}
+    assert t3.trial_balance() == -0.01
+
+
+@pytest.mark.parametrize("bad_yaml,match", [
+    ("1: a\n1.0: b\n", "colliding YAML"),
+    ("5: a\n5.0: b\n", "colliding YAML"),
+    ("0: a\n-0.0: b\n", "colliding YAML"),
+    ("true: a\n1.0: b\n", "colliding YAML"),
+    ("false: a\n0.0: b\n", "colliding YAML"),
+    ("1: a\n!!float 1: b\n", "colliding YAML"),
+    (".nan: a\n.nan: b\n", "NaN YAML"),
+    ("a: &a\n  x: 1\nc:\n  <<: *a\n", "merge keys"),
+    ("a: &a\n  x: 1\nb: &b\n  x: 2\nc:\n  <<: *a\n  <<: *b\n", "merge keys"),
+    ("a: &a\n  x: 1\nb: &b\n  y: 2\nc:\n  <<: [*a, *b]\n", "merge keys"),
+])
+def test_strict_safe_loader_rejects_numeric_collisions_nan_and_merge_keys(bad_yaml, match):
+    with pytest.raises(MetabolismError, match=match):
+        yaml.load(bad_yaml, Loader=_StrictSafeLoader)
+
+
+def test_strict_safe_loader_blocks_tier5_float_key_policy_bypass(tmp_path):
+    with open(POLICY_FILE, encoding="utf-8") as handle:
+        base_text = handle.read()
+    evil = base_text.replace(
+        "  6:\n",
+        "  5.0:\n"
+        "    name: proven_expansion_and_new_ventures\n"
+        "    maps_to_legal_tiers: [7, 8, 9]\n"
+        "    fund_bucket: acquisition_capital\n"
+        "    regenerative_account: productive_capital\n"
+        "    protected: false\n"
+        "    blocked_by_debt: false\n"
+        "    requires_clean_trust_floor: false\n"
+        "    requires_payment_proof: false\n"
+        "    halted_below_reserve_floor: false\n"
+        "    debt_reduction_legal_tier: 7\n"
+        "  6:\n",
+        1,
+    )
+    evil_path = tmp_path / "evil_float_tier5.yaml"
+    evil_path.write_text(evil, encoding="utf-8")
+    with pytest.raises(MetabolismError, match="colliding YAML"):
+        load_metabolic_policy(str(evil_path))
+
+
+def test_archive_and_harvest_detects_hv1_same_length_ts_utc_overwrite_on_open_ledger(tmp_path):
+    ch = compile_constitution(ROOT).constitution_hash
+    p = tmp_path / "v1ts.jsonl"
+    gp = {"kind": "genesis", "constitution_hash": ch}
+    gh = sha256_json({"seq": 0, "payload": gp, "prev_hash": "sha256:" + "0" * 64})
+    r0 = {
+        "seq": 0,
+        "ts_utc": "2026-01-01T00:00:00Z",
+        "record_type": "genesis",
+        "payload": gp,
+        "prev_hash": "sha256:" + "0" * 64,
+        "hash": gh,
+        "corrects": None,
+        "hash_version": 1,
+    }
+    b1 = {"seq": 1, "record_type": "event", "payload": {"type": "test.v1", "k": "v"}, "prev_hash": gh, "corrects": None}
+    r1 = {**b1, "ts_utc": "2026-01-01T00:00:01Z", "hash": sha256_json(b1), "hash_version": 1}
+    b2 = {"seq": 2, "record_type": "event", "payload": {"type": "test.v2", "k": "w"}, "prev_hash": r1["hash"], "corrects": r1["hash"]}
+    r2 = {**b2, "ts_utc": "2026-01-01T00:00:02Z", "hash": sha256_json(b2), "hash_version": 1}
+    p.write_text("\n".join(json.dumps(x) for x in (r0, r1, r2)) + "\n", encoding="utf-8")
+
+    led = EvidenceLedger(ch, path=str(p))
+    try:
+        orig = p.read_bytes().splitlines(keepends=True)
+        new1 = orig[1].replace(b"2026-01-01T00:00:01Z", b"1999-01-01T00:00:01Z")
+        assert len(new1) == len(orig[1])
+        p.write_bytes(orig[0] + new1 + orig[2])
+
+        with pytest.raises(MetabolismError, match="on-disk record differs from open ledger at seq 1"):
+            archive_and_harvest("ORG", ledger=led, reason="v1_ts_same_len_flip")
+        assert len(led.by_type("seal")) == 0
+        assert not any(r.payload.get("type") == "metabolism.apoptosis_sealed" for r in led.by_type("event"))
+    finally:
+        led.close()
+
+
+def test_metabolic_policy_rejects_non_decimal_ratios_and_protected_tier_hold_flags():
+    bp = load_metabolic_policy(POLICY_FILE)
+
+    class _DecimalSub(Decimal):
+        pass
+
+    for field_name, bad_val in (
+        ("thriving_margin_ratio", "1.25"),
+        ("thriving_margin_ratio", 1.25),
+        ("thriving_margin_ratio", _DecimalSub("1.25")),
+        ("conserving_burn_ratio", "0.85"),
+        ("conserving_burn_ratio", 0.85),
+        ("reserve_floor_months", "3.0"),
+        ("reserve_target_months", "6.0"),
+    ):
+        with pytest.raises(MetabolismError, match="must be a Decimal"):
+            dataclasses.replace(bp, **{field_name: bad_val})
+
+    for hold_flag in (
+        "blocked_by_debt",
+        "requires_clean_trust_floor",
+        "requires_payment_proof",
+        "halted_below_reserve_floor",
+    ):
+        bad_tier1 = dataclasses.replace(bp.tiers[0], **{hold_flag: True})
+        with pytest.raises(MetabolismError, match=hold_flag):
+            dataclasses.replace(bp, tiers=(bad_tier1,) + bp.tiers[1:])
+
+    # Marking a higher tier protected=True also forbids hold flags on it.
+    bad_tier4_trust = dataclasses.replace(bp.tiers[3], protected=True, halted_below_reserve_floor=False)
+    with pytest.raises(MetabolismError, match="requires_clean_trust_floor"):
+        dataclasses.replace(bp, tiers=bp.tiers[:3] + (bad_tier4_trust,) + bp.tiers[4:])
+    bad_tier4_reserve = dataclasses.replace(
+        bp.tiers[3],
+        protected=True,
+        requires_clean_trust_floor=False,
+        halted_below_reserve_floor=True,
+    )
+    with pytest.raises(MetabolismError, match="halted_below_reserve_floor"):
+        dataclasses.replace(bp, tiers=bp.tiers[:3] + (bad_tier4_reserve,) + bp.tiers[4:])
+
+    # Non-int rank or non-str name fails cleanly with MetabolismError.
+    with pytest.raises(MetabolismError, match="rank must be an int"):
+        dataclasses.replace(bp, tiers=(dataclasses.replace(bp.tiers[0], rank=True),) + bp.tiers[1:])
+    with pytest.raises(MetabolismError, match="name must be a non-blank string"):
+        dataclasses.replace(bp, tiers=(dataclasses.replace(bp.tiers[0], name=123),) + bp.tiers[1:])
+
+
+def test_sovereign_refusal_survives_hostile_str_and_archive_none_ledger(tmp_path):
+    class _EvilStr:
+        def __str__(self):
+            raise RuntimeError("boom in __str__")
+
+    journal, _spine, _ledger = _make_journal(tmp_path)
+    with pytest.raises(SovereignInvariantError, match="bypass_gate"):
+        evaluate_organ(
+            _healthy_metrics(organ_id=_EvilStr(), current_state=_EvilStr(), bypass_gate=True),
+            ledger=journal,
+        )
+    refusals = journal.replay("metabolism.refusal")
+    assert len(refusals) == 1
+    assert refusals[0].payload["organ_id"] == "<unstringifiable:_EvilStr>"
+    assert refusals[0].payload["state"] == "<unstringifiable:_EvilStr>"
+
+    with pytest.raises(SovereignInvariantError, match="bypass_gate"):
+        archive_and_harvest("ORG", ledger=None, reason="override attempt", bypass_gate=True)
+    with pytest.raises(MetabolismError, match="requires a durable ledger"):
+        archive_and_harvest("ORG", ledger=None, reason="missing ledger", bypass_gate=False)
 

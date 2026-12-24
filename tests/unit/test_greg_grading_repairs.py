@@ -4,9 +4,11 @@ A stage is a label (greg/autonomy.py): the harm these tests rule out is a founde
 the evidence refutes, and a founder who cannot take the label away."""
 from __future__ import annotations
 
-from datetime import datetime
+import html
+import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -15,6 +17,7 @@ import pytest
 from autonomy import levels as a_levels
 from greg import autonomy, grading
 from greg.body import Body
+from greg.console import Console, _submit_graduate_form, render_grading_desk
 from greg.founder import sign_command
 from tests.greg_fixtures import Clock, drop, make_body, mission, note_check, signed, workspace, write_strategy
 
@@ -97,6 +100,7 @@ import os, sys
 from datetime import datetime
 from pathlib import Path
 from greg.body import Body
+from greg.console import Console, _submit_graduate_form, render_grading_desk
 from greg.journal import Journal
 from tests.greg_fixtures import Clock
 real = Journal.record
@@ -360,3 +364,112 @@ def test_a_wrong_budget_band_does_not_shield_the_real_tuple_from_a_reject(tmp_pa
         world.graduate(body)
         world.grade(body, world.item(body, 1, tuple_={**BASE, "budget_band": "up to $10"}), "reject")
         assert stage(body) == "SHADOW"
+
+
+# -- the founder can always take a stage away --------------------------------------------------------------------
+
+TAKE_AWAY = {"tuple": dict(BASE), "target_stage": "SHADOW"}
+
+
+def _failing_run(world, body, mid="m:bad"):
+    """A run inside the signed cone (no standing approval) that the engine itself judges ineffective."""
+    ws = workspace(world.home, mid)
+    body.apply(signed(world.key, world.body_id, "MISSION", mission(
+        mid, checks=[note_check("c", ws / "c.txt", "ok")], strategies=[write_strategy("w", "c.txt", "WRONG", ["c"])],
+        capabilities=["fs.read", "fs.write"]), now=world.clock()))
+    for _ in range(6):
+        body.tick()
+        world.clock.advance(30)
+    assert autonomy.failures(body.journal)
+
+
+@pytest.mark.parametrize("payload", [
+    TAKE_AWAY,
+    graduation(target_stage="SHADOW", target_a_level=0),
+    graduation(target_stage="SHADOW", target_a_level=0, criteria={c: False for c in a_levels.PROMOTION_CRITERIA},
+               held_out_quality_score=0.1, zero_gate_violations=False, founder_intervention_trend="rising"),
+])
+def test_the_founder_takes_a_stage_away_whatever_the_evidence_says(tmp_path, payload):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.standing_approval(body)
+        world.graduate(body, **A8)
+        body.journal.record("grading.drift_detected", {"tuple": {**BASE, "budget_band": "up to $1"}}, key="other")
+        body.apply(world.sign("BODY_PAUSE", {}))
+        drop(world.home, world.sign("AUTONOMY_GRADUATE", payload))
+        assert [r["status"] for r in body.tick()["commands"]] == ["APPLIED"]
+        assert stage(body) == "SHADOW" and not stands(body)
+
+
+def test_the_founder_takes_a_stage_away_while_its_runs_are_failing(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body, **A8)
+        _failing_run(world, body)
+        body.apply(world.sign("AUTONOMY_GRADUATE", TAKE_AWAY))
+        assert stage(body) == "SHADOW"
+
+
+def test_a_lower_stage_needs_no_proof_but_a_higher_one_still_does(tmp_path):
+    world = World(tmp_path)
+    lower = {"subject": "organ:daleobanks", "tuple": dict(BASE), "target_stage": "RECOMMENDER"}
+    with Body(world.home, clock=world.clock) as body:
+        with pytest.raises(ValueError, match="keys mismatch"):
+            body.apply(world.sign("AUTONOMY_GRADUATE", lower))              # nothing held yet: this would raise it
+        world.graduate(body, **A8)
+        envelope = world.sign("AUTONOMY_GRADUATE", lower)
+        body.apply(envelope)
+        assert stage(body) == "RECOMMENDER"
+        # the same command after a crash before its acceptance was recorded: finished, not refused
+        assert autonomy.apply_graduation(body.journal, lower, autonomy.sha256_json(envelope), envelope=envelope,
+                                         now=world.clock(), book=body.engine.book)["target_stage"] == "RECOMMENDER"
+        with pytest.raises(ValueError, match="keys mismatch"):
+            body.apply(world.sign("AUTONOMY_GRADUATE", {**lower, "target_stage": "BOUNDED_AUTONOMY"}))
+        with pytest.raises(ValueError, match="keys mismatch"):              # another organ's stage does not make a
+            body.apply(world.sign("AUTONOMY_GRADUATE", {**lower, "subject": "organ:wmi"}))     # grant a narrowing
+        assert stage(body) == "RECOMMENDER"
+
+
+def test_taking_one_organs_stage_away_leaves_the_others(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body)
+        world.graduate(body, subject="organ:wmi")
+        body.apply(world.sign("AUTONOMY_GRADUATE", {**TAKE_AWAY, "subject": "organ:wmi"}))
+        assert {s: v[0] for s, v in _organs(body).items()} == {"organ:daleobanks": "BOUNDED_AUTONOMY",
+                                                               "organ:wmi": "SHADOW"}
+        body.apply(world.sign("AUTONOMY_GRADUATE", TAKE_AWAY))                 # no organ named: all of them
+        assert {v[0] for v in _organs(body).values()} == {"SHADOW"}
+
+
+def test_a_stage_can_be_taken_away_after_its_capability_is_gone(tmp_path, monkeypatch):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body)
+        monkeypatch.delitem(autonomy.BUILTINS, "fs.write")
+        body.apply(world.sign("AUTONOMY_GRADUATE", TAKE_AWAY))
+        assert stage(body) == "SHADOW"
+
+
+# -- the console ---------------------------------------------------------------------------------------------------
+
+def test_the_desk_has_a_button_that_takes_a_stage_away(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body, criteria={c: True for c in a_levels.PROMOTION_CRITERIA})
+    console = Console(world.home, key=world.key)
+    page = render_grading_desk(console).decode()
+    assert "organ:daleobanks" in page
+    [payload] = [html.unescape(p) for p in re.findall(r"name='payload_json' value='([^']*)'", page)]
+    _submit_graduate_form(console, {"payload_json": payload})
+    with Body(world.home) as body:                      # the console signs with the real clock
+        assert [r["status"] for r in body.ingest_inbox()] == ["APPLIED"]
+        assert stage(body) == "SHADOW"
+
+
+def test_a_chosen_stage_that_differs_from_the_payload_is_not_signed(tmp_path):
+    world = World(tmp_path)
+    console = Console(world.home, key=world.key)
+    with pytest.raises(ValueError, match="was chosen"):
+        _submit_graduate_form(console, {"target_stage": "SHADOW", "payload_json": json.dumps(graduation(**A8))})
+    assert "<select" not in render_grading_desk(console).decode()       # no control that the pasted payload overrides

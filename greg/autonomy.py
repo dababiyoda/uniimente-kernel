@@ -718,10 +718,44 @@ def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
     return blockers
 
 
+def narrowing(journal, body) -> dict | None:
+    """The stage a signed AUTONOMY_GRADUATE takes away, or None when it is not a narrowing.
+
+    A0 always is; so is any level below the one the named organ holds. The founder needs no evidence for it: only
+    ``tuple`` and ``target_stage`` are read (``subject`` limits it to one organ; without it, or when that organ holds
+    no stage here, A0 covers every organ on the tuple). The other graduation fields are ignored, whatever they say."""
+    if not isinstance(body, dict) or set(body) - _GRAD_ALLOWED or body.get("target_stage") not in LEVELS:
+        return None
+    stage = body["target_stage"]
+    level = body.get("target_a_level", STAGE_A_LEVEL_RANGE[stage][0])
+    subject = body.get("subject")
+    if type(level) is not int or not STAGE_A_LEVEL_RANGE[stage][0] <= level <= STAGE_A_LEVEL_RANGE[stage][1] \
+            or not (subject is None or isinstance(subject, str)):
+        return None
+    try:
+        t = canonical_tuple(body.get("tuple"))
+    except ValueError:
+        return None
+    stages = organ_stages(journal)
+    if not any(k == tuple_key(t) for _, k in stages):       # as signed when it holds a stage (its capability may be
+        t = engine_tuple(journal, t) or t                   # gone since); otherwise as the engine spells it
+    own = stages.get((organ_name(subject), tuple_key(t)))
+    if level > 0 and (own is None or own["a_level"] <= level):
+        return None
+    return {"tuple": t, "target_stage": stage, "target_a_level": level,
+            "subject": subject.strip() if own is not None and subject else None}
+
+
 def validate_graduation(body: dict, *, journal=None) -> dict:
-    """Validate an AUTONOMY_GRADUATE command body against A0-A8, all 10 criteria, and optional journal state."""
+    """Validate an AUTONOMY_GRADUATE command body against A0-A8, all 10 criteria, and optional journal state.
+
+    With a journal, a command that only takes a stage away (``narrowing``) is valid as it stands."""
     if not isinstance(body, dict):
         raise ValueError("graduation body must be a mapping")
+    if journal is not None:
+        narrowed = narrowing(journal, body)
+        if narrowed is not None:
+            return narrowed
     keys = set(body)
     missing = sorted(_GRAD_REQUIRED - keys)
     extra = sorted(keys - _GRAD_ALLOWED)
@@ -853,6 +887,19 @@ def apply_graduation(journal, body: dict, command_digest: str, *, envelope: dict
     retained = journal.retained("autonomy.graduated", command_digest)
     if retained is not None:
         return retained.payload
+
+    # Taking a stage away: recorded as a demotion, with its withdrawals. Applied again after a crash, the retained
+    # one is finished (the stage it lowered no longer shows that the command was a narrowing).
+    key = ["founder", command_digest]
+    prior = journal.retained("autonomy.regressed", key)
+    narrowed = prior.payload if prior is not None else narrowing(journal, body)
+    if narrowed is not None:
+        said = body.get("reason") if isinstance(body.get("reason"), str) else ""
+        return demote_tuple(
+            journal, narrowed["tuple"], reason="taken away by the founder" + (f": {said.strip()}" if said.strip() else ""),
+            evidence={"command_digest": command_digest, "founder_key_id": founder_key_id.strip(), "nonce": nonce},
+            now=now, book=book, target_stage=narrowed["target_stage"], target_a_level=narrowed["target_a_level"],
+            subject=narrowed.get("subject"), key=key)
 
     validated = validate_graduation(body, journal=journal)
     record = {
@@ -987,13 +1034,17 @@ def organ_stages(journal) -> dict[tuple[str, tuple[str, ...]], dict]:
 
 
 def demote_tuple(journal, tuple_: dict, *, reason: str, evidence: dict, now,
-                 book=None, target_stage: str = "SHADOW", key=None) -> dict:
-    """Immediately record a tuple demotion and withdraw matching standing unpaid approvals when book is passed."""
+                 book=None, target_stage: str = "SHADOW", key=None, target_a_level: int | None = None,
+                 subject: str | None = None) -> dict:
+    """Immediately record a tuple demotion and withdraw matching standing unpaid approvals when book is passed.
+
+    ``subject`` limits it to one organ's stage; without it every organ on the tuple is demoted."""
     t = canonical_tuple(tuple_)
     tkey = tuple_key(t)
     if not isinstance(target_stage, str) or target_stage not in STAGE_A_LEVEL_RANGE:
         raise ValueError(f"target_stage must be one of {tuple(STAGE_A_LEVEL_RANGE)}")
-    target_a_level = STAGE_A_LEVEL_RANGE[target_stage][0]
+    if target_a_level is None:
+        target_a_level = STAGE_A_LEVEL_RANGE[target_stage][0]
     if not isinstance(reason, str) or not reason.strip():
         raise ValueError("demotion reason must be a non-empty string")
     if not isinstance(evidence, dict):
@@ -1005,6 +1056,7 @@ def demote_tuple(journal, tuple_: dict, *, reason: str, evidence: dict, now,
         "tuple": t,
         "target_stage": target_stage,
         "target_a_level": target_a_level,
+        **({"subject": subject} if subject else {}),
         "evidence": evidence,
         "why": reason.strip()[:400],
         "at": iso(now),

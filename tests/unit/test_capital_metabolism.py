@@ -1161,8 +1161,13 @@ def test_journal_omitted_evaluated_at_preserves_every_distinct_event(tmp_path):
 
     m = _healthy_metrics(current_state=MetabolicState.CONSERVING, consecutive_deficit_cycles=2, settled_revenue_usd=Decimal("100.00"))
     evaluate_organ(m, ledger=journal)
+    # The ledger now holds HIBERNATING, which a claim cannot undo: two healthy cycles earn the way back.
+    for _ in range(2):
+        back = evaluate_organ(_healthy_metrics(current_state=None), ledger=journal)
+    assert back.state == MetabolicState.CONSERVING
     evaluate_organ(m, ledger=journal)
-    assert len(journal.replay("metabolism.state_changed")) == 2
+    drops = [e.payload for e in journal.replay("metabolism.state_changed") if e.payload["state"] == "HIBERNATING"]
+    assert len(drops) == 2 and drops[0] == drops[1]
     assert len(journal.replay("metabolism.deficit")) == 2
 
     for _ in range(2):

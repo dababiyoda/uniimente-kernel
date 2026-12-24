@@ -22,7 +22,7 @@ import re
 import stat
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from decimal import (
     ROUND_DOWN,
     Decimal,
@@ -915,18 +915,27 @@ def _recorded_cycle(
     """The state and counters the ledger last recorded for this organ, or (None, {}).
 
     A sealed organ is always APOPTOSIS. ``before_evaluated_at`` leaves out that cycle and everything
-    after it, so a cycle that is retried starts from where it started the first time.
+    after it, so a cycle that is retried starts from where it started the first time. An event written
+    late for a cycle that another cycle has already followed never becomes the current state.
     """
     state: MetabolicState | None = None
     counters: dict[str, int] = {}
     reached_cycle = False
+    seen: set[str] = set()
+    latest: str | None = None
     for event in adapter.events(organ_id=organ_id):
         if event["type"] == "metabolism.apoptosis_sealed":
             return MetabolicState.APOPTOSIS, {}
         if event["type"] not in ("metabolism.state_changed", "metabolism.evaluated"):
             continue
-        if before_evaluated_at is not None and event.get("evaluated_at") == before_evaluated_at:
+        cycle = event.get("evaluated_at")
+        if before_evaluated_at is not None and cycle == before_evaluated_at:
             reached_cycle = True
+        if cycle in seen and cycle != latest:
+            continue
+        latest = cycle
+        if cycle is not None:
+            seen.add(cycle)
         if not reached_cycle:
             state = _parse_state(event.get("state"))
             counters = dict(event.get("next_counters") or {})
@@ -1293,6 +1302,25 @@ def _resolve_policy(policy: MetabolicPolicy | None, policy_path: str) -> Metabol
     return load_metabolic_policy(policy_path)
 
 
+_STATE_ORDER = tuple(MetabolicState)  # best first
+_DERIVED_METRICS = frozenset({
+    "current_state", "consecutive_healthy_cycles", "consecutive_deficit_cycles",
+    "consecutive_redesign_failures", "open_debts", "founder_stop_active",
+})
+
+
+def _decision_from_record(event: Mapping[str, Any]) -> MetabolicDecision:
+    """The decision a recorded metabolism.evaluated event was written for."""
+    body = dict(event["decision"])
+    for name in ("previous_state", "state"):
+        body[name] = _parse_state(body[name])
+    for name in ("spend_cap_usd", "external_spend_ceiling_usd"):
+        body[name] = _parse_decimal(body[name], field_name=name)
+    for name in ("emitted_events", "recommended_models"):
+        body[name] = tuple(body[name])
+    return MetabolicDecision(**body)
+
+
 def evaluate_organ(
     metrics: OrganMetrics,
     *,
@@ -1301,7 +1329,120 @@ def evaluate_organ(
     policy_path: str = POLICY_FILE,
     evaluated_at: str | None = None,
 ) -> MetabolicDecision:
-    """Evaluate one organ cycle and return its metabolic decision and updated counters."""
+    """Evaluate one organ cycle and return its metabolic decision and updated counters.
+
+    Without a ledger the claimed state and counters are all there is. With one, what the ledger
+    recorded for the organ wins over any better claim; a worse claim is accepted. A claim counts in
+    full only for an organ the ledger has never recorded.
+    """
+    return _evaluate_recorded(
+        metrics, ledger=ledger, policy=policy, policy_path=policy_path, evaluated_at=evaluated_at,
+    )
+
+
+def _evaluate_recorded(
+    metrics: OrganMetrics,
+    *,
+    ledger: Any,
+    policy: MetabolicPolicy | None = None,
+    policy_path: str = POLICY_FILE,
+    evaluated_at: str | None = None,
+    treasury_debts: int | None = None,
+) -> MetabolicDecision:
+    """Evaluate a cycle from the recorded state and record it once.
+
+    ``treasury_debts`` is given by the treasury only. There a claimed state is ignored once a state
+    is recorded, and a new organ cannot claim to be thriving or recovering.
+    """
+    def _evaluate(m: OrganMetrics) -> MetabolicDecision:
+        return _evaluate_cycle(
+            m, ledger=ledger, policy=policy, policy_path=policy_path, evaluated_at=evaluated_at,
+        )
+
+    if (ledger is None or not isinstance(metrics, OrganMetrics) or type(metrics.organ_id) is not str
+            or metrics.bypass_gate or metrics.ignore_stop or metrics.override_refusal):
+        return _evaluate(metrics)  # nothing recorded to go by, or refused there and the refusal recorded
+
+    by_treasury = treasury_debts is not None
+    organ_id = metrics.organ_id.strip()
+    cycle = (evaluated_at.strip() or None) if type(evaluated_at) is str else None
+    adapter = _StoreAdapter(ledger)
+    inputs = _sha256_json({f.name: _safe_str(getattr(metrics, f.name))
+                           for f in fields(metrics) if f.name not in _DERIVED_METRICS})
+    done = [e for e in adapter.events(organ_id=organ_id, evaluated_at=cycle)
+            if e["type"] == "metabolism.evaluated"] if cycle is not None else []
+    if any(e["inputs_sha256"] != inputs for e in done):
+        raise MetabolismError(
+            f"cycle {cycle!r} of {organ_id!r} was already evaluated with other figures; "
+            "a new cycle needs its own evaluated_at"
+        )
+    if done and not metrics.founder_stop_active:
+        # A cycle is decided once. Deciding it again under today's debts would rewrite the past. Only
+        # an organ that has ended since gets no old decision back.
+        decision = _decision_from_record(done[0])
+        if (decision.state == MetabolicState.APOPTOSIS
+                or _recorded_cycle(adapter, organ_id)[0] != MetabolicState.APOPTOSIS):
+            return decision
+
+    claimed = _parse_state(metrics.current_state) if metrics.current_state is not None else None
+    state, counters = _recorded_cycle(adapter, organ_id, before_evaluated_at=cycle)
+    healthy = metrics.consecutive_healthy_cycles
+    updates: dict[str, Any] = {}
+    unproven_start = False
+    if state is not None:
+        better_healthy = counters.get("consecutive_healthy_cycles", 0)
+        if not by_treasury and claimed is not None and _STATE_ORDER.index(claimed) > _STATE_ORDER.index(state):
+            state, better_healthy = claimed, 0
+        if type(healthy) is int and healthy >= 0:
+            updates["consecutive_healthy_cycles"] = better_healthy
+        for name in ("consecutive_deficit_cycles", "consecutive_redesign_failures"):
+            stated = getattr(metrics, name)
+            if by_treasury and name == "consecutive_deficit_cycles":
+                updates[name] = counters.get(name, 0)
+            elif type(stated) is int and stated >= 0:
+                updates[name] = max(stated, counters.get(name, 0))
+    elif by_treasury:
+        # Never seen here: a claim to be thriving or recovering has no record behind it.
+        state = MetabolicState.CONSERVING if claimed in (None, MetabolicState.THRIVING) else claimed
+        if type(healthy) is int:
+            updates["consecutive_healthy_cycles"] = min(0, healthy)
+    else:
+        state = claimed or MetabolicState.CONSERVING
+        unproven_start = state == MetabolicState.THRIVING or any((
+            healthy, metrics.consecutive_deficit_cycles, metrics.consecutive_redesign_failures))
+    updates["current_state"] = state
+    if by_treasury and type(metrics.open_debts) is int:
+        updates["open_debts"] = max(metrics.open_debts, treasury_debts)
+
+    decision = _evaluate(replace(metrics, **updates))
+    if metrics.founder_stop_active or decision.previous_state == MetabolicState.APOPTOSIS:
+        return decision  # a stopped or ended organ did not live through a cycle
+    if unproven_start:
+        return decision  # a cycle that began from an unsupported claim is not recorded as evaluated
+    event = {
+        "organ_id": organ_id,
+        "previous_state": decision.previous_state.value,
+        "state": decision.state.value,
+        "reason": decision.reason,
+        "next_counters": decision.next_counters,
+        "inputs_sha256": inputs,
+        "decision": decision.to_dict(),
+    }
+    if cycle is not None:
+        event["evaluated_at"] = cycle
+    adapter.emit("metabolism.evaluated", event, idempotent=cycle is not None)
+    return decision
+
+
+def _evaluate_cycle(
+    metrics: OrganMetrics,
+    *,
+    ledger: Any,
+    policy: MetabolicPolicy | None,
+    policy_path: str,
+    evaluated_at: str | None,
+) -> MetabolicDecision:
+    """The state machine: one cycle from exactly the state and counters in ``metrics``."""
     if not isinstance(metrics, OrganMetrics):
         raise MetabolismError(f"metrics must be OrganMetrics, got {type(metrics).__name__}")
 
@@ -1531,6 +1672,7 @@ def evaluate_organ(
                 next_healthy = (healthy_count + 1) if healthy else 0
                 # One cycle without a deficit works off one deficit, not all of them: resetting to
                 # zero let an organ lose money forever by breaking even every third cycle.
+                # Still open: a deficit every other cycle never fills the window, however large the loss.
                 next_deficit = (deficit_count + 1) if deficit_pressure else max(0, deficit_count - 1)
                 if cap_exceeded and not deficit_pressure:
                     reason = "budget_cap_exceeded"

@@ -461,6 +461,10 @@ class RegenerativeTreasury:
         One surplus is spent once. ``surplus_id`` names it, or ``evaluated_at`` when no id is given.
         Calling again with the same name finishes an interrupted run and books nothing twice; the
         same name with a different amount or allocation is refused. A call with neither is a new surplus.
+
+        The allocation is worked out again on every call. If debts, reserves or trust changed after an
+        interruption, the retry is refused and the missing postings stay unbooked until the first
+        conditions hold again (for example the new debt is repaid) or someone posts them by hand.
         """
         from dataclasses import replace
 
@@ -639,81 +643,16 @@ class RegenerativeTreasury:
         """Evaluate an organ's metabolic state against this treasury's policy and ledger.
 
         The organ reports its money. Its state and counters come from this ledger and its debts from
-        these books, so an organ cannot declare itself healthy: what it claims can only be worse than
-        what is recorded, never better.
+        these books, so a claimed state never replaces a recorded one. A cycle time that is already
+        recorded returns the outcome recorded then and writes nothing; it does not change the
+        current state.
         """
-        from dataclasses import fields, replace
+        from .metabolism import _evaluate_recorded
 
-        from .metabolism import (
-            MetabolicState,
-            MetabolismError,
-            OrganMetrics,
-            _parse_state,
-            _recorded_cycle,
-            _safe_str,
-            _sha256_json,
-            _StoreAdapter,
+        return _evaluate_recorded(
+            metrics, ledger=self.ledger, policy_path=self.policy_path, evaluated_at=evaluated_at,
+            treasury_debts=len(self.open_debts()),
         )
-        from .metabolism import evaluate_organ as _evaluate_organ
-
-        def _evaluate(m):
-            return _evaluate_organ(
-                m, ledger=self.ledger, policy_path=self.policy_path, evaluated_at=evaluated_at,
-            )
-
-        if (not isinstance(metrics, OrganMetrics) or type(metrics.organ_id) is not str
-                or metrics.bypass_gate or metrics.ignore_stop or metrics.override_refusal):
-            return _evaluate(metrics)  # refused there, and the refusal recorded
-
-        organ_id = metrics.organ_id.strip()
-        cycle = evaluated_at.strip() if type(evaluated_at) is str else None
-        adapter = _StoreAdapter(self.ledger)
-        derived = ("current_state", "consecutive_healthy_cycles", "consecutive_deficit_cycles",
-                   "consecutive_redesign_failures", "open_debts", "founder_stop_active")
-        inputs = _sha256_json({f.name: _safe_str(getattr(metrics, f.name))
-                               for f in fields(metrics) if f.name not in derived})
-        if cycle is not None and any(
-            e["type"] == "metabolism.evaluated" and e["inputs_sha256"] != inputs
-            for e in adapter.events(organ_id=organ_id, evaluated_at=cycle)
-        ):
-            raise MetabolismError(
-                f"cycle {cycle!r} of {organ_id!r} was already evaluated with other figures; "
-                "a new cycle needs its own evaluated_at"
-            )
-
-        claimed = _parse_state(metrics.current_state) if metrics.current_state is not None else None
-        state, counters = _recorded_cycle(adapter, organ_id, before_evaluated_at=cycle)
-        updates: dict = {}
-        if state is not None:
-            updates.update({k: v for k, v in counters.items() if k in derived})
-            failures = metrics.consecutive_redesign_failures
-            if type(failures) is int:
-                updates["consecutive_redesign_failures"] = max(
-                    failures, counters.get("consecutive_redesign_failures", 0))
-        else:
-            # Never seen here: a claim to be thriving or recovering has no record behind it.
-            state = MetabolicState.CONSERVING if claimed in (None, MetabolicState.THRIVING) else claimed
-            if type(metrics.consecutive_healthy_cycles) is int:
-                updates["consecutive_healthy_cycles"] = min(0, metrics.consecutive_healthy_cycles)
-        updates["current_state"] = state
-        if type(metrics.open_debts) is int:
-            updates["open_debts"] = max(metrics.open_debts, len(self.open_debts()))
-
-        decision = _evaluate(replace(metrics, **updates))
-        if metrics.founder_stop_active or decision.previous_state == MetabolicState.APOPTOSIS:
-            return decision  # a stopped or ended organ did not live through a cycle
-        event = {
-            "organ_id": organ_id,
-            "previous_state": decision.previous_state.value,
-            "state": decision.state.value,
-            "reason": decision.reason,
-            "next_counters": decision.next_counters,
-            "inputs_sha256": inputs,
-        }
-        if cycle is not None:
-            event["evaluated_at"] = cycle
-        adapter.emit("metabolism.evaluated", event, idempotent=cycle is not None)
-        return decision
 
     def archive_and_harvest_organ(self, organ_id: str, **kwargs):
         """Propose ending an organ (see ``metabolism.archive_and_harvest``).

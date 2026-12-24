@@ -478,3 +478,79 @@ def test_open_treasury_debts_are_listed_as_obligations_of_a_closing_organ():
     m = t.archive_and_harvest_organ("CELL", reason="done", open_obligations=["invoice 1"])
     assert len(m.open_obligations) == 2 and m.open_obligations[0] == "invoice 1"
     assert m.open_obligations[1]["treasury_debt_id"] == debt.debt_id
+
+
+# ---------------------------------------------------------------------------
+# A cycle is decided once, and a claim never lifts a record
+# ---------------------------------------------------------------------------
+
+def _hibernate_after_a_debt(ledger):
+    t = RegenerativeTreasury(ledger)
+    for c in ("g1", "g2", "g3"):
+        t.evaluate_organ(_metrics(), evaluated_at=c)
+    debt = t.record_debt(kind="externalized_risk", description="owed", severity=0.5)
+    g4 = t.evaluate_organ(_metrics(), evaluated_at="g4")
+    for c in ("b1", "b2", "b3"):
+        d = t.evaluate_organ(_metrics(**_POOR), evaluated_at=c)
+    assert (g4.state.value, d.state.value) == ("CONSERVING", "HIBERNATING")
+    return t, debt, g4
+
+
+def test_a_late_retry_of_an_old_cycle_returns_its_recorded_outcome_and_writes_nothing():
+    ledger = _ledger()
+    t, debt, g4 = _hibernate_after_a_debt(ledger)
+    t.repay_debt(debt.debt_id, evidence="paid back")
+    before = len(ledger.records)
+    for treasury in (t, RegenerativeTreasury(ledger)):
+        assert treasury.evaluate_organ(_metrics(), evaluated_at="g4").to_dict() == g4.to_dict()
+    assert len(ledger.records) == before
+    d = t.evaluate_organ(_metrics(external_spend_requested_usd="400"), evaluated_at="n1")
+    assert (d.previous_state.value, d.state.value, d.spend_cap_usd) == ("HIBERNATING", "HIBERNATING", 0)
+
+
+def test_a_late_retry_after_a_new_debt_does_not_lift_the_organ():
+    ledger = _ledger()
+    t, _debt, _g4 = _hibernate_after_a_debt(ledger)
+    t.evaluate_organ(_metrics(), evaluated_at="g3")
+    assert t.evaluate_organ(_metrics(**_POOR), evaluated_at="b4").previous_state.value == "HIBERNATING"
+
+
+def test_an_event_written_late_for_an_older_cycle_is_not_the_current_state():
+    ledger = _ledger()
+    t, _debt, _g4 = _hibernate_after_a_debt(ledger)
+    ledger.append("event", {"type": "metabolism.state_changed", "organ_id": "CELL", "evaluated_at": "g4",
+                            "previous_state": "CONSERVING", "state": "THRIVING", "next_counters": {}})
+    assert t.evaluate_organ(_metrics(**_POOR), evaluated_at="b4").previous_state.value == "HIBERNATING"
+
+
+def test_an_ended_organ_gets_no_old_decision_back():
+    ledger = _ledger()
+    t, _debt, _g4 = _hibernate_after_a_debt(ledger)
+    end = t.evaluate_organ(_metrics(consecutive_redesign_failures=2, **_POOR), evaluated_at="end")
+    assert end.state.value == "APOPTOSIS"
+    d = t.evaluate_organ(_metrics(), evaluated_at="g3")
+    assert (d.state.value, d.spend_cap_usd, d.allow_expansion) == ("APOPTOSIS", 0, False)
+
+
+@pytest.mark.parametrize("claim", ["THRIVING", "CONSERVING", "HIBERNATING", None])
+def test_no_claim_through_the_module_entry_lifts_a_recorded_state(claim):
+    ledger = _ledger()
+    t, debt, _g4 = _hibernate_after_a_debt(ledger)
+    t.repay_debt(debt.debt_id, evidence="paid back")
+    d = evaluate_organ(_metrics(current_state=claim, consecutive_healthy_cycles=1), ledger=ledger, evaluated_at="m1")
+    assert (d.previous_state.value, d.state.value, d.spend_cap_usd) == ("HIBERNATING", "HIBERNATING", 0)
+    # The healthy cycle itself counts once, so recovery is still earned one step at a time.
+    assert t.evaluate_organ(_metrics(), evaluated_at="n1").state.value == "CONSERVING"
+
+
+def test_the_module_entry_cannot_talk_down_recorded_deficits():
+    ledger = _ledger()
+    for _ in range(3):
+        d = evaluate_organ(_metrics(current_state="CONSERVING", **_POOR), ledger=ledger)
+    assert d.state.value == "HIBERNATING"
+
+
+def test_a_first_claim_of_thriving_through_the_module_entry_is_not_recorded_as_health():
+    ledger = _ledger()
+    evaluate_organ(_metrics(), ledger=ledger)
+    assert RegenerativeTreasury(ledger).evaluate_organ(_metrics()).state.value == "CONSERVING"

@@ -1595,6 +1595,13 @@
     "reason": "pinned Python runtime/dev dependency lockfile feeding offline deterministic SBOM generation (optional solver extras remain separate)"
    },
    {
+    "repo": "uniimente-kernel",
+    "path": ".dockerignore",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "Docker build context exclusions keeping .git, .github, caches, virtualenvs, node_modules, evidence dirs, tmp, and Rust target artifacts out of the Turnkey App container image"
+   },
+   {
     "repo": "DALEOBANKS",
     "path": ".",
     "disposition": "ADAPT",

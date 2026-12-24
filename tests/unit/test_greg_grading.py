@@ -997,17 +997,41 @@ def test_calibrate_floor_ignores_unsigned_grades_and_desk_tags_verified(tmp_path
         snap = grading.desk_snapshot(body.journal, organ="DALEOBANKS")
         assert len(snap["graded"]) == 5
         assert all(g["verified"] is False for g in snap["graded"])
+        # R2-RESIDUAL-1: unsigned grades must never hide items from pending on the Grading Desk.
+        unsigned_ids = {g["item_id"] for g in snap["graded"]}
+        assert {p["item_id"] for p in snap["pending"]} == unsigned_ids
 
-        # One real signed grade is tagged verified=True
+        # One real signed grade is tagged verified=True and leaves pending; unsigned items stay pending.
         it_real = grading.submit_item(
             body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
             summary="signed", artifact_sha256="sha256:sr" + "0" * 62,
             producer_actor="organ:daleobanks", held_out=True, now=clock(),
         )
+        # Also test a forged non-existent command_digest.
+        it_forged = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="forged digest", artifact_sha256="sha256:fd" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        grading.record_grade(
+            body.journal, it_forged["item_id"], "approve", reason="forged digest",
+            actor="founder", command_digest="sha256:" + "f" * 64, now=clock(),
+        )
         _signed_grade(body, key, body_id, clock, it_real["item_id"], "approve")
         snap2 = grading.desk_snapshot(body.journal, organ="DALEOBANKS")
         by_id = {g["item_id"]: g["verified"] for g in snap2["graded"]}
         assert by_id[it_real["item_id"]] is True
+        assert by_id[it_forged["item_id"]] is False
+        pending_ids2 = {p["item_id"] for p in snap2["pending"]}
+        assert it_real["item_id"] not in pending_ids2
+        assert it_forged["item_id"] in pending_ids2
+        assert unsigned_ids <= pending_ids2
+
+        # Signing a real critique on an unsigned-graded item removes it from pending.
+        target_unsigned = next(iter(unsigned_ids))
+        _signed_grade(body, key, body_id, clock, target_unsigned, "approve")
+        snap3 = grading.desk_snapshot(body.journal, organ="DALEOBANKS")
+        assert target_unsigned not in {p["item_id"] for p in snap3["pending"]}
 
 
 def test_founder_can_approve_founder_named_producer_and_critic(tmp_path):

@@ -25,6 +25,7 @@ Architecture & security invariants:
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -44,9 +45,10 @@ from urllib.parse import parse_qs, urlsplit
 
 from capital.metabolism import allocate_regenerative, evaluate_organ
 from greg import autonomy, funnel_morphogenesis, grading, lab, sleep_compute
-from greg.body import Layout, founder_keys, init_body, observe, send_signed, status as body_status
+from greg.body import Layout, consumed_nonces, device_delegations, founder_keys, init_body, observe, send_signed, status as body_status
 from greg.tools import registry as tool_registry
 from greg.tools.research_in import ResearchInAdapter
+from provenance.ledger import sha256_json
 
 _UI_PATH = Path(__file__).resolve().parent / "ui" / "index.html"
 _MANIFEST_PATH = Path(__file__).resolve().parent / "ui" / "manifest.json"
@@ -456,6 +458,7 @@ class GregAppState:
             "running": running,
             "stopped": stopped,
             "body_state": bstate,
+            "pid": hb_pid if running else None,
             "heartbeat_pid": hb_pid,
             "heartbeat_pid_alive": hb_alive,
             "heartbeat_at": hb.get("at") if isinstance(hb, dict) else None,
@@ -486,6 +489,167 @@ class GregAppState:
             self._save_config()
         return {"quality_floor": self.quality_floor, "min_quality_floor": _MIN_QUALITY_FLOOR, "live": False}
 
+    def _supersede_older_body_stops(
+        self,
+        *,
+        resume_path: Path,
+        resume_env: dict[str, Any],
+        body_id: str,
+        enrolled: dict[str, str],
+        devices: dict[str, dict[str, Any]],
+        spent: set[str],
+    ) -> list[str]:
+        """Archive verified unconsumed ``BODY_STOP`` envelopes older than ``resume_env`` without deleting them."""
+        from greg.founder import FounderAuthError, FounderVerifier, instant
+
+        if not self.layout.inbox.is_dir():
+            return []
+        resume_issued = instant(resume_env["issued_at"])
+        resume_digest = sha256_json(resume_env)
+        resume_key_id = resume_env.get("founder_key_id")
+        now_dt = self._now()
+        now_iso = now_dt.isoformat().replace("+00:00", "Z")
+        verifier = FounderVerifier(
+            body_id=body_id,
+            enrolled=enrolled,
+            seen_nonce=lambda nonce: nonce in spent,
+            devices=devices,
+        )
+        superseded_dir = self.layout.inbox / "superseded-by-resume"
+        resume_resolved = resume_path.resolve()
+        moved: list[str] = []
+        for path in sorted(self.layout.inbox.glob("*.json")):
+            if path.is_symlink() or not path.is_file():
+                continue
+            if path.resolve() == resume_resolved:
+                continue
+            try:
+                raw = path.read_bytes()
+                env = json.loads(raw.decode("utf-8"))
+            except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+                continue
+            if not isinstance(env, dict) or env.get("kind") != "BODY_STOP":
+                continue
+            issued_raw = env.get("issued_at")
+            if not isinstance(issued_raw, str):
+                continue
+            try:
+                stop_issued = instant(issued_raw)
+            except (ValueError, TypeError):
+                continue
+            # Never touch newer BODY_STOP commands (they must still halt greg run).
+            if stop_issued > resume_issued:
+                continue
+            # Only archive genuine verifiable BODY_STOP envelopes; forged/expired ones remain for greg run to reject.
+            try:
+                verified_env = verifier.verify(env, now=now_dt)
+            except (FounderAuthError, ValueError, KeyError, TypeError):
+                continue
+            superseded_dir.mkdir(parents=True, exist_ok=True)
+            target = superseded_dir / path.name
+            if target.exists():
+                target = superseded_dir / f"{path.stem}.{secrets.token_hex(4)}{path.suffix}"
+            shutil.move(str(path), str(target))
+            audit_path = target.with_name(f"{target.name}.audit.json")
+            _atomic_write_json(
+                audit_path,
+                {
+                    "action": "SUPERSEDED_BY_AUTHORIZED_FOUNDER_RESUME",
+                    "original_file": path.name,
+                    "archived_as": f"inbox/superseded-by-resume/{target.name}",
+                    "original_sha256": f"sha256:{hashlib.sha256(raw).hexdigest()}",
+                    "stop_envelope_digest": sha256_json(verified_env),
+                    "stop_kind": "BODY_STOP",
+                    "stop_issued_at": issued_raw,
+                    "stop_nonce": verified_env.get("nonce"),
+                    "stop_key_id": verified_env.get("founder_key_id"),
+                    "superseded_by_resume_file": resume_path.name,
+                    "superseded_by_resume_digest": resume_digest,
+                    "superseded_by_resume_issued_at": resume_env["issued_at"],
+                    "superseded_by_founder_key_id": resume_key_id,
+                    "superseded_at": now_iso,
+                },
+            )
+            moved.append(f"inbox/superseded-by-resume/{target.name}")
+        return moved
+
+    def _authorize_and_prepare_resume(self) -> list[str]:
+        """Authorize founder resume, queue signed ``BODY_RESUME``, archive older ``BODY_STOP``s, and clear STOP."""
+        key = self._require_key()
+        from greg.founder import public_bytes
+
+        try:
+            key_pub_hex = public_bytes(key.public_key()).hex()
+        except Exception as exc:
+            raise GregAppError(
+                HTTPStatus.FORBIDDEN,
+                f"invalid founder --key: {type(exc).__name__}: {exc}",
+                payload={"stopped": True, "resumed": False},
+            ) from exc
+
+        with self._stop_lock:
+            if not self.is_stopped():
+                return []
+            superseded: list[str] = []
+            if self.layout.config.exists() and self.layout.ledger.exists():
+                try:
+                    config = self.layout.read_config()
+                    body_id = str(config["body_id"])
+                    with observe(self.body_dir, actor="spiffe://uniimente.internal/greg/app-resume") as journal:
+                        enrolled = founder_keys(journal)
+                        devices = device_delegations(journal)
+                        spent = consumed_nonces(journal)
+                except Exception as exc:
+                    raise GregAppError(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        f"failed to inspect enrolled founder keys before resume: {type(exc).__name__}: {exc}",
+                        payload={"stopped": True, "resumed": False},
+                    ) from exc
+                if not enrolled:
+                    raise GregAppError(
+                        HTTPStatus.FORBIDDEN,
+                        "no founder key is enrolled for this Body; enroll a founder key before resuming (or clear locally with `greg run --clear-stop`)",
+                        payload={"stopped": True, "resumed": False},
+                    )
+                if key_pub_hex not in enrolled.values():
+                    raise GregAppError(
+                        HTTPStatus.FORBIDDEN,
+                        "configured --key is not enrolled as an active founder key for this Body",
+                        payload={"stopped": True, "resumed": False},
+                    )
+                try:
+                    resume_path = send_signed(self.body_dir, key, "BODY_RESUME", {})
+                except Exception as exc:
+                    raise GregAppError(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        f"failed to submit signed BODY_RESUME: {type(exc).__name__}: {exc}",
+                        payload={"stopped": True, "resumed": False},
+                    ) from exc
+                try:
+                    resume_env = json.loads(resume_path.read_text(encoding="utf-8"))
+                    superseded = self._supersede_older_body_stops(
+                        resume_path=resume_path,
+                        resume_env=resume_env,
+                        body_id=body_id,
+                        enrolled=enrolled,
+                        devices=devices,
+                        spent=spent,
+                    )
+                except GregAppError:
+                    raise
+                except Exception as exc:
+                    raise GregAppError(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        f"failed to archive superseded BODY_STOP envelope before resume: {type(exc).__name__}: {exc}",
+                        payload={"stopped": True, "resumed": False},
+                    ) from exc
+            # Only clear STOP state once authorization, BODY_RESUME, and archive succeed.
+            self.layout.stop_file.unlink(missing_ok=True)
+            self._stop_state_path.unlink(missing_ok=True)
+            self._stopped_event.clear()
+            self.last_stop = None
+            return superseded
+
     def turn_on(self, *, quality_floor: Any = None, resume: bool = False) -> dict[str, Any]:
         if type(resume) is not bool:
             raise ValueError("resume must be a boolean")
@@ -495,6 +659,7 @@ class GregAppState:
         else:
             q = self.quality_floor
 
+        superseded_stops: list[str] = []
         if self.is_stopped():
             if not resume:
                 raise GregAppError(
@@ -502,47 +667,7 @@ class GregAppState:
                     "STOP file or stopped posture is active; pass resume=true with founder --key to restart",
                     payload={"stopped": True, "stop_file": str(self.layout.stop_file)},
                 )
-            key = self._require_key()
-            from greg.founder import public_bytes
-
-            try:
-                key_pub_hex = public_bytes(key.public_key()).hex()
-            except Exception as exc:
-                raise GregAppError(
-                    HTTPStatus.FORBIDDEN,
-                    f"invalid founder --key: {type(exc).__name__}: {exc}",
-                    payload={"stopped": True, "resumed": False},
-                ) from exc
-            if self.layout.config.exists() and self.layout.ledger.exists():
-                try:
-                    with observe(self.body_dir, actor="spiffe://uniimente.internal/greg/app-resume") as journal:
-                        enrolled = founder_keys(journal)
-                except Exception as exc:
-                    raise GregAppError(
-                        HTTPStatus.INTERNAL_SERVER_ERROR,
-                        f"failed to inspect enrolled founder keys before resume: {type(exc).__name__}: {exc}",
-                        payload={"stopped": True, "resumed": False},
-                    ) from exc
-                if enrolled:
-                    if key_pub_hex not in enrolled.values():
-                        raise GregAppError(
-                            HTTPStatus.FORBIDDEN,
-                            "configured --key is not enrolled as an active founder key for this Body",
-                            payload={"stopped": True, "resumed": False},
-                        )
-                    try:
-                        send_signed(self.body_dir, key, "BODY_RESUME", {})
-                    except Exception as exc:
-                        raise GregAppError(
-                            HTTPStatus.INTERNAL_SERVER_ERROR,
-                            f"failed to submit signed BODY_RESUME: {type(exc).__name__}: {exc}",
-                            payload={"stopped": True, "resumed": False},
-                        ) from exc
-            # Only clear STOP state once authorization (and BODY_RESUME, if enrolled) succeeds.
-            self.layout.stop_file.unlink(missing_ok=True)
-            self._stop_state_path.unlink(missing_ok=True)
-            self._stopped_event.clear()
-            self.last_stop = None
+            superseded_stops = self._authorize_and_prepare_resume()
 
         with self.lock:
             if quality_floor is not None:
@@ -554,7 +679,11 @@ class GregAppState:
             st = self._read_body_status()
             hb = self._read_heartbeat(st)
             if _body_state(st) == "RUNNING" and _pid_alive(hb.get("pid") if hb else None):
-                return self.status_snapshot()
+                snap = self.status_snapshot()
+                snap["pid"] = hb.get("pid")
+                if superseded_stops:
+                    snap["superseded_body_stops"] = superseded_stops
+                return snap
 
             # Spawn real `python -m greg --home <body_dir> run`.
             log_path = self.app_state_dir / "greg_run.log"
@@ -622,7 +751,10 @@ class GregAppState:
                 last_hb_pid = hb.get("pid") if isinstance(hb, dict) else None
                 if last_state == "RUNNING" and last_hb_pid == proc.pid:
                     snap = self.status_snapshot()
+                    snap["pid"] = last_hb_pid
                     snap["confirmed"] = True
+                    if superseded_stops:
+                        snap["superseded_body_stops"] = superseded_stops
                     return snap
                 time.sleep(0.1)
 

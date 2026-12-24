@@ -989,7 +989,8 @@ def desk_snapshot(journal: Journal, *, organ: str | None = None) -> dict:
         if organ is None or e.payload.get("organ") == organ
     ]
     graded_ids = {g["item_id"] for g in graded_events}
-    pending = [i for i in all_items if i["item_id"] not in graded_ids]
+    verified_graded_ids = {g["item_id"] for g in graded_events if g["verified"]}
+    pending = [i for i in all_items if i["item_id"] not in verified_graded_ids]
     drift_alerts = [
         e.payload for e in journal.replay(DRIFT_EVENT)
         if organ is None or e.payload.get("organ") == organ

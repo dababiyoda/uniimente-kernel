@@ -16,8 +16,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with tr
 - **Enterprise Open-Source Release Gates (`#584` WS4):** `SECURITY.md`, `CHANGELOG.md`, upgraded `CONTRIBUTING.md`, `docs/collaboration/CODEOWNERS.proposed` (staged outside `FOUNDER_ONLY_PATHS`), `docs/API_AND_SCHEMAS.md`, `scripts/generate_sbom.py` (deterministic CycloneDX 1.5 & SPDX 2.3 JSON), `requirements.lock` (53 pinned venv packages), and expanded `scripts/founder_merge_queue.sh`.
 
 ### Companion Organ Draft PRs (Unmerged)
-- **`PumpStation#29` (`5a725a94`, Draft):** Reconciles `#15` Kernel contract adapter + `#22` supersession withdrawal onto `main@fe6e6d59` while keeping `origin/main`'s GPLv3 `LICENSE` and `package.json` `"MIT"` verbatim (flagged for founder/legal reconciliation) and fixing Prettier + 6 latent `#15` defects (dry-run only).
-- **`RESEARCH-IN#26` (`dcb1d1a9`, Draft):** Runnable hardened Docker Compose + stdlib read-only BM25 SQLite API (`178MB`, non-root `uid=10001`, loopback-only, SSRF-guarded, `LIVE=false`).
+- **`PumpStation#29` (`6c57f22a`, Draft):** Reconciles `#15` Kernel contract adapter + `#22` supersession withdrawal onto `main@fe6e6d59` while keeping `origin/main`'s GPLv3 `LICENSE` and `package.json` `"MIT"` verbatim (flagged for founder/legal reconciliation) and fixing Prettier + 6 latent `#15` defects (dry-run only).
+- **`RESEARCH-IN#26` (`f9d92eba`, Draft):** Runnable hardened Docker Compose + stdlib read-only BM25 SQLite API (`178MB`, non-root `uid=10001`, loopback-only, SSRF-guarded, `LIVE=false`).
 
 ### Changed
 - `docs/collaboration/PRODUCTION_LINE_SOP.md`: Added `#539` identity-split runbook reference while keeping truthful Projects v2 `403` and ruleset `30362853` notes.

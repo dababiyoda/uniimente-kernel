@@ -792,3 +792,175 @@ def test_turn_on_resume_security_ui_delegation_metabolism_and_morphogenesis_gate
         srv_ok.shutdown()
         srv_ok.server_close()
         st_ok.close()
+
+
+def test_signed_master_stop_first_click_resume_and_zero_founder_refusal(tmp_path: Path):
+    """R2-NEW-2: 1st-click valid founder resume succeeds after live & stopped signed master_stop, archives older verified BODY_STOPs with provenance, never touches newer/non-BODY_STOP/forged envelopes, and refuses 0-founder Bodies with 403."""
+    from datetime import timedelta
+    import hashlib
+    from greg.founder import sign_command
+
+    # --- Scenarios A & B: Enrolled founder key ---
+    body_dir = tmp_path / "r2_body"
+    fk, _ = _open_body_with_key(body_dir)
+    wrong_key_path = tmp_path / "r2_wrong.pem"
+    generate_founder_key(wrong_key_path, passphrase=None)
+    wrong_key = load_founder_key(wrong_key_path, passphrase=None)
+    body_id = json.loads((body_dir / "body.json").read_text(encoding="utf-8"))["body_id"]
+
+    srv, st = create_app_server(body_dir=body_dir, host="127.0.0.1", port=0, key=fk, tick_seconds=0.5, start_timeout_s=15.0)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        port = srv.server_address[1]
+        owner, cookie, csrf, _ = _bootstrap_client(port, st.owner_url(port))
+        hdrs = {"Cookie": cookie, "Content-Type": "application/json", "X-GREG-CSRF": csrf}
+
+        # Scenario A: running greg run -> signed master_stop() -> 1st-click valid resume -> 200 with matching pid.
+        c, raw, _ = _http_req(port, "POST", f"{owner}api/turn-on", body=b"{}", headers=hdrs)
+        assert c == 200, raw
+        d_on = json.loads(raw)
+        hb_on = json.loads((body_dir / "heartbeat.json").read_text(encoding="utf-8"))
+        assert d_on["running"] is True and isinstance(d_on["pid"], int) and d_on["pid"] == hb_on["pid"]
+
+        c, raw, _ = _http_req(port, "POST", f"{owner}api/stop", body=b"{}", headers=hdrs)
+        assert c == 200, raw
+        stop_rec = json.loads(raw)
+        assert stop_rec["confirmed"] is True and stop_rec["signed_stop_sent"] is True
+        assert (body_dir / "STOP").is_file()
+
+        c, raw, _ = _http_req(port, "POST", f"{owner}api/turn-on", body=b'{"resume": true}', headers=hdrs)
+        assert c == 200, (c, raw)
+        d_res = json.loads(raw)
+        hb_res = json.loads((body_dir / "heartbeat.json").read_text(encoding="utf-8"))
+        assert d_res["running"] is True and d_res["confirmed"] is True
+        assert isinstance(d_res["pid"], int) and d_res["pid"] == hb_res["pid"]
+        assert not (body_dir / "STOP").exists()
+
+        # Stop greg run cleanly so Scenario B runs against a stopped Body with guaranteed undrained BODY_STOP.
+        c, raw, _ = _http_req(port, "POST", f"{owner}api/stop", body=b"{}", headers=hdrs)
+        assert c == 200, raw
+        assert st._proc is None
+
+        # Scenario B: signed master_stop() while greg run is NOT running leaves BODY_STOP in inbox/.
+        code_s, rec_s = st.master_stop()
+        assert code_s == 200 and rec_s["signed_stop_sent"] is True
+        pending_stops = sorted((body_dir / "inbox").glob("*-body_stop-*.json"))
+        assert pending_stops, "expected undrained BODY_STOP in inbox/"
+        expected_stop_sha = "sha256:" + hashlib.sha256(pending_stops[-1].read_bytes()).hexdigest()
+
+        # Drop a forged BODY_STOP with older issued_at: must NOT be archived into superseded-by-resume/.
+        forged_env = sign_command(
+            wrong_key,
+            "BODY_STOP",
+            {},
+            body_id=body_id,
+            now=datetime.now(timezone.utc) - timedelta(seconds=30),
+        )
+        forged_path = body_dir / "inbox" / "2020-01-01T000000.000000Z-body_stop-forged01.json"
+        forged_path.write_text(json.dumps(forged_env), encoding="utf-8")
+
+        # Valid founder key with non-bool resume values MUST fail 400 leaving STOP & inbox untouched.
+        for bad_body in (b'{"resume": "false"}', b'{"resume": 1}'):
+            c_b, _, _ = _http_req(port, "POST", f"{owner}api/turn-on", body=bad_body, headers=hdrs)
+            assert c_b == 400
+            assert (body_dir / "STOP").is_file()
+            assert pending_stops[-1].is_file()
+
+        # Wrong key MUST fail 403 leaving STOP & BODY_STOP untouched.
+        _, st_wrong = create_app_server(body_dir=body_dir, host="127.0.0.1", port=0, key=wrong_key)
+        try:
+            with pytest.raises(Exception) as exc_info:
+                st_wrong.turn_on(resume=True)
+            assert getattr(exc_info.value, "status", None) == 403
+            assert (body_dir / "STOP").is_file()
+            assert pending_stops[-1].is_file()
+            assert st_wrong._proc is None
+        finally:
+            st_wrong.close()
+
+        # 1st-click valid enrolled founder resume MUST succeed with 200, running=True, real matching pid!
+        c, raw, _ = _http_req(port, "POST", f"{owner}api/turn-on", body=b'{"resume": true}', headers=hdrs)
+        assert c == 200, (c, raw)
+        d_b = json.loads(raw)
+        hb_b = json.loads((body_dir / "heartbeat.json").read_text(encoding="utf-8"))
+        assert d_b["running"] is True and d_b["confirmed"] is True
+        assert isinstance(d_b["pid"], int) and d_b["pid"] == hb_b["pid"]
+        assert not (body_dir / "STOP").exists()
+
+        # Verify zero-deletion provenance archive of genuine older BODY_STOP.
+        sup_dir = body_dir / "inbox" / "superseded-by-resume"
+        archived = sup_dir / pending_stops[-1].name
+        audit_file = sup_dir / f"{pending_stops[-1].name}.audit.json"
+        assert archived.is_file() and audit_file.is_file()
+        assert "sha256:" + hashlib.sha256(archived.read_bytes()).hexdigest() == expected_stop_sha
+        audit = json.loads(audit_file.read_text(encoding="utf-8"))
+        assert audit["action"] == "SUPERSEDED_BY_AUTHORIZED_FOUNDER_RESUME"
+        assert audit["original_sha256"] == expected_stop_sha
+        assert audit["stop_kind"] == "BODY_STOP"
+        assert audit["superseded_by_resume_digest"].startswith("sha256:")
+        assert not (sup_dir / forged_path.name).exists()
+
+        # Stop greg run before directly testing _supersede_older_body_stops so no background tick races the inbox.
+        c_stop2, raw_stop2, _ = _http_req(port, "POST", f"{owner}api/stop", body=b"{}", headers=hdrs)
+        assert c_stop2 == 200, raw_stop2
+
+        # Verify _supersede_older_body_stops never touches newer BODY_STOP or older non-BODY_STOP commands.
+        now_utc = datetime.now(timezone.utc)
+        resume_env = sign_command(fk, "BODY_RESUME", {}, body_id=body_id, now=now_utc)
+        resume_stub = body_dir / "inbox" / "stub-resume.json"
+        newer_stop_env = sign_command(fk, "BODY_STOP", {}, body_id=body_id, now=now_utc + timedelta(seconds=5))
+        newer_stop_path = body_dir / "inbox" / "newer-body_stop.json"
+        newer_stop_path.write_text(json.dumps(newer_stop_env), encoding="utf-8")
+        older_non_stop_env = sign_command(fk, "BODY_PAUSE", {}, body_id=body_id, now=now_utc - timedelta(seconds=5))
+        older_non_stop_path = body_dir / "inbox" / "older-body_pause.json"
+        older_non_stop_path.write_text(json.dumps(older_non_stop_env), encoding="utf-8")
+        from greg.body import consumed_nonces, device_delegations, founder_keys, observe
+        with observe(body_dir, actor="spiffe://uniimente.internal/greg/test") as j:
+            enrolled = founder_keys(j)
+            devices = device_delegations(j)
+            spent = consumed_nonces(j)
+        moved = st._supersede_older_body_stops(
+            resume_path=resume_stub,
+            resume_env=resume_env,
+            body_id=body_id,
+            enrolled=enrolled,
+            devices=devices,
+            spent=spent,
+        )
+        assert newer_stop_path.name not in " ".join(moved) and newer_stop_path.is_file()
+        assert older_non_stop_path.name not in " ".join(moved) and older_non_stop_path.is_file()
+        # Clean up synthetic test files from inbox before final stop
+        newer_stop_path.unlink()
+        older_non_stop_path.unlink()
+    finally:
+        st.master_stop()
+        srv.shutdown()
+        srv.server_close()
+        st.close()
+
+    # --- Scenario C: Stopped Body with ledger & 0 enrolled founders refuses arbitrary-key resume with 403 ---
+    zero_dir = tmp_path / "zero_founder_body"
+    init_body(zero_dir, read_roots=[str(zero_dir)])
+    with Body(zero_dir, clock=lambda: FIXED_NOW) as _:
+        pass
+    assert (zero_dir / "body.json").is_file() and (zero_dir / "ledger.jsonl").is_file()
+    srv_z, st_z = create_app_server(body_dir=zero_dir, host="127.0.0.1", port=0, key=wrong_key)
+    t_z = threading.Thread(target=srv_z.serve_forever, daemon=True)
+    t_z.start()
+    try:
+        code_z, rec_z = st_z.master_stop()
+        assert code_z == 200 and rec_z["confirmed"] is True
+        port_z = srv_z.server_address[1]
+        owner_z, cookie_z, csrf_z, _ = _bootstrap_client(port_z, st_z.owner_url(port_z))
+        hdrs_z = {"Cookie": cookie_z, "Content-Type": "application/json", "X-GREG-CSRF": csrf_z}
+        c_z, raw_z, _ = _http_req(port_z, "POST", f"{owner_z}api/turn-on", body=b'{"resume": true}', headers=hdrs_z)
+        assert c_z == 403, (c_z, raw_z)
+        assert "no founder key is enrolled" in json.loads(raw_z)["error"].lower()
+        assert (zero_dir / "STOP").is_file()
+        assert st_z._stop_state_path.is_file()
+        assert st_z._proc is None
+    finally:
+        srv_z.shutdown()
+        srv_z.server_close()
+        st_z.close()

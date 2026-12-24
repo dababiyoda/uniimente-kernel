@@ -1553,6 +1553,20 @@
     "reason": "executable evidence of the code each test imports: successful, negative and adversarial"
    },
    {
+    "repo": "uniimente-kernel",
+    "path": "BOARD.md",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "generated Git-native Factory OS status board; activates no runtime authority"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "work_orders/",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "Git-native Factory OS work-order records and schema checked by CI gates; activates no runtime authority"
+   },
+   {
     "repo": "DALEOBANKS",
     "path": ".",
     "disposition": "ADAPT",

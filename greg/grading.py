@@ -1112,6 +1112,41 @@ def check_drift(
     return alerts
 
 
+def draft_check(journal: Journal, mission_id: str, check_id: str, artifacts) -> tuple[dict | None, dict]:
+    """The latest observation of one mission check, and the whole receipted output behind it (``{}`` without one)."""
+    from greg.missions import artifact_output
+    seen = next((e.payload for e in reversed(journal.replay("mission.observed"))
+                 if e.payload.get("mission_id") == mission_id and e.payload.get("check_id") == check_id
+                 and e.payload.get("receipt")), None)
+    record = journal.ledger.find(seen["receipt"]) if seen else None
+    result = record.payload.get("result", {}) if record is not None else {}
+    output = result.get("output") or {}
+    if output and (whole := artifact_output(result, artifacts, source=check_id)) is not None:
+        output = whole
+    return seen, output
+
+
+def style_findings(journal: Journal, item: dict, artifacts) -> list[str] | None:
+    """What DALEOBANKS's word rules said about exactly the text of this item: ``[]`` when they found nothing, None
+    when no DALEOBANKS check of this text can be read. None is never the same answer as ``[]``."""
+    from greg.missions import Unbound
+    spec = next((e.payload.get("spec") or {} for e in journal.replay("mission.registered")
+                 if item.get("mission_id") and e.payload.get("mission_id") == item["mission_id"]), {})
+    draft = next((s.get("params", {}).get("relative_path") for s in spec.get("strategies", [])
+                  if s.get("action_id") == item.get("action_id")), None)
+    for check in spec.get("success_checks", []):
+        sensor = check.get("sensor") or {}
+        if draft and sensor.get("capability") == "daleobanks.verify" and sensor.get("params", {}).get("draft") == draft:
+            try:
+                _, output = draft_check(journal, item["mission_id"], check["check_id"], artifacts)
+            except Unbound:                 # the kept output is gone or altered
+                return None
+            found = output.get("style_findings")
+            if output.get("draft_sha256") == item["artifact_sha256"] and isinstance(found, list):
+                return [str(f) for f in found]
+    return None
+
+
 def desk_snapshot(journal: Journal, *, organ: str | None = None) -> dict:
     """Pure read-only snapshot for the Founder Grading Desk (never mutates the ledger)."""
     from greg import autonomy as _mod

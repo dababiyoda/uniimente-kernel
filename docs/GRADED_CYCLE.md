@@ -25,14 +25,18 @@ DALEOBANKS checks every brief. Its checks do two different jobs here:
   length. The command prints the reason. Running it again gives the same answer; correct the signal or use a new
   `--home`.
 - **These are only shown:** its word rules for public posts (for example "fraud", "something", or a missing call to
-  action). The command prints them under the signal, and the brief still goes to the desk. They still count in full
+  action). The command prints them under the signal, the desk shows them under the brief, and the brief still goes to
+  the desk. They still count in full
   before anything is published, which this command never does.
 
 ## Grade
 
 1. Open the private link the command prints. It works once, on this computer.
-2. Add `grading` to the end of the address, after the last `/`.
-3. For each brief choose **Approve**, **Approve with edits** or **Reject** (a reject needs a reason).
+2. Choose **Grading Desk** at the bottom of the page (or add `grading` to the end of the address, after the last `/`).
+3. For each brief choose **Approve**, **Approve with edits** (say what to change) or **Reject** (say what is wrong), and
+   confirm. *How to grade, and what the words mean* at the top explains the words in a brief.
+4. The page says what you signed. Reload it: the grade is then listed under *Grades on the record*. A signed grade stays
+   on the record, and the desk has no button to change it.
 
 New signals usually get two briefs with the same facts, laid out differently. The desk does not say which layout is
 which. A separate critic has already guessed your grade; its guess is not shown on the desk.

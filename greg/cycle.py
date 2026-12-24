@@ -195,17 +195,9 @@ def _output(journal, action, artifacts: Path) -> dict:
 
 def check_findings(journal, spec: dict, artifacts: Path) -> list[str]:
     """What DALEOBANKS's latest check of each brief reported, and whether it blocks. Nothing is left out."""
-    from greg.missions import artifact_output
     lines = []
     for check in spec["success_checks"]:
-        seen = next((e.payload for e in reversed(journal.replay("mission.observed"))
-                     if e.payload.get("mission_id") == spec["mission_id"]
-                     and e.payload.get("check_id") == check["check_id"] and e.payload.get("receipt")), None)
-        record = journal.ledger.find(seen["receipt"]) if seen else None
-        result = record.payload.get("result", {}) if record is not None else {}
-        output = result.get("output") or {}
-        if output and (whole := artifact_output(result, artifacts, source=check["check_id"])) is not None:
-            output = whole
+        seen, output = grading.draft_check(journal, spec["mission_id"], check["check_id"], artifacts)
         brief = check["sensor"]["params"]["draft"]
         # A mission signed before internal_verdict existed blocks on every finding, so say so for it.
         shown_only = output.get("style_findings", []) if check["predicate"]["field"] == "internal_verdict" else []
@@ -532,7 +524,11 @@ def serve_desk(home: Path, port: int, *, say=print) -> None:
     from greg.founder import load_founder_key
     layout = Layout(home)
     console = Console(home, key=load_founder_key(_key_file(home), None))
-    server = serve(console, port=port)
+    try:
+        server = serve(console, port=port)
+    except OSError as exc:
+        raise CycleRefused(f"the desk cannot open on port {port} ({exc.strerror}). If a desk is already open there, close "
+                           f"it, or use another number: --console {port + 1}") from None
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     say(f"[REHEARSAL] Open this private link once, then choose the Grading Desk (/grading):\n  "

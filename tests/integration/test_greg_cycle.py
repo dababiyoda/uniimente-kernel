@@ -7,10 +7,12 @@ from __future__ import annotations
 
 from http.cookiejar import CookieJar
 import hashlib
+import html
 import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import threading
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -20,7 +22,7 @@ import pytest
 
 from greg import brief_forms, cycle, grading
 from greg.body import Body, Layout, observe, send_signed
-from greg.console import Console, serve
+from greg.console import Console, render_grading_desk, serve
 from greg.founder import generate_founder_key, load_founder_key
 from greg.metrics import REHEARSAL_MARK
 from tests.greg_fixtures import make_body
@@ -111,6 +113,9 @@ def test_railscouts_own_example_and_ordinary_words_reach_the_desk_with_the_style
     assert "shown only: DALEOBANKS Critic blocking: missing_too_many_elements" in out
     assert "shown only: DALEOBANKS EthicsGuard:" in out and "fraud" in out and "no_specifics" in out
     assert "BLOCKED" not in out
+    page = html.unescape(render_grading_desk(Console(home)).decode())
+    shown = [line.split("shown only: ")[1] for line in out.splitlines() if "shown only: " in line]
+    assert shown and all(finding in page for finding in shown)      # the desk shows what the command printed
 
 
 def test_an_unsupported_figure_still_blocks_a_brief_and_the_reason_is_printed(organs, tmp_path, monkeypatch, capsys):
@@ -283,6 +288,15 @@ def test_a_grade_posted_at_the_desk_changes_what_was_learned_and_a_wrong_key_cha
         assert at[guess.event_id] < at[graded.event_id]
     cycle.learn(copied, say=said.append)
     assert len(learned(copied)) == 1                            # nothing new, nothing recorded
+
+
+def test_a_port_in_use_is_a_plain_refusal_and_not_a_traceback(copied, organs, capsys):
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        port = taken.getsockname()[1]
+        assert command(copied, organs, SIGNALS, "--console", str(port)) == 2
+    assert f"Refused: the desk cannot open on port {port}" in capsys.readouterr().out
 
 
 def _new_key(folder):

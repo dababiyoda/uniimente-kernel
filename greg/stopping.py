@@ -15,6 +15,14 @@ never writes the ledger. It does three things:
   process was ended here has an unknown outcome (``guard``): UNCERTAIN, reconciled by the existing rules, never done
   and never a fault of the capability. If the turn itself does not return, the Body's process exits at
   FORCED_EXIT_SECONDS; the restart settles the open dispatch as it does after a kill.
+  A process can answer SIGTERM with a copy of itself that copies itself again and exits, so that no scan meets the
+  same process twice. A Body that owns its process therefore kills every descendant it still has once the time to
+  terminate is over, whether it was followed or not (``_sweep``), and confirms the end only after CLEAN_SCANS scans in
+  a row found none and no new dead one either (``_scan``).
+  A thread of the Body that still runs could also start its child again. From the moment ``finish`` or the forced exit
+  begins, such a Body therefore refuses every new ``subprocess.Popen`` (``StopInterrupted``), and no scan is clean while
+  a launch that began earlier has not returned. When ``finish`` ends, other threads may launch again; those the Body
+  left running, and what they start, stay refused, also after ``close`` (``_close_launches``, ``_reopen_launches``).
 - **It measures.** ``finish`` returns, per boundary, the seconds from the STOP's arrival until the processes were gone
   from the process table, and names whatever is not confirmed. The Body keeps that in ``body.stopped``; ``last_stop``
   is what ``greg status`` shows.
@@ -25,15 +33,28 @@ fork and detach on SIGTERM visible as descendants/children of the Body, and STOP
 once confirmed gone. Unseen fast-parent reparented grandchildren (parent lifetime < IDLE_POLL) outside STOP cannot
 be distinguished in Linux userspace from unwaited ``os.fork()`` children without risking exit-code theft, so they
 are not blindly reaped. An embedded Body (``owns_process=False``) never mutates the host program's process-wide
-subreaper flag, so a child that detaches to PID 1 on SIGTERM is outside what an embedded watch can adopt;
-``ThreadPoolExecutor``s created inside ``guard()`` should be shut down before ``guard()`` returns (otherwise their
-reused worker threads retain the earlier guard's label), and pre-existing host pools are outside embedded
-``owns_process=False`` attribution. A process that had already detached completely before the STOP is handled by
-the OS envelope of a confined worker (or by ``greg.workers._keep`` on Linux supervised workers).
+subreaper flag, so a child that detaches to PID 1 on SIGTERM is outside what an embedded watch can adopt, and an
+embedded watch never sweeps its host's children; ``ThreadPoolExecutor``s created inside ``guard()`` should be shut down
+before ``guard()`` returns (otherwise their reused worker threads retain the earlier guard's label), and pre-existing
+host pools are outside embedded ``owns_process=False`` attribution. A process that had already detached completely
+before the STOP is handled by the OS envelope of a confined worker (or by ``greg.workers._keep`` on Linux supervised
+workers). A sweep is a race against a process that does nothing but copy itself: one that is not won within
+CONFIRM_SECONDS is reported as not confirmed. Only ``subprocess.Popen`` is refused: a Body thread that calls
+``os.fork`` or ``os.posix_spawn`` itself can still start a process after the end was confirmed (greg's own code has no
+such thread).
+
+A Body that owns its process also reports its STOP as not confirmed, although nothing it started survives:
+
+- when the process had a live child before the watch began (``sh -c 'helper & exec greg run'``): that child is named as
+  older than this watch and is never ended;
+- on Linux where the process could not become a child subreaper: a child that detached could not have been seen;
+- when /proc could not be read, for example because no file descriptor is free. Then nothing can be signalled either
+  (``pidfd_open`` needs one), so what runs may still run.
 """
 from __future__ import annotations
 
 import ctypes
+import errno
 import json
 import os
 from pathlib import Path
@@ -54,6 +75,7 @@ TERMINATE_SECONDS = 2.0       # between SIGTERM and SIGKILL
 CONFIRM_SECONDS = 3.0         # after SIGKILL, before a process still in the table is reported as not confirmed
 FORCED_EXIT_SECONDS = 45.0    # the Body's own process ends here when its turn does not return
 IDLE_POLL, POLL = 0.2, 0.05
+CLEAN_SCANS = 3               # scans in a row, POLL apart, that find no descendant left before an end is confirmed
 
 
 class StopInterrupted(RuntimeError):
@@ -67,13 +89,17 @@ def process_table() -> dict[int, tuple] | None:
     table = {}
     try:
         names = os.listdir("/proc")
-    except OSError:
+    except OSError as exc:
+        if exc.errno in (errno.EMFILE, errno.ENFILE):
+            raise
         return None
     for name in names:
         if name.isdigit():
             try:
                 head, tail = Path(f"/proc/{name}/stat").read_text(errors="replace").rsplit(")", 1)
-            except (OSError, ValueError, IndexError):
+            except (OSError, ValueError, IndexError) as exc:
+                if getattr(exc, "errno", None) in (errno.EMFILE, errno.ENFILE):
+                    raise                                  # it runs, and this process cannot open its entry
                 continue                                   # it ended while the table was read
             fields = tail.split()
             try:
@@ -124,6 +150,8 @@ _ACTIVE_WATCHES: weakref.WeakSet["StopWatch"] = weakref.WeakSet()
 _PATCHED_POPEN_WRAPPERS: dict[type, list[tuple[object, object]]] = {}
 _PATCHED_THREAD_WRAPPERS: dict[type, list[tuple[object, object]]] = {}
 _IN_FLIGHT_POPENS = 0
+_CLOSING: weakref.WeakSet["StopWatch"] = weakref.WeakSet()             # their Body is ending: nothing may launch
+_LEFT_RUNNING: weakref.WeakSet[threading.Thread] = weakref.WeakSet()   # a stopped Body's threads: never launch again
 _SUBREAPER_ORIG: int | None = None
 
 
@@ -201,6 +229,19 @@ def _set_child_subreaper(enabled: int) -> int | None:
         return None
 
 
+def _is_dead(st: tuple[str, int, int, str]) -> bool:
+    return st[0] in ("Z", "X") and st[2] <= 1          # a zombie leader whose other threads run is alive
+
+
+def _adopted() -> list[int]:
+    """This process's children on its first thread, newest first: where Linux puts every orphan a subreaper adopts."""
+    try:
+        with open(f"/proc/self/task/{os.getpid()}/children", "rb") as handle:
+            return [int(pid) for pid in reversed(handle.read().split())]
+    except (OSError, ValueError):
+        return []
+
+
 class _OwnedProcess:
     __slots__ = ("pid", "start_time", "thread_id", "label", "proc_ref", "weakrefable")
 
@@ -256,6 +297,10 @@ class OwnedProcessRegistry:
     def has_pid(self, child: tuple[int, str]) -> bool:
         with self._lock:
             return child in self._entries
+
+    def pids(self) -> set[int]:
+        with self._lock:
+            return {pid for pid, _ in self._entries}
 
     def reap_state(self, child: tuple[int, str]) -> str:
         """Return 'abandoned' for GC'd weakrefable Popen zombies, 'active' for tracked entries, or 'absent'."""
@@ -348,11 +393,39 @@ def _record_launch(pid: int, proc) -> None:
                     watch._unattributed.add((pid, start_time))
 
 
+def _close_launches(watch: "StopWatch") -> None:
+    """From here on no thread launches anything. The STOP path itself launches nothing."""
+    with _REGISTRY_LOCK:
+        _CLOSING.add(watch)
+
+
+def _reopen_launches(watch: "StopWatch") -> None:
+    """This Body has ended: the program may launch again, but not the threads the Body left running."""
+    with _REGISTRY_LOCK:
+        _LEFT_RUNNING.update(watch._left_threads())
+        _CLOSING.discard(watch)
+
+
+def _launch_refused() -> bool:
+    """Whether a STOP refuses the calling thread's launch (caller holds _REGISTRY_LOCK)."""
+    me = threading.current_thread()
+    if _CLOSING and me is not threading.main_thread():
+        _LEFT_RUNNING.add(me)                 # it tried while the Body ended: it is one of the Body's
+    return bool(_CLOSING) or me in _LEFT_RUNNING
+
+
 def _make_tracked_popen_init(orig):
     def _tracked_popen_init(self, *args, **kwargs):
         global _IN_FLIGHT_POPENS
-        with _REGISTRY_LOCK:
-            _IN_FLIGHT_POPENS += 1
+        with _REGISTRY_LOCK:                  # one step: a launch is refused, or every later scan waits for it
+            refused = _launch_refused()
+            if not refused:
+                _IN_FLIGHT_POPENS += 1
+            watches = list(_ACTIVE_WATCHES)
+        if refused:
+            for watch in watches:             # what the adapter reports now was cut off, as in guard()
+                watch._mark_cut_off(threading.get_native_id())
+            raise StopInterrupted("founder STOP: this body is ending and starts no new process")
         try:
             orig(self, *args, **kwargs)
             pid = getattr(self, "pid", None)
@@ -410,6 +483,9 @@ def _make_tracked_thread_start(orig):
                     )
                     if was_new:
                         added.append((watch, was_new, prev_label, prev_from_guard))
+        with _REGISTRY_LOCK:                  # after it was recorded: a stop ending now sees one or the other
+            if threading.current_thread() in _LEFT_RUNNING:
+                _LEFT_RUNNING.add(self)
         try:
             return orig(self, *args, **kwargs)
         except BaseException:
@@ -466,7 +542,7 @@ def _maybe_restore_globals() -> None:
     with _REGISTRY_LOCK:
         # Materialize WeakSet: weakref.finalize runs before WeakSet removes a GC'd watch (LIFO).
         active = list(_ACTIVE_WATCHES)
-        if not active:
+        if not active and not any(t.is_alive() for t in list(_LEFT_RUNNING)):     # else the wrappers still refuse them
             _restore_class_wrappers(_PATCHED_POPEN_WRAPPERS, "__init__")
             _restore_class_wrappers(_PATCHED_THREAD_WRAPPERS, "start")
         if not any(w.owns_process and w._subreaper_active for w in active):
@@ -487,6 +563,7 @@ def _detach_watch(watch: "StopWatch") -> None:
         watch._detached = True
         watch._subreaper_active = False
         _ACTIVE_WATCHES.discard(watch)
+        _CLOSING.discard(watch)
     watch._registry.close()
     _maybe_restore_globals()
 
@@ -522,6 +599,13 @@ class StopWatch:
         self._waiting: dict = {}
         self._lock = threading.RLock()
         self._closed = threading.Event()
+        self._finishing = False
+        self._left: set[tuple[int, str]] = set()       # descendants the last scan found alive
+        self._dead: set[tuple[int, str]] = set()       # children the last scan found dead and not yet reaped
+        self._foreign: set[tuple[int, str]] = set()    # alive, and older than this watch: named, never ended
+        self._own_children: set[int] | None = None     # what no sweep may reap; None unless finish is on thread one
+        self._clean_scans = 0
+        self._unread = False                           # /proc could not be read at the last look
         table = process_table() or {}
         self._before = {(pid, p[2]) for pid, p in table.items() if p[0] == os.getpid()}
         self._thread = threading.Thread(target=self._watch, name="greg-stop", daemon=True)
@@ -581,6 +665,8 @@ class StopWatch:
                 if self.owns_process and not self.finished \
                         and time.monotonic() - self.arrived >= FORCED_EXIT_SECONDS:
                     self._force_exit()
+                if self._finishing:                          # that thread observes, ends and reaps
+                    continue
                 with self._lock:
                     self._observe()
                     self._end_running(OWN_STOP_SECONDS)
@@ -721,9 +807,27 @@ class StopWatch:
               if t.native_id is not None and t.name.startswith(_OWNED_THREAD_PREFIXES)),
         }
 
+    def _mark_cut_off(self, thread: int) -> None:
+        with self._labels_lock:
+            label = self._labels.get(thread)
+            if label is not None:
+                label["ended_by_stop"] = True
+
+    def _left_threads(self) -> list[threading.Thread]:
+        """The Body's threads that still run: dispatches, builds, teams and what those started."""
+        own = self._own_threads() - {self._loop_thread, threading.get_native_id()}
+        with self._labels_lock:
+            started = list(self._owned_spawned_threads)          # one may be recorded and not yet running
+        return started + [t for t in threading.enumerate() if t.native_id in own and t is not threading.main_thread()]
+
     def _observe(self) -> None:
         """Follow every process the Body started and its descendants; note when each is gone (caller holds the lock)."""
-        table, now = process_table(), time.monotonic()
+        try:
+            table, now = process_table(), time.monotonic()
+        except OSError:                       # no free descriptor, say: nothing is known, so nothing is noted as gone
+            self._unread, self._clean_scans = True, 0
+            return
+        self._unread = False
         if table is None:
             self.observed = False
             return
@@ -894,6 +998,99 @@ class StopWatch:
                         and ident not in self._unattributed):
                     self._signalled_orphans.add(ident)
 
+    # -- every descendant, followed or not (only a Body that owns its process) -------
+    def _scan(self) -> None:
+        """Count a scan as clean when nothing descends from this process, not even a newly dead child.
+
+        This process adopts every orphan, so a descendant always hangs from a child of this process, and a child that
+        copied itself and exited stays in the list, dead, until it is reaped. Hence the rule: a list whose members were
+        all dead before it was read had no living member. One dead only now may have left a copy the list missed."""
+        me, stats, children = os.getpid(), {}, {}
+        with _REGISTRY_LOCK:
+            launching = _IN_FLIGHT_POPENS > 0          # its child may not be listed yet
+        try:
+            starters = _starters()
+        except (OSError, ValueError):
+            starters = {}
+        direct = set(starters)
+        if self._own_children is not None:
+            self._own_children |= {pid for pid, thread in starters.items() if thread != me}
+        try:
+            names = [int(name) for name in os.listdir("/proc") if name.isdigit()]
+        except OSError:
+            self._clean_scans = 0
+            return
+        unread = False
+        for pid in {*names, *direct}:
+            st = _process_stat(pid)
+            if st is not None:
+                stats[pid] = st
+                children.setdefault(st[1], []).append(pid)
+            elif os.path.exists(f"/proc/{pid}"):       # it is there and cannot be read
+                unread = True
+        left, dead, foreign = set(), set(), set()
+        moved = any(pid not in stats or stats[pid][1] != me for pid in direct)     # reaped while this was read
+        todo = list(children.get(me, ()))
+        while todo:
+            pid = todo.pop()
+            ident = (pid, stats[pid][3])
+            if _is_dead(stats[pid]):
+                if stats[pid][1] == me:
+                    dead.add(ident)
+            elif ident in self._before:
+                foreign.add(ident)
+            else:
+                left.add(ident)
+                todo += children.get(pid, ())
+        clean = not (left or moved or launching or unread) and dead <= self._dead
+        self._clean_scans = self._clean_scans + 1 if clean else 0
+        self._left, self._dead, self._foreign = left, dead, foreign
+
+    def _kill(self, pid: int, started: str) -> None:
+        ident = (pid, started)
+        entry = self._registry.get(ident)
+        if entry is not None:
+            entry.label["ended_by_stop"] = True       # before the signal, as in _end_running
+        for row in self._rows.values():
+            if ident in row["processes"]:
+                row["label"]["ended_by_stop"] = True
+                row["processes"][ident]["how"] = "killed"
+        _signal(pid, started, signal.SIGKILL)
+
+    def _sweep(self, seconds: float) -> None:
+        """SIGKILL every descendant, then, without a pause, each orphan this process adopts, for ``seconds``.
+
+        SIGKILL and not SIGSTOP first: nothing killed can be woken by another descendant, and what it had just started
+        is adopted here and met in the next round."""
+        until = time.monotonic() + seconds
+        for ident in self._left | {ident for _, ident, _ in self._live()}:
+            self._kill(*ident)
+        while time.monotonic() < until:
+            self._clear_adopted(kill=True)
+
+    def _clear_adopted(self, *, kill: bool) -> None:
+        """Reap, and end first if asked, what this process adopted since ``finish`` began.
+
+        A child new in the first thread's list is an orphan nobody waits for: that thread is in ``finish`` and starts
+        nothing. The exceptions are guarded: what any thread had already started, which moves to that list when its
+        thread ends, and every registered Popen. Those are never reaped, and neither is anything when ``finish`` runs
+        on another thread. Only this thread reaps the others, so their pids cannot be reused before the signal; a
+        shorter path than ``_signal`` matters here, because it has to overtake a process that copies itself."""
+        mine = self._own_children is not None and self._subreaper_active
+        guarded = self._own_children | self._registry.pids() if mine else set()
+        for pid in _adopted():
+            if mine and pid not in guarded:
+                try:
+                    if kill:
+                        os.kill(pid, signal.SIGKILL)
+                    os.waitpid(pid, os.WNOHANG)
+                except OSError:
+                    continue
+            elif kill:
+                st = _process_stat(pid)
+                if st is not None and st[1] == os.getpid() and not _is_dead(st) and (pid, st[3]) not in self._before:
+                    self._kill(pid, st[3])
+
     # -- the end -------------------------------------------------------------------
     def loop_ended(self) -> None:
         """The main loop is over: from here on nothing is dispatched."""
@@ -902,8 +1099,26 @@ class StopWatch:
     def finish(self) -> dict:
         """End what still runs, wait for it to be gone, and return the measurement. No dispatch is left to protect."""
         self.notice()
-        deadline = time.monotonic() + TERMINATE_SECONDS + CONFIRM_SECONDS
+        if self.owns_process:
+            _close_launches(self)
+        try:
+            return self._finish()
+        finally:
+            if self.owns_process:
+                _reopen_launches(self)
+
+    def _finish(self) -> dict:
+        begun = time.monotonic()
+        deadline = begun + TERMINATE_SECONDS + CONFIRM_SECONDS
         confirmed_empty = False
+        with self._lock:
+            self._finishing = True
+            self._clean_scans = 0
+            if threading.get_native_id() == os.getpid():
+                try:
+                    self._own_children = {*_adopted(), *_starters()}
+                except (OSError, ValueError):
+                    self._own_children = None          # what must not be reaped is unknown: nothing is
         while True:
             with self._lock:
                 before_procs = {
@@ -919,16 +1134,21 @@ class StopWatch:
                 }
                 live = self._live()
                 added = after_procs - before_procs
+                swept = self.owns_process and self.observed
+                if swept:
+                    self._scan()
                 if time.monotonic() >= deadline:
                     self._reap_orphans()
                     self._registry.prune(keep_unwaited=True)
                     self.finished = True
+                    self._finishing = False
                     return self.record()
-                if not live:
-                    if not self.observed or (confirmed_empty and not added):
+                if not self._unread and not live and (not swept or self._clean_scans >= CLEAN_SCANS):
+                    if not self.observed or swept or (confirmed_empty and not added):
                         self._reap_orphans()
                         self._registry.prune(keep_unwaited=True)
                         self.finished = True
+                        self._finishing = False
                         return self.record()
                     # Fresh confirmation /proc scan started strictly after seeing all tracked processes gone
                     # (Linux exit_notify() reparents children before marking the parent EXIT_ZOMBIE).
@@ -936,6 +1156,11 @@ class StopWatch:
                     continue
                 confirmed_empty = False
                 self._end_running(0.0)
+                if swept:
+                    self._clear_adopted(kill=False)
+                    if time.monotonic() - begun >= TERMINATE_SECONDS + 2 * POLL and not self._clean_scans:
+                        self._sweep(POLL)
+                        continue
             time.sleep(POLL)
 
     def record(self) -> dict:
@@ -956,6 +1181,16 @@ class StopWatch:
                    for r in rows if not r["confirmed"]]
         if self._unattributed:
             missing.append("child process ownership could not be established")
+        if self.owns_process and self.observed:
+            named = {pid for row in self._rows.values() for pid, p in row["processes"].items() if p["ended"] is None}
+            missing += [f"descendant process (pid {pid})" for pid, start in sorted(self._left - named)]
+            missing += [f"process older than this watch (pid {pid})" for pid, start in sorted(self._foreign)]
+            if self._clean_scans < CLEAN_SCANS and not missing and not self._unread:
+                missing.append("descendant processes: new ones kept appearing")
+            if sys.platform.startswith("linux") and not self._subreaper_active:
+                missing.append("descendant processes: this process could not adopt the ones that detach")
+        if self._unread:
+            missing.append("child processes: /proc could not be read")
         if not self.observed:
             missing.append("child processes: this platform has no /proc to observe them in")
         return {"cause": self.cause, "accepted_after_seconds": since(self.accepted), "limit_seconds": LIMIT_SECONDS,
@@ -965,13 +1200,19 @@ class StopWatch:
     def _force_exit(self) -> None:
         """The turn did not return: end every child, leave the measurement in the STOP file and exit as a deliberate
         stop. No ledger record is written over a turn that may hold it; ``last_stop`` reads the file."""
+        _close_launches(self)                 # until the process is gone: whatever holds the turn may try again
         try:
             with self._lock:
+                until = time.monotonic() + CONFIRM_SECONDS
                 self._observe()
-                for _, (pid, started), _ in self._live():
-                    _signal(pid, started, signal.SIGKILL)
-                time.sleep(2 * POLL)
-                self._observe()
+                self._clean_scans = 0
+                while self.observed and self._clean_scans < CLEAN_SCANS and time.monotonic() < until:
+                    self._scan()
+                    if self._clean_scans:
+                        time.sleep(POLL)
+                    else:
+                        self._sweep(POLL)
+                    self._observe()
                 me = process_table() or {}
                 record = {**self.record(), "forced_exit": True, "body_process": [os.getpid(), (
                     me.get(os.getpid()) or (None, None, None))[2]], "exited_after_seconds":
@@ -986,7 +1227,10 @@ class StopWatch:
                 tmp.write_text(json.dumps({**kept, "enforcement": record}))
                 tmp.replace(path)
         finally:
-            os._exit(0)
+            try:
+                os._exit(0)
+            finally:                          # reached only where a test replaced os._exit
+                _reopen_launches(self)
 
 
 def last_stop(journal, stop_file: Path) -> dict | None:

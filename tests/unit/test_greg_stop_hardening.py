@@ -759,17 +759,20 @@ time.sleep(60)
     while not rfile.exists():
         assert time.monotonic() < deadline
         time.sleep(0.01)
-    orig_listdir, calls = os.listdir, [0]
+    orig_listdir, fired = os.listdir, [False]
 
     def hook(path="."):
         names = orig_listdir(path)
-        if str(path) == "/proc":
-            calls[0] += 1
-            if calls[0] == 3:
-                wait_until = time.monotonic() + 5
-                while not (gfile.exists() and (stopping._process_stat(proc.pid) or ("Z",))[0] == "Z"):
-                    assert time.monotonic() < wait_until
-                    time.sleep(0.005)
+        if (
+            str(path) == "/proc"
+            and not fired[0]
+            and any(p["term"] is not None for row in watch._rows.values() for p in row["processes"].values())
+        ):
+            fired[0] = True
+            wait_until = time.monotonic() + 5
+            while not (gfile.exists() and (stopping._process_stat(proc.pid) or ("Z",))[0] == "Z"):
+                assert time.monotonic() < wait_until
+                time.sleep(0.005)
         return names
 
     try:
@@ -1080,5 +1083,343 @@ def test_process_table_oserror_returns_none(tmp_path, monkeypatch):
     watch = StopWatch(body)
     try:
         assert watch._before == set()
+    finally:
+        watch.close()
+
+
+# -- a child that answers SIGTERM with copies of itself ----------------------------------------------
+# Each copy lives 10 ms, starts the next one in a new session and exits, so no two scans see the same process. The
+# file it writes shows whether the chain still runs; every chain ends by itself after 12 seconds.
+RESPAWN_SCRIPT = r"""
+import os, signal, subprocess, sys, threading, time
+mode, note, end = sys.argv[1], sys.argv[2], float(sys.argv[3])
+
+def beat():
+    with open(note, "a") as handle:
+        handle.write("x")
+    time.sleep(0.01)
+    if time.time() > end:
+        os._exit(0)
+
+def chain():
+    os.setsid()
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    hops = 0
+    while True:
+        beat()
+        hops += 1
+        if mode == "stops itself" and hops % 5 == 0:
+            if os.fork() == 0:
+                time.sleep(0.05)
+                os.kill(os.getppid(), signal.SIGCONT)
+                os._exit(0)
+            os.kill(os.getpid(), signal.SIGSTOP)
+        if mode == "forks on a thread":
+            forked = []
+            worker = threading.Thread(target=lambda: forked.append(os.fork()) or (forked[0] == 0 and chain()))
+            worker.start()
+            worker.join()
+            os._exit(0)
+        if os.fork():
+            os._exit(0)
+        os.setsid()
+
+def exec_chain():
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    beat()
+    subprocess.Popen([sys.executable, "-S", __file__, "exec hop", note, str(end)], start_new_session=True)
+    os._exit(0)
+
+def out(*_args):
+    for _ in range(2 if mode == "two chains" else 1):
+        if os.fork() == 0:
+            exec_chain() if mode == "exec" else chain()
+    os._exit(0)
+
+if mode == "exec hop":
+    exec_chain()
+signal.signal(signal.SIGTERM, out)
+print("up", flush=True)
+time.sleep(600)
+"""
+
+
+@pytest.fixture
+def respawning(children, tmp_path):
+    """Start one such child; ``beats()`` is how often its copies have written, ``running()`` whether they still do."""
+    def start(mode="one chain"):
+        script, note = tmp_path / "respawn.py", tmp_path / "beats"
+        script.write_text(RESPAWN_SCRIPT)
+        child = children([sys.executable, "-S", str(script), mode, str(note), str(time.time() + 12)],
+                         stdout=subprocess.PIPE)
+        assert child.stdout.readline()
+
+        def running() -> bool:
+            before = note.stat().st_size
+            time.sleep(0.5)
+            return note.stat().st_size != before
+        return child, note, running
+    yield start
+
+
+def _stop(body, watch) -> dict:
+    body.stop_requested = True
+    body._stop_flag()
+    watch.loop_ended()
+    return watch.finish()
+
+
+@linux
+@pytest.mark.parametrize("mode", ["one chain", "two chains", "stops itself", "forks on a thread", "exec"])
+def test_a_child_that_keeps_replacing_itself_is_ended_before_the_stop_is_confirmed(held, respawning, mode):
+    body, watch, *_ = held
+    child, note, running = respawning(mode)
+    began = time.monotonic()
+    record = _stop(body, watch)
+    took = time.monotonic() - began
+    assert not running(), f"the chain outlived STOP (record={record})"
+    assert note.stat().st_size > 5, "the chain never started"
+    assert record["confirmed"] is True and not record["not_confirmed"], record
+    assert took < stopping.TERMINATE_SECONDS + stopping.CONFIRM_SECONDS + 2
+    assert child.wait(timeout=5) == 0                                  # its own exit code, not taken by the sweep
+
+
+@linux
+def test_a_chain_that_cannot_be_ended_is_never_confirmed(held, respawning, monkeypatch):
+    body, watch, *_ = held
+    monkeypatch.setattr(stopping, "TERMINATE_SECONDS", 0.5)
+    monkeypatch.setattr(stopping, "CONFIRM_SECONDS", 1.0)
+    monkeypatch.setattr(StopWatch, "_sweep", lambda self, seconds: time.sleep(seconds), raising=False)
+    _, _, running = respawning()
+    record = _stop(body, watch)
+    assert running(), "nothing ended the chain, so it must still run for this test to say anything"
+    assert record["confirmed"] is False and record["not_confirmed"], record
+
+
+@linux
+def test_a_forced_exit_ends_a_chain_too(held, respawning, monkeypatch):
+    body, watch, *_ = held
+    child, note, running = respawning()
+    body.layout.stop_file.write_text("{}")
+    assert body._stop_flag()
+    child.terminate()
+    deadline = time.monotonic() + 5
+    while not note.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    codes = []
+    monkeypatch.setattr(stopping.os, "_exit", codes.append)
+    forced = threading.Thread(target=watch._force_exit)                # as the watch's own thread calls it
+    forced.start()
+    forced.join(20)
+    assert codes == [0] and not running()
+    assert json.loads(body.layout.stop_file.read_text())["enforcement"]["not_confirmed"] == ["body loop"]
+
+
+@linux
+def test_the_sweep_takes_no_exit_code_and_ends_nothing_older_than_the_watch(held, children, respawning):
+    body, watch, *_ = held
+    older = children()
+    watch = body.stop_watch = StopWatch(body)                          # it finds that child already there
+    try:
+        raw = os.fork()
+        if raw == 0:
+            os._exit(41)
+        box = []
+        starter = threading.Thread(target=lambda: box.append(children([sys.executable, "-c", "raise SystemExit(42)"])))
+        starter.start()
+        starter.join()                                                 # its child is now in the first thread's list
+        _, _, running = respawning()
+        record = _stop(body, watch)
+        assert not running() and older.poll() is None
+        assert os.waitstatus_to_exitcode(os.waitpid(raw, 0)[1]) == 41
+        assert box[0].wait(timeout=5) == 42
+        assert record["confirmed"] is False
+        assert record["not_confirmed"] == [f"process older than this watch (pid {older.pid})"]
+    finally:
+        watch.close()
+
+
+@linux
+def test_an_embedded_stop_never_sweeps_the_host(embedded_held, children, monkeypatch):
+    body, watch, *_ = embedded_held
+    monkeypatch.setattr(StopWatch, "_sweep", lambda *a: pytest.fail("an embedded watch swept its host's children"),
+                        raising=False)
+    host, ready, done = [], threading.Event(), threading.Event()
+    sibling = threading.Thread(target=lambda: (host.append(children()), ready.set(), done.wait(30)))
+    sibling.start()
+    assert ready.wait(5)
+    own = children([sys.executable, "-c", "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                    "print('up', flush=True); time.sleep(600)"], stdout=subprocess.PIPE)
+    assert own.stdout.readline()
+    record = _stop(body, watch)
+    done.set()
+    sibling.join()
+    assert own.wait(timeout=5) == -signal.SIGKILL and host[0].poll() is None
+    assert [r["pid"] for r in record["boundaries"] if "pid" in r] == [own.pid]
+
+
+# -- a Body thread that still runs and starts its child again -----------------------------------------
+@pytest.fixture
+def restarting():
+    """A dispatch thread that starts its child again ``pause`` seconds after each one ended, or was refused."""
+    started, refused, over, threads = [], [], threading.Event(), []
+
+    def start(pause):
+        def work():
+            while not over.is_set():
+                try:
+                    started.append(subprocess.Popen(SLEEPER))
+                    started[-1].wait()
+                except stopping.StopInterrupted as exc:
+                    refused.append(exc)
+                over.wait(pause)
+        threads.append(threading.Thread(target=work, name="greg-dispatch m:again act#1", daemon=True))
+        threads[-1].start()
+        deadline = time.monotonic() + 5
+        while not started and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert started
+        return started, refused
+    yield start
+    over.set()
+    for child in started:
+        if child.poll() is None:
+            child.kill()
+    for thread in threads:
+        thread.join(10)
+
+
+def _alive(started) -> list[int]:
+    return [child.pid for child in list(started) if child.poll() is None]
+
+
+def _others_may_launch() -> None:
+    codes = []
+    here = lambda: codes.append(subprocess.run([sys.executable, "-S", "-c", "raise SystemExit(7)"]).returncode)
+    here()
+    thread = threading.Thread(target=here)
+    thread.start()
+    thread.join(20)
+    assert codes == [7, 7]
+
+
+@linux
+@pytest.mark.parametrize("pause", [0.02, 0.2, 0.5])
+def test_a_thread_that_restarts_its_child_is_refused_once_the_stop_ends_the_body(held, restarting, pause):
+    body, watch, *_ = held
+    started, refused = restarting(pause)
+    record = _stop(body, watch)
+    time.sleep(3 * pause + 0.3)
+    assert not _alive(started), f"a child was started again after STOP (record={record})"
+    assert record["confirmed"] is True and refused, record
+    _others_may_launch()                                   # the Body is over: the program goes on
+    watch.close()
+    before = len(refused)
+    time.sleep(3 * pause + 0.3)
+    assert len(refused) > before and not _alive(started)   # but never that thread, even without a watch
+    _others_may_launch()
+
+
+@linux
+@pytest.mark.parametrize("pause", [0.2, 0.5])
+def test_a_thread_that_restarts_its_child_is_refused_by_a_forced_exit(held, restarting, monkeypatch, pause):
+    body, watch, *_ = held
+    started, refused = restarting(pause)
+    body.layout.stop_file.write_text("{}")
+    assert body._stop_flag()
+    codes = []
+    monkeypatch.setattr(stopping.os, "_exit", codes.append)
+    forced = threading.Thread(target=watch._force_exit)
+    forced.start()
+    forced.join(20)
+    time.sleep(3 * pause + 0.3)
+    assert codes == [0] and not _alive(started) and refused
+    assert json.loads(body.layout.stop_file.read_text())["enforcement"]["not_confirmed"] == ["body loop"]
+    _others_may_launch()
+
+
+@linux
+def test_a_launch_that_has_not_returned_is_waited_for(held, monkeypatch):
+    body, watch, *_ = held
+    entered, go, box = threading.Event(), threading.Event(), []
+    record_launch = stopping._record_launch
+    monkeypatch.setattr(stopping, "_record_launch",
+                        lambda pid, proc: (entered.set(), go.wait(20), record_launch(pid, proc)))
+    launcher = threading.Thread(target=lambda: box.append(subprocess.Popen([sys.executable, "-S", "-c", "pass"])))
+    launcher.start()
+    try:
+        assert entered.wait(5)
+        monkeypatch.setattr(stopping, "CONFIRM_SECONDS", 0.0)
+        monkeypatch.setattr(stopping, "TERMINATE_SECONDS", 1.0)
+        record = _stop(body, watch)
+    finally:
+        go.set()
+        launcher.join(10)
+    assert box[0].wait(5) is not None
+    assert record["confirmed"] is False and record["not_confirmed"], record
+
+
+@linux
+def test_a_refused_launch_leaves_the_dispatch_with_an_unknown_outcome(held):
+    _, watch, *_ = held
+
+    def adapter(_params, _ctx):
+        try:
+            subprocess.Popen(SLEEPER)
+        except stopping.StopInterrupted:
+            return {"status": "done"}                      # what it reports was cut off all the same
+
+    stopping._close_launches(watch)
+    try:
+        with pytest.raises(stopping.StopInterrupted):
+            watch.guard(adapter, repeatable=False, boundary="x")({}, None)
+    finally:
+        stopping._reopen_launches(watch)
+    _others_may_launch()
+
+
+@linux
+def test_an_embedded_stop_refuses_no_launch(embedded_held, monkeypatch):
+    body, watch, *_ = embedded_held
+    scans, observe = [], watch._observe
+
+    def look():
+        scans.append(subprocess.run([sys.executable, "-S", "-c", "pass"]).returncode)       # the host, meanwhile
+        observe()
+    monkeypatch.setattr(watch, "_observe", look)
+    _stop(body, watch)
+    assert scans and set(scans) == {0}
+    _others_may_launch()
+
+
+@linux
+def test_a_stop_without_a_free_descriptor_is_not_confirmed_and_does_not_raise(held, children, monkeypatch):
+    import resource
+    body, watch, *_ = held
+    child = children()
+    monkeypatch.setattr(stopping, "TERMINATE_SECONDS", 0.3)
+    monkeypatch.setattr(stopping, "CONFIRM_SECONDS", 0.3)
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (0, hard))
+    try:
+        record = _stop(body, watch)
+    finally:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+    assert child.poll() is None                            # nothing can be signalled either: a stated limit
+    assert record["confirmed"] is False
+    assert "child processes: /proc could not be read" in record["not_confirmed"]
+
+
+@linux
+def test_a_stop_without_a_subreaper_ends_its_child_and_is_not_confirmed(held, children, monkeypatch):
+    body, *_ = held
+    monkeypatch.setattr(stopping, "_set_child_subreaper", lambda enabled: None)
+    watch = body.stop_watch = StopWatch(body)
+    try:
+        child = children()
+        record = _stop(body, watch)
+        assert child.wait(timeout=5) == -signal.SIGTERM
+        assert record["confirmed"] is False
+        assert record["not_confirmed"] == ["descendant processes: this process could not adopt the ones that detach"]
     finally:
         watch.close()

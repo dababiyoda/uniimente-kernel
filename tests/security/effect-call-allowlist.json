@@ -880,6 +880,17 @@
    "pin": "0cefd9b262c51f86d3e5bd1bccfe33590a3ae6df4f6156b52a87bc255a8d3c13"
   },
   {
+   "module": "greg/cycle.py",
+   "qualname": "preflight",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "operator:python -m greg.cycle run"
+   ],
+   "justification": "one fixed import line per organ checkout the person named, run only by that command after it refused LIVE and platform credentials; a scrubbed env that carries neither, and a 120 s timeout",
+   "pin": "a4eeda0b6f9302176c01c60cd0abecb345f7e25e1664ffa7c90cd87f45fc7871"
+  },
+  {
    "module": "greg/daleobanks_bridge.py",
    "qualname": "_behind_door",
    "callee": "subprocess.run",

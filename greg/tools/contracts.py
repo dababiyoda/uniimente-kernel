@@ -24,6 +24,7 @@ import os
 import re
 import stat
 import tempfile
+from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -92,7 +93,7 @@ TOKEN_PREFIX_PATTERNS = (
 _TRUNCATED_SUFFIX = "...[truncated]"
 _MAX_ACTION_BYTES = 512
 _MIN_SECRET_LEN = 4
-_PCT_UPPER_RE = re.compile(r"%[0-9A-F]{2}")
+_PCT_LOWER_RE = re.compile(r"%(?:25)?[0-9A-Fa-f]{2}")
 _SCRUB_DELIM_RE = re.compile(r"[\s\"',:;=(){}\[\]<>]+")
 _MIXED_TOKEN_RE = re.compile(r"[^\s\"',]{16,}")
 _HAS_DIGIT_RE = re.compile(r"\d")
@@ -533,6 +534,16 @@ def load_manifest(name: str) -> dict[str, Any]:
     return parsed
 
 
+def _safe_repr(val: Any) -> str:
+    """Return ``repr(val)`` without crashing or leaking text from pathological ``__repr__``."""
+    if type(val) is str:
+        return repr(val)
+    try:
+        return repr(val)
+    except Exception:  # noqa: BLE001 - pathological __repr__ must not crash or leak text
+        return "<unrepresentable>"
+
+
 def validate_action_and_params(
     manifest: dict[str, Any],
     action: Any,
@@ -541,7 +552,7 @@ def validate_action_and_params(
     """Validate exact action name and JSON-Schema-validate ``params`` against that action."""
     if type(action) is not str or action not in manifest["actions"]:
         raise ToolAdapterError(
-            f"unknown or disallowed action: {action!r}",
+            f"unknown or disallowed action: {_safe_repr(action)}",
             error_code="UNKNOWN_ACTION",
         )
     if type(params) is not dict:
@@ -754,65 +765,62 @@ def collect_secrets(context: Any = None, extra_secrets: Iterable[str] = ()) -> t
     return tuple(found)
 
 
-_HTML_SLASH_ESC = {
-    "<": r"(?:<|\\u003[cC])",
-    ">": r"(?:>|\\u003[eE])",
-    "&": r"(?:&|\\u0026)",
-    "'": r"(?:'|\\u0027)",
-    "/": r"(?:/|\\/)",
-}
-_HEX_UPPER = frozenset("0123456789ABCDEF")
-_HEX_ALPHA_UPPER = frozenset("ABCDEF")
-
-
 def _lower_pct(text: str) -> str:
-    return _PCT_UPPER_RE.sub(lambda m: m.group(0).lower(), text)
+    """Index-preserving ASCII lowercase for ``%XX`` and ``%25XX`` percent-encoded sequences."""
+    return _PCT_LOWER_RE.sub(lambda m: m.group(0).lower(), text) if "%" in text else text
 
 
-def _expand_secret_needles(secrets: Iterable[str]) -> list[str]:
-    """Build deduplicated longest-first redaction needles (len >= 4) including variants."""
-    needles: set[str] = set()
+def _expand_secret_needles(
+    secrets: Iterable[str],
+    *,
+    include_delimiter_tokens: bool = True,
+) -> list[str]:
+    """Build order-preserving deduplicated redaction needles (len >= 4) including variants.
+
+    Single source of truth used by both ``scrub_text()`` and ``scrub_value()``.
+    All emitted needles pass through ``_lower_pct()`` (1:1 index-preserving) so
+    single and double percent-encoded sequences match case-insensitively across
+    mixed-case escapes (e.g. ``%252F`` and ``%252b``).
+    """
+    needles: dict[str, None] = {}
 
     def _add_if_long(text: str) -> None:
         if len(text) >= _MIN_SECRET_LEN:
-            needles.add(text)
+            needles[_lower_pct(text)] = None
 
     def _add_with_variants(candidate: str) -> None:
         if len(candidate) < _MIN_SECRET_LEN:
             return
-        q_upper = quote(candidate, safe="")
-        q_lower = _lower_pct(q_upper)
+        q_full_upper = quote(candidate, safe="")
+        q_full_lower = _lower_pct(q_full_upper)
+        q_def_upper = quote(candidate)
+        q_def_lower = _lower_pct(q_def_upper)
         qp_upper = quote_plus(candidate)
         qp_lower = _lower_pct(qp_upper)
-        q_double = quote(q_upper, safe="")
-        q_double_from_lower = quote(q_lower, safe="")
-        qp_double = quote(qp_upper, safe="")
-        qp_double_from_lower = quote(qp_lower, safe="")
+        for url_var in (
+            candidate,
+            q_full_upper,
+            q_full_lower,
+            q_def_upper,
+            q_def_lower,
+            qp_upper,
+            qp_lower,
+            quote(q_full_upper, safe=""),
+            quote(q_full_lower, safe=""),
+            quote(q_def_upper, safe=""),
+            quote(q_def_lower, safe=""),
+            quote(q_def_upper),
+            quote(q_def_lower),
+            quote(qp_upper, safe=""),
+            quote(qp_lower, safe=""),
+        ):
+            _add_if_long(url_var)
+
         j_ascii = json.dumps(candidate, ensure_ascii=True)[1:-1]
         j_utf8 = json.dumps(candidate, ensure_ascii=False)[1:-1]
         py_repr = repr(candidate)[1:-1]
         bytes_repr = repr(candidate.encode("utf-8"))[2:-1]
-
-        for variant in (
-            candidate,
-            q_upper,
-            q_lower,
-            qp_upper,
-            qp_lower,
-            q_double,
-            _lower_pct(q_double),
-            q_double_from_lower,
-            _lower_pct(q_double_from_lower),
-            qp_double,
-            _lower_pct(qp_double),
-            qp_double_from_lower,
-            _lower_pct(qp_double_from_lower),
-            py_repr,
-            bytes_repr,
-        ):
-            _add_if_long(variant)
-
-        for base in {candidate, j_ascii, j_utf8, py_repr, bytes_repr}:
+        for base in dict.fromkeys((candidate, j_ascii, j_utf8, py_repr, bytes_repr)):
             _add_if_long(base)
             _add_if_long(base.replace("/", r"\/"))
             go_low = base.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
@@ -840,224 +848,137 @@ def _expand_secret_needles(secrets: Iterable[str]) -> list[str]:
             line_stripped = line.strip()
             if len(line_stripped) >= _MIN_SECRET_LEN:
                 _add_with_variants(line_stripped)
-
-    return sorted(needles, key=lambda item: (-len(item), item))
-
-
-def _tokenize_pct_ci(text: str) -> tuple[str, ...]:
-    """Tokenize percent-encoded text so ``%XX`` hex digits match case-insensitively."""
-    tokens: list[str] = []
-    idx = 0
-    length = len(text)
-    while idx < length:
-        if (
-            text[idx] == "%"
-            and idx + 2 < length
-            and text[idx + 1] in _HEX_UPPER
-            and text[idx + 2] in _HEX_UPPER
-        ):
-            tokens.append("%")
-            h1 = text[idx + 1]
-            h2 = text[idx + 2]
-            tokens.append(f"[{h1}{h1.lower()}]" if h1 in _HEX_ALPHA_UPPER else re.escape(h1))
-            tokens.append(f"[{h2}{h2.lower()}]" if h2 in _HEX_ALPHA_UPPER else re.escape(h2))
-            idx += 3
-        else:
-            tokens.append(re.escape(text[idx]))
-            idx += 1
-    return tuple(tokens)
-
-
-def _tokenize_html_slash(text: str) -> tuple[str, ...]:
-    """Tokenize text allowing Go HTML-safe JSON escapes and PHP/JS solidus escaping."""
-    return tuple(_HTML_SLASH_ESC.get(ch, re.escape(ch)) for ch in text)
-
-
-def _emit_trie(root: dict[str, Any], *, max_group_depth: int = 48) -> str:
-    """Iteratively emit a prefix-factored greedy regex with bounded parser nesting depth."""
-    end_marker = ""
-
-    def _descend_edge(edge_tok: str, child: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-        seq = [edge_tok]
-        cur = child
-        while end_marker not in cur and len(cur) == 1:
-            next_tok = next(iter(cur))
-            seq.append(next_tok)
-            cur = cur[next_tok]
-        # Collapse identical optional end-marked chains (e.g. a, aa, aaa, ...) cleanly.
-        if end_marker in cur and len(cur) == 2:
-            opt_tok = next(k for k in cur if k != end_marker)
-            nxt = cur[opt_tok]
-            count = 1
-            while end_marker in nxt and len(nxt) == 2 and opt_tok in nxt:
-                nxt = nxt[opt_tok]
-                count += 1
-            if end_marker in nxt and len(nxt) == 1 and count >= 2:
-                seq.append(f"(?:{opt_tok}){{0,{count}}}")
-                return "".join(seq), {end_marker: True}
-        return "".join(seq), cur
-
-    def _collect_flat(node: dict[str, Any]) -> list[str]:
-        """Collect all remaining suffixes under ``node`` iteratively, longest first."""
-        suffixes: list[tuple[int, str]] = []
-        work: list[tuple[dict[str, Any], list[str]]] = [(node, [])]
-        while work:
-            cur, prefix = work.pop()
-            if end_marker in cur:
-                joined = "".join(prefix)
-                if joined:
-                    suffixes.append((len(prefix), joined))
-            for tok in sorted((k for k in cur if k != end_marker), key=lambda t: (-len(t), t)):
-                head, nxt = _descend_edge(tok, cur[tok])
-                work.append((nxt, [*prefix, head]))
-        suffixes.sort(key=lambda pair: (-pair[0], -len(pair[1]), pair[1]))
-        return [expr for _, expr in suffixes]
-
-    def _edges_for(node: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
-        keys = sorted((k for k in node if k != end_marker), key=lambda t: (-len(t), t))
-        return [_descend_edge(k, node[k]) for k in keys]
-
-    # Stack frames: (node, edges, next_idx, rendered_parts, group_depth)
-    stack: list[tuple[dict[str, Any], list[tuple[str, dict[str, Any]]], int, list[str], int]] = [
-        (root, _edges_for(root), 0, [], 0)
-    ]
-    last_result = ""
-    while stack:
-        node, edges, idx, parts, depth = stack[-1]
-        if idx > 0:
-            head = edges[idx - 1][0]
-            parts.append(head + last_result if last_result else head)
-        if idx < len(edges):
-            _, next_node = edges[idx]
-            stack[-1] = (node, edges, idx + 1, parts, depth)
-            if len(next_node) == 1 and end_marker in next_node:
-                last_result = ""
-            elif depth + 1 >= max_group_depth:
-                flat = _collect_flat(next_node)
-                if not flat:
-                    last_result = ""
-                else:
-                    body = flat[0] if len(flat) == 1 else f"(?:{'|'.join(flat)})"
-                    last_result = f"(?:{body})?" if end_marker in next_node else body
-            else:
-                stack.append((next_node, _edges_for(next_node), 0, [], depth + 1))
-            continue
-        stack.pop()
-        if not parts:
-            last_result = ""
-        else:
-            body = parts[0] if len(parts) == 1 else f"(?:{'|'.join(parts)})"
-            last_result = f"(?:{body})?" if end_marker in node else body
-    return last_result
-
-
-def _compile_secret_pattern(
-    secret_tuple: tuple[str, ...],
-    *,
-    include_delimiter_tokens: bool,
-) -> re.Pattern[str] | None:
-    """Compile a single-pass prefix-factored regex covering all encoded secret variants.
-
-    Supersedes sequential ``greg.mcp_tools._scrub`` / ``_without_credentials``
-    passes so newly inserted ``[credential]`` sentinels are never re-scanned
-    (preventing self-amplification when secrets contain sentinel substrings).
-    """
-    if not secret_tuple:
-        return None
-    end_marker = ""
-    trie: dict[str, Any] = {}
-
-    def _insert(tokens: tuple[str, ...]) -> None:
-        node = trie
-        for tok in tokens:
-            node = node.setdefault(tok, {})
-        node[end_marker] = True
-
-    def _add_candidate(candidate: str) -> None:
-        if len(candidate) < _MIN_SECRET_LEN:
-            return
-        q_upper = quote(candidate, safe="")
-        q_lower = _lower_pct(q_upper)
-        qp_upper = quote_plus(candidate)
-        qp_lower = _lower_pct(qp_upper)
-        q_double = quote(q_upper, safe="")
-        q_double_from_lower = quote(q_lower, safe="")
-        qp_double = quote(qp_upper, safe="")
-        qp_double_from_lower = quote(qp_lower, safe="")
-        for url_var in {
-            q_upper,
-            qp_upper,
-            q_double,
-            q_double_from_lower,
-            qp_double,
-            qp_double_from_lower,
-        }:
-            if len(url_var) >= _MIN_SECRET_LEN:
-                _insert(_tokenize_pct_ci(url_var))
-        j_ascii = json.dumps(candidate, ensure_ascii=True)[1:-1]
-        j_utf8 = json.dumps(candidate, ensure_ascii=False)[1:-1]
-        py_repr = repr(candidate)[1:-1]
-        bytes_repr = repr(candidate.encode("utf-8"))[2:-1]
-        for base in {candidate, j_ascii, j_utf8, py_repr, bytes_repr}:
-            if len(base) >= _MIN_SECRET_LEN:
-                _insert(_tokenize_html_slash(base))
-
-    for secret in secret_tuple:
-        stripped = secret.strip()
-        if len(stripped) < _MIN_SECRET_LEN:
-            continue
-        _add_candidate(stripped)
-        collapsed = " ".join(secret.split())
-        if len(collapsed) >= _MIN_SECRET_LEN:
-            _add_candidate(collapsed)
-        for line in secret.splitlines():
-            line_stripped = line.strip()
-            if len(line_stripped) >= _MIN_SECRET_LEN:
-                _add_candidate(line_stripped)
         for token in _MIXED_TOKEN_RE.findall(secret):
             if _HAS_DIGIT_RE.search(token) and _HAS_ALPHA_RE.search(token):
-                _insert(tuple(re.escape(ch) for ch in token))
+                _add_if_long(token)
         if include_delimiter_tokens:
             for token in _SCRUB_DELIM_RE.split(secret):
                 if len(token) >= 8:
-                    _insert(tuple(re.escape(ch) for ch in token))
+                    _add_if_long(token)
 
-    if not trie:
+    return [needle for needle in needles if len(needle) >= _MIN_SECRET_LEN]
+
+
+_AhoCorasick = tuple[list[dict[str, int]], list[int], list[int]]
+
+
+def _build_ac(needles: Iterable[str]) -> _AhoCorasick | None:
+    """Build an iterative Aho-Corasick automaton (zero recursion, O(sum|p|) build)."""
+    children: list[dict[str, int]] = [{}]
+    max_len: list[int] = [0]
+    has_needle = False
+    for needle in needles:
+        if not needle:
+            continue
+        has_needle = True
+        state = 0
+        for ch in needle:
+            nxt = children[state].get(ch)
+            if nxt is None:
+                nxt = len(children)
+                children[state][ch] = nxt
+                children.append({})
+                max_len.append(0)
+            state = nxt
+        max_len[state] = max(max_len[state], len(needle))
+    if not has_needle:
         return None
-    return re.compile(_emit_trie(trie))
+
+    fail = [0] * len(children)
+    queue: deque[int] = deque(children[0].values())
+    while queue:
+        state = queue.popleft()
+        state_fail = fail[state]
+        for ch, child in children[state].items():
+            f = state_fail
+            while f and ch not in children[f]:
+                f = fail[f]
+            target = children[f].get(ch, 0)
+            fail[child] = target
+            max_len[child] = max(max_len[child], max_len[target])
+            queue.append(child)
+    return children, fail, max_len
 
 
-def _redact_token_prefixes(text: str) -> str:
-    cleaned = text
+def _ac_spans(norm_text: str, ac: _AhoCorasick) -> list[tuple[int, int]]:
+    """Return ``(start, end)`` spans for the longest needle ending at each match position."""
+    children, fail, max_len = ac
+    spans: list[tuple[int, int]] = []
+    state = 0
+    root = children[0]
+    for idx, ch in enumerate(norm_text):
+        if state:
+            nxt = children[state].get(ch)
+            while nxt is None:
+                state = fail[state]
+                if not state:
+                    nxt = root.get(ch, 0)
+                    break
+                nxt = children[state].get(ch)
+            state = nxt
+        else:
+            state = root.get(ch, 0)
+        ml = max_len[state]
+        if ml:
+            spans.append((idx + 1 - ml, idx + 1))
+    return spans
+
+
+def _replace_spans(text: str, spans: list[tuple[int, int]]) -> str:
+    """Merge strictly overlapping spans and replace each merged span once with ``[credential]``."""
+    if not spans:
+        return text
+    spans.sort(key=lambda pair: (pair[0], -pair[1]))
+    parts: list[str] = []
+    cursor = 0
+    cur_start, cur_end = spans[0]
+    for start, end in spans[1:]:
+        if start < cur_end:
+            cur_end = max(cur_end, end)
+        else:
+            parts.append(text[cursor:cur_start])
+            parts.append("[credential]")
+            cursor = cur_end
+            cur_start, cur_end = start, end
+    parts.append(text[cursor:cur_start])
+    parts.append("[credential]")
+    parts.append(text[cur_end:])
+    return "".join(parts)
+
+
+def _scrub_with_ac(text: str, ac: _AhoCorasick | None) -> str:
+    """Run AC secret matching and case-sensitive token-prefix patterns in one replacement pass."""
+    spans = _ac_spans(_lower_pct(text), ac) if ac is not None else []
     for pattern in TOKEN_PREFIX_PATTERNS:
-        cleaned = pattern.sub("[credential]", cleaned)
-    return cleaned
+        for match in pattern.finditer(text):
+            spans.append((match.start(), match.end()))
+    return _replace_spans(text, spans)
 
 
 def scrub_text(text: Any, secrets: Iterable[str] = ()) -> str:
     """Scrub secret values (len >= 4), lines, encoded variants, and known token prefixes."""
     secret_tuple = tuple(s for s in secrets if type(s) is str and len(s.strip()) >= _MIN_SECRET_LEN)
-    pattern = _compile_secret_pattern(secret_tuple, include_delimiter_tokens=True)
-    cleaned = str(text)
-    if pattern is not None:
-        cleaned = pattern.sub("[credential]", cleaned)
-    return _redact_token_prefixes(cleaned)
+    ac = _build_ac(_expand_secret_needles(secret_tuple, include_delimiter_tokens=True))
+    return _scrub_with_ac(str(text), ac)
 
 
 def scrub_value(value: Any, secrets: Iterable[str] = ()) -> Any:
     """Recursively scrub credentials from dict keys, values, lists, tuples, bytes, and exceptions."""
     secret_tuple = tuple(s for s in secrets if type(s) is str and len(s.strip()) >= _MIN_SECRET_LEN)
-    pattern = _compile_secret_pattern(secret_tuple, include_delimiter_tokens=False)
+    ac = _build_ac(_expand_secret_needles(secret_tuple, include_delimiter_tokens=False))
+    text_ac: _AhoCorasick | None = None
 
     def _clean(item: Any) -> Any:
+        nonlocal text_ac
         if isinstance(item, BaseException):
-            return f"{type(item).__name__}: {scrub_text(str(item), secret_tuple)}"
+            if text_ac is None and secret_tuple:
+                text_ac = _build_ac(_expand_secret_needles(secret_tuple, include_delimiter_tokens=True))
+            return f"{type(item).__name__}: {_scrub_with_ac(str(item), text_ac)}"
         if isinstance(item, (bytes, bytearray, memoryview)):
             raw_bytes = item.tobytes() if isinstance(item, memoryview) else bytes(item)
             return _clean(raw_bytes.decode("utf-8", errors="replace"))
         if isinstance(item, str):
-            text = pattern.sub("[credential]", item) if pattern is not None else item
-            return _redact_token_prefixes(text)
+            return _scrub_with_ac(item, ac)
         if isinstance(item, dict):
             cleaned_dict: dict[str, Any] = {}
             for k, v in item.items():
@@ -1160,7 +1081,9 @@ def build_envelope(
                 "max_result_bytes": max_result_bytes,
                 "truncated": True,
             }
-    if "error" in envelope:
+    def _shrink_error_to_fit() -> None:
+        if "error" not in envelope:
+            return
         for _ in range(4):
             total_bytes = len(canonical_json(envelope).encode("utf-8"))
             if total_bytes <= max_result_bytes:
@@ -1169,7 +1092,12 @@ def build_envelope(
             overflow = total_bytes - max_result_bytes
             if err_bytes <= len(_TRUNCATED_SUFFIX):
                 break
-            envelope["error"] = _truncate_utf8(envelope["error"], max(len(_TRUNCATED_SUFFIX), err_bytes - overflow - 16))
+            envelope["error"] = _truncate_utf8(
+                envelope["error"],
+                max(len(_TRUNCATED_SUFFIX), err_bytes - overflow - 16),
+            )
+
+    _shrink_error_to_fit()
     if len(canonical_json(envelope).encode("utf-8")) > max_result_bytes:
         replacement_payload = {
             "actual_bytes": len(encoded_payload),
@@ -1182,15 +1110,7 @@ def build_envelope(
         envelope["error_code"] = "RESULT_TOO_LARGE"
         envelope["failure_class"] = "policy"
         envelope["error"] = f"result envelope exceeds {max_result_bytes} byte ceiling"
-        for _ in range(4):
-            total_bytes = len(canonical_json(envelope).encode("utf-8"))
-            if total_bytes <= max_result_bytes:
-                break
-            err_bytes = len(envelope["error"].encode("utf-8"))
-            overflow = total_bytes - max_result_bytes
-            if err_bytes <= len(_TRUNCATED_SUFFIX):
-                break
-            envelope["error"] = _truncate_utf8(envelope["error"], max(len(_TRUNCATED_SUFFIX), err_bytes - overflow - 16))
+        _shrink_error_to_fit()
     return envelope
 
 
@@ -1225,13 +1145,7 @@ class BaseToolAdapter:
         payload: dict[str, Any] | None = None,
         confinement: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        if type(action) is str:
-            action_text = action
-        else:
-            try:
-                action_text = repr(action)
-            except Exception:  # noqa: BLE001 - pathological __repr__ must not crash or leak text
-                action_text = "<unrepresentable>"
+        action_text = action if type(action) is str else _safe_repr(action)
         return build_envelope(
             ok=False,
             dry_run=dry_run,

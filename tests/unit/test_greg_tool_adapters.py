@@ -92,6 +92,9 @@ FUTURE_ISO = (NOW + timedelta(hours=1)).isoformat()
 PAST_ISO = (NOW - timedelta(seconds=1)).isoformat()
 
 
+_DEFAULT_EXPIRES = object()
+
+
 def _approval(
     tool_id: str,
     action: str,
@@ -101,17 +104,22 @@ def _approval(
     mission_id: str = "",
     consent_attested: bool = False,
     external_contact_approved: bool = False,
-    expires_at: str | None = FUTURE_ISO,
+    expires_at: object = _DEFAULT_EXPIRES,
     verdict: str = "approved",
     approved_by: str = "founder-test-key",
 ) -> GateApproval:
+    resolved_expires = (
+        (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+        if expires_at is _DEFAULT_EXPIRES
+        else expires_at
+    )
     scope = compute_scope_digest(tool_id, action, params, consequence_class, mission_id=mission_id)
     return GateApproval(
         scope_digest=scope,
         consequence_class=consequence_class,
         approved_by=approved_by,
         verdict=verdict,
-        expires_at=expires_at,
+        expires_at=resolved_expires,  # type: ignore[arg-type]
         consent_attested=consent_attested,
         external_contact_approved=external_contact_approved,
     )
@@ -1598,3 +1606,134 @@ def test_contracts_round3_encoded_scrub_no_amplification_repr_and_cap(tmp_path):
     assert len(canonical_json(cap5).encode("utf-8")) <= MAX_RESULT_BYTES
     assert cap5["ok"] is False and cap5["error_code"] == "RESULT_TOO_LARGE"
     assert cap5["result_sha256"] == "sha256:" + hashlib.sha256(canonical_json(cap5["payload"]).encode("utf-8")).hexdigest()
+
+
+def test_contracts_round4_aho_corasick_priority_double_url_redos_and_safe_repr(tmp_path):
+    # W3-BUG-1 (Challenger 1): zero heterogeneous priority inversion or trailing-tail leaks
+    priority_cases = (
+        ("a%2Fb1SECRET", ("a/b1", "a%2Fb1SECRET")),
+        ("a%2fb1SECRET", ("a/b1", "a%2fb1SECRET")),
+        (r"a\/bcSECRET", ("a/bc", r"a\/bcSECRET")),
+        (r"a\u0026bcSECRET", ("a&bc", r"a\u0026bcSECRET")),
+        (r"a\u003cbcSECRET", ("a<bc", r"a\u003cbcSECRET")),
+        (r"a\u003ebcSECRET", ("a>bc", r"a\u003ebcSECRET")),
+        (r"a\u0027bcSECRET", ("a'bc", r"a\u0027bcSECRET")),
+        ("a%2Fb%2FcDEF", ("a/b/c\na%2Fb%2FcDEF",)),
+        (r"a\u0026bcTAIL9", ("a&bc\n" + r"a\u0026bcTAIL9",)),
+        (r"a\/bcTAIL9", ("a/bc\n" + r"a\/bcTAIL9",)),
+        ("p" * 48 + "a%2Fb1XYZ", ("p" * 48 + "a/b1", "p" * 48 + "a%2Fb1XYZ")),
+        ("p" * 48 + r"a\/b1XYZ", ("p" * 48 + "a/b1", "p" * 48 + r"a\/b1XYZ")),
+        ("a%2fb", ("a%2Fb",)),
+        ("a%252fb", ("a%2Fb",)),
+    )
+    for text, secrets in priority_cases:
+        assert scrub_text(text, secrets) == "[credential]"
+        assert scrub_value(text, secrets) == "[credential]"
+
+    # Overlap-merging merges strictly overlapping spans and keeps adjacent distinct secrets separate
+    assert scrub_text("abcdefgh", ("abcde", "cdefgh")) == "[credential]"
+    assert scrub_value("abcdefgh", ("abcde", "cdefgh")) == "[credential]"
+    assert scrub_text("abcdefgh", ("abcd", "efgh")) == "[credential][credential]"
+    assert scrub_text("sk-1234567890abcdefTAIL", ("cdefTAIL",)) == "[credential]"
+
+    # W3-BUG-1 (Challenger 2): mixed-case double URL-encoding and default quote(safe="/")
+    url_sec = "my/secret+tok=99 end"
+    for name, val in {
+        "q_def_up": quote(url_sec),
+        "q_def_lo": "my/secret%2btok%3d99%20end",
+        "q_dbl_mix": "my%252Fsecret%252btok%253D99%2520end",
+        "qp_dbl_mix": "my%252Fsecret%252btok%253D99%2bend",
+        "qp_dbl_mix2": "my%252fsecret%252Btok%253d99%2Bend",
+        "q_upper_25_mixed": "my%252fsecret%252Btok%253d99%2520end",
+        "q_def_dbl_up": quote(quote(url_sec), safe=""),
+        "q_def_dbl_lo": "my%2Fsecret%252btok%253d99%2520end",
+        "q_def_def_dbl": quote(quote(url_sec)),
+    }.items():
+        env = build_envelope(
+            ok=False,
+            dry_run=True,
+            payload={name: val},
+            error=f"e={val}",
+            tool_id="rea",
+            action=f"a/{val}",
+            secrets=(url_sec,),
+        )
+        assert env["payload"][name] == "[credential]", name
+        assert env["error"] == "e=[credential]", name
+        assert env["action"] == "a/[credential]", name
+
+    non_ascii_sec = "café/tok=1 end"
+    na_val = "caf%25c3%25A9%252Ftok%253d1%2520end"
+    env_na = build_envelope(
+        ok=False,
+        dry_run=True,
+        payload={"u": na_val},
+        error=f"e={na_val}",
+        tool_id="rea",
+        action=f"a/{na_val}",
+        secrets=(non_ascii_sec,),
+    )
+    assert env_na["payload"]["u"] == "[credential]"
+    assert env_na["error"] == "e=[credential]"
+    assert env_na["action"] == "a/[credential]"
+
+    aws_fake = "wJalrXUtnFEMI/K7MDENG+bPxRfiCY12345678=="
+    q_aws_def = quote(aws_fake)
+    env_aws = build_envelope(
+        ok=False,
+        dry_run=True,
+        payload={"u": q_aws_def},
+        error=f"e={q_aws_def}",
+        tool_id="rea",
+        action=f"a/{q_aws_def}",
+        secrets=(aws_fake,),
+    )
+    assert env_aws["payload"]["u"] == "[credential]"
+    assert env_aws["error"] == "e=[credential]"
+    assert env_aws["action"] == "a/[credential]"
+
+    # W3-BUG-2: guaranteed linear-time Aho-Corasick avoids all staggered ReDoS & scaling timeouts
+    redos_cases = (
+        ("staggered_600_50KB", "a" * 50_000 + "Z", tuple("a" * k + "x" for k in range(4, 604)), 50_001),
+        ("staggered_1200_10KB", "a" * 10_000 + "Z", tuple("a" * k + "x" for k in range(4, 1204)), 10_001),
+        ("staggered_4_1500_50KB", "a" * 50_000 + "Z", tuple("a" * k + "x" for k in range(4, 1504)), 50_001),
+        ("multiline_stag_300_500KB", "a" * 500_000 + "Z", ("\n".join("a" * k + "x" for k in range(4, 304)),), 500_001),
+        ("double_stag_600_500KB", "a" * 500_000 + "Z", tuple("a" * k + "x" for k in range(4, 604)), 500_001),
+        ("2000_repeated_a_100KB", "a" * 100_000 + "Z", tuple("a" * k for k in range(4, 2004)), len("[credential]Z")),
+        ("deep_nonrep_250_1MiB", "ab" * 500_000, tuple("ab" * i + "cd" + "ef" * (260 - i) for i in range(250)), 1_000_000),
+    )
+    for label, text, secrets, expected_len in redos_cases:
+        t0 = time.monotonic()
+        out = scrub_text(text, secrets)
+        elapsed = time.monotonic() - t0
+        assert elapsed < 2.0, f"{label} took {elapsed:.4f}s (expected < 2.0s)"
+        assert len(out) == expected_len, label
+
+    # Zero [credential] self-amplification holds under Aho-Corasick
+    assert scrub_text("a" * 50 + "x", tuple("a" * k + "x" for k in range(4, 100))) == "[credential]"
+    assert scrub_text("cred " * 5000, ("cred",)) == "[credential] " * 5000
+
+    # Delimiter-token parity in scrub_text without over-redacting plain tokens in scrub_value
+    assert scrub_text("leaked tok_alpha_99 here", ("pre;tok_alpha_99;post",)) == "leaked [credential] here"
+    assert scrub_value("leaked tok_alpha_99 here", ("pre;tok_alpha_99;post",)) == "leaked tok_alpha_99 here"
+    assert scrub_value(RuntimeError("leaked tok_alpha_99 here"), ("pre;tok_alpha_99;post",)) == (
+        "RuntimeError: leaked [credential] here"
+    )
+
+    # R3-NOTE-2: _safe_repr prevents unregistered exception marker leaks in validate_action_and_params()
+    unreg_marker = "UNREGISTERED_BOOM_MARKER_R4_42"
+
+    class _BoomReprUnreg:
+        def __repr__(self) -> str:
+            raise RuntimeError(unreg_marker)
+
+    for adp in (
+        ReaAdapter(target_root=tmp_path),
+        VoiceStudioAdapter(base_path=tmp_path),
+        HyperframesAdapter(workspace_scratch_root=tmp_path),
+    ):
+        env_unreg = adp.invoke(_BoomReprUnreg(), {}, dry_run=True, context={})  # type: ignore[arg-type]
+        assert env_unreg["ok"] is False
+        assert env_unreg["action"] == "<unrepresentable>"
+        assert env_unreg["error_code"] == "UNKNOWN_ACTION"
+        assert unreg_marker not in canonical_json(env_unreg)

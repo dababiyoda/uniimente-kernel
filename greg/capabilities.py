@@ -645,7 +645,7 @@ REFUSALS = {b"F": "filesystem confinement unavailable; command refused",
 
 
 def _isolating_preexec(install_filter, confine: dict | None, refused_fd: int, *, grants=None, libc=None,
-                       scope: int = 0):
+                       scope: int = 0, isolate_network: bool = True):
     """Fail closed without an exit status: a command's own exit 97 or 98 must never read as a refusal
     (nor a refusal as a command that ran). The child writes why to a close-on-exec pipe only the body
     holds, then raises, so the command never executes and Popen reports the failure to the parent."""
@@ -668,6 +668,14 @@ def _isolating_preexec(install_filter, confine: dict | None, refused_fd: int, *,
         except Exception:
             os.write(refused_fd, b"N")             # never run an isolated command without isolation
             raise
+    preexec._refused_fd = refused_fd
+    preexec._keeper_spec = {
+        "kind": "capabilities",
+        "isolate_network": bool(isolate_network),
+        "confine": confine,
+        "grants": ({str(k): int(v) for k, v in grants.items()} if grants is not None else None),
+        "scope": scope,
+    }
     return preexec
 
 
@@ -730,7 +738,7 @@ def run_isolated(argv: list, *, cwd: Path, isolate_network: bool = True, timeout
             try:
                 proc = _spawn(argv, cwd=cwd, env=env, timeout=timeout, input_bytes=input_bytes, stop_check=stop_check,
                               preexec=_isolating_preexec(install_filter, confine, refused_w, grants=grants, libc=libc,
-                                                         scope=scope),
+                                                         scope=scope, isolate_network=isolate_network),
                               refused=refused_r)
             finally:
                 os.close(refused_r)
@@ -790,6 +798,13 @@ def _launch(argv, *, cwd, env, timeout, input_bytes, stop_check, preexec):
             _die_with_body()
             if isolate is not None:
                 isolate()
+        if isolate is None or hasattr(isolate, "_keeper_spec"):
+            supervised_preexec._keeper_spec = {
+                "kind": "supervised_capabilities",
+                "inner": getattr(isolate, "_keeper_spec", None),
+            }
+            if hasattr(isolate, "_refused_fd"):
+                supervised_preexec._refused_fd = isolate._refused_fd
         proc = supervised_run(argv, input=input_bytes, timeout=timeout, cwd=cwd, env=env,
                               preexec_fn=supervised_preexec, stop_check=stop_check)
     else:

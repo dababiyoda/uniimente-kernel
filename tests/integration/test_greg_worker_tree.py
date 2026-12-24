@@ -173,3 +173,24 @@ def test_a_closing_body_that_waits_for_nobody_still_ends_the_whole_tree(tmp_path
     workers.kill_live_workers({thread.ident})
     thread.join(timeout=20)
     assert not thread.is_alive() and sleeping(number) == []
+
+
+def test_kill_worker_tree_lets_the_keeper_reap_its_worker_instead_of_killing_the_keeper(tmp_path):
+    """kill_worker_tree leaves a registered keeper alive so orphans land on it and it reaps its worker."""
+    leader_file = tmp_path / "leader"
+    proc = subprocess.Popen(
+        [sys.executable, "-c", f"import os, time; open({str(leader_file)!r}, 'w').write(str(os.getpid())); time.sleep(60)"],
+        cwd=tmp_path, preexec_fn=workers._keep(os.getpid(), None), start_new_session=True,
+    )
+    try:
+        work.wait_for(lambda: leader_file.exists() and leader_file.read_text(), what="worker leader pid")
+        leader = int(leader_file.read_text())
+        workers._KEEPERS.add(proc.pid)
+        killed = workers.kill_worker_tree(proc.pid, None)
+        assert leader in killed and proc.pid not in killed
+        assert proc.wait(timeout=10) == -signal.SIGKILL
+    finally:
+        workers._KEEPERS.discard(proc.pid)
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=10)

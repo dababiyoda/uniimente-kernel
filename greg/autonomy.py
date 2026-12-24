@@ -226,12 +226,32 @@ def regress(journal, book, now) -> list[dict]:
     return recorded
 
 
+def _registered_manifest(journal, capability) -> dict:
+    registered = [e.payload.get("manifest") or {} for e in journal.replay("capability.registered")
+                  if (e.payload.get("manifest") or {}).get("capability_id") == capability]
+    return registered[-1] if registered else {}
+
+
 def _consequence_class(journal, capability) -> str:
     if capability in BUILTINS:
         return BUILTINS[capability][0].consequence_class
-    registered = [e.payload.get("manifest") or {} for e in journal.replay("capability.registered")
-                  if (e.payload.get("manifest") or {}).get("capability_id") == capability]
-    return registered[-1].get("consequence_class", "unknown") if registered else "unknown"
+    return _registered_manifest(journal, capability).get("consequence_class", "unknown")
+
+
+def engine_tuple(journal, tuple_: dict) -> dict | None:
+    """``tuple_`` with the class and target pattern the engine itself derives for its capability, or None when no
+    such capability is known. A target lies under its manifest's ``target_prefix``, so the prefix's scheme decides."""
+    t = canonical_tuple(tuple_)
+    capability = t["capability"]
+    if capability in BUILTINS:
+        prefix = BUILTINS[capability][0].target_prefix
+    else:
+        prefix = _registered_manifest(journal, capability).get("target_prefix")
+    action_class = _consequence_class(journal, capability)
+    if action_class == "unknown":
+        return None
+    return {**t, "action_class": action_class,
+            "target_pattern": target_pattern(prefix if ":" in str(prefix or "") else t["target_pattern"])}
 
 
 def target_pattern(target) -> str:
@@ -585,6 +605,11 @@ def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
     """Check journal-backed drift, held-out quality anti-spoofing, and unresolved failure evidence."""
     blockers = []
     tkey = tuple_key(validated["tuple"])
+    known = engine_tuple(journal, validated["tuple"])
+    if known is None:
+        return [f"capability {validated['tuple']['capability']!r} is not known to this body"]
+    if known != validated["tuple"]:     # refused, not corrected: the founder signed exactly this tuple
+        return [f"tuple does not match what the engine derives for this capability: {known}"]
     floor = validated["quality_floor"]
     attested = validated["held_out_quality_score"]
     pos = journal.positions("")

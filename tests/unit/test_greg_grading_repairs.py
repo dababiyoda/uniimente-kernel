@@ -241,3 +241,48 @@ def test_a_critic_score_after_the_founder_verdict_is_refused_and_never_counted(t
             "item_id": item["item_id"], "critic_verdict": "reject", "critic_score": 0.0,
             "critic_actor": "Quality Critic"}, key="late")
         assert grading.critic_agreement(body.journal) == before
+
+
+# -- the class and target are the engine's, not the submitter's -------------------------------------------------
+
+@pytest.mark.parametrize("spelling", [
+    {"target_pattern": "workspace:notes/c.txt"}, {"target_pattern": "wrkspace:*"}, {"action_class": "INTERNAL_WRITE"},
+    {"action_class": "observation"},
+])
+def test_a_misspelled_item_tuple_does_not_shield_the_real_one_from_a_reject(tmp_path, spelling):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body, **A8)
+        world.grade(body, world.item(body, 1, tuple_={**BASE, **spelling}), "reject")
+        assert stage(body) == "SHADOW"
+        assert set(autonomy.effective_graduations(body.journal)) == {KEY}
+
+
+def test_an_item_that_names_its_action_takes_the_whole_tuple_from_the_signed_strategy(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.standing_approval(body)
+        event_id = world.item(body, 1, tuple_={**BASE, "budget_band": "up to $100"}, mission_id="m:std", action_id="w1")
+        [item] = [e.payload for e in body.journal.replay("grading.item") if e.event_id == event_id]
+        assert item["tuple"] == BASE
+        with pytest.raises(ValueError, match="no registered mission"):
+            world.item(body, 2, mission_id="m:std", action_id="nope")
+
+
+@pytest.mark.parametrize("wrong", [{"capability": "no.such.capability"}, {"action_class": "observation"},
+                                   {"target_pattern": "workspace:notes/c.txt"}])
+def test_an_unknown_or_mismatched_tuple_is_neither_queued_nor_graduated(tmp_path, wrong):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        with pytest.raises(ValueError, match="not known|does not match"):
+            world.graduate(body, tuple={**BASE, **wrong})
+        if "capability" in wrong:
+            with pytest.raises(ValueError, match="not known"):
+                world.item(body, 1, tuple_={**BASE, **wrong})
+
+
+def test_submitting_the_same_item_again_later_returns_the_first_record(tmp_path):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        assert world.item(body, 1) == world.item(body, 1)
+        assert len(body.journal.replay("grading.item")) == 1

@@ -132,13 +132,27 @@ def submit_item(
     action_id: str | None = None,
     target_event_id: str | None = None,
 ) -> dict:
-    """Queue one Dry-Run artifact or decision on the Journal for founder grading."""
+    """Queue one Dry-Run artifact or decision on the Journal for founder grading.
+
+    The recorded tuple is the engine's, not the submitter's: the class and target come from the capability's manifest,
+    and with ``mission_id`` and ``action_id`` the whole tuple comes from that signed strategy. Otherwise a misspelled
+    class would send the founder's reject to a tuple nothing runs under. Without an action the budget band is the
+    submitter's word."""
     from greg import autonomy as _mod
 
     if not isinstance(organ, str) or not organ.strip() or len(organ.strip()) > 100:
         raise ValueError("organ must be a non-empty string (<= 100 chars)")
     organ_clean = organ.strip()
     canon_tuple = _mod.canonical_tuple(tuple_)
+    if mission_id and action_id:
+        spec = next((e.payload.get("spec") or {} for e in journal.replay("mission.registered")
+                     if e.payload.get("mission_id") == mission_id), {})
+        if not any(s.get("action_id") == action_id for s in spec.get("strategies", [])):
+            raise ValueError(f"no registered mission {mission_id!r} has an action {action_id!r}")
+        canon_tuple = _mod.tuple_of(journal, spec, action_id)
+    canon_tuple = _mod.engine_tuple(journal, canon_tuple)
+    if canon_tuple is None:
+        raise ValueError("the item's capability is not known to this body")
     if not isinstance(summary, str) or not summary.strip() or len(summary) > _MAX_SUMMARY:
         raise ValueError(f"summary must be a non-empty string (<= {_MAX_SUMMARY} chars)")
     digest = _validate_digest(artifact_sha256)
@@ -196,6 +210,9 @@ def submit_item(
         "target_event_id": target_event_id.strip() if target_event_id else None,
         "created_at": iso(now),
     }
+    held = journal.retained(ITEM_EVENT, item_id)
+    if held is not None and {**held.payload, "created_at": None} == {**record, "created_at": None}:
+        return held.payload         # the same item submitted again (a retry): only the time differs
     return journal.record(ITEM_EVENT, record, key=item_id).payload
 
 

@@ -1,0 +1,442 @@
+"""Graduated 8w-8m autonomy (AUTONOMY_GRADUATE) bridged with autonomy/levels.py A0-A8 (WO-0009)."""
+from __future__ import annotations
+
+import copy
+from datetime import datetime, timedelta, timezone
+import hashlib
+import math
+from pathlib import Path
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+import pytest
+
+from autonomy import levels as a_levels
+from greg import autonomy, founder, grading
+from greg.body import Body, NONCE_CONSUMED_ON_REJECT
+from greg.founder import DEVICE_KINDS, COMMAND_KINDS, FounderAuthError, FounderVerifier, sign_command
+from tests.greg_fixtures import (
+    Clock,
+    drop,
+    make_body,
+    mission,
+    note_check,
+    signed,
+    workspace,
+    write_strategy,
+)
+
+BASE_TUPLE = {
+    "capability": "fs.write",
+    "action_class": "internal_write",
+    "target_pattern": "workspace:*",
+    "budget_band": "$0",
+}
+
+
+def all_criteria_true() -> dict[str, bool]:
+    return {name: True for name in a_levels.PROMOTION_CRITERIA}
+
+
+def valid_graduation(**overrides) -> dict:
+    payload = {
+        "subject": "organ:daleobanks",
+        "authorized_by": "Founder Human Reviewer",
+        "tuple": dict(BASE_TUPLE),
+        "target_stage": "BOUNDED_AUTONOMY",
+        "target_a_level": 6,
+        "held_out_quality_score": 0.92,
+        "quality_floor": 0.85,
+        "zero_gate_violations": True,
+        "criteria": all_criteria_true(),
+        "independent_verifier": "External Audit Team",
+        "missing_outcome_records": 0,
+        "founder_intervention_trend": "declining",
+        "duration": "30 days",
+        "domain": "digital_operations",
+        "environment": "dry_run",
+        "reason": "Held-out dry-run evidence met quality floor with zero gate violations.",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _enroll_device(home: Path, founder_key, body_id: str, clock: Clock, kinds=("DECISION", "CRITIQUE")):
+    dev_key = Ed25519PrivateKey.generate()
+    pub_hex = dev_key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    ).hex()
+    expires = (clock() + timedelta(days=30)).isoformat().replace("+00:00", "Z")
+    drop(home, sign_command(founder_key, "DEVICE_ENROLL", {
+        "public_key": pub_hex,
+        "label": "test-phone",
+        "kinds": list(kinds),
+        "expires_at": expires,
+    }, body_id=body_id, now=clock()))
+    with Body(home, clock=clock) as body:
+        outcomes = body.ingest_inbox()
+        assert outcomes and outcomes[0]["status"] == "APPLIED", outcomes
+    return dev_key, pub_hex
+
+
+def _gate_sha256() -> str:
+    gate_path = Path(__file__).resolve().parents[2] / "policy" / "consequence_gate.py"
+    return hashlib.sha256(gate_path.read_bytes()).hexdigest()
+
+
+def test_command_kinds_and_device_exclusion():
+    assert "AUTONOMY_GRADUATE" in COMMAND_KINDS
+    assert "AUTONOMY_GRADUATE" not in DEVICE_KINDS
+    assert "AUTONOMY_GRADUATE" in NONCE_CONSUMED_ON_REJECT
+
+
+def test_stage_and_a_level_bridge_parity():
+    assert autonomy.A_LEVELS is a_levels.LEVELS
+    assert autonomy.A_MAX_GRANTABLE == a_levels.MAX_GRANTABLE == 8
+    assert autonomy.A_PROMOTION_CRITERIA == a_levels.PROMOTION_CRITERIA
+    assert autonomy.A_SEVERE_FAILURES == a_levels.SEVERE_FAILURES
+    for level in range(9):
+        stage = autonomy.stage_for_a_level(level)
+        lo, hi = autonomy.a_level_range(stage)
+        assert lo <= level <= hi
+    assert autonomy.stage_for_a_level(0) == "SHADOW"
+    assert autonomy.stage_for_a_level(1) == "SHADOW"
+    assert autonomy.stage_for_a_level(2) == "RECOMMENDER"
+    assert autonomy.stage_for_a_level(4) == "RECOMMENDER"
+    assert autonomy.stage_for_a_level(5) == "SUPERVISED_CANARY"
+    assert autonomy.stage_for_a_level(6) == "BOUNDED_AUTONOMY"
+    assert autonomy.stage_for_a_level(7) == "BOUNDED_AUTONOMY"
+    assert autonomy.stage_for_a_level(8) == "MANAGE_BY_EXCEPTION"
+    for bad in (9, -1, 10, True, False, 5.0, "5"):
+        with pytest.raises(ValueError):
+            autonomy.stage_for_a_level(bad)
+
+    mapped = autonomy.map_to_license_tuple(
+        BASE_TUPLE, domain="sales", resource="funnel", environment="dry_run", budget_usd=0.0, duration="30 days"
+    )
+    assert isinstance(mapped, a_levels.AutonomyTuple)
+    assert mapped.capability == "fs.write"
+    assert mapped.action == "internal_write"
+    assert mapped.target == "workspace:*"
+    assert mapped.consequence_class == "internal_write"
+    assert mapped.budget_usd == 0.0
+
+
+def test_happy_path_signed_graduation_end_to_end_and_gate_untouched(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    before_gate_hash = _gate_sha256()
+
+    body_payload = valid_graduation(target_stage="MANAGE_BY_EXCEPTION", target_a_level=8)
+    env = sign_command(key, "AUTONOMY_GRADUATE", body_payload, body_id=body_id, now=clock())
+    drop(home, env)
+
+    with Body(home, clock=clock) as body:
+        res = body.tick()
+        assert res["commands"][0]["status"] == "APPLIED"
+        events = body.journal.replay("autonomy.graduated")
+        assert len(events) == 1
+        rec = events[0].payload
+        assert rec["stage"] == "MANAGE_BY_EXCEPTION"
+        assert rec["a_level"] == 8
+        assert rec["gate_bypass"] is False
+        assert rec["founder_key_id"] == env["founder_key_id"]
+        assert rec["nonce"] == env["nonce"]
+        assert rec["envelope_sha256"]
+
+        tkey = autonomy.tuple_key(BASE_TUPLE)
+        eff = autonomy.effective_graduations(body.journal)
+        assert eff[tkey]["stage"] == "MANAGE_BY_EXCEPTION"
+        assert eff[tkey]["a_level"] == 8
+        assert eff[tkey]["status"] == "graduated"
+        assert eff[tkey]["gate_bypass"] is False
+
+        # Earned report stays strictly capped at SUPERVISED_CANARY and unchanged schema
+        rep = autonomy.report(body.journal)
+        assert rep["earned_ceiling"] == "SUPERVISED_CANARY"
+        assert "NEEDS_FOUNDER_DECISION" in rep["thresholds"]["BOUNDED_AUTONOMY"]
+
+        # Read-only graduation report exposes effective graduations without mutating ledger
+        head = body.ledger.head
+        grad_rep = autonomy.graduation_report(body.journal)
+        assert body.ledger.head == head
+        assert grad_rep["reserved_a_level"] == 9
+        assert grad_rep["gate_bypass"] is False
+        assert len(grad_rep["effective"]) == 1
+
+        ok, _ = body.ledger.verify_chain()
+        assert ok
+
+    assert _gate_sha256() == before_gate_hash
+
+
+def test_tampered_wrong_key_device_key_expired_future_wrong_body_id_rejected(tmp_path, monkeypatch):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    other_key = Ed25519PrivateKey.generate()
+    dev_key, _ = _enroll_device(home, key, body_id, clock, kinds=("DECISION", "CRITIQUE"))
+    payload = valid_graduation()
+
+    # Tampered body
+    tampered = sign_command(key, "AUTONOMY_GRADUATE", payload, body_id=body_id, now=clock())
+    tampered["body"] = copy.deepcopy(tampered["body"])
+    tampered["body"]["target_a_level"] = 8
+    # Wrong signing key
+    wrong_signer = sign_command(other_key, "AUTONOMY_GRADUATE", payload, body_id=body_id, now=clock())
+    # Device key (excluded from DEVICE_KINDS)
+    device_env = sign_command(dev_key, "AUTONOMY_GRADUATE", payload, body_id=body_id, now=clock())
+    # Expired envelope
+    expired = sign_command(key, "AUTONOMY_GRADUATE", payload, body_id=body_id,
+                           now=clock() - timedelta(days=2), ttl=timedelta(hours=1))
+    # Future envelope beyond CLOCK_SKEW
+    future = sign_command(key, "AUTONOMY_GRADUATE", payload, body_id=body_id,
+                          now=clock() + timedelta(hours=1))
+    # Wrong body_id
+    wrong_body = sign_command(key, "AUTONOMY_GRADUATE", payload, body_id="body:wrong", now=clock())
+
+    with Body(home, clock=clock) as body:
+        for bad_env in (tampered, wrong_signer, device_env, expired, future, wrong_body):
+            with pytest.raises(FounderAuthError):
+                body.apply(bad_env)
+        assert body.journal.replay("autonomy.graduated") == []
+
+    # Defence-in-depth in Body._dispatch even if DEVICE_KINDS were monkeypatched to include AUTONOMY_GRADUATE
+    monkeypatch.setattr(founder, "DEVICE_KINDS", (*founder.DEVICE_KINDS, "AUTONOMY_GRADUATE"))
+    # Re-enroll a second device whose delegation explicitly lists AUTONOMY_GRADUATE
+    dev_key2 = Ed25519PrivateKey.generate()
+    pub_hex2 = dev_key2.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    ).hex()
+    expires = (clock() + timedelta(days=30)).isoformat().replace("+00:00", "Z")
+    drop(home, sign_command(key, "DEVICE_ENROLL", {
+        "public_key": pub_hex2,
+        "label": "test-phone-2",
+        "kinds": ["AUTONOMY_GRADUATE"],
+        "expires_at": expires,
+    }, body_id=body_id, now=clock()))
+    with Body(home, clock=clock) as body:
+        outcomes = body.ingest_inbox()
+        assert outcomes and outcomes[0]["status"] == "APPLIED", outcomes
+        dev_env2 = sign_command(dev_key2, "AUTONOMY_GRADUATE", payload, body_id=body_id, now=clock())
+        with pytest.raises(FounderAuthError, match="founder key itself"):
+            body.apply(dev_env2)
+        assert body.journal.replay("autonomy.graduated") == []
+
+
+def test_nonce_consumed_on_both_accepted_and_rejected_graduation(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+
+    # 1) Rejected envelope consumes its nonce permanently via ingest_inbox
+    bad_payload = valid_graduation(held_out_quality_score=0.50, quality_floor=0.85)
+    bad_env = sign_command(key, "AUTONOMY_GRADUATE", bad_payload, body_id=body_id, now=clock())
+    drop(home, bad_env, name="001-bad-grad.json")
+    with Body(home, clock=clock) as body:
+        outcomes = body.ingest_inbox()
+        assert outcomes[0]["status"] == "REJECTED"
+        assert bad_env["nonce"] in body.journal.replay("command.rejected")[0].payload["consumed"]["nonce"]
+
+    # Re-dropping the same rejected envelope fails as nonce replay
+    drop(home, bad_env, name="002-bad-grad-replay.json")
+    with Body(home, clock=clock) as body:
+        outcomes = body.ingest_inbox()
+        assert outcomes[0]["status"] == "REJECTED"
+        assert "nonce" in outcomes[0]["reason"].lower()
+
+    # 2) Valid envelope accepted once; re-signed with same nonce is refused
+    good_env = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+    drop(home, good_env, name="003-good-grad.json")
+    with Body(home, clock=clock) as body:
+        assert body.ingest_inbox()[0]["status"] == "APPLIED"
+        reused = sign_command(
+            key, "AUTONOMY_GRADUATE", valid_graduation(reason="different reason"),
+            body_id=body_id, now=clock(), nonce=good_env["nonce"],
+        )
+        with pytest.raises(FounderAuthError, match="nonce"):
+            body.apply(reused)
+
+
+@pytest.mark.parametrize("mutator", [
+    lambda p: p.update(target_a_level=9, target_stage="MANAGE_BY_EXCEPTION"),
+    lambda p: p.update(target_a_level=-1),
+    lambda p: p.update(target_a_level=True),
+    lambda p: p.update(target_a_level=5.0),
+    lambda p: p.update(target_stage="RECOMMENDER", target_a_level=6),
+    lambda p: p.update(target_stage="UNKNOWN_STAGE"),
+    lambda p: p.update(zero_gate_violations=False),
+    lambda p: p.update(zero_gate_violations=1),
+    lambda p: p.update(held_out_quality_score=0.84, quality_floor=0.85),
+    lambda p: p.update(held_out_quality_score=float("nan")),
+    lambda p: p.update(held_out_quality_score=float("inf")),
+    lambda p: p.update(held_out_quality_score=True),
+    lambda p: p.update(quality_floor=-0.1),
+    lambda p: p.update(quality_floor=1.1),
+    lambda p: p.update(missing_outcome_records=1),
+    lambda p: p.update(missing_outcome_records=False),
+    lambda p: p.update(founder_intervention_trend="rising"),
+    lambda p: p.update(founder_intervention_trend="unknown"),
+    lambda p: p.update(authorized_by="uniimente"),
+    lambda p: p.update(authorized_by="U.N.I.I.M.E.N.T.E\u200b Kernel"),
+    lambda p: p.update(authorized_by="spiffe://uniimente.internal/greg"),
+    lambda p: p.update(authorized_by="organ:daleobanks"),
+    lambda p: p.update(authorized_by="   "),
+    lambda p: p.update(independent_verifier="organ:daleobanks"),
+    lambda p: p.update(independent_verifier="uniimente verifier"),
+    lambda p: p.update(independent_verifier="https://verifier.example/bot"),
+    lambda p: p.update(duration=""),
+    lambda p: p.update(extra_unlisted_field="sneaky"),
+    lambda p: p.__setitem__("tuple", {**BASE_TUPLE, "budget_band": "unlimited"}),
+    lambda p: p.__setitem__("tuple", {**BASE_TUPLE, "extra": "x"}),
+    lambda p: p.__setitem__("tuple", {"capability": "fs.write"}),
+    lambda p: p.__setitem__("criteria", {k: True for k in a_levels.PROMOTION_CRITERIA[:-1]}),
+    lambda p: p.__setitem__("criteria", {**all_criteria_true(), "extra_criterion": True}),
+])
+def test_validate_graduation_refuses_invalid_inputs(mutator):
+    payload = valid_graduation()
+    mutator(payload)
+    with pytest.raises(ValueError):
+        autonomy.validate_graduation(payload)
+
+
+@pytest.mark.parametrize("criterion", a_levels.PROMOTION_CRITERIA)
+def test_weakest_link_every_single_criterion_required_literally_true(criterion):
+    for bad_val in (False, 1, "true", None):
+        payload = valid_graduation(criteria={**all_criteria_true(), criterion: bad_val})
+        with pytest.raises(ValueError, match=criterion):
+            autonomy.validate_graduation(payload)
+
+
+def test_spoofed_quality_score_and_active_drift_block_graduation(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        # Record a held-out item graded approve_with_edits (0.70)
+        item = grading.submit_item(
+            body.journal,
+            organ="DALEOBANKS",
+            tuple_=BASE_TUPLE,
+            summary="Dry-run draft",
+            artifact_sha256="sha256:" + "a" * 64,
+            producer_actor="organ:daleobanks",
+            held_out=True,
+            now=clock(),
+        )
+        grading.record_grade(
+            body.journal, item["item_id"], "approve_with_edits",
+            reason="minor tone edit", edits="tighten headline", actor="founder", now=clock(),
+        )
+        # Attesting 0.95 above actual held-out 0.70 (and below floor 0.85) is refused
+        with pytest.raises(ValueError):
+            autonomy.validate_graduation(
+                valid_graduation(held_out_quality_score=0.95, quality_floor=0.85),
+                journal=body.journal,
+            )
+        # Even lowering quality_floor to 0.65, spoofing 0.95 > measured 0.70 is still refused!
+        with pytest.raises(ValueError, match="exceeds journal-measured"):
+            autonomy.validate_graduation(
+                valid_graduation(held_out_quality_score=0.95, quality_floor=0.65),
+                journal=body.journal,
+            )
+
+        # Now trigger drift via a reject verdict
+        item2 = grading.submit_item(
+            body.journal,
+            organ="DALEOBANKS",
+            tuple_=BASE_TUPLE,
+            summary="Bad draft",
+            artifact_sha256="sha256:" + "b" * 64,
+            producer_actor="organ:daleobanks",
+            held_out=True,
+            now=clock(),
+        )
+        grading.record_grade(
+            body.journal, item2["item_id"], "reject",
+            reason="violates tone floor", actor="founder", now=clock(), book=body.engine.book,
+        )
+        assert len(body.journal.replay("grading.drift_detected")) == 1
+        with pytest.raises(ValueError, match="active grading drift"):
+            autonomy.validate_graduation(
+                valid_graduation(held_out_quality_score=0.95, quality_floor=0.85),
+                journal=body.journal,
+            )
+
+        # Remediate with 5 clean held-out approvals after drift
+        for idx in range(5):
+            clean = grading.submit_item(
+                body.journal,
+                organ="DALEOBANKS",
+                tuple_=BASE_TUPLE,
+                summary=f"Clean draft {idx}",
+                artifact_sha256=f"sha256:{idx}" + "c" * 63,
+                producer_actor="organ:daleobanks",
+                held_out=True,
+                now=clock(),
+            )
+            grading.record_grade(
+                body.journal, clean["item_id"], "approve",
+                reason="solid", actor="founder", now=clock(),
+            )
+        # Still cannot spoof > measured 1.0 or proceed with 0.90 <= 1.0 passes!
+        validated = autonomy.validate_graduation(
+            valid_graduation(held_out_quality_score=0.95, quality_floor=0.85),
+            journal=body.journal,
+        )
+        assert validated["target_stage"] == "BOUNDED_AUTONOMY"
+
+
+def test_unresolved_failure_evidence_blocks_graduation_and_demote_lowers_effective(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    ws = workspace(home, "m:fail")
+    spec = mission(
+        "m:fail",
+        checks=[note_check("c", ws / "c.txt", "ok")],
+        strategies=[write_strategy("w-bad", "c.txt", "wrong", ["c"])],
+        capabilities=["fs.read"],
+        closure={"kind": "infinite", "cadence_seconds": 60},
+    )
+    drop(home, signed(key, body_id, "MISSION", spec, now=clock()))
+    with Body(home, clock=clock) as body:
+        for _ in range(3):
+            body.tick()
+            clock.advance(1.0)
+        asks = [r for r in body.engine.book.open_requests() if r["kind"] == "APPROVAL"]
+        assert len(asks) == 1
+        rid = asks[0]["request_id"]
+        body.apply(signed(key, body_id, "DECISION", {"request_id": rid, "answer": "approve", "reason": "ok"}, now=clock()))
+        for _ in range(4):
+            body.tick()
+            clock.advance(1.0)
+        assert autonomy.failures(body.journal)
+        # Active ineffective run blocks graduation for matching tuple
+        with pytest.raises(ValueError, match="active failure evidence"):
+            autonomy.validate_graduation(valid_graduation(), journal=body.journal)
+
+    # Demote immediately lowers an already-graduated tuple back to SHADOW (A0)
+    demote_dir = tmp_path / "demote"
+    demote_dir.mkdir()
+    home2, key2, body_id2, _ = make_body(demote_dir)
+    clock2 = Clock()
+    with Body(home2, clock=clock2) as body2:
+        env = sign_command(key2, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id2, now=clock2())
+        body2.apply(env)
+        tk = autonomy.tuple_key(BASE_TUPLE)
+        assert autonomy.effective_graduations(body2.journal)[tk]["stage"] == "BOUNDED_AUTONOMY"
+        autonomy.demote_tuple(
+            body2.journal, BASE_TUPLE, reason="quality breach", evidence={"score": 0.4},
+            now=clock2(), book=body2.engine.book,
+        )
+        eff = autonomy.effective_graduations(body2.journal)[tk]
+        assert eff["stage"] == "SHADOW"
+        assert eff["a_level"] == 0
+        assert eff["status"] == "regressed"
+        assert eff["demoted_reason"] == "quality breach"
+
+
+def test_body_still_refuses_autonomy_grant(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    env = sign_command(key, "AUTONOMY_GRANT", {"subject": "s"}, body_id=body_id, now=clock())
+    with Body(home, clock=clock) as body:
+        with pytest.raises(Exception, match="unsupported command kind AUTONOMY_GRANT"):
+            body.apply(env)

@@ -167,7 +167,7 @@ def mark_reviewed(journal: Journal, report: dict) -> None:
                                          "at": iso(utcnow())}, key=report["report_digest"])
 
 
-def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
+def critique(journal: Journal, engine, body: dict, command_digest: str, *, signer: str = "founder") -> dict:
     """Apply a founder-signed critique without rewriting the criticized history."""
     required = {"target_event_id", "verdict", "evidence_type", "text"}
     if not required <= set(body) or set(body) - required - {"exclude_strategy", "regression", "attention", "failure_claim"}:
@@ -182,6 +182,8 @@ def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
               "target_event_hash": journal.event_hash(target.event_id), "target_type": target.type,
               "verdict": body["verdict"], "evidence_type": body["evidence_type"], "text": body["text"][:4000],
               "command_digest": command_digest, "history_rewritten": False}
+    if target.type == "greg.grading.item":
+        record["signer"] = signer     # greg/grading.py settle finishes this grade after a crash and names who signed
     # Typed evidence for greg.improvement: a preference label is what Alfonso wants; a failure claim is a
     # statement about the world to verify independently. Neither is recorded as truth.
     from greg import improvement

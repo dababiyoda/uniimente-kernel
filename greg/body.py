@@ -368,16 +368,17 @@ def device_delegations(journal: Journal) -> dict[str, dict]:
     return devices
 
 
-# A founder-signed GOAL or GOAL_CONTROL the body verified and then rejected (it would widen authority, it
-# duplicates a goal, ...) consumes its nonce: re-dropping the retained file later, after the state that
-# refused it changed (a revoke, a supersede), must not apply it without a new signature.
-NONCE_CONSUMED_ON_REJECT = ("GOAL", "GOAL_CONTROL")
+# A founder-signed GOAL, GOAL_CONTROL or AUTONOMY_GRADUATE the body verified and then rejected (it would widen
+# authority, it duplicates a goal, its graduation criteria failed, ...) consumes its nonce: re-dropping the retained
+# file later, after the state that refused it changed (a revoke, a supersede, higher scores), must not apply it
+# without a new signature.
+NONCE_CONSUMED_ON_REJECT = ("GOAL", "GOAL_CONTROL", "AUTONOMY_GRADUATE")
 
 
 def consumed_nonces(journal: Journal) -> set[str]:
     """Nonces a command may not reuse: every accepted command's, and every verified-then-rejected
-    GOAL / GOAL_CONTROL's (``command.rejected`` carrying ``consumed``). ``spent_nonce`` is the per-record
-    rule, shared with the goal tick's re-derivation (greg/goal_gravity.py ``founder_facts``)."""
+    GOAL / GOAL_CONTROL / AUTONOMY_GRADUATE's (``command.rejected`` carrying ``consumed``). ``spent_nonce`` is the
+    per-record rule, shared with the goal tick's re-derivation (greg/goal_gravity.py ``founder_facts``)."""
     out = set()
     for e in journal.replay("command.accepted") + journal.replay("command.rejected"):
         nonce = spent_nonce(e.type, e.payload)
@@ -869,9 +870,13 @@ class Body:
                     **({"compile_receipt": payload["compile_receipt"]} if "compile_receipt" in payload else {}),
                     **({"met": payload["met"]} if "met" in payload else {})}
         if kind == "CRITIQUE":
-            record = tribunal.critique(self.journal, self.engine, body, digest)
+            record = tribunal.critique(self.journal, self.engine, body, digest, signer=principal)
             if record.get("epistemic"):   # founder evidence advances the held-out learning loop now
                 improvement.learn(self.journal, self.ledger, self.clock())
+            if record.get("target_type") == "greg.grading.item":
+                from greg import grading
+                grading.apply_signed_critique(self.journal, record, now=now if now is not None else self.clock(),
+                                              principal=principal, book=self.engine.book)
             return record
         if kind in ("CAPABILITY_GRANT", "CAPABILITY_GRANT_REVOKE"):
             from greg import method_grant
@@ -956,6 +961,12 @@ class Body:
             declared = validate_requirements(body)
             self.journal.record("treasury.requirements", {**declared, "command_digest": digest}, key=digest)
             return {**declared, "money_moved": False, "authority_changed": False}
+        if kind == "AUTONOMY_GRADUATE":          # founder key only (DEVICE_KINDS excludes it)
+            if principal != "founder":
+                raise FounderAuthError("AUTONOMY_GRADUATE requires the founder key itself")
+            from greg import autonomy
+            return autonomy.apply_graduation(self.journal, body, digest, envelope=envelope,
+                                             now=now if now is not None else self.clock(), book=self.engine.book)
         if kind == "MODEL_ROUTE_SET":
             selection = models.validate_route_selection(body)
             self.journal.record("model.configured", {"selection": selection, "command_digest": digest}, key=digest)
@@ -1326,6 +1337,9 @@ class Body:
         # selected (paused or not: it narrows authority); one whose window just opened attaches its methods.
         from greg import method_grant
         method_grant.sweep(self, now)
+        # A founder reject or a demotion the body was finishing when it stopped: paused or not, it only narrows.
+        from greg import grading
+        grading.settle(self.journal, now=now, book=self.engine.book)
         # The trail of a device revocation (what it voided, the review a suspected compromise opens), finished here
         # if the body stopped between the revocation and its trail. Paused or not: it is a record, not an action.
         revocation.settle(self.journal, self.engine.book)

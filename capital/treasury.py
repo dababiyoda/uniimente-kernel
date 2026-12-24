@@ -210,16 +210,40 @@ class RegenerativeTreasury:
             raise TreasuryError(f"{field_name} must be finite")
         return value, amount_dec
 
+    @staticmethod
+    def _legacy_number(value, *, field_name: str) -> float:
+        """The float the 11-tier waterfall has always worked with, or a refusal.
+
+        Callers pass ordinary float arithmetic (rate * units, sums of cents), booleans and numeric
+        strings, and always could. Refused are only a value that is not a finite number and one
+        whose float is off by a cent or more, because that would book money that is not there.
+        """
+        try:
+            as_float = float(value)
+        except OverflowError as exc:
+            raise TreasuryError(f"{field_name} must be finite") from exc
+        except (TypeError, ValueError, InvalidOperation) as exc:
+            raise TreasuryError(f"{field_name} must be a finite numeric value") from exc
+        if not math.isfinite(as_float):
+            raise TreasuryError(f"{field_name} must be finite")
+        if isinstance(value, (int, Decimal, str)):
+            exact = Decimal(int(value) if isinstance(value, int) else value)
+            as_dec = Decimal(str(as_float))
+            with _decimal_ctx(_exact_sum_prec((exact, as_dec))):
+                if abs(as_dec - exact) >= Decimal("0.01"):
+                    raise TreasuryError(
+                        f"{field_name} {value} cannot be represented in float64 without precision loss"
+                    )
+        return as_float
+
     def allocate(self, surplus_usd: float,
                  requirements: dict[str, float]) -> dict[str, float]:
         if not callable(getattr(self.ledger, "append", None)):
             raise TreasuryError("treasury ledger must support append()")
-        surplus_f, surplus_dec = self._validate_legacy_amount(
-            surplus_usd,
-            field_name="surplus_usd",
-            allow_zero=True,
-        )
-        if surplus_dec < Decimal(0):
+        if isinstance(surplus_usd, str):
+            raise TreasuryError("surplus_usd must be a finite numeric value")
+        surplus_f = self._legacy_number(surplus_usd, field_name="surplus_usd")
+        if surplus_f < 0:
             raise TreasuryError("a negative surplus is a deficit; the waterfall allocates surplus only")
         if not isinstance(requirements, Mapping):
             raise TreasuryError("requirements must be a mapping")
@@ -227,62 +251,51 @@ class RegenerativeTreasury:
         unknown = [t for t in req_snap if t not in self.waterfall]
         if unknown:
             raise TreasuryError(f"unknown waterfall tiers: {unknown}; the order is law, defined in allocation-policy.yaml")
-        parsed_reqs: dict[str, tuple[float, Decimal]] = {}
-        for tier, raw_need in req_snap.items():
-            parsed_reqs[tier] = self._validate_legacy_amount(
-                raw_need,
-                field_name=f"tier {tier} requirement",
-                allow_zero=True,
-            )
+        needs = {tier: self._legacy_number(raw, field_name=f"tier {tier} requirement")
+                 for tier, raw in req_snap.items()}
 
-        planned: list[tuple[str, float, Decimal]] = []
-        remaining_dec = surplus_dec
+        # Plan the whole waterfall first, so a refusal part-way leaves books and ledger untouched.
+        planned: list[tuple[str, float]] = []
+        remaining = surplus_f
         stopped_at: str | None = None
         below: list[str] = []
-        shortfall_f = 0.0
+        shortfall = 0.0
         for idx, tier in enumerate(self.waterfall):
-            if tier not in parsed_reqs:
+            need = needs.get(tier, 0.0)
+            if need < 0:
+                raise TreasuryError(f"tier {tier} requirement may not be negative")
+            if need == 0:
                 continue
-            _need_f, need_dec = parsed_reqs[tier]
-            if need_dec == Decimal(0):
-                continue
-            funded_dec = min(need_dec, remaining_dec)
-            if funded_dec > Decimal(0):
+            funded = min(need, remaining)
+            if funded > 0:
                 if tier == "surplus":
                     raise TreasuryError("a posting must move value between two accounts")
-                try:
-                    funded_f = float(funded_dec)
-                except OverflowError as exc:
-                    raise TreasuryError(f"tier {tier} allocation overflowed float64") from exc
-                with _decimal_ctx():
-                    if not math.isfinite(funded_f) or Decimal(str(funded_f)) != funded_dec:
+                left = remaining - funded
+                parts = tuple(Decimal(str(v)) for v in (remaining, funded, left))
+                with _decimal_ctx(_exact_sum_prec(parts)):
+                    # At 1e100 a float subtraction can lose whole dollars and fund them twice.
+                    if abs(parts[0] - parts[1] - parts[2]) >= Decimal("0.01"):
                         raise TreasuryError(
-                            f"waterfall allocation {funded_dec} for tier {tier!r} cannot be "
-                            f"represented exactly in float64 without precision loss"
+                            f"waterfall allocation {funded} for tier {tier!r} cannot be subtracted "
+                            f"from {remaining} in float64 without precision loss"
                         )
-                planned.append((tier, funded_f, funded_dec))
-                with _decimal_ctx(_exact_sum_prec((remaining_dec, funded_dec))):
-                    remaining_dec = remaining_dec - funded_dec
-            if funded_dec < need_dec:
-                below = [
-                    t for t in self.waterfall[idx + 1:]
-                    if t in parsed_reqs and parsed_reqs[t][1] > Decimal(0)
-                ]
+                planned.append((tier, funded))
+                remaining = left
+            if funded < need:
+                below = [t for t in self.waterfall[idx + 1:] if needs.get(t, 0.0) > 0]
                 if below:
                     stopped_at = tier
-                    with _decimal_ctx(_exact_sum_prec((need_dec, funded_dec))):
-                        shortfall_f = float(need_dec - funded_dec)
+                    shortfall = need - funded
                 break
 
-        remaining_f = 0.0 if remaining_dec == Decimal(0) else float(remaining_dec)
         allocation: dict[str, float] = {}
-        for tier, funded_f, funded_dec in planned:
-            allocation[tier] = funded_f
+        for tier, funded in planned:
+            allocation[tier] = funded
             self._post_with_decimal(
                 debit=tier,
                 credit="surplus",
-                amount_usd=funded_f,
-                amount_dec=funded_dec,
+                amount_usd=funded,
+                amount_dec=Decimal(str(funded)),
                 memo=f"waterfall allocation to {tier}",
             )
         if stopped_at is not None:
@@ -290,13 +303,13 @@ class RegenerativeTreasury:
                 "type": "treasury.waterfall_stopped",
                 "stopped_at": stopped_at,
                 "unfunded_below": below,
-                "shortfall_usd": shortfall_f,
+                "shortfall_usd": shortfall,
             })
         self.ledger.append("event", {
             "type": "treasury.allocated",
             "surplus_usd": surplus_f,
             "allocation": allocation,
-            "unallocated_usd": remaining_f,
+            "unallocated_usd": remaining,
         })
         return allocation
 

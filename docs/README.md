@@ -72,5 +72,6 @@ and whether its work is finished, use the newest
 | `SR001_ADOPTION_DECISION.md`, `SR001_MERGE_STATUS.md` | SR-001 review (with its original HOLD) and authorized adoption |
 | `GREG_LOCAL_START.md` | **Archived** synthetic-authority console runbook (directive §76); kept as lineage |
 | `decisions/`, `deliberations/` | ADRs and founder rulings |
+| `incidents/` | What went wrong, what was lost, and the safeguard that followed |
 | `evidence/` | Frozen and dated evidence bundles (`docs/evidence/<topic>/<date>/README.md`) |
 | `open-source/`, `release/` | Dated open-source surveys; release packages |

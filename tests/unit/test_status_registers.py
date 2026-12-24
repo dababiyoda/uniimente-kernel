@@ -131,6 +131,18 @@ def test_foundry_and_path_statuses_are_held_to_their_own_evidence_fields(tmp_pat
     assert kinds(tmp_path / "c", {PATH: node}) == ["ABOVE_EVIDENCE"]
 
 
+@pytest.mark.parametrize("basis,expected", [
+    ({"evidence_index": "docs/evidence/run/README.md"}, []),
+    ({"trace": "docs/evidence/run/README.md", "prior": "docs/note.md"}, []),
+    ({"prior": "docs/note.md"}, ["ABOVE_EVIDENCE"]),                        # the earlier record alone is prose
+    ({"trace": "docs/evidence/gone.json"}, ["MISSING_EVIDENCE", "ABOVE_EVIDENCE"]),
+    ({}, ["ABOVE_EVIDENCE"]),
+])
+def test_a_carried_forward_coverage_record_rests_on_the_index_or_trace_it_names_once(tmp_path, basis, expected):
+    record = {**basis, "layers": {"3": {"items": [{"id": "L3.con.csp", "status": "EXERCISED"}]}}}
+    assert kinds(tmp_path, {"docs/collaboration/MIND-COVERAGE-2026-12-23.json": record}) == expected
+
+
 def test_a_mission_or_contract_reference_is_worth_the_tests_it_cites(tmp_path):
     files = {SPEC: {"missions": [{"id": "A", "requirements": [{"id": "R1", "tests": [UNIT]}]}]},
              "acceptance/completion-contract.json": {"functions": [{"id": "F", "evidence": ["A.R1"]}]}}

@@ -324,6 +324,7 @@ def test_a_rerun_offers_the_founder_tier_to_a_body_designated_without_it(tmp_pat
 # Every runbook or script that tells the founder to install the kernel by clone or checkout. A surface found by
 # install_surfaces() must be listed here or in NOT_FOUNDER_INSTALL with the reason it installs no body.
 FOUNDER_INSTALL_SURFACES = (
+    "docs/collaboration/FOUNDER-PACKAGE-2026-12-23.md",
     "greg/CHROMEBOOK_FIRST_MISSION.md",
     "greg/chromebook/install.sh",
     "greg/FIRST_MISSION.md",                            # the Mac runbook

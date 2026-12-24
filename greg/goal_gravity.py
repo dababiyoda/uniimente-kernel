@@ -1321,7 +1321,7 @@ def _release_pulls(body, reg: GoalRegistry, facts: FounderFacts, at: datetime) -
         live |= set(facts.specs[gid].authority.get("missions", []))
     released = []
     for mid, m in sorted(body.engine.book.missions.items()):
-        if m.pull is not None and mid not in live and body.engine.release_pull(
+        if (m.pull is not None or m.owed_pull is not None) and mid not in live and body.engine.release_pull(
                 mid, at, why="no admitted, open, unstopped goal binds this mission any more"):
             released.append(mid)
     return released
@@ -1620,19 +1620,45 @@ def _sensor_receipt(ledger, gate: dict, m, check: dict, receipt_hash: str):
     return receipt
 
 
-def _activate(body, held: _Binding, turn, at: datetime) -> list[str]:
+def _news_to(mission, signals) -> bool:
+    """Whether this turn sensed anything the mission did not just read itself. Its own observation of its own check
+    can wake its goal, but owes it no second look."""
+    checks = {c["check_id"] for c in mission.spec["success_checks"]}
+    return any(not s.payload.get("observations")
+               or any(o["subject"] != mission.mission_id or o["attribute"] not in checks for o in s.payload["observations"])
+               for s in signals)
+
+
+def _activate(body, held: _Binding, turn, at: datetime, signals) -> list[str]:
     """An awake goal makes its signed missions observe now. Timing only, rate-limited, and a paused or
-    terminal mission is the founder's: it is never resumed or touched here."""
+    terminal mission is the founder's: it is never resumed or touched here. A pull the rate limit holds back is
+    owed, not dropped (``_serve_owed``): the goal has read its evidence and will not wake on it again."""
     pulled = []
     for gid in turn.woken:
         for mid in held.loop.registry.get(gid).authority.get("missions", []):
             last = held.pulls.get(mid)
+            cause = f"goal {gid[7:23]} woke in turn {turn.turn_id[7:23]}"
             if last is not None and at - last < PULL_MIN_INTERVAL:
+                mission = body.engine.book.missions.get(mid)
+                if mission is not None and _news_to(mission, signals):
+                    body.engine.defer_pull(mid, at, cause=cause, due=last + PULL_MIN_INTERVAL)
                 continue
-            if body.engine.observe_now(mid, at, cause=f"goal {gid[7:23]} woke in turn {turn.turn_id[7:23]}"):
+            if body.engine.observe_now(mid, at, cause=cause):
                 held.pulls[mid] = at
                 pulled.append(mid)
     return pulled
+
+
+def _serve_owed(body, held: _Binding, at: datetime) -> list[str]:
+    """Make each owed pull whose time has come. ``_release_pulls`` ran first this turn, so a goal still binds the
+    mission, and a founder pause ended any owed pull. The debt is on the ledger, so it outlives a restart."""
+    served = []
+    for mid, m in sorted(body.engine.book.missions.items()):
+        if m.owed_pull is not None and datetime.fromisoformat(m.owed_pull["due"].replace("Z", "+00:00")) <= at \
+                and body.engine.observe_now(mid, at, cause=m.owed_pull["cause"]):
+            held.pulls[mid] = at
+            served.append(mid)
+    return served
 
 
 def _record_quarantine(body, reg: GoalRegistry) -> None:
@@ -1693,13 +1719,16 @@ def _tick(body, now: datetime) -> dict:
     reopened = _reopen(reg, facts, signals, at)
     if not (signals or reg.due_for_review(at) or reg.by_status("awake")):
         held.cursor = end
-        return {"state": "DORMANT", "quarantined": quarantined, "refusals_mirrored": refusals, **extra}
+        owed = _serve_owed(body, held, at)
+        return {"state": "DORMANT", "quarantined": quarantined, "refusals_mirrored": refusals, **extra,
+                **({"missions_pulled": owed} if owed else {})}
     loop.router.now, loop.router.held = at, []        # evidence is weighed against this turn's time
     turn = loop.turn(trigger_id=f"greg:{iso(at)}:{body.ledger.head[7:23]}", now=at, signals=signals,
                      resources=ResourceGovernor(max_model_calls=1, max_estimated_cost_usd=0.01),
                      evidence_confidence=1.0)   # an upper bound only: body mode derives it from world evidence
     held.cursor = end                              # advanced only after the turn succeeded
-    pulled = _activate(body, held, turn, at)
+    pulled = _serve_owed(body, held, at)
+    pulled += _activate(body, held, turn, at, signals)
     formed = _form_requested(body, reg, facts, turn.woken, at)
     extra.update({"formation_requested": formed} if formed else {})
     return {"state": turn.status, "turn_id": turn.turn_id, "woken": list(turn.woken), "missions_pulled": pulled,

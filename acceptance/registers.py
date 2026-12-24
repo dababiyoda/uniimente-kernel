@@ -171,7 +171,7 @@ class Register(NamedTuple):
     enclosing: bool = False         # an item without those fields rests on its enclosing record's
 
 
-_MIND_DELTA = "docs/collaboration/MIND-COVERAGE-2026-12-15.json"
+_MIND_DELTA, _MIND_BASIS = "docs/collaboration/MIND-COVERAGE-2026-12-*.json", ("evidence_index", "trace", "prior")
 _DELIBERATIONS = "docs/**/deliberation*.json"
 REGISTERS = (
     # The harness's own records. acceptance.problems and directive.directive_problems enforce their tiers per node.
@@ -226,11 +226,13 @@ REGISTERS = (
              "seed requirement", ("implementation_refs", "tests", "evidence_refs")),
     Register("docs/collaboration/requirements-greg-seed-genome-20261001.json", "/requirements/*/lifecycle_state",
              "intent", ("implementation_refs", "tests", "evidence_refs")),
-    # scripts/build_mind_coverage_delta.py writes this one from the evidence index it names once, for the whole file. A
-    # verdict ranks a method against its competitors; it states no level.
-    *(Register(_MIND_DELTA, path, NOTE) for path in ("/**/mechanisms_since/*/verdict", "/**/executors/*/verdict")),
-    Register(_MIND_DELTA, "/section_31_carried/*/verdict", "coverage verdict", ("evidence_index",), enclosing=True),
-    Register(_MIND_DELTA, "/**/status", "mind coverage", ("evidence_index",), enclosing=True),
+    # scripts/build_mind_coverage_delta.py writes these. Each names once, for the whole file, the evidence index or the
+    # trace it was built from, and the record it carries forward. A verdict ranks a method against its competitors; it
+    # states no level.
+    *(Register(_MIND_DELTA, path, NOTE)
+      for path in ("/**/mechanisms_since/*/verdict", "/**/executors/*/verdict", "/reality")),
+    Register(_MIND_DELTA, "/section_31_carried/*/verdict", "coverage verdict", _MIND_BASIS, enclosing=True),
+    Register(_MIND_DELTA, "/**/status", "mind coverage", _MIND_BASIS, enclosing=True),
     Register("docs/collaboration/MIND-COVERAGE-*.json", "/seed_requirement_crosswalk/*/status",
              "mind coverage"),
     Register("docs/collaboration/MIND-COVERAGE-*.json", "/frontier/*/status", "mind coverage",

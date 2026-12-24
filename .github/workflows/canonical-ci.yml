@@ -223,6 +223,8 @@ jobs:
         run: python scripts/ci/check_kill_condition_mutants.py
       - name: Compute closure mutations (a lasting bottleneck is asked again; memory and IO measured; changes verified)
         run: python scripts/ci/check_compute_closure_mutants.py
+      - name: Compute option mutations (the optimization is tested first; only fresh, sourced prices are compared)
+        run: python scripts/ci/check_compute_options_mutants.py
       - name: Emergence gate mutations (a construction that does not beat its runnable baseline is refused as integration)
         run: python scripts/ci/check_emergence_gate_mutants.py
       - name: Ask-terms mutations (every ask shows its authority, what approving covers and what silence does)
@@ -263,8 +265,14 @@ jobs:
         run: python scripts/ci/check_unstartable_stop_mutants.py
       - name: Credential-use mutations (a login goes only to its own server; a bound or expired handle is refused; every use is on the ledger)
         run: python scripts/ci/check_credential_use_mutants.py
+      - name: Layer 5 integration mutations (antifragile credit, community evidence, VPL beside VEPMC, reality tier, buildability and the victim-protection review reach GREG's path)
+        run: python scripts/ci/check_l5_integration_mutants.py
+      - name: Compiler operator mutations (each directive mental model's analysis changes the compile receipt it claims to)
+        run: python scripts/ci/check_compiler_operator_mutants.py
       - name: Vault-absent mutations (no worker GREG launches, confined or supervised under the Landlock floor, can read the body's vault or a copy of it)
         run: python scripts/ci/check_vault_absent_mutants.py
+      - name: Venture change mutations (a re-assessed venture says whether its verdict moved, and on which evidence)
+        run: python scripts/ci/check_venture_changes_mutants.py
       - name: Organ outage mutations (an organ that times out or will not start is a transient dependency failure, retried with back-off; no deficit, quarantine or NO_STRATEGY ask)
         run: python scripts/ci/check_organ_outage_mutants.py
 

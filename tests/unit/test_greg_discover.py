@@ -1,5 +1,10 @@
 """Discovery by intention ranks real, installed machinery and reports its truthful state."""
-from greg.discover import discover, tokens
+import dataclasses
+
+import pytest
+
+from greg.capabilities import BUILTINS
+from greg.discover import corpus, discover, tokens
 
 
 def ids(q, n=6, **kw):
@@ -27,3 +32,21 @@ def test_empty_and_stopword_queries_find_nothing_and_kinds_filter():
     assert discover("") == [] and discover("the and of what can you do") == []
     assert all(r["kind"] == "capability" for r in discover("publish a post", kinds=("capability",)))
     assert tokens("customers") == ["customer"]                         # no over-stemming to "custom"
+
+
+@pytest.mark.parametrize("words", ["forecast demand for next month", "check a claim against its source",
+                                   "sell a product to a customer, take payment and reconcile the revenue"])
+def test_adding_thinking_methods_moves_no_described_entry(monkeypatch, words):
+    """A cognition family is listed by its name only. Those names used to count in the average length, so four more
+    methods pushed double-entry accounting (#39) out of the commerce answer."""
+    manifest, run = BUILTINS["cognition.reconcile_qp"]
+    before = {r["id"]: r["score"] for r in discover(words, limit=1000)}
+    with monkeypatch.context() as patch:
+        for i in range(300):
+            cid = f"cognition.zq{i}_" + ("forecast" if i % 3 == 0 else "reconcile" if i % 3 == 1 else "claim")
+            patch.setitem(BUILTINS, cid, (dataclasses.replace(manifest, capability_id=cid, function=cid), run))
+        corpus.cache_clear()
+        after = {r["id"]: r["score"] for r in discover(words, limit=1000)}
+    corpus.cache_clear()
+    assert len(after) > len(before)                                    # the added methods are still found by name
+    assert {k: v for k, v in after.items() if k in before} == before

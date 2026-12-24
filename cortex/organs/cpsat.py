@@ -28,17 +28,20 @@ from __future__ import annotations
 
 import importlib.metadata
 import importlib.util
+import math
 import time
 from typing import Any, Mapping
 
 from ..contracts import Expenditure, OrganResult, digest
 from . import formal_eval
-from .formal import FormalModelError, Spec, review
+from .formal import (CONTRADICTORY, NOT_ESTABLISHED, FormalModelError, Spec, contradiction_note, review,
+                     unestablished_note)
 
 ORGAN_ID = "cortex.optimization.cpsat@0.2.0"
 VERSION = "0.2.0"
 SEED = 0
 WORKERS = 1   # one worker + fixed seed: deterministic search, reproducible receipts
+INT_LIMIT = 2 ** 62   # larger ranges and constants do not fit the solver; Z3 takes them
 _NEGATE = {"<=": ">", "<": ">=", ">=": "<", ">": "<=", "=": "!=", "!=": "="}
 
 
@@ -63,6 +66,8 @@ def unsupported(model: Mapping[str, Any]) -> list[str]:
             lo, hi = spec.bounds[name]
             if lo is None or hi is None:
                 reasons.append(f"{name} is unbounded; CP-SAT needs finite integer bounds")
+            elif max(abs(lo), abs(hi)) > INT_LIMIT:
+                reasons.append(f"{name}'s range exceeds CP-SAT's 64-bit integers")
     nodes = [c["expr"] for c in spec.constraints]
     if spec.query["kind"] == "entailment":
         nodes.append(spec.query["property"])
@@ -79,7 +84,7 @@ def _fragment_problems(node, variables) -> list[str]:
     if isinstance(node, float):
         return [] if node.is_integer() else [f"non-integral constant {node}"]
     if isinstance(node, int):
-        return []
+        return [] if abs(node) <= INT_LIMIT else ["a constant exceeds CP-SAT's 64-bit integers"]
     op, args = node[0], node[1:]
     out = []
     for a in args:
@@ -117,7 +122,7 @@ class _Encoder:
                 self.vars[name] = self.model.new_bool_var(name)
             else:
                 lo, hi = spec.bounds[name]
-                self.vars[name] = self.model.new_int_var(int(lo), int(hi), name)
+                self.vars[name] = self.model.new_int_var(math.ceil(lo), math.floor(hi), name)
         self.true = self.model.new_bool_var("__true")
         self.model.add_bool_or([self.true])
         self._n = 0
@@ -338,6 +343,24 @@ class CpSatOrgan:
                 solver_out = {"status": name, "query": "constraints and not(property)",
                               "certificate": "CP-SAT infeasibility of the negated property (solver-asserted; "
                                              "not independently re-checked)"}
+                # Constraints that contradict each other entail everything: see the Z3 engine.
+                if any(w["kind"] == "satisfying" for w in witness_results):
+                    solver_out["premise_consistency"] = "a satisfying witness"
+                elif calls >= max_calls:
+                    solver_out["premise_consistency"] = NOT_ESTABLISHED
+                    warnings = warnings + [unestablished_note("solver-call budget")]
+                else:
+                    _, joint, name, guards, _ = solve(assumptions=True)
+                    if name == "INFEASIBLE":
+                        core = sorted(guards[i][1] for i in joint.sufficient_assumptions_for_infeasibility()
+                                      if i in guards)
+                        return self._result("CONTESTED", None, spec, started, calls, reverse, discrepancies,
+                                            warnings + [contradiction_note(core)], witness_results, cex,
+                                            {**solver_out, "premise_consistency": CONTRADICTORY, "unsat_core": core})
+                    known = name in ("OPTIMAL", "FEASIBLE")
+                    solver_out["premise_consistency"] = name if known else NOT_ESTABLISHED
+                    if not known:
+                        warnings = warnings + [unestablished_note(name)]
             else:
                 return self._native_failure(name, invalid, bool(timed_out), spec, started, calls, reverse,
                                             discrepancies, warnings, witness_results, cex)

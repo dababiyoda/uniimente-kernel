@@ -2892,18 +2892,29 @@
     {
      "id": "G10",
      "gap": "A repository order whose only acceptance is tests the worker wrote (run_changed_tests, no founder-frozen tests or held-out cases) is still ACCEPTED automatically once those tests pass the evidence-strength check (they fail on the base and kill mutants of the change). The appraisal now labels it (acceptance_basis \"worker-authored tests only; not an independent evaluation\"), but the 2026-12-15 directive section V says worker-authored tests cannot be the sole independent proof. The default templates.code_change order is of this kind.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Make such an order NEEDS_FOUNDER_DECISION in greg.workers.appraise (a one-line change, measured: 13 tests across test_greg_workers, test_greg_worker_evidence_strength, test_greg_teams, test_greg_background_dispatch and test_greg_team_while_genesis_builds then fail, plus the integration proofs that commission code_change missions), and have templates.code_change and those proofs name a founder-frozen test or held-out cases so their missions stay accepted on independent evidence. Sequence it with the integration owner: it changes the whole-machine proofs."
+     "next": "Make such an order NEEDS_FOUNDER_DECISION in greg.workers.appraise (a one-line change, measured: 13 tests across test_greg_workers, test_greg_worker_evidence_strength, test_greg_teams, test_greg_background_dispatch and test_greg_team_while_genesis_builds then fail, plus the integration proofs that commission code_change missions), and have templates.code_change and those proofs name a founder-frozen test or held-out cases so their missions stay accepted on independent evidence. Sequence it with the integration owner: it changes the whole-machine proofs.",
+     "closed_by": "greg/workers.py (appraise, judgment_scope), greg/missions.py (_ask_work_judgment), greg/asks.py (WORK_ACCEPTANCE), greg/planner.py and greg/templates.py. When only tests the worker wrote judged a repository change, appraise returns NEEDS_FOUNDER_DECISION and the mission asks once about that exact patch. Only the founder key counts; approve is recorded as the founder's judgment, never as independent evidence; reject gives REJECTED. A request may name a test already committed in the repository or a held-out cases file, and the proposal says before signing when none is named. Every whole-machine proof now names a founder test committed before the order (tests/integration/test_one_machine.py, test_one_machine_ten_steps.py, test_one_mission_fifteen_steps.py assert held_tests VERIFIED and no founder judgment). Tests: tests/unit/test_greg_work_acceptance.py. SANDBOX, per-test founder keys. Limits: a weak test named by the founder can still pass wrong work; GREG never writes the founder's test for them."
     },
     {
      "id": "G11",
      "gap": "The held evaluator (greg/acceptance_held.py) still lets a few Python questions be answered by its parent-side proxy instead of by the object in the code under test, because Python never asks the proxy: type(x) is / is not, callable(x) (always True), and identity between a module attribute imported by name (a path proxy, re-resolved in each child) and the same object returned by a call (a handle proxy). A frozen test that passes only through such a question (for example `assert not callable(calc.X)`, `assert type(r) is not Broken`, `assert calc.make() is not calc.SENTINEL`) could pass for a wrong change; no such test was found in the two kernel files measured, and none is shown. In the other direction a held object handed to code that dispatches on its type fails instead of being UNCOVERED: tests/unit/test_greg_recombine.py::test_a_construction_that_fails_its_oracle_is_never_registered passes under plain pytest and is FAILED by the held evaluator on the unchanged tree (dataclasses.replace refuses the proxy), which would reject a correct change.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Make the child report, for each handle, the module paths in the current generation that name the same object, so a path proxy and a handle proxy of one object are one proxy; scan the frozen test files' bytecode for type(), callable() and `is` on names imported from held modules and mark such items UNCOVERED; turn a TypeError raised by parent-side code over a held object into UNCOVERED instead of FAILED. Each with a fail-before test in tests/unit/test_greg_evaluator_sovereignty.py and a mutant."
+     "next": "Make the child report, for each handle, the module paths in the current generation that name the same object, so a path proxy and a handle proxy of one object are one proxy; scan the frozen test files' bytecode for type(), callable() and `is` on names imported from held modules and mark such items UNCOVERED; turn a TypeError raised by parent-side code over a held object into UNCOVERED instead of FAILED. Each with a fail-before test in tests/unit/test_greg_evaluator_sovereignty.py and a mutant.",
+     "closed_by": "greg/acceptance_held.py with tests/unit/test_greg_evaluator_sovereignty.py (SANDBOX). Every founder file the parent runs is compiled with type(), isinstance(), id(), is, match and caught TypeErrors routed by the object asked about, not by name; each child pins imported names to its own objects and answers callable() and repr(); what it cannot answer is UNCOVERED, which needs the founder. 33 wrong frozen tests that were VERIFIED on 4227a8ac are now FAILED or UNCOVERED; over 76 items of five kernel test files, 34 were VERIFIED before and after. Mutants: scripts/ci/check_worker_appraisal_mutants.py. Limits: exec'd strings and type handed to library code outside the listed builtins are not routed; a test class that subclasses a held class still fails at collection. Argument mutation is G12, closed."
+    },
+    {
+     "id": "G12",
+     "gap": "The held evaluator does not see a change that mutates an argument the test passed: arguments cross by value, so `f(x); assert x == before` passes for an f that alters x (reproduced while closing G11).",
+     "state": "CLOSED",
+     "buildable_now": true,
+     "dependency": "none",
+     "next": "Have the child report each mutable argument's value after the call and compare it with what was sent; when it differs, mark the item UNCOVERED, or apply the change to the parent's object. A fail-before test in tests/unit/test_greg_evaluator_sovereignty.py and a mutant.",
+     "closed_by": "greg/acceptance_held.py with tests/unit/test_greg_evaluator_sovereignty.py (SANDBOX). A list or dict the frozen test passes is one object on both sides: what the test did to it is sent before every request, what the code under test did, a call that raised included, is applied to the test's own object before the answer is used, and one handed back is the same object. Seven wrong changes that were VERIFIED are FAILED; a correct change that works in place, FAILED before, is VERIFIED; an argument changed to something that cannot cross is UNCOVERED. Mutants: scripts/ci/check_worker_appraisal_mutants.py. Limits: a change made by a background thread is seen only at the test's next question; a container the code under test creates still crosses as a copy."
     },
     {
      "id": "G2",
@@ -3499,14 +3510,14 @@
      "buildable_now": true,
      "dependency": "none",
      "next": "Make the worker's leader a child subreaper (PR_SET_CHILD_SUBREAPER survives exec) and end every /proc descendant of it with its group, with a fail-before case in tests/integration/test_greg_authority_process.py; a cgroup, where the host delegates one, also reaches a leader that unsets it.",
-     "closed_by": "tests/integration/test_greg_authority_process.py::test_another_worker_cannot_bring_back_a_revoked_phone_and_a_founder_stop_ends_the_running_worker: a real `greg run` on a supervised body, whose worker leaves a child in its own session, an orphaned daemon and an orphaned daemon with an empty environment; the founder's STOP ends all four processes. The first two end through #473's tree sweep and lease token; the third needed the worker's leader to be a child subreaper (greg/workers.py), and survived without it. The tree is now frozen whole before any of it is killed."
+     "closed_by": "tests/integration/test_greg_authority_process.py::test_another_worker_cannot_bring_back_a_revoked_phone_and_a_founder_stop_ends_the_running_worker: a real `greg run` on a supervised body, whose worker leaves a child in its own session, an orphaned daemon and an orphaned daemon with an empty environment; the founder's STOP ends all four processes. The first two end through #473's tree sweep and lease token; the third needed the worker's leader to be a child subreaper (greg/workers.py), and survived without it. The tree is now frozen whole before any of it is killed. tests/integration/test_greg_worker_tree.py adds a second layer (a keeper process between the body and each worker), a worker that kills its keeper, and the body itself killed while the worker runs."
     }
    ]
   },
   {
    "id": "L",
    "title": "Whole-machine comprehension",
-   "directive": "From the founder interface, trace a single mission through: Goal \u2192 Mind \u2192 Organs \u2192 Body \u2192 Action \u2192 Evidence \u2192 Outcome \u2192 Learning \u2192 Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
+   "directive": "From the founder interface, trace a single mission through: Goal → Mind → Organs → Body → Action → Evidence → Outcome → Learning → Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
    "requirements": [
     {
      "id": "L1",

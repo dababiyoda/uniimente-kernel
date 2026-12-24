@@ -43,7 +43,8 @@ once per triggering record and mission (EVIDENCE_CORRECTION, answer only recorde
 
 A cause is **requalified** by evidence alone (``evidence.requalified``): a later passing reading of the same signed
 sensor, with no expired evidence of its own; a refuted appraisal only by a later
-VERIFIED appraisal of the same closure; a founder rejection never by evidence. The requalifying reading becomes the
+VERIFIED appraisal of the same closure; a founder rejection never by evidence, only by a later acceptance of the
+same record signed with the founder's own key (a phone can reject, but cannot take a rejection back). The requalifying reading becomes the
 claim's basis, so a later change against it is a new cause. Requalification lifts the epistemic mark only. This
 module writes no grant, approval or capability state, so it can neither deny nor restore permission: a detach, a
 revoked device or a voided approval keeps denying execution through the Kernel's own path, whatever the evidence
@@ -287,8 +288,18 @@ class Index:
         return sorted(found.values(), key=lambda c: (c["trigger_seq"], c["cause_id"]))
 
     def requalified(self, cause: dict, now: datetime) -> dict | None:
-        """The later record that requalifies a cause by evidence alone, or None."""
+        """The later record that requalifies a cause by evidence alone (a founder rejection: the founder's own later
+        acceptance of the same record), or None."""
         if cause["class"] == "FOUNDER_REJECTED":
+            critiques = {e.event_id: e for e in self.journal.replay("critique.recorded")}
+            rejected = critiques.get(cause["trigger"].get("event_id"))
+            own = {e.payload.get("digest") for e in self.journal.replay("command.accepted")
+                   if e.payload.get("kind") == "CRITIQUE" and e.payload.get("signer") == "founder"}
+            for e in critiques.values():
+                if (rejected is not None and e.payload.get("verdict") == "accept"
+                        and e.payload.get("target_event_id") == rejected.payload.get("target_event_id")
+                        and e.payload.get("command_digest") in own and self._event_seq(e) > cause["trigger_seq"]):
+                    return {"event_id": e.event_id}
             return None
         if cause["class"] == "APPRAISAL_REFUTED":
             closure = (cause.get("detail") or {}).get("closure_event")

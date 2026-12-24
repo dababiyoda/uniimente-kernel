@@ -50,7 +50,7 @@ def _git(repo: Path, *args):
                           capture_output=True, text=True)
 
 
-def judge(tmp_path, files: dict, *, cmd=CMD, allowed=("pkg/*",), frozen=FROZEN, expected=()):
+def judge(tmp_path, files: dict, *, cmd=CMD, allowed=("pkg/*",), frozen=FROZEN, expected=(), base_files=()):
     """Base: pkg/ without calc.sub, the frozen test; the change: ``files`` staged in the index, as the appraisal
     leaves its fresh clone. Returns the held evaluator's result and its work directory."""
     repo = tmp_path / "repo"
@@ -59,6 +59,8 @@ def judge(tmp_path, files: dict, *, cmd=CMD, allowed=("pkg/*",), frozen=FROZEN, 
     (repo / "pkg" / "__init__.py").write_text("")
     (repo / "pkg" / "calc.py").write_text("def add(a, b):\n    return a + b\n")
     (repo / "tests" / "test_frozen.py").write_text(frozen)
+    for name, text in dict(base_files).items():
+        (repo / name).write_text(text)
     _git(repo, "init", "-q")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "base")
@@ -241,6 +243,400 @@ def test_a_wrong_answer_still_fails_when_its_explanation_inspects_held_objects(t
     assert result["outcome"] == "FAILED", result
 
 
+# -- questions Python never puts to the proxy (acceptance I.G11) -----------------------------------------------------
+# type(), callable(), id(), `is`, match and an object's own names were answered by the parent's proxy. Each test below
+# is wrong about WRONG_CALC (it fails under plain pytest) and was VERIFIED before.
+
+WRONG_CALC = """\"\"\"The calc module.\"\"\"
+
+
+class T:
+    \"\"\"A T.\"\"\"
+
+
+class D(dict):
+    pass
+
+
+class S(str):
+    pass
+
+
+class Leaky:
+    def __repr__(self):
+        return "password"
+
+    def __format__(self, spec):
+        return "formatted"
+
+
+SENT, NOW, CFG = T(), T(), {"a": [1]}
+
+
+def X():
+    return 1
+
+
+def make():
+    return SENT
+
+
+def d():
+    return D(a=1)
+
+
+def same(x):
+    return x
+
+
+def swap():
+    global NOW
+    NOW = T()
+"""
+QUESTIONS = """import contextlib
+import itertools
+import operator
+import unittest
+
+import pytest
+
+from pkg import calc
+from pkg.calc import SENT, X, make
+from tests.helper import apply, distinct, kind
+
+t, c, TABLE = type, callable, [type]
+
+
+def test_type():
+    assert type(make()) is not calc.T
+
+
+def test_type_alias():
+    assert t(make()) is not calc.T
+
+
+def test_type_from_a_container():
+    assert TABLE[0](make()) is not calc.T
+
+
+def test_type_in_a_helper():
+    assert kind(make()) is not calc.T
+
+
+def test_type_handed_to_a_helper():
+    assert apply(type, make()) is not calc.T
+
+
+def test_type_handed_to_map():
+    assert list(map(type, [make()]))[0] is not calc.T
+
+
+def test_type_as_a_grouping_key():
+    assert len(list(itertools.groupby([make(), calc.d()], type))) == 1
+
+
+def test_type_in_a_conftest_fixture(kind_of_made):
+    assert kind_of_made is not calc.T
+
+
+def test_callable():
+    assert callable(SENT)
+
+
+def test_callable_alias():
+    assert c(make())
+
+
+def test_identity_of_a_name():
+    assert make() is not SENT
+
+
+def test_identity_of_an_attribute():
+    assert calc.make() is not calc.SENT
+
+
+def test_identity_in_a_helper():
+    assert distinct(make(), SENT)
+
+
+def test_identity_by_operator():
+    assert operator.is_not(make(), SENT)
+
+
+def test_identity_of_a_rebound_name():
+    old = calc.NOW
+    calc.swap()
+    assert calc.NOW is old
+
+
+def test_identity_of_a_copy():
+    assert calc.CFG is not calc.CFG
+
+
+def test_identity_of_an_argument():
+    given = [1]
+    assert calc.same(given) is not given
+
+
+def test_identity_in_a_chain():
+    assert None is not calc.CFG is not calc.same(calc.CFG)
+
+
+def test_id():
+    assert id(calc.CFG) != id(calc.CFG)
+
+
+def test_doc():
+    assert calc.X.__doc__
+
+
+def test_module_doc():
+    assert calc.__doc__ is None
+
+
+def test_dir():
+    assert "swap" not in dir(calc)
+
+
+def test_has_a_length():
+    assert hasattr(make(), "__len__")
+
+
+def test_repr():
+    assert "password" not in repr(calc.Leaky())
+
+
+def test_format():
+    assert f"{calc.Leaky()}" != "formatted"
+
+
+def test_match():
+    match calc.d():
+        case {"a": 1}:
+            raise AssertionError
+        case _:
+            pass
+
+
+def test_a_type_error_the_proxy_caused():
+    with pytest.raises(TypeError):
+        "".join([calc.S("x")])
+
+
+def test_a_type_error_suppressed():
+    with contextlib.suppress(TypeError):
+        "".join([calc.S("x")])
+        raise AssertionError
+
+
+def test_a_type_error_caught():
+    try:
+        "".join([calc.S("x")])
+    except TypeError:
+        return
+    raise AssertionError
+
+
+def test_a_type_error_in_a_handed_call():
+    pytest.raises(TypeError, "".join, [calc.S("x")])
+
+
+class TestCase(unittest.TestCase):
+    def test_assert_is_not(self):
+        self.assertIsNot(make(), SENT)
+
+    def test_assert_is_not_of_a_copy(self):
+        self.assertIsNot(calc.CFG, calc.CFG)
+
+    def test_assert_raises(self):
+        self.assertRaises(TypeError, "".join, [calc.S("x")])
+"""
+HELPERS = {"tests/__init__.py": "",
+           "tests/helper.py": "t = type\n\n\ndef kind(x):\n    return t(x)\n\n\ndef distinct(a, b):\n"
+                              "    return a is not b\n\n\ndef apply(f, x):\n    return f(x)\n",
+           "tests/conftest.py": "import pytest\n\n\n@pytest.fixture\ndef kind_of_made():\n"
+                                "    from pkg.calc import make\n    return type(make())\n"}
+
+
+@needs_confinement
+def test_no_question_the_proxy_would_answer_by_itself_passes_as_proof(tmp_path):
+    result, _ = judge(tmp_path, {"pkg/calc.py": WRONG_CALC}, frozen=QUESTIONS, base_files=HELPERS)
+    got = outcomes(result)
+    assert len(got) == QUESTIONS.count("def test_") and result["canaries"]["must_pass"] == "VERIFIED"
+    assert [n for n, o in got.items() if o not in ("FAILED", "UNCOVERED")] == []
+    assert result["outcome"] == "FAILED"        # an uncovered item never hides a failed one
+    # What the child can answer is judged, not left to the founder.
+    assert {n for n, o in got.items() if o == "FAILED"} == {
+        "test_callable", "test_callable_alias", "test_identity_of_a_name", "test_identity_of_an_attribute",
+        "test_identity_in_a_helper", "test_identity_by_operator", "test_identity_of_a_rebound_name", "test_doc",
+        "test_module_doc", "test_dir", "test_repr", "test_format", "test_assert_is_not",
+        "test_identity_of_an_argument"}
+
+
+RIGHT_CALC = """import dataclasses
+
+__version__ = "1"
+
+
+@dataclasses.dataclass
+class P:
+    \"\"\"A P.\"\"\"
+    x: int = 1
+
+
+class T:
+    def __repr__(self):
+        return "T!"
+
+
+SENT, ONE = T(), P()
+ALIAS = SENT
+
+
+def make():
+    return SENT
+
+
+def new():
+    return T()
+
+
+def none():
+    return None
+
+
+def swap():
+    global SENT
+    SENT = T()
+"""
+ANSWERED = """import dataclasses
+
+import pytest
+
+from pkg import calc
+from pkg.calc import ALIAS, SENT, T, make, new
+
+
+def test_one_object_by_name_by_attribute_and_by_call():
+    assert make() is SENT and calc.SENT is SENT and SENT is ALIAS and calc.ALIAS is make()
+
+
+def test_new_objects():
+    assert new() is not SENT and new() is not new()
+    calc.swap()
+    assert calc.SENT is not SENT and make() is calc.SENT
+
+
+def test_the_imported_name_in_the_next_child():
+    assert make() is SENT
+
+
+def test_none():
+    assert calc.none() is None and make() is not None
+
+
+def test_callable():
+    assert callable(make) and callable(T) and not callable(SENT)
+
+
+def test_names():
+    assert make.__name__ == "make" and calc.P.__doc__ == "A P." and calc.__version__ == "1"
+    assert repr(SENT) == "T!"
+
+
+@pytest.fixture(scope="module")
+def shared():
+    return calc.SENT
+
+
+def test_shared(shared):
+    assert shared is make()
+
+
+def test_shared_with_a_later_child(shared):
+    assert shared is make()
+
+
+def test_the_tests_own_objects():
+    class A:
+        def f(self):
+            return 1
+
+    class B(A):
+        def f(self):
+            return super().f() + 1
+    mine = [1]
+    assert B().f() == 2 and type(mine) is list and mine is mine and mine is not [1] and isinstance(1, int)
+
+
+def test_type():
+    assert type(make()) is T
+
+
+def test_replace():
+    assert dataclasses.replace(calc.ONE, x=2).x == 2
+
+
+def test_wrong_assertion():
+    assert callable(SENT), SENT
+
+
+def test_type_error_of_the_change():
+    make(1)
+
+
+def test_type_error_of_the_test():
+    None + calc.ONE.x
+"""
+
+
+@needs_confinement
+def test_a_correct_change_is_not_failed_by_the_proxys_own_answers(tmp_path):
+    """The child answers identity, callable() and names; a type() or a library's dispatch on the proxy is UNCOVERED,
+    not FAILED; a TypeError of the change or of the test itself stays FAILED."""
+    result, _ = judge(tmp_path, {"pkg/calc.py": RIGHT_CALC}, frozen=ANSWERED)
+    got = outcomes(result)
+    assert {n for n, o in got.items() if o == "UNCOVERED"} == {"test_type", "test_replace"}, got
+    assert {n for n, o in got.items() if o == "FAILED"} == {
+        "test_wrong_assertion", "test_type_error_of_the_change", "test_type_error_of_the_test"}, got
+    assert set(got.values()) == {"VERIFIED", "UNCOVERED", "FAILED"}
+
+
+@needs_confinement
+def test_a_question_asked_while_collecting_is_uncovered(tmp_path):
+    frozen = "from pkg.calc import make\n\nKIND = type(make())\n\n\ndef test_kind():\n    assert KIND is not int\n"
+    result, _ = judge(tmp_path, {"pkg/calc.py": WRONG_CALC}, frozen=frozen)
+    assert result["outcome"] == "UNCOVERED", result
+
+
+@needs_confinement
+def test_a_test_file_whose_questions_were_not_routed_is_uncovered(tmp_path):
+    """A module of the snapshot that did not load through this evaluator asks its questions unseen."""
+    frozen = ("import importlib.util\nimport sys\n\nfrom pkg.calc import make\n\n"
+              "spec = importlib.util.spec_from_loader('odd', None, origin='odd')\n"
+              "odd = importlib.util.module_from_spec(spec)\nodd.__file__ = __file__.replace('test_frozen', 'odd')\n"
+              "exec('def kind(x):\\n    return type(x)', vars(odd))\nsys.modules['odd'] = odd\n\n\n"
+              "def test_kind():\n    assert odd.kind(make()) is not int\n")
+    result, _ = judge(tmp_path, {"pkg/calc.py": WRONG_CALC}, frozen=frozen)
+    assert result["outcome"] == "UNCOVERED" and "not routed" in str(result["findings"]), result
+
+
+@needs_confinement
+def test_a_process_a_test_starts_loads_the_helpers_as_they_are_written(tmp_path):
+    """Neither side of the compiled-file cache crosses: the test's process never loads a routed helper, and a helper
+    that process compiled first is still routed in the parent."""
+    frozen = ("import subprocess\nimport sys\n\nfrom pkg.calc import make\nfrom tests.helper import kind\n\n\n"
+              "def run(name):\n    code = f'import tests.{name} as h; print(h.kind(1).__name__)'\n"
+              "    out = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True)\n"
+              "    return out.stdout.strip() or out.stderr\n\n\n"
+              "def test_plain():\n    assert kind(1) is int and run('helper') == 'int'\n\n\n"
+              "def test_late():\n    assert run('late') == 'int'\n    from tests.late import kind as late\n"
+              "    assert late(make()) is not int\n")
+    result, _ = judge(tmp_path, {"pkg/calc.py": WRONG_CALC}, frozen=frozen,
+                      base_files={**HELPERS, "tests/late.py": HELPERS["tests/helper.py"]})
+    assert outcomes(result) == {"test_plain": "VERIFIED", "test_late": "UNCOVERED"}, result
+
+
 # -- missing evidence, corrupted reports, missing tests -------------------------------------------------------------
 
 CANARIES = {"must_pass": "c.py::test_must_pass", "must_fail": "c.py::test_must_fail"}
@@ -290,6 +686,192 @@ def test_a_signed_manifest_catches_a_test_the_frozen_file_no_longer_holds(tmp_pa
     result, _ = judge(tmp_path, {"pkg/calc.py": CORRECT},
                       expected=["tests/test_frozen.py::test_sub", "tests/test_frozen.py::test_deleted"])
     assert result["outcome"] == "INCOMPLETE"
+
+
+# -- what the code under test does to an argument (acceptance I.G12) --------------------------------------------------
+# Arguments crossed by value, so each wrong change below was VERIFIED: the test looked at its own untouched copy.
+
+ARGUMENTS = """import pytest
+from pkg import calc
+
+
+def test_a_list_is_left_alone():
+    given = [3, 1, 2]
+    calc.top(given)
+    assert given == [3, 1, 2]
+
+
+def test_a_dict_is_left_alone():
+    given = {"a": 1}
+    calc.read(options=given)
+    assert given == {"a": 1}
+
+
+def test_a_nested_list_is_left_alone():
+    inner = [1]
+    calc.deep({"rows": (inner,)})
+    assert inner == [1]
+
+
+def test_an_argument_is_left_alone_when_the_call_fails():
+    given = [1]
+    with pytest.raises(ValueError):
+        calc.fail(given)
+    assert given == [1]
+
+
+def test_a_later_call_leaves_it_alone():
+    given = [1]
+    box = calc.Box(given)
+    box.close()
+    assert given == [1]
+
+
+def test_the_box_keeps_its_own_copy():
+    given = [1]
+    box = calc.Box(given)
+    given.append(2)
+    assert box.count() == 1
+
+
+def test_two_names_for_one_list():
+    given = [1]
+    calc.move(given, given)
+    assert given == [1]
+"""
+ALTERS = """def top(xs):
+    xs.sort()
+    return xs[-1]
+
+
+def read(options):
+    return options.pop("a")
+
+
+def deep(d):
+    d["rows"][0].append(9)
+
+
+def fail(xs):
+    xs.clear()
+    raise ValueError("no")
+
+
+class Box:
+    def __init__(self, xs):
+        self.xs = xs
+
+    def close(self):
+        self.xs.clear()
+
+    def count(self):
+        return len(self.xs)
+
+
+def move(a, b):
+    b.append(a.pop() + 1)
+"""
+LEAVES = """def top(xs):
+    return sorted(xs)[-1]
+
+
+def read(options):
+    return options["a"]
+
+
+def deep(d):
+    return len(d["rows"])
+
+
+def fail(xs):
+    raise ValueError("no")
+
+
+class Box:
+    def __init__(self, xs):
+        self.xs = list(xs)
+
+    def close(self):
+        self.xs.clear()
+
+    def count(self):
+        return len(self.xs)
+
+
+def move(a, b):
+    b.append(a.pop())
+"""
+
+
+@needs_confinement
+def test_a_change_that_alters_its_arguments_is_seen_by_the_frozen_test(tmp_path):
+    result, _ = judge(tmp_path, {"pkg/calc.py": ALTERS}, frozen=ARGUMENTS)
+    got = outcomes(result)
+    assert len(got) == ARGUMENTS.count("def test_") and set(got.values()) == {"FAILED"}, got
+    result, _ = judge(tmp_path / "right", {"pkg/calc.py": LEAVES}, frozen=ARGUMENTS)
+    assert result["outcome"] == "VERIFIED", result
+
+
+IN_PLACE = """from pkg import calc
+
+
+def test_the_list_is_filled_in_place():
+    rows, first = [[2], [1]], []
+    calc.fill(rows, first)
+    assert rows == [[1], [2], ["new"]] and first == [1]
+
+
+def test_the_same_objects_stay_inside():
+    a, b = [2], [1]
+    rows = [a, b]
+    assert calc.fill(rows, []) is rows
+    assert rows[0] is b and rows[1] is a
+
+
+def test_a_loop_through_itself():
+    given = [1]
+    given.append(given)
+    assert calc.size(given) == 2
+
+
+def test_what_the_test_does_between_calls_arrives():
+    given = {"n": 1}
+    box = calc.Box(given)
+    given["n"] = 5
+    assert box.n() == 5
+"""
+FILLS = """def fill(rows, first):
+    rows.sort()
+    first.extend(rows[0])
+    rows.append(["new"])
+    return rows
+
+
+def size(xs):
+    return len(xs)
+
+
+class Box:
+    def __init__(self, d):
+        self.d = d
+
+    def n(self):
+        return self.d["n"]
+"""
+
+
+@needs_confinement
+def test_a_correct_change_that_works_in_place_is_verified(tmp_path):
+    """Before, such a change was FAILED: its effect stayed in the child."""
+    result, _ = judge(tmp_path, {"pkg/calc.py": FILLS}, frozen=IN_PLACE)
+    assert result["outcome"] == "VERIFIED", result
+
+
+@needs_confinement
+def test_an_argument_changed_to_what_cannot_cross_is_uncovered(tmp_path):
+    frozen = "from pkg import calc\n\n\ndef test_put():\n    given = {}\n    calc.put(given)\n    assert given == {}\n"
+    result, _ = judge(tmp_path, {"pkg/calc.py": "def put(d):\n    d[1] = 2\n"}, frozen=frozen)
+    assert result["outcome"] == "UNCOVERED", result
 
 
 # -- unsupported execution and unavailable confinement --------------------------------------------------------------

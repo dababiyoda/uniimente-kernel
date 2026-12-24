@@ -40,7 +40,7 @@ from greg import service, templates
 from greg.body import observe
 from greg.capabilities import BUILTINS
 from greg.missions import MissionBook
-from tests.greg_fixtures import horizon, host_worker_confinement
+from tests.greg_fixtures import founder_test, horizon, host_worker_confinement
 from tests.integration.test_greg_body_supervised import greg, supervisor_endpoint
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -392,7 +392,8 @@ def two_workers(mid: str, repo: Path, *, budget: float, suffix: str = "") -> dic
     oa, ob = f"a{suffix}", f"b{suffix}"
     a = {"action_id": "worker-a", "capability": "worker.commission", "target": f"work:{oa}",
          "params": {"order": oa, "mode": "repository", "repo": str(repo), "objective": "add sub()",
-                    "acceptance": {"run_changed_tests": True, "max_changed_files": 4},
+                    "acceptance": {"run_changed_tests": True, "max_changed_files": 4,
+                                   "tests": [templates.frozen_pytest("tests/test_founder.py")]},
                     "allowed_paths": ["pkg/*", "tests/*"], "provider": "codex", "max_budget_usd": 0.5,
                     "timeout_seconds": 600}, "cost_usd": 0.5, "advances": [f"{oa}_accepted"], "rationale": "a"}
     b = {"action_id": "worker-b", "capability": "worker.commission", "target": f"work:{ob}",
@@ -416,6 +417,7 @@ def test_a_two_worker_mission_on_a_supervised_body_survives_a_kill_mid_worker_an
     data = tmp_path / "data"
     data.mkdir()
     repo = make_repo(data, oracle=False)
+    founder_test(repo)
     before_repo = repo_state(repo)
     sv = Supervised(tmp_path, data)
     mid, mid2 = "m:two-codex-workers", "m:abandoned-chain"

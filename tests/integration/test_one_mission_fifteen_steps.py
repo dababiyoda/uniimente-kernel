@@ -77,6 +77,7 @@ pytest.importorskip("ortools")
 if not sys.platform.startswith("linux"):
     pytest.skip("the interruption steps rely on Linux SIGKILL and parent-death signals", allow_module_level=True)
 
+from tests.greg_fixtures import PLAN_NAMED, accepted_on_founder_evidence  # noqa: E402
 from tests.one_machine_worker import TEST as PLAN_TEST  # noqa: E402
 from tests.unit.test_greg_organs import SEED  # noqa: E402
 
@@ -190,7 +191,7 @@ def loop_mission(*, data: Path, repo: Path, organs: dict, horizon_days: float = 
     from greg.genesis import CATALOG
     from greg.organs import TARGET
     from greg.recombine import chain, fits
-    from greg.templates import _horizon
+    from greg.templates import _horizon, frozen_pytest
     from tests.integration.test_greg_mind_constructs_capability import STAFFING
 
     demand = Path(data) / "requests" / "staffing.txt"
@@ -262,7 +263,8 @@ def loop_mission(*, data: Path, repo: Path, organs: dict, horizon_days: float = 
              "params": {"order": ORDER, "mode": "repository", "repo": str(Path(repo).resolve()),
                         "objective": "record GREG's certified staffing plan in plan/plan.json and add a first-principles "
                                      "test of it (founder-signed script)",
-                        "acceptance": {"run_changed_tests": True, "max_changed_files": 4},
+                        "acceptance": {"run_changed_tests": True, "max_changed_files": 4,
+                                       "tests": [frozen_pytest(PLAN_NAMED)]},
                         "allowed_paths": ["plan/*", "tests/*"], "provider": "script",
                         "max_budget_usd": 0.01, "timeout_seconds": 300},
              "bind": [{"param": "context", "from": {"check_id": "answered", "field": "result"}, "type": "object",
@@ -346,7 +348,7 @@ def kill(body):
 class HungOrgan(threading.Thread):
     """W7: suspend the first DALEOBANKS stage the body launches, so the real organ process hangs.
 
-    It matches the body's own child running that stage's code in DALEOBANKS's interpreter, and sends SIGSTOP. Nothing
+    It matches the body's own child, or its keeper's (greg.workers._keep), running that stage's code in DALEOBANKS's interpreter, and sends SIGSTOP. Nothing
     in GREG, the organ's checkout or its interpreter is changed; GREG sees only an organ that does not answer."""
 
     def __init__(self, body_pid: int, python: Path):
@@ -356,13 +358,15 @@ class HungOrgan(threading.Thread):
     def run(self):
         from greg.organs import DALEOBANKS_STAGE
         want = [self.python, "-s", "-c", DALEOBANKS_STAGE]
-        children = Path(f"/proc/{self.body_pid}/task")
-        while not self.done.is_set():
+
+        def children(pid) -> set:
             try:
-                pids = {p for t in children.iterdir() for p in (t / "children").read_text().split()}
+                return {p for t in Path(f"/proc/{pid}/task").iterdir() for p in (t / "children").read_text().split()}
             except OSError:
-                pids = set()
-            for pid in pids:
+                return set()
+        while not self.done.is_set():
+            own = children(self.body_pid)
+            for pid in own.union(*(children(p) for p in own)):
                 try:
                     if Path(f"/proc/{pid}/cmdline").read_text().split("\0")[:4] != want:
                         continue
@@ -995,6 +999,7 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     assert plan["staffed"] == answer["receipt"]["result"]["staffed"]
     assert plan["assignment"] == answer["receipt"]["result"]["assignment"]
     assert accepted_work and not (repo / "plan").exists(), "the source checkout is never touched"
+    assert accepted_on_founder_evidence([receipt_output(home, a["receipt"]) for a in accepted_work]) == [ORDER]
     steps[8] = {"name": "a confined worker uses the Mind's answer, re-checked by GREG",
                 "events": [ref(done[0]), ref(accepted_work[0])], "binding": binding,
                 "isolation": report["isolation"]["mechanism"], "network": report["isolation"]["network"],

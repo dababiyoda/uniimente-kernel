@@ -88,11 +88,12 @@ EXECUTED_ON_GREG = {
                                           "of closed configuration spaces under a sealed evaluator, a generational "
                                           "GA on factored binary objectives, MAP-Elites quality-diversity "
                                           "archives and mutation-only novelty search over fixed-length move "
-                                          "sequences in a maze simulator; programs in the general sense are not "
-                                          "evolved"),
-    "cortex.developmental.program_synthesis": (("cognition.synth_cegis",),
+                                          "sequences in a maze simulator; small programs are evolved by "
+                                          "cognition.develop_symbiosoup (see program_synthesis)"),
+    "cortex.developmental.program_synthesis": (("cognition.synth_cegis", "cognition.develop_symbiosoup"),
                                                "counterexample-guided synthesis of a fixed template's bounded "
-                                               "integer parameters"),
+                                               "integer parameters; small self-modifying tapes evolved from "
+                                               "input/output examples with no template"),
     "cortex.developmental.constraint_release": (("cognition.develop_constraint_release",),
                                                 "re-order, re-wire and recombine validated operators of one "
                                                 "scheduling pipeline in a sandbox"),

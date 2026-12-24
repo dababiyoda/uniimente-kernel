@@ -2,6 +2,14 @@
 
 # Founder Intent Ledger
 
+## Open question: literal or by effect, and the soup's path into GREG — 2026-12-24
+
+- **Open, for Alfonso:** whether his metaphors are to be built literally or by effect. His words point both ways and agents treated it as settled: [side by side](intent/INTENT-CONFLICT-2026-12-24-literal-or-effect.md).
+- **Corrected:** the 2026-11-22 entry below says the SymbioSoup lab "is not wired to GREG". It now has one read-only path that he must attach ([what it shows and does not](evidence/greg-symbiosoup-path/2026-12-24/README.md)). The separation was a research report's design, not his sentence.
+- **Corrected:** the device run comes after the build (2026-10-30, 2026-12-15), not first as the 2026-12-23 founder package had it.
+
+**Changed axis:** sequence, and the soup's reach. **State:** open. **Authority delta:** none. **VEPMC:** 0.
+
 ## Operational embodiment and institutional resilience — 2026-12-23
 
 `INTENT-20261223-OPERATIONAL-EMBODIMENT` ([record](intent/INTENT-20261223-OPERATIONAL-EMBODIMENT.json), [verbatim source](intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md)): finish #499 on real evidence; turn the `/tmp` wipe into safeguards; keep unfinished work without reviving authority; prepare the device run and each founder decision; reconcile the counts. It is chat intent evidence, not founder authentication.
@@ -10,6 +18,14 @@
 - **Open:** H.G7's launchd run, the real-wipe test in CI, and every item in the founder package.
 
 **Changed axis:** immediate priority and evidence discipline. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+
+## Mind research reports adopted as directives: SymbioSoup and the production lessons — 2026-11-22
+
+Alfonso supplied two model-written research reports ([sources and dispositions](intent/sources/mind-research-2026-11-22/README.md)) and wrote: "Treat the research papers as directive instructions". The directive they serve is preserved verbatim at [MIND-HEADROOM-DIRECTIVE-2026-11-22-source.md](intent/sources/MIND-HEADROOM-DIRECTIVE-2026-11-22-source.md). Adopted: two separated systems (a consequence-inert SymbioSoup artificial-life laboratory, and the governed production runtime); reproduce before inventing; cognition only after ecology earns it; intervention-based functional claims and never consciousness claims; bounded reflection; joint and retained human capability; air-gapped evaluators and host receipts.
+
+- **Stage A:** CuBFF's `bff_noheads` soup reimplemented from source commit `f212e849` in `developmental/symbiosoup/` (the real binary's build was refused by that session's permission policy). It is checked against a specification interpreter and pre-registered before any run ([pre-registration](evidence/symbiosoup-stage-a/2026-11-22/PREREGISTRATION.md)).
+- **Production lessons:** the authority tuple with expiry and revocation (the standing method grant, converging in #358), host receipts and air-gapped evaluators are on GREG's path or in review. Bounded reflection and retained founder judgment are recorded residuals.
+- State: active. Authority delta: none; the lab is not wired to GREG. VEPMC: 0.
 
 ## Full-machine acceptance, operational resilience and institutional completion — 2026-12-15
 

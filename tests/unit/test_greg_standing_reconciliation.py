@@ -17,9 +17,9 @@ import pytest
 from greg import planner, routing, templates, workers
 from greg import worker_isolation as isolation
 from greg.body import Body, Layout
-from tests.greg_fixtures import Clock, drop, make_body, signed
+from tests.greg_fixtures import Clock, drop, founder_test, make_body, signed
 from tests.unit.test_greg_interface import GOOD, FakeModel, inventory
-from tests.unit.test_greg_script_worker import SCRIPT
+from tests.unit.test_greg_script_worker import SCRIPT, SCRIPT_TEST
 from tests.unit.test_greg_workers import make_repo
 
 MANDATE = {"consequence_inert": True}
@@ -128,8 +128,10 @@ def _run(tmp_path, *, mandate=True, provider="script", crashes=1, ticks=10):
     data = tmp_path / "data"
     data.mkdir()
     repo = make_repo(data)
+    tests = founder_test(repo, SCRIPT_TEST)
     home, key, body_id, _ = make_body(tmp_path, read_roots=[data])
     spec = templates.code_change(repo=str(repo), objective="add sub() with a founder-signed script", order="one-sub",
+                                 tests=tests,
                                  provider=provider, allowed_paths=["pkg/*", "tests/*"], budget_usd=0.01,
                                  script=SCRIPT if provider == "script" else None,
                                  workspace_root=Layout(home).workspace)

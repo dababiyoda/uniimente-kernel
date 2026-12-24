@@ -209,6 +209,14 @@ rows:
     quote: "| `developmental/` | sealed mechanism-research laboratory"
     why: the repair genome builds its benchmark instances on the sealed lattice, inside one function
 
+  - id: symbiosoup
+    class: RESEARCH
+    modules: [developmental.symbiosoup, developmental.symbiosoup.spec, developmental.symbiosoup.vector]
+    importers: [greg.cognition.genomes.symbiosoup]
+    record: docs/intent/INTENT-CONFLICT-2026-12-24-literal-or-effect.md
+    quote: "It now has one read-only path into GREG, still attached only by"
+    why: the withheld soup genome runs the lab's interpreters inside the confined cognitive worker
+
   - id: business
     class: CANONICAL
     modules: [business, business.genome]

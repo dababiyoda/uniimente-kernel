@@ -16,7 +16,7 @@ import pytest
 from greg import templates, workers
 from greg import worker_isolation as isolation
 from greg.body import Body, Layout
-from tests.greg_fixtures import Clock, drop, make_body, signed
+from tests.greg_fixtures import SUB_TEST, Clock, drop, founder_test, make_body, signed
 from tests.unit.test_greg_workers import git, make_repo
 
 pytestmark = pytest.mark.real_isolation
@@ -51,12 +51,16 @@ print("GREG-REPORT {\\"changed\\": [\\"pkg/sub.py\\", \\"tests/test_sub.py\\"], 
 '''
 
 
+SCRIPT_TEST = SUB_TEST.replace("pkg.calc", "pkg.sub")          # the founder's own test of what SCRIPT writes
+
+
 def run_mission(tmp_path, script, *, allowed=("pkg/*", "tests/*"), ticks=6, order="add-sub"):
     data = tmp_path / "data"
     data.mkdir()
     repo = make_repo(data)
+    tests = founder_test(repo, SCRIPT_TEST)
     home, key, body_id, _ = make_body(tmp_path, read_roots=[data])
-    spec = templates.code_change(repo=str(repo), objective="add sub() with a founder-signed script", order=order,
+    spec = templates.code_change(repo=str(repo), objective="add sub() with a founder-signed script", order=order, tests=tests,
                                  provider="script", allowed_paths=list(allowed), budget_usd=0.01, script=script,
                                  workspace_root=Layout(home).workspace)
     drop(home, signed(key, body_id, "MISSION", spec))

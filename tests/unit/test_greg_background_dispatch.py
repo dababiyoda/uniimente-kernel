@@ -20,7 +20,7 @@ import pytest
 from greg import templates, workers
 from greg.background import Background
 from greg.body import Body, Layout, observe
-from tests.greg_fixtures import drop, make_body, mission, note_check, signed, workspace, write_strategy
+from tests.greg_fixtures import drop, founder_test, make_body, mission, note_check, signed, workspace, write_strategy
 from tests.unit.test_greg_workers import GOOD, ScriptedWorker, acceptance_envelope, make_repo  # noqa: F401
 
 WAIT = 30
@@ -58,6 +58,7 @@ def missions_ready(tmp_path, monkeypatch):
     worker = HoldingWorker(GOOD)
     monkeypatch.setitem(workers.PROVIDERS, "scripted", worker)
     long = templates.code_change(repo=str(repo), objective="add sub()", order="add-sub", provider="scripted",
+                                 tests=founder_test(repo),
                                  allowed_paths=["pkg/*", "tests/*"], budget_usd=1.0,
                                  workspace_root=Layout(home).workspace)
     long["priority"] = 10                                   # stepped first: its worker is dispatched first
@@ -155,6 +156,7 @@ class GatedLock:
 
 def worker_mission(home, repo, order, provider, priority):
     spec = templates.code_change(repo=str(repo), objective="add sub()", order=order, provider=provider,
+                                 tests=founder_test(repo),
                                  allowed_paths=["pkg/*", "tests/*"], budget_usd=1.0,
                                  workspace_root=Layout(home).workspace)
     spec["priority"] = priority

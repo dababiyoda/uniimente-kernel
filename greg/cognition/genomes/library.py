@@ -60,6 +60,7 @@ MODULES = (
     "greg.cognition.genomes.membranes",     # L4 bounded, selective membranes between compartments under damage
     "greg.cognition.genomes.ecology_dynamics",  # L2 ecology dynamics: niches, succession, invasion, extinction
     "greg.cognition.genomes.forecasting_robust",  # L3 robust level-shift-aware median forecasting distribution
+    "greg.cognition.genomes.symbiosoup",    # L4 self-modifying program soup that learns a rule from examples
 )
 PROOF_CLASS = "genome_certificate"
 PROOF_FIELDS = ("intelligence_id", "version", "evidence_type", "inputs_digest", "certificate", "limits")

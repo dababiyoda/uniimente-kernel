@@ -8,6 +8,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import socket
+import subprocess
 
 from greg.body import Body, init_body
 from greg.founder import generate_founder_key, load_founder_key, sign_command
@@ -104,6 +106,65 @@ def attest_founder_tier(home: Path, keyfile: Path, passphrase: bytes, monkeypatc
     return [Path(line) for line in out.getvalue().split()]
 
 
+SUB_TEST = "from pkg.calc import sub\n\n\ndef test_the_founders_case():\n    assert sub(5, 2) == 3\n"
+
+
+def founder_test(repo: Path, text: str = SUB_TEST, path: str = "tests/test_founder.py") -> list[list[str]]:
+    """Commit the founder's own test to a fixture repository before any work is ordered; the ``tests`` that name it.
+
+    It is the independent evidence a repository work order is accepted on (acceptance I.G10): the worker's clone starts
+    from this commit and the appraisal judges the change by the file as it stood here."""
+    from greg.templates import frozen_pytest
+    target = Path(repo) / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text)
+    for args in (["add", "--", path], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "founder test"]):
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+    return [frozen_pytest(path)]
+
+
+def accepted_on_founder_evidence(outputs) -> list[str]:
+    """The repository work orders these receipt outputs show ACCEPTED, each time on the founder's named test held by the
+    evaluator and never on the worker's tests alone or on a founder's judgment."""
+    accepted = [o for o in outputs if isinstance(o, dict) and o.get("verdict") == "ACCEPTED" and "held_tests" in o
+                and o.get("independent_tests")]
+    for o in accepted:
+        assert [r["outcome"] for r in o["held_tests"]] == ["VERIFIED"], o["acceptance_basis"]
+        assert "founder judgment" not in o["acceptance_basis"], o["acceptance_basis"]
+    return sorted({o["order"] for o in accepted})
+
+
+# The founder's own check of a recorded staffing plan. It proves the optimum another way than the worker's test does
+# (that one enumerates assignments): no plan can staff more than any cut of workers and orders lets through.
+PLAN_TEST = '''"""The founder's check of plan/plan.json against problem.json."""
+from itertools import chain, combinations
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_the_plan_is_feasible_and_meets_the_tightest_cut():
+    problem = json.loads((ROOT / "problem.json").read_text())
+    plan = json.loads((ROOT / "plan" / "plan.json").read_text())
+    workers = {w["id"]: w for w in problem["workers"]}
+    orders = {o["id"]: o for o in problem["orders"]}
+    used, served = dict.fromkeys(workers, 0), dict.fromkeys(orders, 0)
+    for worker, order, units in plan["assignment"]:
+        assert units > 0 and orders[order]["skill"] in workers[worker]["skills"]
+        used[worker] += units
+        served[order] += units
+    assert all(used[w] <= workers[w]["capacity"] for w in workers)
+    assert all(served[o] <= orders[o]["demand"] for o in orders)
+    cuts = []
+    for kept in chain.from_iterable(combinations(orders, n) for n in range(len(orders) + 1)):
+        able = [w for w in workers.values() if any(orders[o]["skill"] in w["skills"] for o in kept)]
+        cuts.append(sum(w["capacity"] for w in able) + sum(orders[o]["demand"] for o in orders if o not in kept))
+    assert sum(served.values()) == plan["staffed"] == min(cuts)
+'''
+PLAN_NAMED = "tests/test_founder_plan.py"
+
+
 def horizon(days: float = 2) -> str:
     return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat().replace("+00:00", "Z")
 
@@ -146,3 +207,22 @@ def drop(home: Path, envelope: dict, name: str | None = None) -> Path:
     part = path.with_name(path.name + ".tmp")
     part.write_text(json.dumps(envelope))
     return part.replace(path)
+
+
+class FakeServer(socket.socket):
+    """A loopback listener whose thread sits in ``accept()``. ``close()`` wakes that thread first.
+
+    Closing the descriptor alone leaves the thread asleep on its number. The kernel can restart the call, and by then
+    the number may belong to the next test's server, whose connection the old thread then takes and drops."""
+
+    def __init__(self, address: str = "127.0.0.1"):
+        super().__init__()
+        self.bind((address, 0))
+        self.listen(8)
+
+    def close(self):
+        try:
+            self.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        super().close()

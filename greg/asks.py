@@ -320,6 +320,10 @@ ANSWER_ONLY_RECORDS = {
     "DEVICE_INTEGRITY_REVIEW": "Your answer is only recorded, and only your own key gives it. GREG undoes, re-runs and "
                                "revokes nothing: each listed effect keeps its receipt, and what the revocation voided "
                                "stays void whatever you answer.",
+    "WORK_ACCEPTANCE": "Your answer is recorded as your judgment of this exact patch, and only your own key gives it. "
+                       "Approve: GREG's next appraisal accepts the change on your judgment, not on independent "
+                       "evidence, and the mission goes on inside what you signed. Reject: the change is rejected. "
+                       "Neither pushes, merges or publishes anything; a different patch is asked about again.",
     "HUMAN_BOTTLENECK": "Your answer is only recorded; GREG hires, pays, buys and builds nothing on it. Any hire, "
                         "purchase or build is its own decision of yours.",
     "RECURRING_BOTTLENECK": "Your answer is only recorded; GREG forms no company, nonprofit or institution, signs "
@@ -333,6 +337,8 @@ FOUNDER_KEY_ANSWERS = {
     "KILL_CONDITION": "only the founder key clears a kill-condition finding; a device key cannot lift the suspension",
     "DEVICE_INTEGRITY_REVIEW": "only the founder key answers a device integrity review; a device key cannot close "
                                "the review of what a suspected device signed",
+    "WORK_ACCEPTANCE": "only the founder key judges a worker's change that no independent test judged; a device key "
+                       "cannot stand in for that evidence",
 }
 
 

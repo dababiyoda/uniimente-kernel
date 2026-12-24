@@ -86,6 +86,8 @@ GENOMES = {
     "forecast_robust_median": (SIMULATED, "seeded positive series with log-space Student-t noise, spikes, level shifts "
                                           "and trends; truth is the generator's realised continuation"),
     "crowd_weighted_vote": (SIMULATED, "simulated crowds of seeded worker types; truth is the hidden item labels"),
+    "develop_symbiosoup": (SIMULATED, "seeded copy-and-shift rules over byte cells; truth is the hidden rule's outputs on "
+                                      "inputs the soup never saw"),
     "develop_repair": (SIMULATED, "simulated TARGET_FORM_001 lattices with seeded damage and controller failures"),
     "develop_repair_hybrid": (SIMULATED, "develop_repair's simulated TARGET_FORM_001 lattices (same generator) with "
                                          "seeded damage and controller failures"),

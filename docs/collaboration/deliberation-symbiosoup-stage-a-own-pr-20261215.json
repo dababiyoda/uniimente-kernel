@@ -1,0 +1,213 @@
+{
+  "decision_id": "DELIB-20261215-SYMBIOSOUP-STAGE-A-OWN-PR",
+  "title": "SymbioSoup Stage A lab moves out of held #357 into its own PR",
+  "problem": "Draft #357 carried two unrelated things: a standing method grant (now converging into #358) and the SymbioSoup Stage A laboratory. Holding #357 would also hold the lab and its pre-registered evidence.",
+  "founder_intent_refs": [
+    "founder directive 2026-11-22 (the full Mind) and 'Treat the research papers as directive instructions'",
+    "INTENT-0030",
+    "INTENT-20261001-FULL-MACHINE-COMPLETION"
+  ],
+  "baseline": "#357 at 6605f227 carries the lab; the integration owner holds #357 and asked for the lab in its own PR.",
+  "alternatives": [
+    {
+      "name": "Keep the lab in #357",
+      "description": "Wait for #358 and rebase #357 onto it.",
+      "advantages": [
+        "No new PR"
+      ],
+      "disadvantages": [
+        "The lab waits on unrelated grant review; #357 mixes two concerns"
+      ],
+      "revival_evidence": "#358 lands quickly and #357 is reduced to the lab anyway"
+    },
+    {
+      "name": "Port the lab into #358",
+      "description": "Put the lab on the grant PR.",
+      "advantages": [
+        "One PR"
+      ],
+      "disadvantages": [
+        "Mixes an unwired laboratory into an authority change under review"
+      ],
+      "revival_evidence": "none"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "The lab and its evidence stay unreviewed while #357 is held.",
+    "advantages": [
+      "No work"
+    ],
+    "disadvantages": [
+      "The integration owner's request goes unmet"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Founder-Intent Steward",
+      "position": "Keeps the research-report directive's laboratory reviewable on its own.",
+      "material_concerns": [
+        "No claim beyond what Stage A measured"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_continue_while_asking.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Systems Architect",
+      "position": "Files move unchanged; only the lab's half of shared records is added.",
+      "material_concerns": [
+        "Shared records must not carry grant entries"
+      ],
+      "evidence_refs": [
+        "greg/missions.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Adversarial Reviewer",
+      "position": "Two transient seeds and the early-stop censoring are kept as negative evidence for v2.",
+      "material_concerns": [
+        "The 1.0 threshold admits transients"
+      ],
+      "evidence_refs": [
+        "scripts/ci/check_continue_while_asking_mutants.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Operator and Maintainer",
+      "position": "Adds brotli to the dev requirements; no runtime dependency.",
+      "material_concerns": [
+        "One more dev package"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_continue_while_asking.py::test_the_independent_work_keeps_the_missions_cadence"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Evidence and Welfare Guardian",
+      "position": "Unwired laboratory; no authority, consequence or data-subject path.",
+      "material_concerns": [
+        "No new authority"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_goal_gravity_founder_effect.py"
+      ],
+      "recommendation": "RETAIN"
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "The lab moves unchanged and is still checked against the specification interpreter",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_symbiosoup_bff.py",
+      "finding": "8 passed on the new branch"
+    },
+    {
+      "claim": "The lab stays consequence-inert",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_developmental_inertness.py",
+      "finding": "passes"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "Stage A agrees with a specification interpreter, not the real CuBFF binary",
+      "tier": "primary_source",
+      "reference": "docs/evidence/symbiosoup-stage-a/2026-11-22/RESULTS.md",
+      "finding": "the binary build was refused; agreement with it is open"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "The lab reviewable on its own, unchanged, with its evidence.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "The founder returns to repaired independent work, not a mission that stood still",
+        "amplified_value": "A pending decision no longer costs the rest of the mission"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D-1",
+        "statement": "Two PRs carry copies of the same lab until #357 closes",
+        "severity": "low",
+        "response_type": "protective",
+        "redesigned_response": "#357 is held and will be closed with a pointer once #358 lands"
+      }
+    ],
+    "comparisons": {
+      "baseline": "wait on everything while asked",
+      "do_nothing": "the same",
+      "simplest_viable_alternative": "open the existing _prepare to unpulled missions at cadence (chosen)",
+      "strongest_competing_architecture": "a per-check dependency planner",
+      "reversible_experiment": "revert restores the pull-only gate"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "Synthesized pulls",
+        "rejection_reason": "forges goal records",
+        "revival_evidence": "an honest goal-less pull type"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Attacked duplicated files, mixed shared records, and over-claiming.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "fragility",
+        "statement": "The shared ledger entry could reference the grant",
+        "strengthening_response": "Reworded to point at #358 for the grant"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D-1",
+        "outcome": "accepted",
+        "rationale": "Temporary; #357 is held",
+        "owner": "session_01CLMsAqMfeDxCT9iN1dnaMh",
+        "review_trigger": "#358 lands"
+      }
+    ],
+    "final_design": "A PR from the line carrying the lab, its evidence, test and cited founder sources unchanged, plus the lab's half of shared records.",
+    "residual_risks": [
+      {
+        "risk": "Stage A v2 and agreement with the real CuBFF binary remain open",
+        "owner": "GREG maintainers",
+        "mitigation": "Named as the handoff's next action",
+        "review_trigger": "Founder permits the CuBFF build"
+      }
+    ],
+    "recommendation": "RETAIN"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "None: new, unwired files. Merging is the founder's decision.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "git revert the branch; existing mission.prepared records stay as history"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "The lab is wired to a consequence path",
+    "A grant change slips into this PR"
+  ],
+  "decision": "RETAIN",
+  "decision_owner": "Alfonso Lopez",
+  "review_trigger": "Founder review of the draft PR"
+}

@@ -14,6 +14,7 @@ import pytest
 from greg import computer
 from greg.capabilities import BUILTINS, CapabilityError, InvocationContext, SecretBroker
 from tests.browser_requirement import no_browser, playwright_api
+from tests.greg_fixtures import FakeServer
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -123,12 +124,9 @@ def test_plain_http_off_loopback_is_refused(tmp_path):
 @pytest.fixture
 def listener():
     """Raw sockets on two loopback addresses that the signed session never names: any byte arriving is a leak."""
-    import socket
     hits, servers = [], []
     for address in ("127.0.0.1", "127.0.0.2"):
-        server = socket.socket()
-        server.bind((address, 0))
-        server.listen(8)
+        server = FakeServer(address)
         servers.append(server)
 
         def accept(server=server):

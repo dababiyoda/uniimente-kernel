@@ -42,7 +42,7 @@ from foundry.systems import cas
 from greg import backup, genesis, mission_control, routing
 from greg.body import Layout, observe
 from greg.missions import MissionBook
-from tests.greg_fixtures import (drop, host_worker_confinement, make_body, mission, note_check, signed, workspace,
+from tests.greg_fixtures import (drop, founder_test, host_worker_confinement, make_body, mission, note_check, signed, workspace,
                                  write_strategy)
 from tests.unit.test_greg_ventures import organs  # noqa: F401  (pytest fixture: stand-in organs under data/)
 
@@ -205,6 +205,7 @@ def test_a_paid_mission_is_traced_from_authority_to_reconciliation_at_what_the_p
     from tests.integration.test_greg_codex_stub_supervised import make_repo, two_workers
     home, key, body_id, data = make_body(tmp_path, worker_confinement=host_worker_confinement())
     repo, mid = make_repo(data, oracle=False), "m:paid-work"
+    founder_test(repo)                                    # what worker-a is accepted on (I.G10)
     tools = tmp_path / "test-double-bin"
     tools.mkdir()
     (tools / "claude").write_text(CLAUDE_DOUBLE.format(python=sys.executable, charged=CHARGED))

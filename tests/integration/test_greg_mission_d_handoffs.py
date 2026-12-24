@@ -20,11 +20,11 @@ from pathlib import Path
 
 import pytest
 
-from greg import workers
+from greg import templates, workers
 from greg.body import Body
 from greg.missions import MissionError, validate_mission
 from provenance.ledger import sha256_json
-from tests.greg_fixtures import Clock, drop, horizon, make_body, signed, host_worker_confinement
+from tests.greg_fixtures import Clock, drop, founder_test, horizon, make_body, signed, host_worker_confinement
 
 
 def _git(repo, *args):
@@ -40,6 +40,7 @@ def _repo(root: Path) -> Path:
     _git(repo.parent, "init", "-q", str(repo))
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "add", "-A")
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+    founder_test(repo)
     return repo
 
 
@@ -69,7 +70,8 @@ class Double:
 def _spec(repo, *, budget=2.0, cost_b=0.5, b_budget=0.5, handoff="bind", requires=False, consumer_first=False):
     a = {"action_id": "worker-a", "capability": "worker.commission", "target": "work:a",
          "params": {"order": "a", "mode": "repository", "repo": str(repo), "objective": "add sub()",
-                    "acceptance": {"run_changed_tests": True, "max_changed_files": 4},
+                    "acceptance": {"run_changed_tests": True, "max_changed_files": 4,
+                                   "tests": [templates.frozen_pytest("tests/test_founder.py")]},
                     "allowed_paths": ["pkg/*", "tests/*"], "provider": "scripted", "max_budget_usd": 0.5,
                     "timeout_seconds": 60}, "cost_usd": 0.5, "advances": ["a_accepted"], "rationale": "a"}
     bparams = {"order": "b", "mode": "document", "objective": "write a release note", "inputs": [],

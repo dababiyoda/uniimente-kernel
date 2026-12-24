@@ -75,6 +75,7 @@
   ],
   "scope": "valid_given_encoding",
   "solver": {
+    "exact": {},
     "model": {
       "s_A": 0,
       "s_B": 3,

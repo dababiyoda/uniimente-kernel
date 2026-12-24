@@ -477,15 +477,15 @@ MUTANTS = [
   'test_a_verified_failure_is_never_read_as_a_success', FAILURES),
  # Unknown completion of a paid WorkOrder (#173 H.G4 and H.G11): the port branch's review (522eb87..1876401).
  ('the engine appraisal sensor is handed the writable journal', 'greg/missions.py',
-  '"worker.appraise")\n'
+  'else self._appraisal_reader() if manifest.capability_id == "worker.appraise"\n'
   '                                 else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome")',
-  '"no.such.capability")\n'
+  'else self._appraisal_reader() if manifest.capability_id == "no.such.capability"\n'
   '                                 else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome", "worker.appraise")',
   'test_the_engine_sensor_reads_receipts_through_a_reader_that_cannot_write', RECONCILIATION),
  ('the engine appraisal sensor runs without the ledger', 'greg/missions.py',
-  '"worker.appraise")\n'
+  'else self._appraisal_reader() if manifest.capability_id == "worker.appraise"\n'
   '                                 else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome")',
-  '"no.such.capability")\n'
+  'else self._appraisal_reader() if manifest.capability_id == "no.such.capability"\n'
   '                                 else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome")',
   'test_a_body_lost_after_the_work_order_evidence_but_before_its_receipt_is_recommissioned_not_closed',
   RECONCILIATION),

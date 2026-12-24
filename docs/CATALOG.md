@@ -14,11 +14,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | Area | Files | What it holds |
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
-| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 268 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 98 | Founder intent records and their verbatim sources |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 270 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
-| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 541 | Measured evidence (frozen runs, admissions, proofs) |
+| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 565 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 15 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 27 | Open-source mechanism harvest records |
@@ -26,7 +26,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
 | [`incidents`](#incidents) | 1 |  |
-| Elsewhere (`*.md`) | 86 | READMEs and notes beside code |
+| Elsewhere (`*.md`) | 87 | READMEs and notes beside code |
 
 ## Doctrine, orders and top-level references
 
@@ -88,10 +88,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Founder intent records and their verbatim sources
 
-### Intent record (40)
+### Intent record (41)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/INTENT-CONFLICT-2026-12-24-literal-or-effect.md`](intent/INTENT-CONFLICT-2026-12-24-literal-or-effect.md) | 2026-12-24 | Open for Alfonso: are the metaphors to be built literally, or by effect? |
 | [`intent/INTENT-20261223-OPERATIONAL-EMBODIMENT.json`](intent/INTENT-20261223-OPERATIONAL-EMBODIMENT.json) | 2026-12-23 | Operational embodiment, institutional resilience and the realization of the artificial egregore |
 | [`intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json`](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json) | 2026-12-15 | OPUS MAXIMUS ABSOLUTUM: three founder decisions (bounded retry, lease-bounded worker deadline, organ-side E.G5 recording |
 | [`intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json`](intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json) | 2026-11-12 | Convergence is the next engineering outcome; then one useful operational path, a second case, and review findings turned |
@@ -133,12 +134,16 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/INTENT-0027-organize-around-existing-work.md`](intent/INTENT-0027-organize-around-existing-work.md) |  | Intent Record INTENT-0027 |
 | [`intent/INTENT-0001-uniimente-as-legal-principal.md`](intent/INTENT-0001-uniimente-as-legal-principal.md) |  | Intent Record INTENT-0001 |
 
-### Verbatim founder source (53)
+### Verbatim founder source (57)
 
 | File | Date | Title |
 |---|---|---|
 | [`intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md`](intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md) | 2026-12-23 | Operational embodiment and institutional resilience: founder directive, 2026-12-23 |
 | [`intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md`](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md) | 2026-12-15 | Founder directive of 2026-12-15: "OPUS MAXIMUS ABSOLUTUM: Full-Machine Acceptance, Operational Resilience, and Instituti |
+| [`intent/sources/mind-research-2026-11-22/README.md`](intent/sources/mind-research-2026-11-22/README.md) | 2026-11-22 | Mind research sources supplied 2026-11-22 |
+| [`intent/sources/mind-research-2026-11-22/MIND-RESEARCH-GEMINI-emergent-alien-intelligence.md`](intent/sources/mind-research-2026-11-22/MIND-RESEARCH-GEMINI-emergent-alien-intelligence.md) | 2026-11-22 | Engineering an Emergent Alien Intelligence: A Pragmatic Software Specification |
+| [`intent/sources/mind-research-2026-11-22/MIND-RESEARCH-CHATGPT-symbiogenetic-substrate.txt`](intent/sources/mind-research-2026-11-22/MIND-RESEARCH-CHATGPT-symbiogenetic-substrate.txt) | 2026-11-22 |  |
+| [`intent/sources/MIND-HEADROOM-DIRECTIVE-2026-11-22-source.md`](intent/sources/MIND-HEADROOM-DIRECTIVE-2026-11-22-source.md) | 2026-11-22 | Founder directive: the full UNIIMENTE Mind, with room to work (2026-11-22) |
 | [`intent/sources/project-context-2026-11-12/manifest.json`](intent/sources/project-context-2026-11-12/manifest.json) | 2026-11-12 | passive_project_source_snapshot |
 | [`intent/sources/project-context-2026-11-12/README.md`](intent/sources/project-context-2026-11-12/README.md) | 2026-11-12 | Original project sources available to repository workers |
 | [`intent/sources/project-context-2026-11-12/11-DALEOBANKS-DALI-LEONARDO-DA-VINCI-BANKSY..txt`](intent/sources/project-context-2026-11-12/11-DALEOBANKS-DALI-LEONARDO-DA-VINCI-BANKSY..txt) | 2026-11-12 |  |
@@ -193,7 +198,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (97)
+### Deliberation (five lenses, two passes) (99)
 
 | File | Date | Title |
 |---|---|---|
@@ -204,12 +209,14 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/deliberation-r1-railscout-ci-20261223.json`](collaboration/deliberation-r1-railscout-ci-20261223.json) | 2026-12-23 | The signed missions over the real organs run in CI, and WealthMachine's assessment gets a consumer contract |
 | [`collaboration/deliberation-priced-compute-options-20261223.json`](collaboration/deliberation-priced-compute-options-20261223.json) | 2026-12-23 | A COMPUTE ask tests the optimization first, then compares priced options at measured use |
 | [`collaboration/deliberation-major-status-claims-name-a-level-20261223.json`](collaboration/deliberation-major-status-claims-name-a-level-20261223.json) | 2026-12-23 | A major status claim that names no evidence level fails the claim guard |
+| [`collaboration/deliberation-independent-acceptance-20261223.json`](collaboration/deliberation-independent-acceptance-20261223.json) | 2026-12-23 | A worker's own tests are never the only proof of its change; the founder names the evidence or judges the exact patch (a |
 | [`collaboration/deliberation-experiment-containment-20261223.json`](collaboration/deliberation-experiment-containment-20261223.json) | 2026-12-23 | Run destructive experiments only behind a containment that is probed first, and keep unfinished work as git objects |
 | [`collaboration/deliberation-dpkg-owner-without-a-program-20261223.json`](collaboration/deliberation-dpkg-owner-without-a-program-20261223.json) | 2026-12-23 | Read which package owns a file from dpkg's lists instead of running dpkg-query from PATH |
 | [`collaboration/deliberation-supervisor-standby-20261218.json`](collaboration/deliberation-supervisor-standby-20261218.json) | 2026-12-18 | `greg run` stands by while another process holds the ledger writer; a killed supervisor is proven on a real Body (accept |
 | [`collaboration/deliberation-gap-ag5-dg10-browser-20261216.json`](collaboration/deliberation-gap-ag5-dg10-browser-20261216.json) | 2026-12-16 | A.G5 and D.G10 closed with tests in a real Chromium: the phone closes without stalling the mission, and the research_pos |
 | [`collaboration/deliberation-w2-lease-governs-worker-20261215.json`](collaboration/deliberation-w2-lease-governs-worker-20261215.json) | 2026-12-15 | The lease governs the worker: clamp or abstain before dispatch, kill the whole tree at the deadline, never commit after  |
 | [`collaboration/deliberation-w2-bounded-retry-20261215.json`](collaboration/deliberation-w2-bounded-retry-20261215.json) | 2026-12-15 | A founder-signed bounded retry: one retry of a worker commission, only after GREG's own evidence shows the interrupted a |
+| [`collaboration/deliberation-symbiosoup-stage-a-own-pr-20261215.json`](collaboration/deliberation-symbiosoup-stage-a-own-pr-20261215.json) | 2026-12-15 | SymbioSoup Stage A lab moves out of held #357 into its own PR |
 | [`collaboration/deliberation-s65a-decision-record-honesty-20261215.json`](collaboration/deliberation-s65a-decision-record-honesty-20261215.json) | 2026-12-15 | Detect a material decision with no deliberation record and consensus the record manufactures, beside the founder's uncha |
 | [`collaboration/deliberation-redteam-reviewer-package-20261215.json`](collaboration/deliberation-redteam-reviewer-package-20261215.json) | 2026-12-15 | A red-team reviewer package: a checked threat model mapped to existing attack tests, one-command scenario run, rules of  |
 | [`collaboration/deliberation-railscout-consumer-contract-20261215.json`](collaboration/deliberation-railscout-consumer-contract-20261215.json) | 2026-12-15 | GREG checks every RailScout receipt field it reads and the manifest binding a versioned receipt claims, and a workflow r |
@@ -551,6 +558,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Run or record | Files | Date | Title |
 |---|---:|---|---|
+| [`evidence/greg-symbiosoup-path/2026-12-24`](evidence/greg-symbiosoup-path/2026-12-24/README.md) | 2 | 2026-12-24 | The soup on GREG's path: what it does and what it does not show (2026-12-24) |
 | [`evidence/greg-mind-exercise/2026-12-23`](evidence/greg-mind-exercise/2026-12-23/README.md) | 3 | 2026-12-23 | The Mind exercised on GREG's own CI bottleneck, 2026-12-23 |
 | [`evidence/greg-genome-admission/2026-12-18-v11`](evidence/greg-genome-admission/2026-12-18-v11/README.md) | 5 | 2026-12-18 | Genome admission v11: the coverage-gap wave (2026-12-18) |
 | [`evidence/organ-observer-2026-12-15/pass-after.log`](evidence/organ-observer-2026-12-15/pass-after.log) | 1 | 2026-12-15 |  |
@@ -562,6 +570,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`evidence/organ-correlation-2026-12-15/fail-before-aa33db18.log`](evidence/organ-correlation-2026-12-15/fail-before-aa33db18.log) | 1 | 2026-12-15 |  |
 | [`evidence/organ-correlation-2026-12-15/README.md`](evidence/organ-correlation-2026-12-15/README.md) | 1 | 2026-12-15 | E.G5: both organs' own records reconcile with the Gate receipts |
 | [`evidence/greg-composition-lift/2026-12-15-v7`](evidence/greg-composition-lift/2026-12-15-v7/README.md) | 5 | 2026-12-15 | P6 v7: F9, GREG lays its own Canonical CI runs onto K runners (pre-registered, frozen, held-out: NO_LIFT) |
+| [`evidence/symbiosoup-stage-a/2026-11-22`](evidence/symbiosoup-stage-a/2026-11-22/PREREGISTRATION.md) | 22 | 2026-11-22 | SymbioSoup Stage A: pre-registration (written before any run) |
 | [`evidence/canonical-owner-guard-2026-11-21/README.md`](evidence/canonical-owner-guard-2026-11-21/README.md) | 1 | 2026-11-21 | Registered-body guard, exact pins and history guard (MW-C, 2026-11-21) |
 | [`evidence/live-pr-placement/2026-11-13`](evidence/live-pr-placement/2026-11-13/README.md) | 5 | 2026-11-13 | Section 53 placement from live state, 2026-11-13: stacks through a merged parent |
 | [`evidence/ledger-memory-w5-2026-11-13/f383fd26-rss.json`](evidence/ledger-memory-w5-2026-11-13/f383fd26-rss.json) | 1 | 2026-11-13 |  |
@@ -1114,6 +1123,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`tests/evidence/append-only-witness-20261014/results.md`](../tests/evidence/append-only-witness-20261014/results.md) | Append-only witness — evidence (2026-10-14) |
 | [`tests/evidence/cognition-residual-2026-10-13/README.md`](../tests/evidence/cognition-residual-2026-10-13/README.md) | Residual cognition safeguards — 2026-10-13 |
 | [`tests/evidence/cortex-seed-v0.2.3/README.md`](../tests/evidence/cortex-seed-v0.2.3/README.md) | Cortex 0.2.3: optimality proofs are bound, and only a conclusive engine confirms |
+| [`tests/evidence/cortex-seed-v0.2.4/README.md`](../tests/evidence/cortex-seed-v0.2.4/README.md) | Cortex 0.2.4: what the formal engines may conclude |
 | [`tests/evidence/cross-organ-mission-20261014/results.md`](../tests/evidence/cross-organ-mission-20261014/results.md) | Cross-organ mission — evidence (2026-10-14) |
 | [`tests/evidence/delegated-rehearsal-2026-11-22/RESULTS.md`](../tests/evidence/delegated-rehearsal-2026-11-22/RESULTS.md) | Delegated rehearsal, 2026-11-22: current GREG, improved GREG, and Claude |
 | [`tests/evidence/goal-gravity-20261013/README.md`](../tests/evidence/goal-gravity-20261013/README.md) | Evidence bundle: Goal Gravity (INTENT-20261013-GOAL-GRAVITY) |

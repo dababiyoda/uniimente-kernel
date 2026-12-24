@@ -213,8 +213,13 @@ def main(argv: list[str] | None = None) -> int:
         tag = f"archive/lineage/{short_repo}-pr-{num}-{sha[:8]}"
         entry_id = f"ALC-{short_repo}-PR{num}"
 
-        # Create tag locally if absent
-        chk = _git(args.repo_dir, "rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False)
+        # Create tag locally if absent. A tag of this name on another commit is a false
+        # preservation record, so it stops this PR before anything is pushed or closed.
+        chk = _git(args.repo_dir, "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}", check=False)
+        if chk.returncode == 0 and chk.stdout.strip() != sha:
+            print(f"REFUSED #{num}: local tag {tag} points at {chk.stdout.strip()[:12]}, not PR head {sha[:12]}",
+                  file=sys.stderr)
+            continue
         if chk.returncode != 0:
             msg = (
                 f"Preserved UNIIMENTE lineage: {args.repo} PR #{num}\n"
@@ -226,11 +231,15 @@ def main(argv: list[str] | None = None) -> int:
             _git(args.repo_dir, "tag", "-a", tag, sha, "-m", msg)
             tagged_count += 1
 
-        # Push tag & verify remote presence before ANY close
+        # Push the tag, then verify the remote tag resolves to the PR head before ANY close
         _git(args.repo_dir, "push", "origin", f"refs/tags/{tag}")
-        remote = _git(args.repo_dir, "ls-remote", "--tags", "origin", f"refs/tags/{tag}").stdout.strip()
-        if not remote:
-            print(f"REFUSED close for #{num}: remote tag {tag} verification failed!", file=sys.stderr)
+        remote = _git(args.repo_dir, "ls-remote", "--tags", "origin",
+                      f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}").stdout.split("\n")
+        # An annotated tag lists its own object first and the commit it points at (^{}) last.
+        remote_sha = next((line.split()[0] for line in reversed(remote) if line.strip()), "")
+        if remote_sha != sha:
+            print(f"REFUSED close for #{num}: remote tag {tag} is at {remote_sha[:12] or '<absent>'}, "
+                  f"not PR head {sha[:12]}", file=sys.stderr)
             continue
 
         record_id = _upsert_catalog_entry(

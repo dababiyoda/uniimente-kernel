@@ -1,0 +1,2367 @@
+{
+ "schema": "greg-genome-admission/1",
+ "freeze_sha256": "sha256:aa72cbee21f63a703e29ab3f533f0060ddb6509733729c6f66d0038c527218d3",
+ "source_commit": "2514f8a9eb1e4bf60b3f6980b1a49ff6b210e24b",
+ "source_dirty": [],
+ "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+ "python": "3.13.18",
+ "rule": "COMPOSITION_ONLY if no standalone decision; REJECTED if more wrong than baseline or significantly worse than baseline; EXPERIMENTAL if no significant edge over baseline (nor equal quality at >=1.25x lower median latency); SUPERSEDED if competitor significantly better and candidate wins none, or all ties and competitor >=1.25x cheaper; NICHE_CAPABILITY if beats baseline but significantly worse than competitor with some wins, or more wrong than competitor, or ties competitor at >=1.25x cost; DEFAULT_FOR_GEOMETRY if beats baseline, not significantly worse than competitor, no more wrong, and significantly better or <=1.25x competitor median latency. A competitor declared non-deployable (an oracle upper bound) is a reported reference: it neither supersedes nor demotes, so a candidate that beats its baseline without more wrong answers is DEFAULT_FOR_GEOMETRY. One-sided exact sign tests, alpha 0.05, 30 held-out seeds recorded in the freeze.",
+ "diagnostics": "reported diagnostics, never inputs to the admission decision: the rule decides on wall-clock medians only. cpu_seconds is the calling thread's CPU time per call (time.thread_time; work on other threads or processes is not in it); diagnostics.median_cpu_seconds is its median per arm; host_load is the host's load at the start and end of the run",
+ "host_load": {
+  "start": {
+   "at": "2026-12-23T23:52:39.378979+00:00",
+   "loadavg": {
+    "1m": 1.49,
+    "5m": 2.27,
+    "15m": 3.02,
+    "runnable": 1,
+    "entities": 156
+   },
+   "cpu_affinity": [
+    3
+   ],
+   "cpu_count": 4,
+   "other_python_processes": {
+    "count": 0,
+    "by_state": {},
+    "running_last_on_our_cpus": 0
+   }
+  },
+  "end": {
+   "at": "2026-12-23T23:52:58.723243+00:00",
+   "loadavg": {
+    "1m": 1.35,
+    "5m": 2.19,
+    "15m": 2.98,
+    "runnable": 1,
+    "entities": 158
+   },
+   "cpu_affinity": [
+    3
+   ],
+   "cpu_count": 4,
+   "other_python_processes": {
+    "count": 0,
+    "by_state": {},
+    "running_last_on_our_cpus": 0
+   }
+  }
+ },
+ "genomes": {
+  "bandit_exact_dp": {
+   "intelligence_id": "solver.bandit.exact_dp",
+   "layer": 3,
+   "version": "1.1.0",
+   "baseline": "greedy posterior mean",
+   "competitor": "expected-free-energy planner (library family meta_active_inference_learning)",
+   "status": "DEFAULT_FOR_GEOMETRY",
+   "arms": {
+    "candidate": {
+     "correct": 30,
+     "wrong": 0,
+     "abstain": 0,
+     "mean_quality": 0.0,
+     "median_seconds": 0.046032
+    },
+    "baseline": {
+     "correct": 30,
+     "wrong": 0,
+     "abstain": 0,
+     "mean_quality": -0.00387,
+     "median_seconds": 0.006315
+    },
+    "competitor": {
+     "correct": 30,
+     "wrong": 0,
+     "abstain": 0,
+     "mean_quality": -0.00087,
+     "median_seconds": 0.101927
+    }
+   },
+   "vs_baseline": {
+    "wins": 30,
+    "losses": 0,
+    "ties": 0,
+    "p_better": 0.0,
+    "p_worse": 1.0
+   },
+   "vs_competitor": {
+    "wins": 30,
+    "losses": 0,
+    "ties": 0,
+    "p_better": 0.0,
+    "p_worse": 1.0
+   },
+   "subregions": {
+    "three_arms": {
+     "n": 10,
+     "vs_baseline": {
+      "wins": 10,
+      "losses": 0,
+      "ties": 0,
+      "p_better": 0.000977,
+      "p_worse": 1.0
+     },
+     "vs_competitor": {
+      "wins": 10,
+      "losses": 0,
+      "ties": 0,
+      "p_better": 0.000977,
+      "p_worse": 1.0
+     }
+    },
+    "two_arms": {
+     "n": 20,
+     "vs_baseline": {
+      "wins": 20,
+      "losses": 0,
+      "ties": 0,
+      "p_better": 1e-06,
+      "p_worse": 1.0
+     },
+     "vs_competitor": {
+      "wins": 20,
+      "losses": 0,
+      "ties": 0,
+      "p_better": 1e-06,
+      "p_worse": 1.0
+     }
+    }
+   },
+   "decision_inputs": {
+    "tolerance": 1e-09,
+    "standalone_decision": true,
+    "competitor_deployable": true,
+    "subregioned": true
+   },
+   "diagnostics": {
+    "median_cpu_seconds": {
+     "candidate": 0.04601,
+     "baseline": 0.006334,
+     "competitor": 0.099068
+    },
+    "note": "reported diagnostics, never inputs to the admission decision: the rule decides on wall-clock medians only. cpu_seconds is the calling thread's CPU time per call (time.thread_time; work on other threads or processes is not in it); diagnostics.median_cpu_seconds is its median per arm; host_load is the host's load at the start and end of the run"
+   },
+   "canonical_path": {
+    "capability": "cognition.bandit_exact_dp",
+    "abstention_state": "NONE",
+    "method": "cognition.bandit_exact_dp",
+    "verifier": "STRUCTURALLY_VERIFIED",
+    "proof_type": "genome_certificate",
+    "latency_s": 0.3887,
+    "authority_created": false,
+    "receipt_id": "sha256:55f7fef33ec8eebea26f79c2bf8dd2ad58405314ee20b4505389b98adcc87d91"
+   },
+   "heldout": [
+    {
+     "seed": 13100,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.040543,
+       "cpu_seconds": 0.040551,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.001999973681521272,
+       "category": "correct",
+       "seconds": 0.002303,
+       "cpu_seconds": 0.002308
+      },
+      "competitor": {
+       "quality": -0.0005255226475463873,
+       "category": "correct",
+       "seconds": 0.042716,
+       "cpu_seconds": 0.04264
+      }
+     }
+    },
+    {
+     "seed": 13101,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.036942,
+       "cpu_seconds": 0.036949,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.001701889940846736,
+       "category": "correct",
+       "seconds": 0.012498,
+       "cpu_seconds": 0.012503
+      },
+      "competitor": {
+       "quality": -0.000562805542121596,
+       "category": "correct",
+       "seconds": 0.138383,
+       "cpu_seconds": 0.138084
+      }
+     }
+    },
+    {
+     "seed": 13102,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.013305,
+       "cpu_seconds": 0.01331,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0005601597356859303,
+       "category": "correct",
+       "seconds": 0.003425,
+       "cpu_seconds": 0.003428
+      },
+      "competitor": {
+       "quality": -0.0001547534968402431,
+       "category": "correct",
+       "seconds": 0.038498,
+       "cpu_seconds": 0.037926
+      }
+     }
+    },
+    {
+     "seed": 13103,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.028538,
+       "cpu_seconds": 0.028349,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0003769089706590438,
+       "category": "correct",
+       "seconds": 0.000875,
+       "cpu_seconds": 0.000878
+      },
+      "competitor": {
+       "quality": -2.533841819548262e-05,
+       "category": "correct",
+       "seconds": 0.015088,
+       "cpu_seconds": 0.01509
+      }
+     }
+    },
+    {
+     "seed": 13104,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.018939,
+       "cpu_seconds": 0.018945,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0015960644654281896,
+       "category": "correct",
+       "seconds": 0.00703,
+       "cpu_seconds": 0.007034
+      },
+      "competitor": {
+       "quality": -0.0007908549045143481,
+       "category": "correct",
+       "seconds": 0.075026,
+       "cpu_seconds": 0.075031
+      }
+     }
+    },
+    {
+     "seed": 13105,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.036417,
+       "cpu_seconds": 0.036422,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.005340518834321143,
+       "category": "correct",
+       "seconds": 0.011314,
+       "cpu_seconds": 0.01132
+      },
+      "competitor": {
+       "quality": -0.0008335376964913751,
+       "category": "correct",
+       "seconds": 0.150173,
+       "cpu_seconds": 0.150157
+      }
+     }
+    },
+    {
+     "seed": 13106,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.030826,
+       "cpu_seconds": 0.030832,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0035817478377001186,
+       "category": "correct",
+       "seconds": 0.001404,
+       "cpu_seconds": 0.001406
+      },
+      "competitor": {
+       "quality": -8.997285783007847e-05,
+       "category": "correct",
+       "seconds": 0.028707,
+       "cpu_seconds": 0.02871
+      }
+     }
+    },
+    {
+     "seed": 13107,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.017675,
+       "cpu_seconds": 0.017681,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0013831873354510286,
+       "category": "correct",
+       "seconds": 0.003966,
+       "cpu_seconds": 0.00397
+      },
+      "competitor": {
+       "quality": -0.0002482147104648721,
+       "category": "correct",
+       "seconds": 0.04431,
+       "cpu_seconds": 0.044314
+      }
+     }
+    },
+    {
+     "seed": 13108,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.04583,
+       "cpu_seconds": 0.045813,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.004045808273190381,
+       "category": "correct",
+       "seconds": 0.016113,
+       "cpu_seconds": 0.016122
+      },
+      "competitor": {
+       "quality": -0.0016021657965940388,
+       "category": "correct",
+       "seconds": 0.274549,
+       "cpu_seconds": 0.27261
+      }
+     }
+    },
+    {
+     "seed": 13109,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.053325,
+       "cpu_seconds": 0.053332,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0007481191097261272,
+       "category": "correct",
+       "seconds": 0.003485,
+       "cpu_seconds": 0.00349
+      },
+      "competitor": {
+       "quality": -0.0003879354772212314,
+       "category": "correct",
+       "seconds": 0.050831,
+       "cpu_seconds": 0.050804
+      }
+     }
+    },
+    {
+     "seed": 13110,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.03177,
+       "cpu_seconds": 0.031776,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0048479866943210185,
+       "category": "correct",
+       "seconds": 0.010396,
+       "cpu_seconds": 0.010403
+      },
+      "competitor": {
+       "quality": -0.0005893633671865479,
+       "category": "correct",
+       "seconds": 0.121811,
+       "cpu_seconds": 0.121894
+      }
+     }
+    },
+    {
+     "seed": 13111,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.080696,
+       "cpu_seconds": 0.080702,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.005626070273380505,
+       "category": "correct",
+       "seconds": 0.024696,
+       "cpu_seconds": 0.024703
+      },
+      "competitor": {
+       "quality": -0.0010107588850076787,
+       "category": "correct",
+       "seconds": 0.312059,
+       "cpu_seconds": 0.312028
+      }
+     }
+    },
+    {
+     "seed": 13112,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.082102,
+       "cpu_seconds": 0.082063,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.015713394663944193,
+       "category": "correct",
+       "seconds": 0.003785,
+       "cpu_seconds": 0.003791
+      },
+      "competitor": {
+       "quality": -0.003755900184471737,
+       "category": "correct",
+       "seconds": 0.103724,
+       "cpu_seconds": 0.103724
+      }
+     }
+    },
+    {
+     "seed": 13113,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.0495,
+       "cpu_seconds": 0.049508,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.008810039179130041,
+       "category": "correct",
+       "seconds": 0.011845,
+       "cpu_seconds": 0.011854
+      },
+      "competitor": {
+       "quality": -0.0039080652074230185,
+       "category": "correct",
+       "seconds": 0.163018,
+       "cpu_seconds": 0.163024
+      }
+     }
+    },
+    {
+     "seed": 13114,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.05044,
+       "cpu_seconds": 0.050449,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0011312507362113422,
+       "category": "correct",
+       "seconds": 0.008974,
+       "cpu_seconds": 0.008981
+      },
+      "competitor": {
+       "quality": -0.0002544871570679548,
+       "category": "correct",
+       "seconds": 0.103654,
+       "cpu_seconds": 0.103663
+      }
+     }
+    },
+    {
+     "seed": 13115,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.055148,
+       "cpu_seconds": 0.055157,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.011912083103551593,
+       "category": "correct",
+       "seconds": 0.002619,
+       "cpu_seconds": 0.002625
+      },
+      "competitor": {
+       "quality": -0.0003501783710116631,
+       "category": "correct",
+       "seconds": 0.073585,
+       "cpu_seconds": 0.07359
+      }
+     }
+    },
+    {
+     "seed": 13116,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.0513,
+       "cpu_seconds": 0.051307,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0025005731007770845,
+       "category": "correct",
+       "seconds": 0.012535,
+       "cpu_seconds": 0.012542
+      },
+      "competitor": {
+       "quality": -0.0005357872548501709,
+       "category": "correct",
+       "seconds": 0.155888,
+       "cpu_seconds": 0.155879
+      }
+     }
+    },
+    {
+     "seed": 13117,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.060248,
+       "cpu_seconds": 0.060256,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.00021901540932551424,
+       "category": "correct",
+       "seconds": 0.005568,
+       "cpu_seconds": 0.005615
+      },
+      "competitor": {
+       "quality": -9.542182279763328e-05,
+       "category": "correct",
+       "seconds": 0.054894,
+       "cpu_seconds": 0.054495
+      }
+     }
+    },
+    {
+     "seed": 13118,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.122861,
+       "cpu_seconds": 0.122816,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.004515041435322077,
+       "category": "correct",
+       "seconds": 0.006674,
+       "cpu_seconds": 0.006681
+      },
+      "competitor": {
+       "quality": -0.0013014448231283282,
+       "category": "correct",
+       "seconds": 0.105802,
+       "cpu_seconds": 0.105808
+      }
+     }
+    },
+    {
+     "seed": 13119,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.025593,
+       "cpu_seconds": 0.02554,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0067406584134063075,
+       "category": "correct",
+       "seconds": 0.008902,
+       "cpu_seconds": 0.008908
+      },
+      "competitor": {
+       "quality": -0.0003411840200310144,
+       "category": "correct",
+       "seconds": 0.086973,
+       "cpu_seconds": 0.086981
+      }
+     }
+    },
+    {
+     "seed": 13120,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.052781,
+       "cpu_seconds": 0.052789,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0009072992649499813,
+       "category": "correct",
+       "seconds": 0.011724,
+       "cpu_seconds": 0.011731
+      },
+      "competitor": {
+       "quality": -0.0002903820158366143,
+       "category": "correct",
+       "seconds": 0.15917,
+       "cpu_seconds": 0.159177
+      }
+     }
+    },
+    {
+     "seed": 13121,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.153507,
+       "cpu_seconds": 0.153517,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.004515041435322077,
+       "category": "correct",
+       "seconds": 0.005133,
+       "cpu_seconds": 0.005139
+      },
+      "competitor": {
+       "quality": -0.0013014448231283282,
+       "category": "correct",
+       "seconds": 0.103389,
+       "cpu_seconds": 0.103395
+      }
+     }
+    },
+    {
+     "seed": 13122,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.046233,
+       "cpu_seconds": 0.046207,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0032950669255922675,
+       "category": "correct",
+       "seconds": 0.01519,
+       "cpu_seconds": 0.015201
+      },
+      "competitor": {
+       "quality": -0.0012098467738101768,
+       "category": "correct",
+       "seconds": 0.160962,
+       "cpu_seconds": 0.160852
+      }
+     }
+    },
+    {
+     "seed": 13123,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.027898,
+       "cpu_seconds": 0.027905,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.003016916300044975,
+       "category": "correct",
+       "seconds": 0.008194,
+       "cpu_seconds": 0.008204
+      },
+      "competitor": {
+       "quality": -0.0010395699301583544,
+       "category": "correct",
+       "seconds": 0.105077,
+       "cpu_seconds": 0.105084
+      }
+     }
+    },
+    {
+     "seed": 13124,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.065267,
+       "cpu_seconds": 0.065274,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0005315655040931506,
+       "category": "correct",
+       "seconds": 0.002489,
+       "cpu_seconds": 0.002495
+      },
+      "competitor": {
+       "quality": -0.00016350641625378486,
+       "category": "correct",
+       "seconds": 0.04698,
+       "cpu_seconds": 0.046987
+      }
+     }
+    },
+    {
+     "seed": 13125,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.020914,
+       "cpu_seconds": 0.02092,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0019455480051489005,
+       "category": "correct",
+       "seconds": 0.00237,
+       "cpu_seconds": 0.002376
+      },
+      "competitor": {
+       "quality": -0.00041023251322148805,
+       "category": "correct",
+       "seconds": 0.032337,
+       "cpu_seconds": 0.03225
+      }
+     }
+    },
+    {
+     "seed": 13126,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.060145,
+       "cpu_seconds": 0.059993,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0009924776545896857,
+       "category": "correct",
+       "seconds": 0.020616,
+       "cpu_seconds": 0.020624
+      },
+      "competitor": {
+       "quality": -0.0002466763804856273,
+       "category": "correct",
+       "seconds": 0.175318,
+       "cpu_seconds": 0.175327
+      }
+     }
+    },
+    {
+     "seed": 13127,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.100609,
+       "cpu_seconds": 0.099659,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.007146008046324402,
+       "category": "correct",
+       "seconds": 0.002784,
+       "cpu_seconds": 0.002789
+      },
+      "competitor": {
+       "quality": -0.0008567027535684803,
+       "category": "correct",
+       "seconds": 0.063791,
+       "cpu_seconds": 0.063797
+      }
+     }
+    },
+    {
+     "seed": 13128,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.017206,
+       "cpu_seconds": 0.017213,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0014651146975244661,
+       "category": "correct",
+       "seconds": 0.005955,
+       "cpu_seconds": 0.005986
+      },
+      "competitor": {
+       "quality": -0.0007129787636311767,
+       "category": "correct",
+       "seconds": 0.066462,
+       "cpu_seconds": 0.064987
+      }
+     }
+    },
+    {
+     "seed": 13129,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0,
+       "category": "correct",
+       "seconds": 0.036336,
+       "cpu_seconds": 0.035559,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "reward_is_the_bellman_optimum": true,
+         "every_action_attains_the_bellman_maximum": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.00893855355457865,
+       "category": "correct",
+       "seconds": 0.004997,
+       "cpu_seconds": 0.005002
+      },
+      "competitor": {
+       "quality": -0.0024944630665467604,
+       "category": "correct",
+       "seconds": 0.100464,
+       "cpu_seconds": 0.09474
+      }
+     }
+    }
+   ]
+  },
+  "meta_active_inference_learning": {
+   "intelligence_id": "meta.active_inference.efe_bandit",
+   "layer": 5,
+   "version": "1.1.0",
+   "baseline": "greedy posterior mean",
+   "competitor": "limited-lookahead Bayesian decision theory, horizon 2, pure expected reward (the exact active-inference ablation without the epistemic term); selected over the finite-horizon knowledge gradient by dev regret to the DP optimum",
+   "status": "DEFAULT_FOR_GEOMETRY",
+   "arms": {
+    "candidate": {
+     "correct": 30,
+     "wrong": 0,
+     "abstain": 0,
+     "mean_quality": -0.000681,
+     "median_seconds": 0.069041
+    },
+    "baseline": {
+     "correct": 30,
+     "wrong": 0,
+     "abstain": 0,
+     "mean_quality": -0.003289,
+     "median_seconds": 0.004289
+    },
+    "competitor": {
+     "correct": 30,
+     "wrong": 0,
+     "abstain": 0,
+     "mean_quality": -0.001055,
+     "median_seconds": 0.012734
+    }
+   },
+   "vs_baseline": {
+    "wins": 30,
+    "losses": 0,
+    "ties": 0,
+    "p_better": 0.0,
+    "p_worse": 1.0
+   },
+   "vs_competitor": {
+    "wins": 26,
+    "losses": 3,
+    "ties": 1,
+    "p_better": 8e-06,
+    "p_worse": 0.999999
+   },
+   "subregions": {
+    "three_arms": {
+     "n": 10,
+     "vs_baseline": {
+      "wins": 10,
+      "losses": 0,
+      "ties": 0,
+      "p_better": 0.000977,
+      "p_worse": 1.0
+     },
+     "vs_competitor": {
+      "wins": 6,
+      "losses": 3,
+      "ties": 1,
+      "p_better": 0.253906,
+      "p_worse": 0.910156
+     }
+    },
+    "two_arms": {
+     "n": 20,
+     "vs_baseline": {
+      "wins": 20,
+      "losses": 0,
+      "ties": 0,
+      "p_better": 1e-06,
+      "p_worse": 1.0
+     },
+     "vs_competitor": {
+      "wins": 20,
+      "losses": 0,
+      "ties": 0,
+      "p_better": 1e-06,
+      "p_worse": 1.0
+     }
+    }
+   },
+   "decision_inputs": {
+    "tolerance": 1e-09,
+    "standalone_decision": true,
+    "competitor_deployable": true,
+    "subregioned": true
+   },
+   "diagnostics": {
+    "median_cpu_seconds": {
+     "candidate": 0.068685,
+     "baseline": 0.004294,
+     "competitor": 0.012717
+    },
+    "note": "reported diagnostics, never inputs to the admission decision: the rule decides on wall-clock medians only. cpu_seconds is the calling thread's CPU time per call (time.thread_time; work on other threads or processes is not in it); diagnostics.median_cpu_seconds is its median per arm; host_load is the host's load at the start and end of the run"
+   },
+   "canonical_path": {
+    "capability": "cognition.meta_active_inference_learning",
+    "abstention_state": "NONE",
+    "method": "cognition.meta_active_inference_learning",
+    "verifier": "STRUCTURALLY_VERIFIED",
+    "proof_type": "genome_certificate",
+    "latency_s": 0.3394,
+    "authority_created": false,
+    "receipt_id": "sha256:54bd0b10e77957725b19a4a388842b650726b9d2b98e7fb0e920519343a90080"
+   },
+   "heldout": [
+    {
+     "seed": 13100,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.00016028539287837873,
+       "category": "correct",
+       "seconds": 0.065452,
+       "cpu_seconds": 0.065458,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0003763228568150875,
+       "category": "correct",
+       "seconds": 0.0041,
+       "cpu_seconds": 0.004105
+      },
+      "competitor": {
+       "quality": -0.00016260500204090533,
+       "category": "correct",
+       "seconds": 0.010909,
+       "cpu_seconds": 0.010914
+      }
+     }
+    },
+    {
+     "seed": 13101,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0016021657965940388,
+       "category": "correct",
+       "seconds": 0.275629,
+       "cpu_seconds": 0.275601,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.004045808273190381,
+       "category": "correct",
+       "seconds": 0.015719,
+       "cpu_seconds": 0.015627
+      },
+      "competitor": {
+       "quality": -0.002442407458019158,
+       "category": "correct",
+       "seconds": 0.03834,
+       "cpu_seconds": 0.037897
+      }
+     }
+    },
+    {
+     "seed": 13102,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0006011270953699318,
+       "category": "correct",
+       "seconds": 0.167268,
+       "cpu_seconds": 0.166126,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0017962053339671453,
+       "category": "correct",
+       "seconds": 0.015846,
+       "cpu_seconds": 0.015852
+      },
+      "competitor": {
+       "quality": -0.0007488991524470615,
+       "category": "correct",
+       "seconds": 0.036979,
+       "cpu_seconds": 0.036986
+      }
+     }
+    },
+    {
+     "seed": 13103,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.00023939241031071626,
+       "category": "correct",
+       "seconds": 0.024091,
+       "cpu_seconds": 0.024101,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0008445808726419793,
+       "category": "correct",
+       "seconds": 0.002928,
+       "cpu_seconds": 0.002933
+      },
+      "competitor": {
+       "quality": -0.00026405029211155434,
+       "category": "correct",
+       "seconds": 0.003921,
+       "cpu_seconds": 0.003926
+      }
+     }
+    },
+    {
+     "seed": 13104,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -8.429026185991455e-05,
+       "category": "correct",
+       "seconds": 0.029736,
+       "cpu_seconds": 0.029741,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.00025055613379863155,
+       "category": "correct",
+       "seconds": 0.001846,
+       "cpu_seconds": 0.001851
+      },
+      "competitor": {
+       "quality": -0.00012022576241883924,
+       "category": "correct",
+       "seconds": 0.006185,
+       "cpu_seconds": 0.006187
+      }
+     }
+    },
+    {
+     "seed": 13105,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0005921513659551181,
+       "category": "correct",
+       "seconds": 0.098052,
+       "cpu_seconds": 0.098059,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.002883391257907153,
+       "category": "correct",
+       "seconds": 0.010908,
+       "cpu_seconds": 0.010914
+      },
+      "competitor": {
+       "quality": -0.0008694934520629971,
+       "category": "correct",
+       "seconds": 0.023207,
+       "cpu_seconds": 0.023211
+      }
+     }
+    },
+    {
+     "seed": 13106,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.00021440433803066893,
+       "category": "correct",
+       "seconds": 0.051068,
+       "cpu_seconds": 0.051074,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0010419741822801963,
+       "category": "correct",
+       "seconds": 0.003323,
+       "cpu_seconds": 0.003327
+      },
+      "competitor": {
+       "quality": -0.0002643543879807125,
+       "category": "correct",
+       "seconds": 0.00884,
+       "cpu_seconds": 0.008843
+      }
+     }
+    },
+    {
+     "seed": 13107,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0004688327641962549,
+       "category": "correct",
+       "seconds": 0.090177,
+       "cpu_seconds": 0.090183,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0018169856249253243,
+       "category": "correct",
+       "seconds": 0.007692,
+       "cpu_seconds": 0.007697
+      },
+      "competitor": {
+       "quality": -0.0006013247406378193,
+       "category": "correct",
+       "seconds": 0.020026,
+       "cpu_seconds": 0.020031
+      }
+     }
+    },
+    {
+     "seed": 13108,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0012343219057463866,
+       "category": "correct",
+       "seconds": 0.096157,
+       "cpu_seconds": 0.094433,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0045024995614172765,
+       "category": "correct",
+       "seconds": 0.006497,
+       "cpu_seconds": 0.006504
+      },
+      "competitor": {
+       "quality": -0.001589226443088343,
+       "category": "correct",
+       "seconds": 0.03221,
+       "cpu_seconds": 0.03222
+      }
+     }
+    },
+    {
+     "seed": 13109,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0002628864427332646,
+       "category": "correct",
+       "seconds": 0.07263,
+       "cpu_seconds": 0.071911,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.004084182399233376,
+       "category": "correct",
+       "seconds": 0.003416,
+       "cpu_seconds": 0.00342
+      },
+      "competitor": {
+       "quality": -0.0005803392091656383,
+       "category": "correct",
+       "seconds": 0.011381,
+       "cpu_seconds": 0.011342
+      }
+     }
+    },
+    {
+     "seed": 13110,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.000349574013798017,
+       "category": "correct",
+       "seconds": 0.063916,
+       "cpu_seconds": 0.063888,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.001541188750791222,
+       "category": "correct",
+       "seconds": 0.006767,
+       "cpu_seconds": 0.006775
+      },
+      "competitor": {
+       "quality": -0.00044599577769158385,
+       "category": "correct",
+       "seconds": 0.01479,
+       "cpu_seconds": 0.014796
+      }
+     }
+    },
+    {
+     "seed": 13111,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0009064303149069306,
+       "category": "correct",
+       "seconds": 0.048546,
+       "cpu_seconds": 0.048551,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0020084697795418856,
+       "category": "correct",
+       "seconds": 0.004235,
+       "cpu_seconds": 0.004241
+      },
+      "competitor": {
+       "quality": -0.0012292499766136135,
+       "category": "correct",
+       "seconds": 0.014088,
+       "cpu_seconds": 0.014092
+      }
+     }
+    },
+    {
+     "seed": 13112,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.00028914758081421965,
+       "category": "correct",
+       "seconds": 0.058922,
+       "cpu_seconds": 0.058521,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0029846229608134025,
+       "category": "correct",
+       "seconds": 0.003081,
+       "cpu_seconds": 0.003085
+      },
+      "competitor": {
+       "quality": -0.00044824773991436473,
+       "category": "correct",
+       "seconds": 0.009162,
+       "cpu_seconds": 0.009164
+      }
+     }
+    },
+    {
+     "seed": 13113,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.00045485781104459555,
+       "category": "correct",
+       "seconds": 0.123403,
+       "cpu_seconds": 0.12341,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0015444166651634728,
+       "category": "correct",
+       "seconds": 0.010877,
+       "cpu_seconds": 0.010882
+      },
+      "competitor": {
+       "quality": -0.0006158243567135161,
+       "category": "correct",
+       "seconds": 0.027345,
+       "cpu_seconds": 0.027351
+      }
+     }
+    },
+    {
+     "seed": 13114,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0020855824859205975,
+       "category": "correct",
+       "seconds": 0.130685,
+       "cpu_seconds": 0.13069,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.00826607317179558,
+       "category": "correct",
+       "seconds": 0.010037,
+       "cpu_seconds": 0.010042
+      },
+      "competitor": {
+       "quality": -0.003806178257848381,
+       "category": "correct",
+       "seconds": 0.027079,
+       "cpu_seconds": 0.02687
+      }
+     }
+    },
+    {
+     "seed": 13115,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0026746145820488415,
+       "category": "correct",
+       "seconds": 0.074844,
+       "cpu_seconds": 0.074328,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.01628695328725335,
+       "category": "correct",
+       "seconds": 0.002546,
+       "cpu_seconds": 0.002553
+      },
+      "competitor": {
+       "quality": -0.005137420639092711,
+       "category": "correct",
+       "seconds": 0.008193,
+       "cpu_seconds": 0.008196
+      }
+     }
+    },
+    {
+     "seed": 13116,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.00018465753186930952,
+       "category": "correct",
+       "seconds": 0.014764,
+       "cpu_seconds": 0.014768,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0005072855588516371,
+       "category": "correct",
+       "seconds": 0.001385,
+       "cpu_seconds": 0.001387
+      },
+      "competitor": {
+       "quality": -0.00027863010749711807,
+       "category": "correct",
+       "seconds": 0.003005,
+       "cpu_seconds": 0.003006
+      }
+     }
+    },
+    {
+     "seed": 13117,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.00016992238354462366,
+       "category": "correct",
+       "seconds": 0.045797,
+       "cpu_seconds": 0.045761,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0006404827111171921,
+       "category": "correct",
+       "seconds": 0.004006,
+       "cpu_seconds": 0.00401
+      },
+      "competitor": {
+       "quality": -0.00023397364507491298,
+       "category": "correct",
+       "seconds": 0.00947,
+       "cpu_seconds": 0.009473
+      }
+     }
+    },
+    {
+     "seed": 13118,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.00010305336198190851,
+       "category": "correct",
+       "seconds": 0.025808,
+       "cpu_seconds": 0.025812,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.01507846155167584,
+       "category": "correct",
+       "seconds": 0.001286,
+       "cpu_seconds": 0.001289
+      },
+      "competitor": {
+       "quality": -8.767522160376313e-05,
+       "category": "correct",
+       "seconds": 0.004221,
+       "cpu_seconds": 0.004223
+      }
+     }
+    },
+    {
+     "seed": 13119,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0015787878828151432,
+       "category": "correct",
+       "seconds": 0.132872,
+       "cpu_seconds": 0.131534,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.003582035607168669,
+       "category": "correct",
+       "seconds": 0.010194,
+       "cpu_seconds": 0.010199
+      },
+      "competitor": {
+       "quality": -0.0019376793149928535,
+       "category": "correct",
+       "seconds": 0.027176,
+       "cpu_seconds": 0.027182
+      }
+     }
+    },
+    {
+     "seed": 13120,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0011631345432022932,
+       "category": "correct",
+       "seconds": 0.127331,
+       "cpu_seconds": 0.12727,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0032509737747549393,
+       "category": "correct",
+       "seconds": 0.007104,
+       "cpu_seconds": 0.007111
+      },
+      "competitor": {
+       "quality": -0.001888591353185376,
+       "category": "correct",
+       "seconds": 0.017761,
+       "cpu_seconds": 0.017766
+      }
+     }
+    },
+    {
+     "seed": 13121,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -4.591335692527565e-05,
+       "category": "correct",
+       "seconds": 0.020447,
+       "cpu_seconds": 0.020454,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0012491440988465403,
+       "category": "correct",
+       "seconds": 0.001029,
+       "cpu_seconds": 0.001033
+      },
+      "competitor": {
+       "quality": -4.591335692527565e-05,
+       "category": "correct",
+       "seconds": 0.003069,
+       "cpu_seconds": 0.00307
+      }
+     }
+    },
+    {
+     "seed": 13122,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.00017875617826881295,
+       "category": "correct",
+       "seconds": 0.034235,
+       "cpu_seconds": 0.034241,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0007646060545635436,
+       "category": "correct",
+       "seconds": 0.00221,
+       "cpu_seconds": 0.002214
+      },
+      "competitor": {
+       "quality": -0.000242067933247192,
+       "category": "correct",
+       "seconds": 0.006666,
+       "cpu_seconds": 0.006669
+      }
+     }
+    },
+    {
+     "seed": 13123,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.001973193393290919,
+       "category": "correct",
+       "seconds": 0.102061,
+       "cpu_seconds": 0.102066,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.008056912657987652,
+       "category": "correct",
+       "seconds": 0.006971,
+       "cpu_seconds": 0.006975
+      },
+      "competitor": {
+       "quality": -0.0036514029486621846,
+       "category": "correct",
+       "seconds": 0.020198,
+       "cpu_seconds": 0.020203
+      }
+     }
+    },
+    {
+     "seed": 13124,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -9.765477027379177e-05,
+       "category": "correct",
+       "seconds": 0.013256,
+       "cpu_seconds": 0.013261,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.00045474587141229134,
+       "category": "correct",
+       "seconds": 0.000749,
+       "cpu_seconds": 0.000752
+      },
+      "competitor": {
+       "quality": -7.769016697567466e-05,
+       "category": "correct",
+       "seconds": 0.002111,
+       "cpu_seconds": 0.002112
+      }
+     }
+    },
+    {
+     "seed": 13125,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0008335376964913751,
+       "category": "correct",
+       "seconds": 0.180025,
+       "cpu_seconds": 0.17997,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.005340518834321143,
+       "category": "correct",
+       "seconds": 0.01772,
+       "cpu_seconds": 0.016403
+      },
+      "competitor": {
+       "quality": -0.001415101581010638,
+       "category": "correct",
+       "seconds": 0.029009,
+       "cpu_seconds": 0.028826
+      }
+     }
+    },
+    {
+     "seed": 13126,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0006146166634549033,
+       "category": "correct",
+       "seconds": 0.084704,
+       "cpu_seconds": 0.082478,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0021733800156447103,
+       "category": "correct",
+       "seconds": 0.007272,
+       "cpu_seconds": 0.007277
+      },
+      "competitor": {
+       "quality": -0.0007837825743179039,
+       "category": "correct",
+       "seconds": 0.017614,
+       "cpu_seconds": 0.01762
+      }
+     }
+    },
+    {
+     "seed": 13127,
+     "subregion": "three_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0001118722547294541,
+       "category": "correct",
+       "seconds": 0.019543,
+       "cpu_seconds": 0.019483,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0004444100872672922,
+       "category": "correct",
+       "seconds": 0.001235,
+       "cpu_seconds": 0.001237
+      },
+      "competitor": {
+       "quality": -0.0001105640391358224,
+       "category": "correct",
+       "seconds": 0.0033,
+       "cpu_seconds": 0.003301
+      }
+     }
+    },
+    {
+     "seed": 13128,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0002544871570679548,
+       "category": "correct",
+       "seconds": 0.077884,
+       "cpu_seconds": 0.077389,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0008347990447991969,
+       "category": "correct",
+       "seconds": 0.006994,
+       "cpu_seconds": 0.006999
+      },
+      "competitor": {
+       "quality": -0.000344894634717783,
+       "category": "correct",
+       "seconds": 0.016963,
+       "cpu_seconds": 0.016968
+      }
+     }
+    },
+    {
+     "seed": 13129,
+     "subregion": "two_arms",
+     "arms": {
+      "candidate": {
+       "quality": -0.0009064303149069306,
+       "category": "correct",
+       "seconds": 0.05308,
+       "cpu_seconds": 0.050882,
+       "info": {
+        "refuted": false,
+        "checks": {
+         "policy_legal_and_complete": true,
+         "expected_reward_recomputed": true,
+         "certificate_reward_matches": true,
+         "declared_parameters": true,
+         "root_efe_recomputed": true,
+         "root_action_is_efe_argmin": true,
+         "policy_follows_declared_rule_everywhere": true
+        }
+       }
+      },
+      "baseline": {
+       "quality": -0.0020084697795418856,
+       "category": "correct",
+       "seconds": 0.004343,
+       "cpu_seconds": 0.004348
+      },
+      "competitor": {
+       "quality": -0.0012292499766136135,
+       "category": "correct",
+       "seconds": 0.011078,
+       "cpu_seconds": 0.011081
+      }
+     }
+    }
+   ]
+  }
+ },
+ "finished_at": "2026-12-23T23:52:58.723221+00:00"
+}

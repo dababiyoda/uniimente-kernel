@@ -40,6 +40,13 @@
   - **Negatives:** the probe rule trails knowledge gradient with few pulls left (2-7, not significant); a confident wrong prior costs
     the index all ten problems against Bayes-UCB; the router between methods is NO_LIFT (29-25, 240 problems).
   - 68 of 90 genomes are admitted. None is attached.
+- Held-out admission v16 (run 2026-12-23; [evidence](evidence/greg-genome-admission/2026-12-24-v16/README.md)): the two
+  whole-policy planners now deliver a plan at every size they accept. Before, long plans exceeded what a solver may return.
+  - `bandit_exact_dp` 1.1.0: DEFAULT_FOR_GEOMETRY, 30-0.
+  - `meta_active_inference_learning` 1.1.0: DEFAULT_FOR_GEOMETRY, 26-3-1 against its exact ablation. That is lower than
+    predicted (28-1-1), and with three options its edge is not significant (6-3-1).
+  - No new skill: both make the same decisions as before. The exact planner is at least as good wherever both apply.
+  - 73 of 94 genomes are admitted. None is attached, so GREG cannot use them on a mission yet.
 - Premise change ([`greg/impact.py`](../greg/impact.py), `greg cognition impact`): when a later record contradicts a
   reading, GREG redoes the dependent computations with the corrected value and says which signed claims flip. All open
   changes are applied together. A result it cannot recompute is UNSIZED, never zero. It uses no diffusion score: that genome was REJECTED at v5. Read-only.

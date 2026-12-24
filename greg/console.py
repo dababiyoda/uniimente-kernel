@@ -886,7 +886,7 @@ def _submit_grade_form(console: Console, form: dict) -> Path:
         item_ev = next((e for e in journal.replay(_desk.ITEM_EVENT) if e.payload.get("item_id") == item_id), None)
         if item_ev is None:
             raise ValueError(f"unknown grading item {item_id!r}")
-        if any(e.payload.get("item_id") == item_id for e in journal.replay(_desk.GRADED_EVENT)):
+        if verdict != "reject" and any(e.payload.get("item_id") == item_id for e in journal.replay(_desk.GRADED_EVENT)):
             raise ValueError(f"item {item_id!r} has already been graded")
         if verdict == "approve":
             crit_verdict = "accept"
@@ -1138,7 +1138,7 @@ def make_handler(console: Console):
                       "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
                       "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
             self.send_header("Content-Security-Policy", policy)
-            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Referrer-Policy", "same-origin")
             self.send_header("X-Content-Type-Options", "nosniff")
             if establish_session:
                 self.send_header("Set-Cookie", f"{OWNER_COOKIE}={console._session}; "

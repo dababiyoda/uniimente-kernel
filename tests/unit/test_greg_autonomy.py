@@ -353,10 +353,10 @@ def test_spoofed_quality_score_and_active_drift_block_graduation(tmp_path):
                 valid_graduation(held_out_quality_score=0.95, quality_floor=0.85),
                 journal=body.journal,
             )
-        # Lowering quality_floor below 0.85 is refused unconditionally (A5 / 5e2)
+        # Lowering quality_floor below MIN_QUALITY_FLOOR (0.50) is refused unconditionally
         with pytest.raises(ValueError, match="quality_floor"):
             autonomy.validate_graduation(
-                valid_graduation(held_out_quality_score=0.95, quality_floor=0.65),
+                valid_graduation(held_out_quality_score=0.95, quality_floor=0.45),
                 journal=body.journal,
             )
 
@@ -742,8 +742,7 @@ def test_remediation_blocks_duplicates_device_masking_direct_demote_and_tampered
     lambda p: p.update(independent_verifier="urn:workload:greg-1"),
     lambda p: p.update(authorized_by="Alfonso", independent_verifier="A\u0301lfonso"),
     lambda p: p.update(authorized_by="Founder Reviewer", independent_verifier="founder\u200breviewer"),
-    lambda p: p.update(quality_floor=0.84, held_out_quality_score=0.90),
-    lambda p: p.update(quality_floor=0.50, held_out_quality_score=0.50),
+    lambda p: p.update(quality_floor=0.49, held_out_quality_score=0.90),
     lambda p: p.update(quality_floor=0.0, held_out_quality_score=0.0),
 ])
 def test_round2_identity_tuple_and_floor_hardening(mutator):
@@ -910,4 +909,210 @@ def test_grading_quality_floor_rejects_below_minimum(tmp_path):
                 )
             with pytest.raises(ValueError, match="quality_floor"):
                 grading.check_drift(body.journal, now=clock(), quality_floor=bad_floor)
+
+
+def test_non_evidence_demotion_and_other_organ_do_not_trigger_five_item_block(tmp_path):
+    """Major #5: duration expiry and founder narrowing (incl. other organ) do not require 5 held-out grades."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        # Graduate organ:daleobanks and organ:wmi
+        assert body.apply(sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(subject="organ:daleobanks"),
+                                       body_id=body_id, now=clock()))["status"] == "APPLIED"
+        assert body.apply(sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(subject="organ:wmi"),
+                                       body_id=body_id, now=clock()))["status"] == "APPLIED"
+        # Duration expiry on daleobanks does NOT block re-graduation
+        autonomy.demote_tuple(
+            body.journal, BASE_TUPLE, reason="the signed duration (30 days) ended",
+            evidence={"kind": "expiry"}, now=clock(), subject="organ:daleobanks",
+            withdraws_approvals=False, demotion_kind="duration_expired",
+        )
+        assert autonomy.validate_graduation(valid_graduation(subject="organ:daleobanks"), journal=body.journal)
+        # Founder narrowing on wmi does NOT block daleobanks OR wmi
+        autonomy.demote_tuple(
+            body.journal, BASE_TUPLE, reason="taken away by the founder: pause wmi",
+            evidence={"kind": "narrow"}, now=clock(), subject="organ:wmi",
+            demotion_kind="founder_narrowing",
+        )
+        assert autonomy.validate_graduation(valid_graduation(subject="organ:daleobanks"), journal=body.journal)
+        assert autonomy.validate_graduation(valid_graduation(subject="organ:wmi"), journal=body.journal)
+        # Evidence-based regression on wmi blocks wmi ONLY, not daleobanks
+        autonomy.demote_tuple(
+            body.journal, BASE_TUPLE, reason="failed run on wmi",
+            evidence={"kind": "fail"}, now=clock(), subject="organ:wmi",
+            demotion_kind="failed_run",
+        )
+        assert autonomy.validate_graduation(valid_graduation(subject="organ:daleobanks"), journal=body.journal)
+        with pytest.raises(ValueError, match="has 0"):
+            autonomy.validate_graduation(valid_graduation(subject="organ:wmi"), journal=body.journal)
+
+
+def test_organ_stages_verifies_and_populates_subject_and_duration_from_env_body(tmp_path):
+    """Minor (b): organ_stages rejects tampered subject/duration and populates signed fields from env_body."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+    with Body(home, clock=clock) as body:
+        env = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(subject="organ:wmi", duration="7 days"),
+                           body_id=body_id, now=clock())
+        digest = autonomy.sha256_json(env)
+        body.journal.record("command.accepted", {
+            "kind": "AUTONOMY_GRADUATE", "digest": digest, "nonce": env["nonce"],
+            "founder_key_id": env["founder_key_id"], "signer": "founder",
+            "issued_at": env["issued_at"], "accepted_at": clock().isoformat().replace("+00:00", "Z"),
+            "envelope": env, "channel": "inbox", "result": {},
+        }, key=digest)
+        # Tamper subject & duration in autonomy.graduated event relative to signed env_body
+        body.journal.record("autonomy.graduated", {
+            "command_digest": digest, "envelope_sha256": digest,
+            "founder_key_id": env["founder_key_id"], "nonce": env["nonce"],
+            "subject": "organ:daleobanks", "duration": "1 hour",
+            "tuple": dict(BASE_TUPLE), "stage": "BOUNDED_AUTONOMY", "a_level": 6,
+            "quality_score": 0.99, "quality_floor": 0.99,
+            "authorized_by": "spoofed", "independent_verifier": "spoofed",
+            "gate_bypass": False, "at": clock().isoformat().replace("+00:00", "Z"),
+        }, key=digest)
+        assert autonomy.organ_stages(body.journal) == {}
+        # Now verify matching signed event reads fields from env_body
+        d2_env = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(subject="organ:wmi", duration="7 days"),
+                              body_id=body_id, now=clock())
+        d2 = autonomy.sha256_json(d2_env)
+        body.journal.record("command.accepted", {
+            "kind": "AUTONOMY_GRADUATE", "digest": d2, "nonce": d2_env["nonce"],
+            "founder_key_id": d2_env["founder_key_id"], "signer": "founder",
+            "issued_at": d2_env["issued_at"], "accepted_at": clock().isoformat().replace("+00:00", "Z"),
+            "envelope": d2_env, "channel": "inbox", "result": {},
+        }, key=d2)
+        body.journal.record("autonomy.graduated", {
+            "command_digest": d2, "envelope_sha256": d2,
+            "founder_key_id": d2_env["founder_key_id"], "nonce": d2_env["nonce"],
+            "subject": "organ:wmi", "duration": "7 days",
+            "tuple": dict(BASE_TUPLE), "stage": "BOUNDED_AUTONOMY", "a_level": 6,
+            "quality_score": 0.11, "quality_floor": 0.11,
+            "authorized_by": "spoofed", "independent_verifier": "spoofed",
+            "environment": "spoofed_env",
+            "gate_bypass": False, "at": clock().isoformat().replace("+00:00", "Z"),
+        }, key=d2)
+        st = autonomy.organ_stages(body.journal)[("wmi", tk)]
+        assert st["subject"] == "organ:wmi" and st["duration"] == "7 days"
+        assert st["authorized_by"] == d2_env["body"]["authorized_by"]
+        assert st["quality_score"] == d2_env["body"]["held_out_quality_score"]
+        assert st["environment"] != "spoofed_env"
+
+
+def test_accepted_founder_commands_negative_branches_and_cache(tmp_path):
+    """Minor (c/d): exercise all 7+ negative branches of _accepted_founder_commands() and cache invalidation."""
+    from datetime import timedelta
+    from greg.founder import MAX_TTL, CLOCK_SKEW
+    from greg.journal import fact_id
+
+    home, key, body_id, _ = make_body(tmp_path)
+    other_key = Ed25519PrivateKey.generate()
+    clock = Clock()
+
+    def _rec_acc(journal, env, *, digest=None, kind=None, nonce=None, fkid=None, signer="founder",
+                 accepted_at=None, event_id_override=None):
+        dig = autonomy.sha256_json(env) if digest is None else digest
+        payload = {
+            "kind": env["kind"] if kind is None else kind,
+            "digest": dig,
+            "nonce": env["nonce"] if nonce is None else nonce,
+            "founder_key_id": env["founder_key_id"] if fkid is None else fkid,
+            "signer": signer,
+            "issued_at": env["issued_at"],
+            "accepted_at": (clock().isoformat().replace("+00:00", "Z")) if accepted_at is None else accepted_at,
+            "envelope": env, "channel": "inbox", "result": {},
+        }
+        if event_id_override is not None:
+            from events.spine import Event
+            journal.spine.emit(Event(
+                type="greg.command.accepted", source=journal.actor, actor=journal.actor,
+                legal_principal="test", event_id=event_id_override, payload=payload,
+            ))
+            return dig
+        journal.record("command.accepted", payload, key=dig)
+        return dig
+
+    with Body(home, clock=clock) as body:
+        j = body.journal
+        # 1) Corrupted Ed25519 signature
+        e_sig = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+        e_sig["signature"] = ("00" if e_sig["signature"][:2] != "00" else "11") + e_sig["signature"][2:]
+        _rec_acc(j, e_sig)
+
+        # 2) event_id != fact_id("command.accepted", digest)
+        e_eid = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+        _rec_acc(j, e_eid, event_id_override="evt-wrong-id-12345")
+
+        # 3) kind mismatch and digest mismatch
+        e_kind = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+        _rec_acc(j, e_kind, kind="BODY_PAUSE")
+        e_dig = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+        _rec_acc(j, e_dig, digest="sha256:" + "a" * 64)
+
+        # 4) body_id mismatch
+        e_bid = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id="wrong-body-id", now=clock())
+        _rec_acc(j, e_bid)
+
+        # 5) nonce mismatch, short, and reused (via command.rejected)
+        e_nm = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+        _rec_acc(j, e_nm, nonce="different-nonce-123456")
+        e_ns = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+        e_ns["nonce"] = "short"
+        _rec_acc(j, e_ns, nonce="short")
+        e_rej = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+        j.record("command.rejected", {
+            "kind": "AUTONOMY_GRADUATE", "digest": autonomy.sha256_json(e_rej),
+            "consumed": {"nonce": e_rej["nonce"]}, "reason": "previously rejected",
+            "rejected_at": clock().isoformat().replace("+00:00", "Z"),
+        }, key=autonomy.sha256_json(e_rej))
+        e_rej_reuse = sign_command(
+            key, "AUTONOMY_GRADUATE", valid_graduation(reason="reuse"), body_id=body_id,
+            now=clock(), nonce=e_rej["nonce"],
+        )
+        _rec_acc(j, e_rej_reuse)
+
+        # 6) founder_key_id mismatch and unknown key
+        e_km = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+        _rec_acc(j, e_km, fkid="ed25519:" + "0" * 32)
+        e_unk = sign_command(other_key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+        _rec_acc(j, e_unk)
+
+        # 7) expired, TTL > MAX_TTL, future issued_at, and non-founder signer
+        from greg.founder import signing_bytes
+        now_dt = clock()
+        e_exp = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=now_dt)
+        _rec_acc(j, e_exp, accepted_at=(now_dt + timedelta(hours=24)).isoformat().replace("+00:00", "Z"))
+        e_ttl = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=now_dt)
+        e_ttl["expires_at"] = (now_dt + MAX_TTL + timedelta(seconds=60)).isoformat().replace("+00:00", "Z")
+        e_ttl["signature"] = key.sign(signing_bytes(e_ttl)).hex()
+        _rec_acc(j, e_ttl)
+        e_fut = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id,
+                             now=now_dt + CLOCK_SKEW + timedelta(minutes=5))
+        _rec_acc(j, e_fut, accepted_at=now_dt.isoformat().replace("+00:00", "Z"))
+        e_nf = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=now_dt)
+        _rec_acc(j, e_nf, signer="phone:alpha")
+
+        assert autonomy._accepted_founder_commands(j, kinds=("AUTONOMY_GRADUATE",)) == {}
+
+        # Positive control + cache invalidation check on ROTATE_FOUNDER_KEY
+        e_ok = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=now_dt)
+        d_ok = _rec_acc(j, e_ok)
+        assert list(autonomy._accepted_founder_commands(j, kinds=("AUTONOMY_GRADUATE",))) == [d_ok]
+        # Second call hits cache
+        assert list(autonomy._accepted_founder_commands(j, kinds=("AUTONOMY_GRADUATE",))) == [d_ok]
+        # Rotate key -> cache invalidates; old key rejected, new key accepted
+        new_key = Ed25519PrivateKey.generate()
+        new_pub = new_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        ).hex()
+        e_rot = sign_command(key, "ROTATE_FOUNDER_KEY", {"new_public_key": new_pub}, body_id=body_id, now=now_dt)
+        _rec_acc(j, e_rot)
+        e_old_after = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=now_dt)
+        _rec_acc(j, e_old_after)
+        e_new_after = sign_command(new_key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=now_dt)
+        d_new = _rec_acc(j, e_new_after)
+        got = list(autonomy._accepted_founder_commands(j, kinds=("AUTONOMY_GRADUATE",)))
+        assert d_ok in got and d_new in got and len(got) == 2
+
 

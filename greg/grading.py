@@ -337,7 +337,8 @@ def record_grade(
             book=book,
         )
         return retained_by_cmd.payload
-    if any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
+    is_founder_reject = bool(signer_verified and actor == "founder" and verdict == "reject")
+    if not is_founder_reject and any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
         raise ValueError(f"item {item_id!r} has already been graded")
     if not isinstance(reason, str) or len(reason) > _MAX_REASON:
         raise ValueError(f"reason must be a string (<= {_MAX_REASON} chars)")
@@ -469,9 +470,10 @@ def validate_signed_critique(
                 "actor": retained.payload.get("actor", principal),
             }
 
-    if any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
+    is_founder_reject = bool(principal == "founder" and mapped_verdict == "reject")
+    if not is_founder_reject and any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
         raise ValueError(f"item {item_id!r} has already been graded")
-    grader = principal if (principal == "founder" and mapped_verdict == "reject") else _validate_grader_for_item(journal, item_event.payload, principal)
+    grader = principal if principal == "founder" else _validate_grader_for_item(journal, item_event.payload, principal)
     return {
         "item_id": item_id,
         "verdict": mapped_verdict,
@@ -499,20 +501,56 @@ def settle(journal: Journal, *, now, book=None) -> None:
     """Finish what a founder grade requires, from the journal alone; safe to repeat, and it only narrows.
 
     Runs after every signed grade and at the start of every tick (paused or not), so a founder reject survives a
-    process that dies at any step after the critique is on the ledger, even when the signed file has expired since."""
+    process that dies at any step after command.accepted or critique.recorded is on the ledger, even when the
+    signed file has expired since."""
     from greg import autonomy as _mod
 
+    accepted_critiques = _mod._accepted_founder_commands(journal, kinds=("CRITIQUE",))
+    verified_cmds = _mod._accepted_graduation_commands(journal)
     graded = {e.payload.get("command_digest") for e in journal.replay(GRADED_EVENT)}
     for event in journal.replay("critique.recorded"):
         p = event.payload
+        cmd_digest = p.get("command_digest")
         if (p.get("target_type") == f"greg.{ITEM_EVENT}" and p.get("verdict") == "reject"
-                and p.get("command_digest") not in graded):
-            try:
-                _grade_critique(journal, p, now=now, principal=p.get("signer") or "founder", book=book)
-            except ValueError:
-                continue        # refused when it was applied too (its text is not a string): nothing was accepted
-    check_drift(journal, now=now, book=book)
-    _mod.lower_unearned(journal, now, book)
+                and cmd_digest not in graded):
+            if not isinstance(p.get("text"), str):
+                continue
+            _grade_critique(journal, p, now=now, principal=p.get("signer") or "founder", book=book)
+            graded.add(cmd_digest)
+    item_eids = {e.event_id for e in journal.replay(ITEM_EVENT)}
+    for digest, acc in accepted_critiques.items():
+        if digest in graded:
+            continue
+        env = acc.get("envelope")
+        body = env.get("body") if isinstance(env, dict) else None
+        if not isinstance(body, dict) or body.get("verdict") != "reject":
+            continue
+        target_eid = body.get("target_event_id")
+        if target_eid not in item_eids:
+            continue
+        crit_rec = {
+            "target_type": f"greg.{ITEM_EVENT}",
+            "target_event_id": target_eid,
+            "verdict": "reject",
+            "evidence_type": body.get("evidence_type"),
+            "text": body.get("text", ""),
+            "command_digest": digest,
+            "signer": acc.get("signer") or "founder",
+        }
+        if not isinstance(crit_rec["text"], str):
+            continue
+        _grade_critique(journal, crit_rec, now=now, principal=crit_rec["signer"], book=book)
+        graded.add(digest)
+    verified_grades = _mod._verified_founder_grades(journal, accepted_critiques=accepted_critiques)
+    check_drift(
+        journal,
+        now=now,
+        book=book,
+        verified_cmds=verified_cmds,
+        verified_grades=verified_grades,
+        accepted_critiques=accepted_critiques,
+    )
+    _mod.lower_unearned(journal, now, book, accepted_cmds=verified_cmds)
     _mod.finish_withdrawals(journal, book)
 
 
@@ -597,6 +635,7 @@ def critic_agreement(
     held_out_only: bool = True,
     after_pos: int | None = None,
     since: int | None = None,
+    verified_grades: list | None = None,
 ) -> dict:
     """Measure agreement between pre-grade independent Quality Critic predictions and founder verdicts.
 
@@ -608,11 +647,12 @@ def critic_agreement(
     target_tkey = _mod.tuple_key(tuple_) if tuple_ is not None else None
     pos = journal.positions("")
     items = {e.payload["item_id"]: e.payload for e in journal.replay(ITEM_EVENT)}
+    v_grades = _mod._verified_founder_grades(journal) if verified_grades is None else verified_grades
 
     first_grade_pos: dict[str, int] = {}
     first_grades: dict[str, dict] = {}
     for _, event in sorted(
-        ((pos.get(e.event_id, -1), e) for e in _mod._verified_founder_grades(journal)),
+        ((pos.get(e.event_id, -1), e) for e in v_grades),
         key=lambda pair: pair[0],
     ):
         p = event.payload
@@ -676,8 +716,11 @@ def calibrate_floor(
     *,
     default_floor: float = DEFAULT_QUALITY_FLOOR,
     min_samples: int = DEFAULT_MIN_HELD_OUT,
+    verified_grades: list | None = None,
 ) -> dict:
-    """Compute a monotonic per-organ quality floor from founder held-out grades (never lowers below default_floor)."""
+    """Compute a monotonic per-organ quality floor from verified founder held-out grades (never lowers below default_floor)."""
+    from greg import autonomy as _mod
+
     if not isinstance(organ, str) or not organ.strip():
         raise ValueError("organ must be a non-empty string")
     organ_clean = organ.strip()
@@ -686,18 +729,19 @@ def calibrate_floor(
         raise ValueError("min_samples must be an integer >= 1")
 
     pos = journal.positions("")
+    v_grades = _mod._verified_founder_grades(journal) if verified_grades is None else verified_grades
     first_held_out: dict[str, float] = {}
     for _, event in sorted(
-        ((pos.get(e.event_id, -1), e) for e in journal.replay(GRADED_EVENT)),
+        ((pos.get(e.event_id, -1), e) for e in v_grades),
         key=lambda pair: pair[0],
     ):
         p = event.payload
         iid = p.get("item_id")
-        if (p.get("organ") == organ_clean and p.get("held_out")
+        if (_mod.organ_name(p.get("organ")) == _mod.organ_name(organ_clean) and p.get("held_out")
                 and p.get("actor") == "founder" and isinstance(iid, str) and iid not in first_held_out):
             first_held_out[iid] = VERDICT_SCORES.get(p.get("verdict"), 0.0)
     scores = list(first_held_out.values())
-    agreement = critic_agreement(journal, organ=organ_clean, held_out_only=True)
+    agreement = critic_agreement(journal, organ=organ_clean, held_out_only=True, verified_grades=v_grades)
 
     if len(scores) < min_samples:
         return {
@@ -739,6 +783,9 @@ def check_drift(
     min_held_out: int = DEFAULT_MIN_HELD_OUT,
     window: int = DEFAULT_WINDOW,
     book=None,
+    verified_cmds: dict | None = None,
+    verified_grades: list | None = None,
+    accepted_critiques: dict | None = None,
 ) -> list[dict]:
     """Detect quality/agreement drift per organ and tuple; demote the tuple to SHADOW (A0) at once.
 
@@ -769,8 +816,12 @@ def check_drift(
             continue
         tuples_seen.setdefault((tk, own), (t, p.get("organ", "")))
 
-    verified_cmds = _mod._accepted_graduation_commands(journal)
-    verified_grades = _mod._verified_founder_grades(journal)
+    v_cmds = _mod._accepted_graduation_commands(journal) if verified_cmds is None else verified_cmds
+    v_grades = (
+        _mod._verified_founder_grades(journal, accepted_critiques=accepted_critiques)
+        if verified_grades is None
+        else verified_grades
+    )
     alerts = []
     for tk, own in sorted(tuples_seen):
         t, organ_name = tuples_seen[tk, own]
@@ -793,13 +844,13 @@ def check_drift(
             if (_mod._event_tuple_key(e.payload) == tk
                     and _mod.organ_name(e.payload.get("subject")) == own
                     and isinstance(cmd_digest, str)
-                    and cmd_digest in verified_cmds
+                    and cmd_digest in v_cmds
                     and e.event_id == fact_id("autonomy.graduated", cmd_digest)):
                 reset_candidates.append(pos.get(e.event_id, -1))
         reset_pos = max(reset_candidates, default=-1)
         post_reset_raw = [
             e for _, e in sorted(
-                ((pos.get(e.event_id, -1), e) for e in verified_grades
+                ((pos.get(e.event_id, -1), e) for e in v_grades
                  if _mod._event_tuple_key(e.payload) == tk
                  and _mod.organ_name(e.payload.get("organ")) == own
                  and pos.get(e.event_id, -1) > reset_pos),
@@ -815,7 +866,9 @@ def check_drift(
             sum(VERDICT_SCORES.get(e.payload.get("verdict"), float(e.payload.get("quality_score", 0.0))) for e in recent) / len(recent)
             if recent else None
         )
-        agree = critic_agreement(journal, organ=organ_name, tuple_=t, held_out_only=True, after_pos=reset_pos)
+        agree = critic_agreement(
+            journal, organ=organ_name, tuple_=t, held_out_only=True, after_pos=reset_pos, verified_grades=v_grades
+        )
         has_post_reset_held_out = any(e.payload.get("held_out") for e in founder_grades)
 
         reasons = []
@@ -861,7 +914,7 @@ def check_drift(
                       if not (i.payload.get("mission_id") and i.payload.get("action_id"))}
         bands = set()
         if any(e.payload.get("verdict") == "reject" and e.payload.get("item_id") in unverified for e in post_reset_raw):
-            held = {k for _, k in _mod.organ_stages(journal)}
+            held = {k for _, k in _mod.organ_stages(journal, accepted_cmds=v_cmds)}
             held |= {k for _, k, _, _ in _mod.standing_approvals(journal, book)}
             bands = {k for k in held if k[:3] == tk[:3] and k != tk}
         for each in [*sorted(bands), tk]:
@@ -874,6 +927,7 @@ def check_drift(
                 book=book,
                 target_stage="SHADOW",
                 key=["demote", list(each), trigger_eid, sha256_json(reason_str)],
+                demotion_kind="drift",
             )
         alerts.append(drift_event.payload)
     return alerts
@@ -891,8 +945,11 @@ def desk_snapshot(journal: Journal, *, organ: str | None = None) -> dict:
             continue
         all_items.append({**p, "event_id": e.event_id})
 
+    v_grades = _mod._verified_founder_grades(journal)
+    verified_eids = {e.event_id for e in v_grades}
     graded_events = [
-        e.payload for e in journal.replay(GRADED_EVENT)
+        {**e.payload, "verified": e.event_id in verified_eids}
+        for e in journal.replay(GRADED_EVENT)
         if organ is None or e.payload.get("organ") == organ
     ]
     graded_ids = {g["item_id"] for g in graded_events}
@@ -907,13 +964,13 @@ def desk_snapshot(journal: Journal, *, organ: str | None = None) -> dict:
         graduations = [stages[k] for k in sorted(stages) if k[0] == _mod.organ_name(organ) or k[1] in organ_tkeys]
     else:
         graduations = [stages[k] for k in sorted(stages)]
-    agreement = critic_agreement(journal, organ=organ, held_out_only=True)
+    agreement = critic_agreement(journal, organ=organ, held_out_only=True, verified_grades=v_grades)
 
     if organ is not None:
-        calibration = {organ: calibrate_floor(journal, organ)}
+        calibration = {organ: calibrate_floor(journal, organ, verified_grades=v_grades)}
     else:
         organs = sorted({i["organ"] for i in all_items if i.get("organ")})
-        calibration = {org: calibrate_floor(journal, org) for org in organs}
+        calibration = {org: calibrate_floor(journal, org, verified_grades=v_grades) for org in organs}
 
     return {
         "pending": pending,

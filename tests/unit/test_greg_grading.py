@@ -668,16 +668,22 @@ def test_invalid_grading_critique_leaves_zero_critique_recorded(tmp_path):
             # NaN in approve_with_edits JSON
             {"target_event_id": other_eid, "verdict": "note", "evidence_type": "founder_judgment",
              "text": 'approve_with_edits: {"reason": "ok", "edits": {"v": NaN}}'},
-            # Self-grading by producer == founder
-            {"target_event_id": self_eid, "verdict": "accept", "evidence_type": "founder_judgment", "text": "looks good"},
+            # Unknown evidence_type refused
+            {"target_event_id": other_eid, "verdict": "accept", "evidence_type": "bogus", "text": "looks good"},
         ]
         for payload in bad_cases:
             with pytest.raises(ValueError):
                 body.apply(sign_command(key, "CRITIQUE", payload, body_id=body_id, now=clock()))
+        # Non-founder delegated caller still cannot grade an item whose producer matches its principal
+        with pytest.raises(ValueError, match="producer"):
+            grading.validate_signed_critique(
+                body.journal, target_event_id=other_eid, verdict="accept",
+                evidence_type="founder_judgment", text="self", principal="organ:daleobanks",
+            )
         assert len(body.journal.replay("critique.recorded")) == 0
         assert len(body.journal.replay("grading.graded")) == 0
 
-        # Valid accept succeeds, then duplicate CRITIQUE leaves critique.recorded delta == 0
+        # Valid accept succeeds, then duplicate non-reject CRITIQUE leaves critique.recorded delta == 0
         body.apply(sign_command(key, "CRITIQUE", {
             "target_event_id": other_eid, "verdict": "accept",
             "evidence_type": "founder_judgment", "text": "good",
@@ -685,10 +691,16 @@ def test_invalid_grading_critique_leaves_zero_critique_recorded(tmp_path):
         assert len(body.journal.replay("critique.recorded")) == 1
         with pytest.raises(ValueError, match="already been graded"):
             body.apply(sign_command(key, "CRITIQUE", {
-                "target_event_id": other_eid, "verdict": "reject",
-                "evidence_type": "founder_judgment", "text": "too late",
+                "target_event_id": other_eid, "verdict": "accept",
+                "evidence_type": "founder_judgment", "text": "duplicate accept",
             }, body_id=body_id, now=clock()))
         assert len(body.journal.replay("critique.recorded")) == 1
+        # A founder-signed reject is always accepted even after a prior approve (Must-fix #2)
+        body.apply(sign_command(key, "CRITIQUE", {
+            "target_event_id": other_eid, "verdict": "reject",
+            "evidence_type": "founder_judgment", "text": "founder veto",
+        }, body_id=body_id, now=clock()))
+        assert len(body.journal.replay("critique.recorded")) == 2
 
 
 def test_nfkd_combining_marks_and_uri_anti_self_grading(tmp_path):
@@ -811,6 +823,11 @@ def test_console_round2_hardening(tmp_path):
         desk_html = _req_get(port, console.owner_path, "/grading", opener)
         assert "<select" not in desk_html
 
+        # Console sends Referrer-Policy: same-origin so Chromium sends same-origin Origin (not null)
+        resp_hdr = opener.open(f"http://127.0.0.1:{port}{console.owner_path}grading", timeout=10)
+        assert resp_hdr.headers.get("Referrer-Policy") == "same-origin"
+        resp_hdr.read()
+
         # Origin: null -> 403
         with pytest.raises(HTTPError) as err:
             _req_post(port, console.owner_path, "/grading/grade", {
@@ -840,13 +857,17 @@ def test_console_round2_hardening(tmp_path):
             }, opener)
         assert err.value.code == 400
 
-        # Self-grading and re-grading already-graded item -> 400
-        for bad_id in (it_self["item_id"], it_done["item_id"]):
+        # Unknown item and re-approving already-graded item -> 400
+        # (submitter-supplied producer_actor='founder' never blocks the verified founder; see Major #4)
+        for bad_id in ("grd-does-not-exist", it_done["item_id"]):
             with pytest.raises(HTTPError) as err:
                 _req_post(port, console.owner_path, "/grading/grade", {
                     "csrf": console.csrf, "item_id": bad_id, "verdict": "approve",
                 }, opener)
             assert err.value.code == 400
+        resp_hdr = opener.open(f"http://127.0.0.1:{port}{console.owner_path}grading", timeout=10)
+        assert resp_hdr.headers.get("Referrer-Policy") == "same-origin"
+        resp_hdr.read()
 
         # target_stage conflicting with payload_json -> 400
         with pytest.raises(HTTPError) as err:
@@ -868,3 +889,188 @@ def test_console_round2_hardening(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_console_same_origin_post_and_approve_then_reject_inbox_race(tmp_path):
+    """Must-fix #1/#2 & Major #6: same-origin POST works; approve then reject queued before ingest applies reject."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+    with Body(home, clock=clock) as body:
+        res = body.apply(sign_command(key, "AUTONOMY_GRADUATE", _grad_payload(), body_id=body_id, now=clock()))
+        assert res["status"] == "APPLIED"
+        it = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="race item", artifact_sha256="sha256:rc" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+
+    console, server, port, opener = _start_console(home, key)
+    try:
+        origin = f"http://127.0.0.1:{port}"
+        url1, _ = _req_post(port, console.owner_path, "/grading/grade", {
+            "csrf": console.csrf, "item_id": it["item_id"], "verdict": "approve", "reason": "looks good",
+        }, opener, origin=origin)
+        assert url1.endswith("/grading")
+        url2, _ = _req_post(port, console.owner_path, "/grading/grade", {
+            "csrf": console.csrf, "item_id": it["item_id"], "verdict": "reject", "reason": "wait, bad",
+        }, opener, origin=origin)
+        assert url2.endswith("/grading")
+        assert len(list(Layout(home).inbox.glob("*.json"))) == 2
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    with Body(home, clock=clock) as body:
+        body.ingest_inbox()
+        assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "SHADOW"
+        verdicts = [e.payload["verdict"] for e in body.journal.replay(grading.GRADED_EVENT)
+                    if e.payload["item_id"] == it["item_id"]]
+        assert verdicts == ["approve", "reject"]
+
+
+def test_founder_signed_reject_overrides_prior_unsigned_or_phone_grade(tmp_path):
+    """Must-fix #2: founder-signed reject applies even after unsigned or delegated-key grade; scoring keeps first grade."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+    with Body(home, clock=clock) as body:
+        assert body.apply(sign_command(key, "AUTONOMY_GRADUATE", _grad_payload(), body_id=body_id, now=clock()))["status"] == "APPLIED"
+        it1 = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="unsigned first", artifact_sha256="sha256:u1" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        # Unsigned approve
+        grading.record_grade(body.journal, it1["item_id"], "approve", reason="unsigned", actor="founder", now=clock())
+        assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "BOUNDED_AUTONOMY"
+        # Founder-signed reject MUST apply and demote
+        _signed_grade(body, key, body_id, clock, it1["item_id"], "reject", reason="founder veto")
+        assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "SHADOW"
+
+        # Now test delegated/phone-key approve followed by founder-signed reject
+        it2 = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="phone first", artifact_sha256="sha256:p1" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        grading.record_grade(body.journal, it2["item_id"], "approve", reason="phone ok", actor="phone:alpha", now=clock())
+        it2_ev = next(e.event_id for e in body.journal.replay(grading.ITEM_EVENT) if e.payload["item_id"] == it2["item_id"])
+        grading.validate_signed_critique(
+            body.journal, target_event_id=it2_ev, verdict="reject",
+            evidence_type="founder_judgment", text="veto after phone", principal="founder",
+        )
+        _signed_grade(body, key, body_id, clock, it2["item_id"], "reject", reason="veto after phone")
+        verdicts = [e.payload["verdict"] for e in body.journal.replay(grading.GRADED_EVENT)
+                    if e.payload["item_id"] == it2["item_id"]]
+        assert verdicts == ["approve", "reject"]
+
+        # Console also lets founder submit reject on an already-graded item
+        console, server, port, opener = _start_console(home, key)
+        try:
+            url, _ = _req_post(port, console.owner_path, "/grading/grade", {
+                "csrf": console.csrf, "item_id": it2["item_id"], "verdict": "reject", "reason": "double-check veto",
+            }, opener)
+            assert url.endswith("/grading")
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+def test_calibrate_floor_ignores_unsigned_grades_and_desk_tags_verified(tmp_path):
+    """Major #3 residual: 5 unsigned actor='founder' grades never calibrate floor."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        for i in range(5):
+            it = grading.submit_item(
+                body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"u-{i}", artifact_sha256=f"sha256:uf{i}" + "0" * 61,
+                producer_actor="organ:daleobanks", held_out=True,
+                critic_score=0.95, critic_verdict="approve", critic_actor="Quality Critic", now=clock(),
+            )
+            grading.record_grade(body.journal, it["item_id"], "approve", reason="forged", actor="founder", now=clock())
+        cal = grading.calibrate_floor(body.journal, "DALEOBANKS")
+        assert cal["calibrated"] is False
+        assert cal["held_out_samples"] == 0
+        assert cal["calibrated_floor"] == cal["default_floor"] == grading.DEFAULT_QUALITY_FLOOR
+        snap = grading.desk_snapshot(body.journal, organ="DALEOBANKS")
+        assert len(snap["graded"]) == 5
+        assert all(g["verified"] is False for g in snap["graded"])
+
+        # One real signed grade is tagged verified=True
+        it_real = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="signed", artifact_sha256="sha256:sr" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        _signed_grade(body, key, body_id, clock, it_real["item_id"], "approve")
+        snap2 = grading.desk_snapshot(body.journal, organ="DALEOBANKS")
+        by_id = {g["item_id"]: g["verified"] for g in snap2["graded"]}
+        assert by_id[it_real["item_id"]] is True
+
+
+def test_founder_can_approve_founder_named_producer_and_critic(tmp_path):
+    """Major #4: principal=='founder' can approve/approve_with_edits items from founder-outreach / founder-critic."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        it1 = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="founder-named 1", artifact_sha256="sha256:fn1" + "0" * 61,
+            producer_actor="founder-outreach", held_out=True, now=clock(),
+        )
+        it2 = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="founder-named 2", artifact_sha256="sha256:fn2" + "0" * 61,
+            producer_actor="organ:daleobanks",
+            critic_score=0.9, critic_verdict="approve", critic_actor="founder-critic",
+            held_out=True, now=clock(),
+        )
+        it1_ev = next(e.event_id for e in body.journal.replay(grading.ITEM_EVENT) if e.payload["item_id"] == it1["item_id"])
+        assert grading.validate_signed_critique(
+            body.journal, target_event_id=it1_ev, verdict="accept",
+            evidence_type="founder_judgment", text="ok", principal="founder",
+        )["actor"] == "founder"
+        with pytest.raises(ValueError, match="producer"):
+            grading.validate_signed_critique(
+                body.journal, target_event_id=it1_ev, verdict="accept",
+                evidence_type="founder_judgment", text="ok", principal="founder-outreach",
+            )
+        _signed_grade(body, key, body_id, clock, it1["item_id"], "approve")
+        _signed_grade(body, key, body_id, clock, it2["item_id"], "approve_with_edits", reason="trim")
+        verdicts = {e.payload["item_id"]: e.payload["verdict"] for e in body.journal.replay(grading.GRADED_EVENT)}
+        assert verdicts[it1["item_id"]] == "approve"
+        assert verdicts[it2["item_id"]] == "approve_with_edits"
+
+
+def test_settle_recovers_reject_after_crash_between_command_accepted_and_critique_recorded(tmp_path):
+    """Minor (a): accepted reject missing both critique.recorded and grading.graded is recovered by settle()."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+    with Body(home, clock=clock) as body:
+        assert body.apply(sign_command(key, "AUTONOMY_GRADUATE", _grad_payload(), body_id=body_id, now=clock()))["status"] == "APPLIED"
+        it = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="crash item", artifact_sha256="sha256:cr" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        ev_id = next(e.event_id for e in body.journal.replay(grading.ITEM_EVENT) if e.payload["item_id"] == it["item_id"])
+        env = sign_command(key, "CRITIQUE", {
+            "target_event_id": ev_id, "verdict": "reject",
+            "evidence_type": "founder_judgment", "text": "crashed before critique.recorded",
+        }, body_id=body_id, now=clock())
+        digest = autonomy.sha256_json(env)
+        body.journal.record("command.accepted", {
+            "kind": "CRITIQUE", "digest": digest, "nonce": env["nonce"],
+            "founder_key_id": env["founder_key_id"], "signer": "founder",
+            "issued_at": env["issued_at"], "accepted_at": clock().isoformat().replace("+00:00", "Z"),
+            "envelope": env, "channel": "inbox", "result": {},
+        }, key=digest)
+        assert body.journal.replay("critique.recorded") == []
+        assert body.journal.replay(grading.GRADED_EVENT) == []
+        grading.settle(body.journal, now=clock(), book=body.engine.book)
+        assert len(body.journal.replay(grading.GRADED_EVENT)) == 1
+        assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "SHADOW"
+

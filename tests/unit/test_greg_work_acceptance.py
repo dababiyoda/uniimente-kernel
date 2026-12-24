@@ -157,7 +157,7 @@ def test_an_appraisal_the_body_stopped_is_no_rejection(tmp_path, monkeypatch):
                 secrets=SecretBroker(tmp_path / "s.json"), manifest=BUILTINS["worker.appraise"][0],
                 journal=body.journal, stop_check=lambda: stopping, worker_confinement=host_worker_confinement()))
         assert appraise(False)["verdict"] == "ACCEPTED"
-        with pytest.raises(CapabilityError, match="stopped while it appraised") as stopped:
+        with pytest.raises(CapabilityError, match="the body was stopped while") as stopped:
             appraise(True)
         assert stopped.value.failure_class == "transient"
 

@@ -338,6 +338,36 @@ def test_a_refuted_appraisal_and_a_founder_rejection_impugn_the_claim(W):
     assert c["cause_id"] not in {e.payload["cause_id"] for e in W.journal.replay("evidence.requalified")}
 
 
+def test_only_the_founders_own_later_acceptance_takes_a_rejection_back(W):
+    """A phone may sign a rejection; neither a phone, an unsigned row nor an earlier acceptance takes one back."""
+    [closure] = [e for e in W.journal.replay("mission.achieved") if e.payload["mission_id"] == "m:b"]
+
+    def critique(verdict, n, signer, target=closure):
+        digest = "sha256:" + sha(f"critique {n}")
+        W.record("critique.recorded", {"target_event_id": target.event_id, "verdict": verdict, "command_digest": digest},
+                 key=[f"crit-{n}"])
+        if signer:
+            W.record("command.accepted", {"kind": "CRITIQUE", "digest": digest, "signer": signer}, key=digest)
+        W.tick()
+
+    def lifted():
+        return {e.payload["cause_id"] for e in W.journal.replay("evidence.requalified")}
+    critique("accept", 1, "founder")                                  # earlier than the rejection: lifts nothing
+    critique("reject", 2, "device:phone")
+    [cause] = [c for c in W.causes().values() if c["class"] == "FOUNDER_REJECTED"]
+    assert lifted() == set() and W.rb in corrections.contained_receipts(W.journal)
+    critique("accept", 3, "device:phone")
+    critique("accept", 4, None)
+    [other] = [e for e in W.journal.replay("mission.achieved") if e.payload["mission_id"] == "m:a"]
+    critique("accept", 5, "founder", other)                           # another closure
+    assert lifted() == set() and W.state("m:b")["state"] == "NEEDS_REVIEW"
+    critique("accept", 6, "founder")
+    assert lifted() == {cause["cause_id"]} and W.rb not in corrections.contained_receipts(W.journal)
+    assert W.state("m:b")["state"] == "CURRENT"
+    critique("reject", 7, "founder")                                  # and a new rejection counts again
+    assert W.rb in corrections.contained_receipts(W.journal) and W.state("m:b")["state"] == "NEEDS_REVIEW"
+
+
 def test_one_event_touching_several_readings_of_a_mission_is_one_ask():
     w = World()
     w.mission("m:two", ("p", "fs.read", {"path": "/docs/p.txt"}, CONTAINS), ("q", "fs.read", {"path": "/docs/q.txt"}, CONTAINS))

@@ -14,11 +14,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | Area | Files | What it holds |
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
-| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 97 | Founder intent records and their verbatim sources |
+| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 98 | Founder intent records and their verbatim sources |
 | [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 270 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
-| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 563 | Measured evidence (frozen runs, admissions, proofs) |
+| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 565 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 15 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 27 | Open-source mechanism harvest records |
@@ -88,10 +88,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Founder intent records and their verbatim sources
 
-### Intent record (40)
+### Intent record (41)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/INTENT-CONFLICT-2026-12-24-literal-or-effect.md`](intent/INTENT-CONFLICT-2026-12-24-literal-or-effect.md) | 2026-12-24 | Open for Alfonso: are the metaphors to be built literally, or by effect? |
 | [`intent/INTENT-20261223-OPERATIONAL-EMBODIMENT.json`](intent/INTENT-20261223-OPERATIONAL-EMBODIMENT.json) | 2026-12-23 | Operational embodiment, institutional resilience and the realization of the artificial egregore |
 | [`intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json`](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json) | 2026-12-15 | OPUS MAXIMUS ABSOLUTUM: three founder decisions (bounded retry, lease-bounded worker deadline, organ-side E.G5 recording |
 | [`intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json`](intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json) | 2026-11-12 | Convergence is the next engineering outcome; then one useful operational path, a second case, and review findings turned |
@@ -557,6 +558,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Run or record | Files | Date | Title |
 |---|---:|---|---|
+| [`evidence/greg-symbiosoup-path/2026-12-24`](evidence/greg-symbiosoup-path/2026-12-24/README.md) | 2 | 2026-12-24 | The soup on GREG's path: what it does and what it does not show (2026-12-24) |
 | [`evidence/greg-mind-exercise/2026-12-23`](evidence/greg-mind-exercise/2026-12-23/README.md) | 3 | 2026-12-23 | The Mind exercised on GREG's own CI bottleneck, 2026-12-23 |
 | [`evidence/greg-genome-admission/2026-12-18-v11`](evidence/greg-genome-admission/2026-12-18-v11/README.md) | 5 | 2026-12-18 | Genome admission v11: the coverage-gap wave (2026-12-18) |
 | [`evidence/organ-observer-2026-12-15/pass-after.log`](evidence/organ-observer-2026-12-15/pass-after.log) | 1 | 2026-12-15 |  |

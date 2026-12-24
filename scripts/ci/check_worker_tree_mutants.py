@@ -2,6 +2,7 @@
 from mutation_harness import run
 
 TESTS = "tests/integration/test_greg_worker_tree.py"
+ENVELOPE = "greg/worker_isolation.py"
 WORKERS = "greg/workers.py"
 MUTANTS = [
     (WORKERS, 'no keeper',
@@ -31,6 +32,10 @@ MUTANTS = [
     (WORKERS, 'the keeper dies before it has reaped the worker',
      'kept = root in _KEEPERS\n',
      'kept = False\n'),
+    (ENVELOPE, 'the envelope kills a worker its keeper started',
+     'if not _started_by(parent_pid):', 'if os.getppid() != parent_pid:'),
+    (ENVELOPE, 'any parent counts as the body',
+     '.rsplit(")", 1)[1].split()[1]) == body', '.rsplit(")", 1)[1].split()[1]) > 0'),
 ]
 
 if __name__ == "__main__":

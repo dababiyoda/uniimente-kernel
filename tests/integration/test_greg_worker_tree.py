@@ -17,7 +17,7 @@ import time
 
 import pytest
 
-from greg import workers
+from greg import worker_isolation as isolation, workers
 from tests.greg_fixtures import drop, make_body, signed
 from tests.integration import test_greg_worker_midflight_kill as work
 
@@ -136,3 +136,34 @@ def test_a_closing_body_that_waits_for_nobody_still_ends_the_whole_tree(tmp_path
     workers.kill_live_workers({thread.ident})
     thread.join(timeout=20)
     assert not thread.is_alive() and sleeping(number) == []
+
+
+def test_a_confined_worker_runs_under_the_keeper(tmp_path, monkeypatch):
+    """Two protections that were written apart: the envelope killed any worker whose parent was not the body, and the
+    keeper (greg.workers._keep) is that parent. Together they killed every confined worker at its start."""
+    monkeypatch.setattr(isolation, "_backend", lambda **_: ("landlock", 3, None, []))
+    (tmp_path / "clone").mkdir()
+    envelope = isolation.prepare_worker([sys.executable], tmp_path / "clone", 30, "codex", reviewed=True,
+                                        source_env={"PATH": "/usr/bin:/bin"}, config_files={})
+    monkeypatch.setattr(isolation, "_install_landlock", lambda *_: None)      # the launch, not the kernel's grants
+    done = workers.supervised_run([sys.executable, "-c", "print('ran')"], cwd=tmp_path / "clone", timeout=30, text=True,
+                                  env=envelope["env"], preexec_fn=envelope["preexec_fn"])
+    assert (done.returncode, done.stdout) == (0, "ran\n"), done.stderr
+
+
+def test_a_worker_whose_body_is_gone_still_never_starts():
+    child = ("import sys\n"
+             "sys.path.insert(0, sys.argv[1])\n"
+             "from greg.worker_isolation import _started_by\n"
+             "print(_started_by(int(sys.argv[2])))\n")
+    root = str(Path(isolation.__file__).resolve().parents[1])
+    argv = [sys.executable, "-c", child, root]
+    middle = "import subprocess, sys; sys.exit(subprocess.run(sys.argv[1:]).returncode)"
+
+    def says(*command):
+        return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
+    body = str(os.getpid())
+    assert says(*argv, body) == "True"                                                    # started by the body
+    assert says(sys.executable, "-c", middle, *argv, body) == "True"                      # by its keeper
+    assert says(sys.executable, "-c", middle, sys.executable, "-c", middle, *argv, body) == "False"    # deeper
+    assert says(*argv, "999999999") == "False"   # another body

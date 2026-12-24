@@ -657,6 +657,7 @@
     "greg/routing.py",
     "greg/service.py",
     "greg/setup_journey.py",
+    "greg/skills.py",
     "greg/sop.py",
     "greg/source_coverage.py",
     "greg/teams.py",

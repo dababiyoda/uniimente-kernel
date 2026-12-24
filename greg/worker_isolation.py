@@ -244,6 +244,18 @@ def _install_landlock(read_paths: list[Path], write_paths: list[Path]) -> None:
         os.close(ruleset)
 
 
+def _started_by(body: int) -> bool:
+    """Whether this new process still belongs to ``body``: started by it, or by the keeper it started
+    (``greg.workers._keep``). A body that died first leaves another parent, or a keeper with another parent."""
+    parent = os.getppid()
+    if parent == body:
+        return True
+    try:
+        return int(Path(f"/proc/{parent}/stat").read_text().rsplit(")", 1)[1].split()[1]) == body
+    except (OSError, IndexError, ValueError):
+        return False
+
+
 def prepare_worker(argv, cwd, timeout_seconds, provider, reviewed=False, config_files=None,
                    *, source_env=None, network=True, file_bytes=512 * 1024 ** 2, door=None) -> dict:
     """Prepare a confined argv/env/preexec envelope; callers must execute returned argv.
@@ -373,7 +385,7 @@ def prepare_worker(argv, cwd, timeout_seconds, provider, reviewed=False, config_
         libc = ctypes.CDLL(None, use_errno=True)
         if libc.prctl(1, signal.SIGKILL, 0, 0, 0) != 0:  # PR_SET_PDEATHSIG
             raise OSError(ctypes.get_errno(), "worker parent-death signal failed")
-        if os.getppid() != parent_pid:
+        if not _started_by(parent_pid):
             os.kill(os.getpid(), signal.SIGKILL)
         if libc.prctl(38, 1, 0, 0, 0) != 0:  # PR_SET_NO_NEW_PRIVS
             raise OSError(ctypes.get_errno(), "worker no-new-privileges failed")

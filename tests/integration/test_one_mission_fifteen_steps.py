@@ -348,7 +348,7 @@ def kill(body):
 class HungOrgan(threading.Thread):
     """W7: suspend the first DALEOBANKS stage the body launches, so the real organ process hangs.
 
-    It matches the body's own child running that stage's code in DALEOBANKS's interpreter, and sends SIGSTOP. Nothing
+    It matches the body's own child, or its keeper's (greg.workers._keep), running that stage's code in DALEOBANKS's interpreter, and sends SIGSTOP. Nothing
     in GREG, the organ's checkout or its interpreter is changed; GREG sees only an organ that does not answer."""
 
     def __init__(self, body_pid: int, python: Path):
@@ -358,13 +358,15 @@ class HungOrgan(threading.Thread):
     def run(self):
         from greg.organs import DALEOBANKS_STAGE
         want = [self.python, "-s", "-c", DALEOBANKS_STAGE]
-        children = Path(f"/proc/{self.body_pid}/task")
-        while not self.done.is_set():
+
+        def children(pid) -> set:
             try:
-                pids = {p for t in children.iterdir() for p in (t / "children").read_text().split()}
+                return {p for t in Path(f"/proc/{pid}/task").iterdir() for p in (t / "children").read_text().split()}
             except OSError:
-                pids = set()
-            for pid in pids:
+                return set()
+        while not self.done.is_set():
+            own = children(self.body_pid)
+            for pid in own.union(*(children(p) for p in own)):
                 try:
                     if Path(f"/proc/{pid}/cmdline").read_text().split("\0")[:4] != want:
                         continue

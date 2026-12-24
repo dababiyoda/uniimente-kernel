@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 268 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 269 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 541 | Measured evidence (frozen runs, admissions, proofs) |
@@ -193,7 +193,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (97)
+### Deliberation (five lenses, two passes) (98)
 
 | File | Date | Title |
 |---|---|---|
@@ -227,6 +227,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/deliberation-gap-g-g1-g5-mission-g-body-20261215.json`](collaboration/deliberation-gap-g-g1-g5-mission-g-body-20261215.json) | 2026-12-15 | Mission G runs through a real greg run Body, with founder-approved synthetic settlement and #37 standing-exclusion learn |
 | [`collaboration/deliberation-gap-e-g5-organ-correlation-20261215.json`](collaboration/deliberation-gap-e-g5-organ-correlation-20261215.json) | 2026-12-15 | Each organ keeps its own record of a Kernel-requested operation, and a separate observer reconciles both organs with the |
 | [`collaboration/deliberation-gap-e-g5-g7-observer-planes-20261215.json`](collaboration/deliberation-gap-e-g5-g7-observer-planes-20261215.json) | 2026-12-15 | A separate organ observer, a run-time single-plane census and organ governance that only narrows the Kernel grant |
+| [`collaboration/deliberation-gap-e-g4-j-g6-records-20261215.json`](collaboration/deliberation-gap-e-g4-j-g6-records-20261215.json) | 2026-12-15 | Acceptance E.G4 and J.G6: stale gap records corrected to CLOSED, each pinned by an executable test |
 | [`collaboration/deliberation-gap-d-g7-g8-leases-body-20261215.json`](collaboration/deliberation-gap-d-g7-g8-leases-body-20261215.json) | 2026-12-15 | A worker's lease ends with its grant, and a two-worker mission runs in a supervised Body from signed CLI messages |
 | [`collaboration/deliberation-gap-blocked-inventory-20261215.json`](collaboration/deliberation-gap-blocked-inventory-20261215.json) | 2026-12-15 | Each acceptance gap labelled 'cannot be built now' carries a per-gap dependency analysis that acceptance check enforces |
 | [`collaboration/deliberation-gap-b-g9-per-seed-rows-20261215.json`](collaboration/deliberation-gap-b-g9-per-seed-rows-20261215.json) | 2026-12-15 | Every recorded genome-admission status is re-derived from its retained rows and recorded rule inputs |

@@ -821,7 +821,11 @@ class Body:
         cannot read its inbox: the same verifier and restore rule as ``apply``, over a read-only view of the retained
         history. It records nothing and applies nothing; the turn does both before the body says it stopped."""
         try:
-            envelope = json.loads(path.read_text())
+            from greg.stopping import read_inbox_text
+            raw = read_inbox_text(path)
+            if raw is None:
+                return False
+            envelope = json.loads(raw)
         except (OSError, ValueError, RecursionError):
             return False
         if not isinstance(envelope, dict) or envelope.get("kind") != "BODY_STOP":

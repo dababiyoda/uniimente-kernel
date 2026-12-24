@@ -1,6 +1,7 @@
 """Regression tests for STOP hardening: poisoned inbox entries, SIGTERM fork+setsid escape, and OwnedProcessRegistry."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,7 @@ from greg.body import Body
 from greg.stopping import OwnedProcessRegistry, StopWatch
 from tests.greg_fixtures import drop, make_body, signed
 
+ROOT = Path(__file__).resolve().parents[2]
 linux = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux /proc and prctl required")
 SLEEPER = [sys.executable, "-c", "import time; time.sleep(600)"]
 
@@ -44,6 +46,20 @@ def held(tmp_path):
     with Body(home) as body:
         body.boot()
         body.owns_process = True
+        watch = body.stop_watch = StopWatch(body)
+        try:
+            yield body, watch, key, body_id
+        finally:
+            watch.close()
+
+
+@pytest.fixture
+def embedded_held(tmp_path):
+    """Isolated embedded Body + StopWatch with no live owns_process=True watch in this process."""
+    home, key, body_id, _ = make_body(tmp_path)
+    with Body(home) as body:
+        body.boot()
+        body.owns_process = False
         watch = body.stop_watch = StopWatch(body)
         try:
             yield body, watch, key, body_id
@@ -113,8 +129,9 @@ def test_sigterm_fork_setsid_escape_is_caught_when_body_owns_process(held, child
     watch.loop_ended()
     record = watch.finish()
     time.sleep(0.5)
-    pid = int(note.read_text()) if note.exists() and note.read_text().strip() else None
-    alive = pid is not None and pid in (stopping.process_table() or {})
+    assert note.exists() and note.read_text().strip().isdigit(), "escape handler did not record child pid"
+    pid = int(note.read_text().strip())
+    alive = pid in (stopping.process_table() or {})
     if alive:
         os.kill(pid, signal.SIGKILL)
     assert not alive, f"escaped pid {pid} survived STOP (record={record})"
@@ -138,7 +155,8 @@ assert libc.prctl(37, ctypes.byref(during), 0, 0, 0) == 0
 watch.close()
 assert before.value == 0 and during.value == 0, (before.value, during.value)
 """
-    res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    res = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=False)
     assert res.returncode == 0, res.stderr
 
 
@@ -159,10 +177,9 @@ def test_registry_ignores_failed_launch_and_prunes_short_lived_children_without_
 
 
 @linux
-def test_registry_matches_exact_start_time_and_preserves_build_label_without_starters(held, children, monkeypatch):
-    body, watch, *_ = held
-    body.owns_process = False
-    watch.owns_process = False
+def test_registry_matches_exact_start_time_and_preserves_build_label_without_starters(embedded_held, children,
+                                                                                      monkeypatch):
+    body, watch, *_ = embedded_held
     monkeypatch.setattr(stopping, "_starters", lambda: (_ for _ in ()).throw(PermissionError("blocked")))
     spawned = []
     ready = threading.Event()
@@ -214,7 +231,8 @@ assert subprocess.Popen.__init__ is not orig
 w2.close()
 assert subprocess.Popen.__init__ is orig
 """
-    res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    res = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=False)
     assert res.returncode == 0, res.stderr
 
 
@@ -236,28 +254,477 @@ def test_orphan_reaper_does_not_steal_popen_exit_status(held, children):
 
 
 @linux
-def test_unowned_sibling_is_never_killed_even_when_starters_withheld(held, children, monkeypatch):
-    body, _, *_ = held
-    body.owns_process = False
+def test_unowned_sibling_is_never_killed_even_when_starters_withheld(embedded_held, children, monkeypatch):
+    body, watch, *_ = embedded_held
     monkeypatch.setattr(stopping, "_starters", lambda: (_ for _ in ()).throw(PermissionError("blocked")))
+    started, done = [], threading.Event()
+    sibling = threading.Thread(target=lambda: (started.append(children()), done.wait()))
+    sibling.start()
+    while not started:
+        time.sleep(0.01)
+    own = children()
+    body.stop_requested = True
+    body._stop_flag()
+    watch.loop_ended()
+    record = watch.finish()
+    done.set()
+    sibling.join(timeout=5)
+    assert own.wait(timeout=10) < 0
+    assert started[0].poll() is None
+    assert [r["pid"] for r in record["boundaries"] if "pid" in r] == [own.pid]
+    assert record["confirmed"] is False
+    assert any("ownership" in reason for reason in record["not_confirmed"])
+
+
+# -- Round 2 regressions ---------------------------------------------------------------------------
+@linux
+def test_fast_bin_false_and_check_true_exit_codes_are_never_stolen(held, monkeypatch):
+    _, watch, *_ = held
+    monkeypatch.setattr(stopping, "IDLE_POLL", 0.01)
+    watch.start()
+    stolen = []
+    for i in range(200):
+        proc = subprocess.Popen(["/bin/false"])
+        if i % 5 == 0:
+            time.sleep(0.01)
+        rc = proc.wait(timeout=5)
+        if rc != 1:
+            stolen.append((i, proc.pid, rc))
+    assert not stolen, f"exit codes stolen from /bin/false: {stolen}"
+    for _ in range(40):
+        with pytest.raises(subprocess.CalledProcessError) as exc:
+            subprocess.run(["/bin/false"], check=True, timeout=5)
+        assert exc.value.returncode == 1
+
+
+@linux
+def test_race_a_zombie_before_record_launch_preserves_exit_code(held, monkeypatch):
+    _, watch, *_ = held
+    orig_stat = stopping._process_stat
+    monkeypatch.setattr(stopping, "_process_stat", lambda pid: (time.sleep(0.08), orig_stat(pid))[1])
+    proc = subprocess.Popen([sys.executable, "-c", "import sys; sys.exit(42)"])
+    watch._reap_orphans()
+    watch._registry.prune(keep_unwaited=True)
+    watch._reap_orphans()
+    assert proc.wait(timeout=5) == 42
+
+
+@linux
+def test_raw_os_fork_exit_status_is_never_stolen(held):
+    _, watch, *_ = held
+    pid = os.fork()
+    if pid == 0:
+        os._exit(77)
+    deadline = time.monotonic() + 5
+    while True:
+        st = stopping._process_stat(pid)
+        if st is not None and st[0] == "Z":
+            break
+        assert time.monotonic() < deadline, "forked child did not exit into zombie"
+        time.sleep(0.01)
+    watch._reap_orphans()
+    waited_pid, status = os.waitpid(pid, 0)
+    assert waited_pid == pid and os.waitstatus_to_exitcode(status) == 77
+
+
+@linux
+def test_race_b_concurrent_reap_while_popen_inflight_preserves_exit_42(held, monkeypatch):
+    _, watch, *_ = held
+    orig_listdir = os.listdir
+    orig_record = stopping._record_launch
+    reaper_paused, reaper_go = threading.Event(), threading.Event()
+    popen_spawned, popen_go = threading.Event(), threading.Event()
+    armed = {"yes": True}
+    inflight_seen = []
+    pbox = []
+
+    def hooked_listdir(path="."):
+        if armed["yes"] and str(path) == "/proc":
+            armed["yes"] = False
+            reaper_paused.set()
+            reaper_go.wait(timeout=5)
+        return orig_listdir(path)
+
+    def hooked_record(pid, proc):
+        pbox.append(proc)
+        inflight_seen.append(stopping._IN_FLIGHT_POPENS)
+        popen_spawned.set()
+        popen_go.wait(timeout=5)
+        return orig_record(pid, proc)
+
+    monkeypatch.setattr(os, "listdir", hooked_listdir)
+    monkeypatch.setattr(stopping, "_record_launch", hooked_record)
+    reaper = threading.Thread(target=watch._reap_orphans)
+    reaper.start()
+    assert reaper_paused.wait(timeout=5)
+    launcher = threading.Thread(target=lambda: subprocess.Popen([sys.executable, "-c", "import sys; sys.exit(42)"]))
+    launcher.start()
+    assert popen_spawned.wait(timeout=5)
+    assert inflight_seen == [1]
+    deadline = time.monotonic() + 5
+    while True:
+        st = stopping._process_stat(pbox[0].pid)
+        if st is not None and st[0] == "Z":
+            break
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    reaper_go.set()
+    reaper.join(timeout=5)
+    popen_go.set()
+    launcher.join(timeout=5)
+    assert pbox[0].wait(timeout=5) == 42
+
+
+@linux
+def test_non_weakrefable_popen_subclass_exit_code_is_preserved(held, monkeypatch):
+    _, watch, *_ = held
+    orig_ref = stopping.weakref.ref
+
+    def reject_popen(obj, *args, **kwargs):
+        if isinstance(obj, subprocess.Popen):
+            raise TypeError("cannot create weak reference to Popen subclass")
+        return orig_ref(obj, *args, **kwargs)
+
+    monkeypatch.setattr(stopping.weakref, "ref", reject_popen)
+    proc = subprocess.Popen([sys.executable, "-c", "import sys; sys.exit(42)"])
+    deadline = time.monotonic() + 5
+    while True:
+        st = stopping._process_stat(proc.pid)
+        if st is not None and st[0] == "Z":
+            break
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    watch._reap_orphans()
+    watch._registry.prune(keep_unwaited=True)
+    watch._reap_orphans()
+    assert proc.wait(timeout=5) == 42
+
+
+@linux
+def test_reparented_grandchild_orphan_zombie_is_still_reaped(held, tmp_path):
+    _, watch, *_ = held
+    pid_file = tmp_path / "gc.pid"
+    parent = subprocess.Popen([
+        sys.executable, "-c",
+        "import subprocess, sys, time; "
+        f"p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(0.4)']); "
+        f"open({str(pid_file)!r}, 'w').write(str(p.pid)); "
+        "time.sleep(0.2)",
+    ])
+    deadline = time.monotonic() + 5
+    while not (pid_file.exists() and pid_file.read_text().strip().isdigit()):
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    gc_pid = int(pid_file.read_text().strip())
+    # Observe grandchild while still under its parent.
+    watch._reap_orphans()
+    parent.wait(timeout=5)
+    deadline = time.monotonic() + 5
+    while True:
+        st = stopping._process_stat(gc_pid)
+        if st is None or (st[0] == "Z" and st[1] == os.getpid()):
+            break
+        assert time.monotonic() < deadline
+        time.sleep(0.02)
+    watch._reap_orphans()
+    deadline = time.monotonic() + 2
+    while stopping._process_stat(gc_pid) is not None and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert stopping._process_stat(gc_pid) is None
+
+
+@linux
+def test_gc_without_close_restores_popen_thread_and_subreaper(tmp_path):
+    code = f"""
+import ctypes, gc, pathlib, subprocess, threading
+from types import SimpleNamespace
+from greg import stopping
+
+orig_popen = subprocess.Popen.__init__
+orig_thread = threading.Thread.start
+libc = ctypes.CDLL(None, use_errno=True)
+before = ctypes.c_int(0)
+assert libc.prctl(37, ctypes.byref(before), 0, 0, 0) == 0
+w = stopping.StopWatch(SimpleNamespace(owns_process=True, layout=SimpleNamespace(stop_file=pathlib.Path({str(tmp_path / 'STOP')!r}))))
+assert subprocess.Popen.__init__ is not orig_popen
+assert threading.Thread.start is not orig_thread
+during = ctypes.c_int(0)
+assert libc.prctl(37, ctypes.byref(during), 0, 0, 0) == 0
+assert during.value == 1
+del w
+gc.collect()
+after = ctypes.c_int(0)
+assert libc.prctl(37, ctypes.byref(after), 0, 0, 0) == 0
+assert subprocess.Popen.__init__ is orig_popen, "Popen.__init__ leaked after GC"
+assert threading.Thread.start is orig_thread, "Thread.start leaked after GC"
+assert after.value == before.value == 0, (before.value, after.value)
+"""
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    res = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=False)
+    assert res.returncode == 0, res.stderr
+
+
+@linux
+def test_chained_popen_wrapper_and_monkeypatched_class_do_not_poison_popen(tmp_path):
+    code = f"""
+import pathlib, subprocess, sys
+from types import SimpleNamespace
+from greg import stopping
+
+real_popen = subprocess.Popen
+orig_init = real_popen.__init__
+body = SimpleNamespace(owns_process=False, layout=SimpleNamespace(stop_file=pathlib.Path({str(tmp_path / 'STOP')!r})))
+
+# Scenario 1: chained wrapper placed on top of StopWatch's wrapper
+w1 = stopping.StopWatch(body)
+prev = subprocess.Popen.__init__
+calls = []
+def outer(self, *args, **kwargs):
+    calls.append(1)
+    return prev(self, *args, **kwargs)
+subprocess.Popen.__init__ = outer
+w1.close()
+assert subprocess.run([sys.executable, "-c", "pass"], timeout=5).returncode == 0
+assert calls == [1]
+
+# Restore real init cleanly for Scenario 2
+subprocess.Popen.__init__ = orig_init
+stopping._ORIG_POPEN_INIT = None
+stopping._WRAPPED_POPEN_INIT = None
+stopping._PATCHED_POPEN_CLS = None
+
+# Scenario 2: subprocess.Popen class monkeypatched while watch is active
+w2 = stopping.StopWatch(body)
+class FakePopen:
+    pass
+subprocess.Popen = FakePopen
+w2.close()
+subprocess.Popen = real_popen
+assert real_popen.__init__ is orig_init
+assert subprocess.run([sys.executable, "-c", "pass"], timeout=5).returncode == 0
+"""
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    res = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=False)
+    assert res.returncode == 0, res.stderr
+
+
+@linux
+def test_concurrent_tracked_popen_init_after_watch_close_does_not_raise_typeerror(tmp_path):
+    code = f"""
+import pathlib, subprocess, sys
+from types import SimpleNamespace
+from greg import stopping
+
+w = stopping.StopWatch(SimpleNamespace(owns_process=False, layout=SimpleNamespace(stop_file=pathlib.Path({str(tmp_path / 'STOP')!r}))))
+captured_init = subprocess.Popen.__init__
+w.close()
+proc = object.__new__(subprocess.Popen)
+captured_init(proc, [sys.executable, "-c", "import sys; sys.exit(9)"])
+assert proc.wait(timeout=5) == 9
+"""
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    res = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=False)
+    assert res.returncode == 0, res.stderr
+
+
+@linux
+@pytest.mark.parametrize("mode", ["raw_thread", "thread_pool", "nested_thread"])
+def test_embedded_watch_kills_adapter_spawned_helper_threads_and_keeps_sibling_alive(embedded_held, children, mode):
+    body, watch, *_ = embedded_held
+    sibling_box, sibling_ready, sibling_done = [], threading.Event(), threading.Event()
+    sibling = threading.Thread(target=lambda: (sibling_box.append(children()), sibling_ready.set(), sibling_done.wait()))
+    sibling.start()
+    assert sibling_ready.wait(timeout=5)
+
+    rogue_box, ready, release = [], threading.Event(), threading.Event()
+
+    def spawn_child():
+        rogue_box.append(children())
+        ready.set()
+        release.wait(timeout=10)
+
+    def adapter(_p, _c):
+        if mode == "raw_thread":
+            helper = threading.Thread(target=spawn_child, name="helper-pool-1")
+            helper.start()
+            assert ready.wait(timeout=5)
+            helper.join(timeout=10)
+        elif mode == "thread_pool":
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                fut = pool.submit(spawn_child)
+                assert ready.wait(timeout=5)
+                fut.result(timeout=10)
+        else:
+            def middle():
+                inner = threading.Thread(target=spawn_child, name="helper-inner")
+                inner.start()
+                inner.join(timeout=10)
+            outer = threading.Thread(target=middle, name="helper-outer")
+            outer.start()
+            assert ready.wait(timeout=5)
+            outer.join(timeout=10)
+
+    dispatch_exc = []
+
+    def run_dispatch():
+        try:
+            watch.guard(adapter, repeatable=False, boundary=f"cap.{mode}")({}, None)
+        except Exception as exc:
+            dispatch_exc.append(exc)
+
+    dispatch = threading.Thread(target=run_dispatch, name=f"greg-dispatch d#{mode}")
+    dispatch.start()
+    assert ready.wait(timeout=5)
+    body.stop_requested = True
+    body._stop_flag()
+    watch.loop_ended()
+    record = watch.finish()
+    release.set()
+    dispatch.join(timeout=10)
+    sibling_done.set()
+    sibling.join(timeout=5)
+    assert rogue_box[0].wait(timeout=10) < 0, f"{mode} rogue child survived STOP (record={record})"
+    assert sibling_box[0].poll() is None, "sibling started outside guard() was killed"
+    assert record["confirmed"] is True and not record["not_confirmed"]
+    assert len(dispatch_exc) == 1 and isinstance(dispatch_exc[0], stopping.StopInterrupted), dispatch_exc
+
+
+@linux
+def test_hole1_fifo_toctou_swap_does_not_hang(tmp_path):
+    code = f"""
+import os, pathlib
+from pathlib import Path
+from greg import stopping
+from greg.body import Body
+from greg.stopping import StopWatch
+from tests.greg_fixtures import drop, make_body, signed
+
+home, key, body_id, _ = make_body(Path({str(tmp_path)!r}))
+with Body(home) as body:
+    body.boot()
+    body.owns_process = True
     watch = body.stop_watch = StopWatch(body)
     try:
-        started, done = [], threading.Event()
-        sibling = threading.Thread(target=lambda: (started.append(children()), done.wait()))
-        sibling.start()
-        while not started:
-            time.sleep(0.01)
-        own = children()
-        body.stop_requested = True
-        body._stop_flag()
-        watch.loop_ended()
-        record = watch.finish()
-        done.set()
-        sibling.join(timeout=5)
-        assert own.wait(timeout=10) < 0
-        assert started[0].poll() is None
-        assert [r["pid"] for r in record["boundaries"] if "pid" in r] == [own.pid]
-        assert record["confirmed"] is False
-        assert any("ownership" in reason for reason in record["not_confirmed"])
+        poison = body.layout.inbox / "0000.json"
+        poison.write_text('{{"kind": "OTHER"}}')
+        drop(body.layout.home, signed(key, body_id, "BODY_STOP", {{}}))
+        stopping.TURN_SECONDS = -1.0
+        orig_stat, orig_lstat = Path.stat, Path.lstat
+        swapped = {{"done": False}}
+        def _swap(orig):
+            def wrapped(self, *args, **kwargs):
+                info = orig(self, *args, **kwargs)
+                if self == poison and not swapped["done"]:
+                    swapped["done"] = True
+                    self.unlink()
+                    os.mkfifo(self)
+                return info
+            return wrapped
+        Path.stat = _swap(orig_stat)
+        Path.lstat = _swap(orig_lstat)
+        try:
+            watch._read_waiting_stop()
+        finally:
+            Path.stat, Path.lstat = orig_stat, orig_lstat
+        assert swapped["done"] is True
+        assert body.stop_requested is True and watch.authenticated is True
     finally:
         watch.close()
+"""
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    res = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env,
+                         capture_output=True, text=True, timeout=6, check=False)
+    assert res.returncode == 0, res.stderr
+
+
+@linux
+def test_hole1_symlink_to_outside_valid_stop_is_rejected(held, tmp_path, monkeypatch):
+    body, watch, key, body_id = held
+    outside = tmp_path / "outside-stop.json"
+    outside.write_text(json.dumps(signed(key, body_id, "BODY_STOP", {})))
+    link = body.layout.inbox / "0000.json"
+    link.symlink_to(outside)
+    monkeypatch.setattr(stopping, "TURN_SECONDS", -1.0)
+    watch._read_waiting_stop()
+    assert body.stop_requested is False and watch.authenticated is False
+    assert body._authenticate_stop(link) is False
+
+
+@linux
+def test_hole1_50mb_inbox_file_is_rejected_fast(held, monkeypatch):
+    body, watch, key, body_id = held
+    huge = body.layout.inbox / "0000.json"
+    with huge.open("wb") as handle:
+        handle.truncate(50 * 1024 * 1024)
+    drop(body.layout.home, signed(key, body_id, "BODY_STOP", {}))
+    monkeypatch.setattr(stopping, "TURN_SECONDS", -1.0)
+    start = time.monotonic()
+    watch._read_waiting_stop()
+    elapsed = time.monotonic() - start
+    assert elapsed < 1.0, f"50MB inbox entry took {elapsed:.2f}s"
+    assert body.stop_requested is True and watch.authenticated is True
+    # Also confirm bounded read helper rejects oversized files directly.
+    assert stopping.read_inbox_text(huge) is None
+    over_cap = body.layout.inbox / "0001.json"
+    over_cap.write_bytes(b" " * (stopping.MAX_INBOX_BYTES + 10))
+    assert stopping.read_inbox_text(over_cap) is None
+
+
+@linux
+def test_malformed_proc_stat_and_starters_valueerror_do_not_crash(embedded_held, monkeypatch):
+    body, watch, *_ = embedded_held
+    orig_read_text = Path.read_text
+
+    def corrupt_stat(self, *args, **kwargs):
+        if str(self).endswith("/stat"):
+            return "corrupt_no_paren"
+        return orig_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", corrupt_stat)
+    stopping._signal(os.getpid(), "0", 0)
+    assert stopping.process_table() == {}
+
+    monkeypatch.setattr(Path, "read_text", orig_read_text)
+    monkeypatch.setattr(stopping, "_starters", lambda: (_ for _ in ()).throw(ValueError("bad children file")))
+    body.stop_requested = True
+    body._stop_flag()
+    watch.loop_ended()
+    record = watch.finish()
+    assert isinstance(record, dict) and "confirmed" in record
+
+
+def test_founder_merge_queue_normalized_guard_matrix(tmp_path):
+    script = ROOT / "scripts" / "founder_merge_queue.sh"
+    stub_bin = tmp_path / "bin"
+    stub_bin.mkdir()
+    gh_log = tmp_path / "gh.log"
+    gh_stub = stub_bin / "gh"
+    gh_stub.write_text(f"#!/usr/bin/env bash\necho \"$*\" >> {str(gh_log)!r}\nexit 0\n")
+    gh_stub.chmod(0o755)
+    base_env = {**os.environ, "PATH": f"{stub_bin}:{os.environ['PATH']}"}
+    for key in ("LIVE", "TARGET_PR", "TARGET_BRANCH"):
+        base_env.pop(key, None)
+
+    refused_cases = [
+        {"LIVE": "TRUE"},
+        {"LIVE": " true "},
+        {"LIVE": "1"},
+        {"TARGET_PR": " 196 "},
+        {"TARGET_PR": "#196"},
+        {"TARGET_PR": "0196"},
+        {"TARGET_PR": " 182 "},
+        {"TARGET_PR": "#0549"},
+        {"TARGET_BRANCH": "refs/heads/main"},
+        {"TARGET_BRANCH": " MAIN "},
+        {"TARGET_BRANCH": "refs/heads/MAIN"},
+    ]
+    for overrides in refused_cases:
+        res = subprocess.run(["bash", str(script), "--execute"], env={**base_env, **overrides},
+                             capture_output=True, text=True, check=False)
+        assert res.returncode == 1, f"{overrides} returned {res.returncode}: {res.stdout} {res.stderr}"
+
+    for args in (["--execute", "--dry-run"], ["--dry-run", "--execute"]):
+        res = subprocess.run(["bash", str(script), *args], env=base_env,
+                             capture_output=True, text=True, check=False)
+        assert res.returncode == 0 and "mode=dry-run" in res.stdout, (args, res.returncode, res.stdout)
+    assert not gh_log.exists(), f"dry-run unexpectedly called gh: {gh_log.read_text()}"

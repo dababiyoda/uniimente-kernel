@@ -15,10 +15,22 @@ RULESET_TAGS_ID="30362853"
 FORBIDDEN_PR="182"
 HELD_PRS=("182" "196" "549" "551" "577")
 
+trim_ws() {
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"
+  s="${s%"${s##*[![:space:]]}"}"
+  printf '%s' "$s"
+}
+
+lower() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
+}
+
 MODE="dry-run"
+SAW_DRY_RUN=0
 for arg in "$@"; do
   case "$arg" in
-    --dry-run) MODE="dry-run" ;;
+    --dry-run) SAW_DRY_RUN=1 ;;
     --execute) MODE="execute" ;;
     -h|--help)
       echo "Usage: $0 [--dry-run | --execute]"
@@ -32,19 +44,35 @@ for arg in "$@"; do
       ;;
   esac
 done
+if [[ "$SAW_DRY_RUN" -eq 1 ]]; then
+  MODE="dry-run"
+fi
 
-# Hard safety guards: never allow LIVE=true or targeting SR-002 / founder-held PRs.
-if [[ "${LIVE:-false}" == "true" ]]; then
-  echo "REFUSED: LIVE=true is strictly prohibited by Option A-Prime." >&2
+# Hard safety guards: normalize inputs before checking; refuse non-false LIVE and SR-002 / founder-held PRs.
+LIVE_NORM="$(lower "$(trim_ws "${LIVE:-}")")"
+if [[ "$LIVE_NORM" != "" && "$LIVE_NORM" != "false" && "$LIVE_NORM" != "0" ]]; then
+  echo "REFUSED: LIVE=${LIVE} is strictly prohibited by Option A-Prime (only unset, false, or 0 allowed)." >&2
   exit 1
 fi
+
+PR_NORM="$(trim_ws "${TARGET_PR:-}")"
+PR_NORM="${PR_NORM#\#}"
+PR_NORM="$(trim_ws "$PR_NORM")"
+if [[ "$PR_NORM" =~ ^0+([0-9]+)$ ]]; then
+  PR_NORM="${BASH_REMATCH[1]}"
+fi
 for held in "${HELD_PRS[@]}"; do
-  if [[ "${TARGET_PR:-}" == "$held" ]]; then
+  if [[ "$PR_NORM" == "$held" ]]; then
     echo "REFUSED: PR #$held is under founder/gate hold and may NOT be merged or queued automatically." >&2
     exit 1
   fi
 done
-if [[ "${TARGET_BRANCH:-}" == "$MAIN_BRANCH" ]]; then
+
+BRANCH_NORM="$(lower "$(trim_ws "${TARGET_BRANCH:-}")")"
+while [[ "$BRANCH_NORM" == refs/heads/* ]]; do
+  BRANCH_NORM="${BRANCH_NORM#refs/heads/}"
+done
+if [[ "$BRANCH_NORM" == "$MAIN_BRANCH" ]]; then
   echo "REFUSED: Direct promotion/merge to $MAIN_BRANCH is HELD BY FOUNDER (KEEP #196 OUT OF main)." >&2
   exit 1
 fi

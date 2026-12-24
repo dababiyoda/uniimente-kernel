@@ -64,12 +64,15 @@ def process_table() -> dict[int, tuple] | None:
         if name.isdigit():
             try:
                 head, tail = Path(f"/proc/{name}/stat").read_text(errors="replace").rsplit(")", 1)
-            except (OSError, ValueError):
+            except (OSError, ValueError, IndexError):
                 continue                                   # it ended while the table was read
             fields = tail.split()
-            # A zombie runs nothing, unless only its first thread has ended and others still run.
-            if fields[0] not in ("Z", "X") or int(fields[17]) > 1:
-                table[int(name)] = (int(fields[1]), int(fields[3]), fields[19], head.split("(", 1)[1])
+            try:
+                # A zombie runs nothing, unless only its first thread has ended and others still run.
+                if fields[0] not in ("Z", "X") or int(fields[17]) > 1:
+                    table[int(name)] = (int(fields[1]), int(fields[3]), fields[19], head.split("(", 1)[1])
+            except (ValueError, IndexError):
+                continue
     return table
 
 
@@ -79,7 +82,7 @@ def _starters() -> dict[int, int]:
     for task in Path("/proc/self/task").iterdir():
         try:
             out.update(dict.fromkeys(map(int, (task / "children").read_text().split()), int(task.name)))
-        except OSError:
+        except (OSError, ValueError):
             continue
     return out
 
@@ -93,7 +96,7 @@ def _signal(pid: int, started: str, signum: int) -> None:
     try:
         if Path(f"/proc/{pid}/stat").read_text(errors="replace").rsplit(")", 1)[1].split()[19] == started:
             signal.pidfd_send_signal(fd, signum)
-    except OSError:
+    except (OSError, ValueError, IndexError):
         pass
     finally:
         os.close(fd)
@@ -101,12 +104,18 @@ def _signal(pid: int, started: str, signum: int) -> None:
 
 _PR_SET_CHILD_SUBREAPER = 36
 _PR_GET_CHILD_SUBREAPER = 37
-_MAX_HELD_PIDFDS = 256
 _PRUNE_THRESHOLD = 32
+MAX_INBOX_BYTES = 1024 * 1024
+_OWNED_THREAD_PREFIXES = ("greg-dispatch ", "greg-build ", "team-")
 
 _REGISTRY_LOCK = threading.RLock()
 _ACTIVE_WATCHES: weakref.WeakSet["StopWatch"] = weakref.WeakSet()
 _ORIG_POPEN_INIT = None
+_WRAPPED_POPEN_INIT = None
+_PATCHED_POPEN_CLS = None
+_ORIG_THREAD_START = None
+_WRAPPED_THREAD_START = None
+_PATCHED_THREAD_CLS = None
 _IN_FLIGHT_POPENS = 0
 _SUBREAPER_ORIG: int | None = None
 
@@ -121,12 +130,52 @@ def _process_stat(pid: int) -> tuple[str, int, int, str] | None:
         return None
 
 
-def _process_start(pid: int) -> str | None:
-    """Start time token (field 19) for a live process, or None if gone or a single-threaded zombie."""
-    info = _process_stat(pid)
-    if info is None or (info[0] in ("Z", "X") and info[2] <= 1):
+def _open_regular_inbox_file(path: Path) -> tuple[int, os.stat_result] | None:
+    """Open an inbox entry without following symlinks or blocking on FIFOs, requiring a bounded regular file."""
+    flags = os.O_RDONLY
+    if hasattr(os, "O_NONBLOCK"):
+        flags |= os.O_NONBLOCK
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(path, flags)
+    except OSError:
         return None
-    return info[3]
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_INBOX_BYTES:
+            os.close(fd)
+            return None
+    except OSError:
+        os.close(fd)
+        return None
+    return fd, info
+
+
+def read_inbox_text(path: Path, max_bytes: int = MAX_INBOX_BYTES) -> str | None:
+    """Read UTF-8 text from a regular, non-symlink inbox file up to ``max_bytes`` without blocking."""
+    opened = _open_regular_inbox_file(path)
+    if opened is None:
+        return None
+    fd, info = opened
+    try:
+        if info.st_size > max_bytes:
+            return None
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(fd, min(65536, max_bytes + 1 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                return None
+            chunks.append(chunk)
+        return b"".join(chunks).decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    finally:
+        os.close(fd)
 
 
 def _set_child_subreaper(enabled: int) -> int | None:
@@ -146,42 +195,30 @@ def _set_child_subreaper(enabled: int) -> int | None:
 
 
 class _OwnedProcess:
-    __slots__ = ("pid", "start_time", "thread_id", "label", "pgid", "sid", "launch_token", "pidfd", "proc_ref")
+    __slots__ = ("pid", "start_time", "thread_id", "label", "proc_ref", "weakrefable")
 
-    def __init__(self, pid: int, start_time: str, thread_id: int, label: dict,
-                 pgid: int | None, sid: int | None, launch_token: str, pidfd: int | None, proc_ref):
+    def __init__(self, pid: int, start_time: str, thread_id: int, label: dict, proc_ref, weakrefable: bool):
         self.pid = pid
         self.start_time = start_time
         self.thread_id = thread_id
         self.label = label
-        self.pgid = pgid
-        self.sid = sid
-        self.launch_token = launch_token
-        self.pidfd = pidfd
         self.proc_ref = proc_ref
-
-    def close_fd(self) -> None:
-        fd = self.pidfd
-        if fd is not None:
-            self.pidfd = None
-            try:
-                os.close(fd)
-            except OSError:
-                pass
+        self.weakrefable = weakrefable
 
 
 class OwnedProcessRegistry:
     """Launch-time ownership records for direct subprocesses started by a StopWatch's Body."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, track_abandoned: bool = False) -> None:
         self._lock = threading.RLock()
         self._entries: dict[tuple[int, str], _OwnedProcess] = {}
-        self._fd_count = 0
+        self._abandoned: set[tuple[int, str]] = set()
+        self._track_abandoned = track_abandoned
+        self._next_prune = _PRUNE_THRESHOLD
         self._closed = False
 
     def register(self, pid: int, start_time: str, thread_id: int, label: dict,
-                 *, pgid: int | None = None, sid: int | None = None,
-                 proc=None, launch_token: str | None = None) -> _OwnedProcess | None:
+                 *, proc=None) -> _OwnedProcess | None:
         key = (pid, start_time)
         with self._lock:
             if self._closed:
@@ -189,34 +226,19 @@ class OwnedProcessRegistry:
             existing = self._entries.get(key)
             if existing is not None:
                 return existing
-            pidfd = None
-            if sys.platform.startswith("linux") and self._fd_count < _MAX_HELD_PIDFDS and hasattr(os, "pidfd_open"):
+            if proc is None:
+                proc_ref, weakrefable = None, False
+            else:
                 try:
-                    fd = os.pidfd_open(pid)
-                except OSError:
-                    fd = None
-                if fd is not None:
-                    if _process_start(pid) == start_time:
-                        pidfd = fd
-                        self._fd_count += 1
-                    else:
-                        try:
-                            os.close(fd)
-                        except OSError:
-                            pass
-            proc_ref = None
-            if proc is not None:
-                try:
-                    proc_ref = weakref.ref(proc)
+                    proc_ref, weakrefable = weakref.ref(proc), True
                 except TypeError:
-                    proc_ref = None
+                    proc_ref, weakrefable = None, False
             entry = _OwnedProcess(
                 pid=pid, start_time=start_time, thread_id=thread_id, label=label,
-                pgid=pgid, sid=sid, launch_token=launch_token or os.urandom(8).hex(),
-                pidfd=pidfd, proc_ref=proc_ref,
+                proc_ref=proc_ref, weakrefable=weakrefable,
             )
             self._entries[key] = entry
-            if len(self._entries) >= _PRUNE_THRESHOLD:
+            if len(self._entries) >= self._next_prune:
                 self._prune_unlocked(keep_unwaited=True)
             return entry
 
@@ -228,15 +250,25 @@ class OwnedProcessRegistry:
         with self._lock:
             return child in self._entries
 
-    def close_dead_fds(self) -> None:
-        """Release pidfds for entries that are no longer live while keeping unwaited Popen records."""
-        if not sys.platform.startswith("linux"):
-            return
+    def reap_state(self, child: tuple[int, str]) -> str:
+        """Return 'abandoned' for GC'd weakrefable Popen zombies, 'active' for tracked entries, or 'absent'."""
         with self._lock:
-            for (pid, start_time), entry in self._entries.items():
-                if entry.pidfd is not None and _process_start(pid) != start_time:
-                    entry.close_fd()
-                    self._fd_count = max(0, self._fd_count - 1)
+            if child in self._abandoned:
+                return "abandoned"
+            entry = self._entries.get(child)
+            if entry is None:
+                return "absent"
+            if entry.weakrefable and entry.proc_ref() is None:
+                return "abandoned"
+            return "active"
+
+    def abandoned_snapshot(self) -> set[tuple[int, str]]:
+        with self._lock:
+            return set(self._abandoned)
+
+    def discard_abandoned(self, child: tuple[int, str]) -> None:
+        with self._lock:
+            self._abandoned.discard(child)
 
     def prune(self, *, keep_unwaited: bool = True) -> None:
         with self._lock:
@@ -251,31 +283,35 @@ class OwnedProcessRegistry:
             st = _process_stat(pid)
             completely_gone = st is None or st[3] != start_time
             live = not completely_gone and not (st[0] in ("Z", "X") and st[2] <= 1)
-            if not live and entry.pidfd is not None:
-                entry.close_fd()
-                self._fd_count = max(0, self._fd_count - 1)
             if completely_gone:
                 dead.append(key)
             elif not live and not keep_unwaited:
                 dead.append(key)
-            elif not live and keep_unwaited:
-                proc = entry.proc_ref() if entry.proc_ref is not None else None
-                if proc is None or proc.returncode is not None:
+            elif not live and keep_unwaited and entry.weakrefable:
+                proc = entry.proc_ref()
+                if proc is None:
+                    if self._track_abandoned:
+                        self._abandoned.add(key)
+                    dead.append(key)
+                elif proc.returncode is not None:
                     dead.append(key)
         for key in dead:
-            entry = self._entries.pop(key)
-            if entry.pidfd is not None:
-                entry.close_fd()
-                self._fd_count = max(0, self._fd_count - 1)
+            self._entries.pop(key, None)
+        if self._abandoned:
+            gone_abandoned = []
+            for key in self._abandoned:
+                st = _process_stat(key[0])
+                if st is None or st[3] != key[1]:
+                    gone_abandoned.append(key)
+            for key in gone_abandoned:
+                self._abandoned.discard(key)
+        self._next_prune = max(_PRUNE_THRESHOLD, len(self._entries) * 2)
 
     def close(self) -> None:
         with self._lock:
             self._closed = True
-            for entry in self._entries.values():
-                if entry.pidfd is not None:
-                    entry.close_fd()
-            self._fd_count = 0
             self._entries.clear()
+            self._abandoned.clear()
 
     def __len__(self) -> int:
         with self._lock:
@@ -287,48 +323,87 @@ def _record_launch(pid: int, proc) -> None:
         watches = list(_ACTIVE_WATCHES)
     if not watches:
         return
-    start_time = _process_start(pid)
-    if start_time is None:
+    # Read _process_stat rather than skipping zombies so fast children are still registered before wait().
+    info = _process_stat(pid)
+    if info is None:
         return
+    start_time = info[3]
     tid = threading.get_native_id()
-    try:
-        pgid = os.getpgid(pid)
-    except OSError:
-        pgid = None
-    try:
-        sid = os.getsid(pid)
-    except OSError:
-        sid = None
     for watch in watches:
         if watch._detached:
             continue
         if watch.owns_process or tid in watch._own_threads():
-            # Preserve the exact label dict reference from guard() so ended_by_stop propagates back.
-            watch._registry.register(pid, start_time, tid, watch._label(tid), pgid=pgid, sid=sid, proc=proc)
+            try:
+                # Preserve the exact label dict reference from guard() so ended_by_stop propagates back.
+                watch._registry.register(pid, start_time, tid, watch._label(tid), proc=proc)
+            except Exception:
+                with watch._lock:
+                    watch._unattributed.add((pid, start_time))
 
 
-def _tracked_popen_init(self, *args, **kwargs):
-    global _IN_FLIGHT_POPENS
-    with _REGISTRY_LOCK:
-        orig = _ORIG_POPEN_INIT
-        _IN_FLIGHT_POPENS += 1
-    try:
-        orig(self, *args, **kwargs)
-        pid = getattr(self, "pid", None)
-        if isinstance(pid, int) and pid > 0:
-            _record_launch(pid, self)
-    finally:
+def _make_tracked_popen_init(orig):
+    def _tracked_popen_init(self, *args, **kwargs):
+        global _IN_FLIGHT_POPENS
         with _REGISTRY_LOCK:
-            _IN_FLIGHT_POPENS = max(0, _IN_FLIGHT_POPENS - 1)
+            _IN_FLIGHT_POPENS += 1
+        try:
+            orig(self, *args, **kwargs)
+            pid = getattr(self, "pid", None)
+            if isinstance(pid, int) and pid > 0:
+                try:
+                    _record_launch(pid, self)
+                except Exception:
+                    # Never lose the caller's Popen handle after the child has already spawned.
+                    info = _process_stat(pid)
+                    ident = (pid, info[3]) if info is not None else None
+                    with _REGISTRY_LOCK:
+                        watches = list(_ACTIVE_WATCHES)
+                    for watch in watches:
+                        if not watch._detached:
+                            with watch._lock:
+                                if ident is not None:
+                                    watch._unattributed.add(ident)
+                                else:
+                                    watch.observed = False
+        finally:
+            with _REGISTRY_LOCK:
+                _IN_FLIGHT_POPENS = max(0, _IN_FLIGHT_POPENS - 1)
+    return _tracked_popen_init
+
+
+def _make_tracked_thread_start(orig):
+    def _tracked_thread_start(self, *args, **kwargs):
+        with _REGISTRY_LOCK:
+            watches = list(_ACTIVE_WATCHES)
+        if watches and not self.name.startswith(_OWNED_THREAD_PREFIXES):
+            creator = threading.current_thread()
+            creator_tid = threading.get_native_id()
+            for watch in watches:
+                if watch._detached:
+                    continue
+                label = watch._inherited_thread_label(creator, creator_tid)
+                if label is not None:
+                    watch._record_spawned_thread(self, label)
+        return orig(self, *args, **kwargs)
+    return _tracked_thread_start
 
 
 def _attach_watch(watch: "StopWatch") -> None:
-    global _ORIG_POPEN_INIT, _SUBREAPER_ORIG
+    global _ORIG_POPEN_INIT, _WRAPPED_POPEN_INIT, _PATCHED_POPEN_CLS
+    global _ORIG_THREAD_START, _WRAPPED_THREAD_START, _PATCHED_THREAD_CLS
+    global _SUBREAPER_ORIG
     with _REGISTRY_LOCK:
         _ACTIVE_WATCHES.add(watch)
-        if _ORIG_POPEN_INIT is None:
-            _ORIG_POPEN_INIT = subprocess.Popen.__init__
-            subprocess.Popen.__init__ = _tracked_popen_init
+        if _WRAPPED_POPEN_INIT is None:
+            _PATCHED_POPEN_CLS = subprocess.Popen
+            _ORIG_POPEN_INIT = _PATCHED_POPEN_CLS.__init__
+            _WRAPPED_POPEN_INIT = _make_tracked_popen_init(_ORIG_POPEN_INIT)
+            _PATCHED_POPEN_CLS.__init__ = _WRAPPED_POPEN_INIT
+        if _WRAPPED_THREAD_START is None:
+            _PATCHED_THREAD_CLS = threading.Thread
+            _ORIG_THREAD_START = _PATCHED_THREAD_CLS.start
+            _WRAPPED_THREAD_START = _make_tracked_thread_start(_ORIG_THREAD_START)
+            _PATCHED_THREAD_CLS.start = _WRAPPED_THREAD_START
         if watch.owns_process and sys.platform.startswith("linux"):
             prev = _set_child_subreaper(1)
             if prev is not None:
@@ -338,13 +413,26 @@ def _attach_watch(watch: "StopWatch") -> None:
 
 
 def _maybe_restore_globals() -> None:
-    global _ORIG_POPEN_INIT, _SUBREAPER_ORIG
+    global _ORIG_POPEN_INIT, _WRAPPED_POPEN_INIT, _PATCHED_POPEN_CLS
+    global _ORIG_THREAD_START, _WRAPPED_THREAD_START, _PATCHED_THREAD_CLS
+    global _SUBREAPER_ORIG
     with _REGISTRY_LOCK:
-        if not _ACTIVE_WATCHES and _ORIG_POPEN_INIT is not None:
-            if subprocess.Popen.__init__ is _tracked_popen_init:
-                subprocess.Popen.__init__ = _ORIG_POPEN_INIT
-            _ORIG_POPEN_INIT = None
-        if not any(w.owns_process and w._subreaper_active for w in _ACTIVE_WATCHES):
+        # Materialize WeakSet: weakref.finalize runs before WeakSet removes a GC'd watch (LIFO).
+        active = list(_ACTIVE_WATCHES)
+        if not active:
+            if _WRAPPED_POPEN_INIT is not None and _PATCHED_POPEN_CLS is not None:
+                if _PATCHED_POPEN_CLS.__init__ is _WRAPPED_POPEN_INIT:
+                    _PATCHED_POPEN_CLS.__init__ = _ORIG_POPEN_INIT
+                    _ORIG_POPEN_INIT = None
+                    _WRAPPED_POPEN_INIT = None
+                    _PATCHED_POPEN_CLS = None
+            if _WRAPPED_THREAD_START is not None and _PATCHED_THREAD_CLS is not None:
+                if _PATCHED_THREAD_CLS.start is _WRAPPED_THREAD_START:
+                    _PATCHED_THREAD_CLS.start = _ORIG_THREAD_START
+                    _ORIG_THREAD_START = None
+                    _WRAPPED_THREAD_START = None
+                    _PATCHED_THREAD_CLS = None
+        if not any(w.owns_process and w._subreaper_active for w in active):
             if _SUBREAPER_ORIG == 0:
                 _set_child_subreaper(0)
             _SUBREAPER_ORIG = None
@@ -383,9 +471,13 @@ class StopWatch:
         self.observed = True
         self._detached = False
         self._subreaper_active = False
-        self._registry = OwnedProcessRegistry()
+        self._registry = OwnedProcessRegistry(track_abandoned=self.owns_process)
         self._unattributed: set[tuple[int, str]] = set()
+        self._seen_descendants: set[tuple[int, str]] = set()
+        self._labels_lock = threading.RLock()
         self._labels: dict[int, dict] = {}    # thread -> the dispatch whose adapter it runs
+        self._owned_spawned_threads: weakref.WeakSet[threading.Thread] = weakref.WeakSet()
+        self._spawned_labels: weakref.WeakKeyDictionary[threading.Thread, dict] = weakref.WeakKeyDictionary()
         self._rows: dict[tuple, dict] = {}    # (pid, start time) of a child the Body started -> its row
         self._refused: set = set()
         self._waiting: dict = {}
@@ -464,8 +556,8 @@ class StopWatch:
             return
         for path in paths:
             try:                              # one unreadable entry must not hide the STOP behind it
-                info = path.stat()
-                if not stat.S_ISREG(info.st_mode):
+                info = path.lstat()
+                if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_INBOX_BYTES:
                     continue
                 seen = (path.name, info.st_ino, info.st_mtime_ns)
                 if seen in self._refused or time.monotonic() - self._waiting.setdefault(seen, time.monotonic()) \
@@ -487,8 +579,9 @@ class StopWatch:
         ``repeatable``: read-only and free, so a cut-off run is simply no observation."""
         def run(params, ctx):
             me, mine = threading.get_native_id(), dict(label)
-            outer = self._labels.get(me)
-            self._labels[me] = mine
+            with self._labels_lock:
+                outer = self._labels.get(me)
+                self._labels[me] = mine
             try:
                 try:
                     output = adapter(params, ctx)
@@ -499,27 +592,71 @@ class StopWatch:
                 if not mine.get("ended_by_stop") or (isinstance(output, dict) and output.get("status") == "UNCERTAIN"):
                     return output
             finally:
-                if outer is None:
-                    self._labels.pop(me, None)
-                else:
-                    self._labels[me] = outer
+                with self._labels_lock:
+                    if outer is None:
+                        self._labels.pop(me, None)
+                    else:
+                        self._labels[me] = outer
             why = "founder STOP ended this capability's process before it finished"
             if repeatable:                    # nothing was measured, and nothing can have changed: the host's stop
                 raise CapabilityError(why, failure_class="transient")
             raise StopInterrupted(why)
         return run
 
+    def _inherited_thread_label(self, creator: threading.Thread, creator_tid: int) -> dict | None:
+        with self._labels_lock:
+            label = self._labels.get(creator_tid)
+            if label is not None:
+                return label
+            spawned = self._spawned_labels.get(creator)
+            if spawned is not None:
+                return spawned
+        name = creator.name
+        if name.startswith("greg-build "):
+            parts = name.split(" ")
+            return {"boundary": "genesis.build", "mission_id": parts[1] if len(parts) > 1 else ""}
+        if name.startswith("team-"):
+            return {"boundary": "worker.team"}
+        if name.startswith("greg-dispatch "):
+            return {"boundary": "body child"}
+        return None
+
+    def _record_spawned_thread(self, thread: threading.Thread, label: dict) -> None:
+        with self._labels_lock:
+            if thread not in self._owned_spawned_threads:
+                self._owned_spawned_threads.add(thread)
+                self._spawned_labels[thread] = label
+
     def _label(self, thread: int | None) -> dict:
-        if thread in self._labels:
-            return self._labels[thread]
+        with self._labels_lock:
+            found = self._labels.get(thread)
+            if found is not None:
+                return found
+            if thread is not None:
+                for spawned in list(self._owned_spawned_threads):
+                    if spawned.is_alive() and spawned.native_id == thread:
+                        lbl = self._spawned_labels.get(spawned)
+                        if lbl is not None:
+                            return lbl
         name = next((t.name for t in threading.enumerate() if t.native_id == thread), "")
         if name.startswith("greg-build "):
             return {"boundary": "genesis.build", "mission_id": name.split(" ")[1]}
         return {"boundary": "worker.team" if name.startswith("team-") else "body child"}
 
     def _own_threads(self) -> set[int]:
-        return {self._loop_thread, *self._labels, *(t.native_id for t in threading.enumerate()
-                                                    if t.name.startswith(("greg-dispatch ", "greg-build ", "team-")))}
+        with self._labels_lock:
+            label_tids = tuple(self._labels)
+            spawned_tids = tuple(
+                t.native_id for t in list(self._owned_spawned_threads)
+                if t.is_alive() and t.native_id is not None
+            )
+        return {
+            self._loop_thread,
+            *label_tids,
+            *spawned_tids,
+            *(t.native_id for t in threading.enumerate()
+              if t.native_id is not None and t.name.startswith(_OWNED_THREAD_PREFIXES)),
+        }
 
     def _observe(self) -> None:
         """Follow every process the Body started and its descendants; note when each is gone (caller holds the lock)."""
@@ -529,13 +666,25 @@ class StopWatch:
             return
         try:
             starters = _starters()
-        except OSError:
+        except (OSError, ValueError):
             starters = {}
         own = None if self.owns_process else self._own_threads()
         children: dict[int, list[int]] = {}
         for pid, (parent, *_) in table.items():
             children.setdefault(parent, []).append(pid)
-        for pid in children.get(os.getpid(), ()):
+        me = os.getpid()
+        if self.owns_process:
+            todo = list(children.get(me, ()))
+            seen_pids = set(todo)
+            while todo:
+                parent_pid = todo.pop()
+                for child_pid in children.get(parent_pid, ()):
+                    if child_pid in seen_pids:
+                        continue
+                    seen_pids.add(child_pid)
+                    self._seen_descendants.add((child_pid, table[child_pid][2]))
+                    todo.append(child_pid)
+        for pid in children.get(me, ()):
             child = (pid, table[pid][2])
             if child in self._before or child in self._rows:
                 continue
@@ -570,34 +719,86 @@ class StopWatch:
             for (pid, start), process in known.items():
                 if process["ended"] is None and table.get(pid, (0, 0, None))[2] != start:
                     process["ended"] = now
-        self._registry.close_dead_fds()
 
     def _reap_orphans(self) -> None:
-        """Reap reparented orphan zombies when acting as subreaper, without stealing Popen exit statuses."""
+        """Reap positively proven reparented orphan zombies or GC'd Popen zombies without stealing exit codes."""
         if not (self.owns_process and self._subreaper_active and sys.platform.startswith("linux")):
             return
-        with _REGISTRY_LOCK:
-            if _IN_FLIGHT_POPENS > 0:
-                return
+        if not (hasattr(os, "pidfd_open") and hasattr(os, "P_PIDFD")):
+            return
         me = os.getpid()
         try:
             names = os.listdir("/proc")
         except OSError:
             return
+        stats: dict[int, tuple[str, int, int, str]] = {}
+        children_by_ppid: dict[int, list[int]] = {}
         for name in names:
             if not name.isdigit():
                 continue
             pid = int(name)
             st = _process_stat(pid)
-            if st is None or st[0] != "Z" or st[1] != me or st[2] > 1:
+            if st is None:
+                continue
+            stats[pid] = st
+            children_by_ppid.setdefault(st[1], []).append(pid)
+        discovered: set[tuple[int, str]] = set()
+        todo = list(children_by_ppid.get(me, ()))
+        seen_pids = set(todo)
+        while todo:
+            parent_pid = todo.pop()
+            for child_pid in children_by_ppid.get(parent_pid, ()):
+                if child_pid in seen_pids:
+                    continue
+                seen_pids.add(child_pid)
+                cst = stats.get(child_pid)
+                if cst is not None:
+                    discovered.add((child_pid, cst[3]))
+                    todo.append(child_pid)
+        with self._lock:
+            self._seen_descendants = {
+                (p, s) for p, s in self._seen_descendants
+                if p in stats and stats[p][3] == s
+            }
+            self._seen_descendants.update(discovered)
+            seen_descendants = set(self._seen_descendants)
+            row_descendants: set[tuple[int, str]] = set()
+            if self.accepted is not None:
+                for root_ident, row in self._rows.items():
+                    for proc_ident in row["processes"]:
+                        if proc_ident != root_ident:
+                            row_descendants.add(proc_ident)
+        for pid, st in stats.items():
+            if st[0] != "Z" or st[1] != me or st[2] > 1:
                 continue
             ident = (pid, st[3])
-            if ident in self._before or self._registry.has_pid(ident):
+            state = self._registry.reap_state(ident)
+            if ident in self._before or state == "active":
+                continue
+            is_reparented_orphan = ident in seen_descendants
+            is_abandoned_popen = state == "abandoned"
+            is_stop_descendant = ident in row_descendants
+            if not (is_reparented_orphan or is_abandoned_popen or is_stop_descendant):
                 continue
             try:
-                os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG)
+                fd = os.pidfd_open(pid)
+            except OSError:
+                continue
+            try:
+                cur = _process_stat(pid)
+                if cur is None or cur[0] != "Z" or cur[1] != me or cur[2] > 1 or cur[3] != st[3]:
+                    continue
+                if self._registry.reap_state(ident) == "active":
+                    continue
+                os.waitid(os.P_PIDFD, fd, os.WEXITED | os.WNOHANG)
             except (ChildProcessError, OSError):
                 pass
+            finally:
+                os.close(fd)
+            if is_abandoned_popen:
+                self._registry.discard_abandoned(ident)
+            with self._lock:
+                self._seen_descendants.discard(ident)
 
     def _live(self):
         return [(row, ident, p) for row in self._rows.values() for ident, p in row["processes"].items()

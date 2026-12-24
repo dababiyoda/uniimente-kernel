@@ -183,7 +183,8 @@ def test_kill_worker_tree_lets_the_keeper_reap_its_worker_instead_of_killing_the
         cwd=tmp_path, preexec_fn=workers._keep(os.getpid(), None), start_new_session=True,
     )
     try:
-        work.wait_for(lambda: leader_file.exists() and leader_file.read_text(), what="worker leader pid")
+        work.wait_for(lambda: leader_file.exists() and leader_file.read_text().strip().isdigit(),
+                      what="worker leader pid")
         leader = int(leader_file.read_text())
         workers._KEEPERS.add(proc.pid)
         killed = workers.kill_worker_tree(proc.pid, None)

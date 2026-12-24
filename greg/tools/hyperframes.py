@@ -393,7 +393,8 @@ def _read_only_confinement(node_bin: str, cli_path: str, scratch_root: Path | No
     """Landlock paths for a read-only command: writing is possible only in the discarded ``cwd``."""
     node = Path(node_bin).resolve()
     return {
-        "read": ["/etc", "/dev/urandom", "/proc/self", "/proc/meminfo", "/proc/cpuinfo", *([scratch_root] if scratch_root else [])],
+        "read": ["/etc", "/dev/urandom", "/proc/self", "/proc/meminfo", "/proc/cpuinfo", "/proc/stat",
+                 *([scratch_root] if scratch_root else [])],
         "read_exec": ["/usr", "/bin", "/lib", "/lib64", "/opt", node, _cli_install_root(cli_path)],
         "write": [cwd, "/dev/null"],
     }
@@ -680,16 +681,28 @@ class HyperframesAdapter(BaseToolAdapter):
             # Use system temp dir for empty scratch CWD so upward .env lookup cannot reach workspace_scratch_root/.env.
             with tempfile.TemporaryDirectory(prefix="hf-cwd-", dir=None) as scratch_cwd:
                 cwd_path = Path(scratch_cwd)
-                run = self._runner if self._runner is not None else run_isolated
-                proc = run(
-                    argv,
-                    cwd=cwd_path,
-                    isolate_network=True,
-                    timeout=math.ceil(effective_timeout),
-                    extra_env={**env, "TMPDIR": scratch_cwd},
-                    confine=_read_only_confinement(node_bin, cli_entry, scratch_root, cwd_path),
-                    stop_check=stop_check,
-                )
+                run_env = {**env, "TMPDIR": scratch_cwd}
+                confine = _read_only_confinement(node_bin, cli_entry, scratch_root, cwd_path)
+                if self._runner is not None:
+                    proc = self._runner(
+                        argv,
+                        cwd=cwd_path,
+                        isolate_network=True,
+                        timeout=math.ceil(effective_timeout),
+                        extra_env=run_env,
+                        confine=confine,
+                        stop_check=stop_check,
+                    )
+                else:
+                    proc = run_isolated(
+                        argv,
+                        cwd=cwd_path,
+                        isolate_network=True,
+                        timeout=math.ceil(effective_timeout),
+                        extra_env=run_env,
+                        confine=confine,
+                        stop_check=stop_check,
+                    )
             # run_isolated refuses the command when it cannot confine it, so its return is the evidence.
             confinement_info["applied"] = (
                 "none: injected runner, not verified"

@@ -1,0 +1,34 @@
+name: Disposable host
+
+# The containment for destructive infrastructure experiments (scripts/disposable_host.py), attacked for real on a
+# throwaway runner: the only place the actual `rm -rf` test runs. Never skipped here.
+
+on:
+  pull_request:
+    paths: ["scripts/disposable_host.py", "tests/integration/test_disposable_host.py", ".github/workflows/disposable-host.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: disposable-host-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contained:
+    name: "Containment holds against a real wipe (never skipped)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt
+      - name: Probe, recreate the 2026-12-23 fault, then wipe for real
+        run: |
+          sudo env "PATH=$PATH" DISPOSABLE_HOST_REQUIRED=1 DISPOSABLE_HOST_REAL_WIPE=1 \
+            python -m pytest -q -rs -p no:cacheprovider tests/integration/test_disposable_host.py

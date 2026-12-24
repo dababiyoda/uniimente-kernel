@@ -94,9 +94,29 @@ def _foundry() -> dict:
             "note": "COMPLETE is bounded local contract evidence re-derived by re-running each system; never full-machine completion"}
 
 
+def vpl() -> dict:
+    """The Mind's bottleneck metric, Verified Polyintelligence Lift: distinct held-out problem families where a frozen
+    P6 verdict says a composition beat the strongest single intelligence, counted only while that verdict still binds
+    the recipe code it measured (greg.cognition.compiler.recipe_stale). A lift whose code has changed is listed as
+    stale and not counted. VPL measures the Mind; VEPMC measures the embodied body. They are never added together."""
+    from greg.cognition.compiler import evidence_index, recipe_stale
+    lifted, stale = {}, []
+    for name, record in sorted(evidence_index().get("recipes", {}).items()):
+        if record.get("status") != "VPL_LIFT":
+            continue
+        why = recipe_stale(name, record)
+        if why:
+            stale.append({"recipe": name, "family": record.get("family"), "why": why})
+        else:
+            lifted.setdefault(record.get("family"), []).append(name)
+    return {"VPL": len(lifted), "families": sorted(lifted), "recipes": lifted, "stale_lifts": stale,
+            "measures": "the Mind: held-out families where composition beats the best single intelligence",
+            "kept_apart_from": "VEPMC, which measures embodied mission closure; neither is added to the other"}
+
+
 def _mind() -> dict:
     if not ADMISSION.is_file():
-        return {"genomes": [], "missing": str(ADMISSION)}
+        return {"genomes": [], "missing": str(ADMISSION), "vpl": vpl()}
     data = json.loads(ADMISSION.read_text())
     out = []
     for family, g in sorted(data.get("genomes", {}).items()):
@@ -106,7 +126,18 @@ def _mind() -> dict:
     counts = {}
     for g in out:
         counts[g["status"]] = counts.get(g["status"], 0) + 1
-    return {"genomes": out, "counts": counts, "frozen": data.get("freeze_sha256", "")[:16], "source_commit": data.get("source_commit")}
+    return {"genomes": out, "counts": counts, "frozen": data.get("freeze_sha256", "")[:16], "source_commit": data.get("source_commit"),
+            "vpl": vpl()}
+
+
+def _community(journal) -> list[dict]:
+    """Per intake channel, what retained community items say as typed evidence (greg.dataplane.community_evidence):
+    one source is one unit per claim, a coordinated campaign is flagged and capped, minority reports are kept.
+    Evidence only: nothing here changes a priority, a mission or a permission."""
+    from greg import dataplane
+    channels = sorted({e.payload.get("channel") for e in journal.replay("external.ingested")
+                       if e.payload.get("channel") and not e.payload.get("quarantined")})
+    return [dataplane.community_evidence(journal, channel) for channel in channels]
 
 
 def _credentials(home, handles) -> list[dict]:
@@ -234,6 +265,8 @@ def projection(console) -> dict:
         sandbox = _metrics.sandbox_whole_machine(journal)
         quarantined = [e.payload for e in journal.replay("capability.quarantined")][-10:]
         action_rows = [e.payload for e in journal.replay("mission.action")]
+        from greg.ventures import changes
+        venture_changes = changes(journal)[-10:][::-1] if hasattr(journal, "ledger") else []
         tool_answers = []                       # the latest answers from installed MCP servers, from their receipts
         for r in reversed(journal.ledger.by_type("receipt") if hasattr(journal, "ledger") else []):
             out = (r.payload.get("result") or {}).get("output")
@@ -258,6 +291,7 @@ def projection(console) -> dict:
         signed_pause = bool(toggles) and toggles[-1] == "greg.body.paused"
         from greg.body import crash_loop_hold
         hold = crash_loop_hold(journal)
+        community = _community(journal)
         from greg.capabilities import readiness_evidence
         ladder_evidence = readiness_evidence(journal)      # MU-B: the readiness ladder's retained evidence
     morning = morning_projection(console.home)
@@ -293,11 +327,12 @@ def projection(console) -> dict:
         "morning": {k: morning.get(k) for k in ("q1_goals_worked_on", "q3_what_i_did", "q4_intentionally_not_done", "q6_what_failed",
                                                  "q7_surprises", "q9_learned", "q12_decisions_required", "q13_tonight", "claims_not_made")},
         "templates": sorted(templates.TEMPLATES), "dossiers": dossiers, "ventures": ventures,
+        "venture_changes": venture_changes,
         "rehearsals": [b for b in (_books(console.home, m["mission_id"]) for m in missions
                                    if m["mission_id"].startswith("m:venture-rehearsal-")) if b],
         "foundry": _foundry(), "mind": _mind(), "read_roots": st.get("permissions", {}).get("read_roots", []),
         "tool_servers": _tool_servers(console.home), "tool_answers": tool_answers,
-        "resilience": _resilience(console), "credentials": _credentials(console.home, st.get("secret_handles", [])),
+        "resilience": _resilience(console), "community": community, "credentials": _credentials(console.home, st.get("secret_handles", [])),
         "refused_keys": st.get("refused_model_keys", []),
         "traces": traces, "sandbox_integration": sandbox,
         "blockers": morning["blockers"],    # greg/blockers.py section: the records, or why they could not be computed
@@ -541,12 +576,36 @@ def _mind_view(console, p, form) -> str:
             "simplest baseline on its native geometry; SUPERSEDED genomes lost to a simpler method and are not routed. "
             "Attaching any of them is your decision.</p><div class=grid>"
             + "".join(f"<div class=stat><b>{v}</b>{_cls(k)}</div>" for k, v in sorted(m.get("counts", {}).items()))
-            + "</div>" + _table(["Family", "Layer", "Verdict", "Baseline it had to beat", "Wins–losses vs baseline"], rows) + "</section>"
+            + "</div>" + _table(["Family", "Layer", "Verdict", "Baseline it had to beat", "Wins–losses vs baseline"], rows)
+            + f"<p>Verified Polyintelligence Lift: {_vpl_line(m.get('vpl') or {})}. "
+            + _e((m.get("vpl") or {}).get("kept_apart_from", "")) + ".</p></section>"
             f"<section><h2>Checked reasoning on this body</h2><p>{len(receipts)} cognitive receipt(s).</p>"
             + _table(["Problem", "Methods", "Answered"], [[_e(r.get('problem_id')), _e(', '.join(c.get('kind', '') for c in r.get('claims', []))),
                                                            'yes' if r.get('answered') else 'needs evidence'] for r in receipts[-10:]])
             + "<p class=muted>Formal results prove computation and source binding; they do not prove legality, consent, market "
-            "acceptance or future success.</p></section>")
+            "acceptance or future success.</p></section>" + _community_section(p.get("community") or []))
+
+
+def _community_section(channels: list[dict]) -> str:
+    """Community evidence, typed and manipulation-resistant: support counts sources, not volume; a suspected campaign
+    is capped and named; every minority report is listed. It is evidence for you, never authority."""
+    if not channels:
+        return ("<section><h2>What the community says</h2><p class=empty>No community items retained. Items handed to "
+                "the body's <code>intake/</code> folder appear here as evidence once the body has read them.</p></section>")
+    parts = ["<section><h2>What the community says</h2><p class=reality>Evidence, never authority: popularity, votes and "
+             "engagement change no priority, mission or permission. One source counts once per claim; identical text "
+             "from many sources is flagged as a possible campaign and capped.</p>"]
+    for c in channels:
+        rows = []
+        for kind, k in sorted(c["by_kind"].items()):
+            minority = {id(r) for r in k["minority_reports"]}
+            rows += [[_e(kind), _e(r["claim"][:200]), _e(r["support_sources"]), _e(r["raw_sources"]),
+                      "minority report" if id(r) in minority else "most supported",
+                      "<b class=warn>campaign suspected</b>" if r["campaign_suspected"] else ""] for r in k["claims"]]
+        parts.append(f"<h3>{_e(c['channel'])}</h3><p>{_e(c['items'])} item(s), {_e(c['distinct_claims'])} distinct "
+                     f"claim(s), {_e(len(c['coordination_flags']))} coordination flag(s). {_e(c['classification'])}.</p>"
+                     + _table(["Kind", "Claim", "Support (sources)", "Raw sources", "Standing", "Flag"], rows))
+    return "".join(parts) + "</section>"
 
 
 def _body_view(console, p, form) -> str:
@@ -629,6 +688,10 @@ def _ventures(console, p, form) -> str:
     return rehearsal + ("<section><h2>Ventures</h2>" + (_table(["Delivered memo"], [[_e(v)] for v in p["ventures"]]) if p["ventures"] else
             "<p class=empty>No venture memo has been delivered on this body. A <code>venture-assessment</code> mission runs RailScout "
             "and WealthMachine on one signal and delivers a memo; nothing is sent, bought or contacted.</p>")
+            + ("<h3>What changed when new evidence arrived</h3>" + _table(
+                ["When", "Question", "What changed", "Memo"],
+                [[_e(c["at"]), _e(c["question"]), _e(c["summary"]), _e(c["memo"])] for c in p["venture_changes"]])
+               if p["venture_changes"] else "")
             + "<p class=reality>Revenue, customers and business validation stay hypotheses until external evidence exists. "
             "The Foundry's company loop (#49) runs end to end only in the sandbox with fixtures.</p></section>")
 
@@ -658,6 +721,7 @@ def _proof(console, p, form) -> str:
         ["External anchors (RFC 3161)", _e(f"{a.get('verified', 0)} verified of {a.get('anchors', 0)}; configured: {a.get('configured')}")],
         ["VEPMC (structural candidates)", f"<b>{_e(v.get('VEPMC', 0))}</b> — {_e(v.get('external_confirmation_required', ''))}"],
         ["Founder tier", _tier_line(p.get("founder_tier") or {}, v)],
+        ["VPL (the Mind; never added to VEPMC)", _vpl_line((p.get("mind") or {}).get("vpl") or {})],
         ["Sandbox whole-machine closures (engineering diagnostic; never VEPMC)",
          _e(f"{(p.get('sandbox_integration') or {}).get('SANDBOX_WHOLE_MACHINE_CLOSURES', 0)} — "
             f"{(p.get('sandbox_integration') or {}).get('tier', '')}")]])
@@ -671,6 +735,13 @@ def _proof(console, p, form) -> str:
             + "<section><h2>Quarantine</h2>"
             + _table(["Capability", "Why"], [[_e(q.get("capability_id")), _e(q.get("reason") or q.get("why") or "")] for q in p["quarantined"]])
             + "</section>")
+
+
+def _vpl_line(m: dict) -> str:
+    stale = m.get("stale_lifts") or []
+    return (f"<b>{_e(m.get('VPL', 0))}</b> held-out famil{'y' if m.get('VPL') == 1 else 'ies'} "
+            f"({_e(', '.join(m.get('families') or []) or 'none')}) — {_e(m.get('measures', ''))}"
+            + (f"; not counted, stale since the code changed: {_e(', '.join(str(x['family']) for x in stale))}" if stale else ""))
 
 
 def _traces_section(traces: dict) -> str:

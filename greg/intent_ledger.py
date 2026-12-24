@@ -87,9 +87,10 @@ DIALECTS: dict[str, dict] = {
                   "classification"),
     },
     "decision-record": {
-        "origin": "INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM (numbered decisions, where the source is kept)",
+        "origin": "INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM (numbered decisions, where the source is kept) and "
+                  "INTENT-20261223-OPERATIONAL-EMBODIMENT (the digest the record states for its source)",
         "fields": {},
-        "extra": ("decisions", "source_session", "source_preservation"),
+        "extra": ("decisions", "source_session", "source_preservation", "source_sha256"),
     },
 }
 CONTAINER_KEY = "intents"     # INTENT-20261013-GOAL-GRAVITY.json holds {"intents": [record, ...]}

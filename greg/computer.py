@@ -54,7 +54,7 @@ import json
 import os
 from pathlib import Path
 import re
-import select
+from select import select as _first_ready
 import socket
 import ssl
 import sys
@@ -818,7 +818,7 @@ def _frame_size(data: bytes) -> int | None:
 
 
 def _ready(*ends) -> list:
-    return [x for x in ends if isinstance(x, ssl.SSLSocket) and x.pending()] or select.select(ends, [], [])[0]
+    return [x for x in ends if isinstance(x, ssl.SSLSocket) and x.pending()] or _first_ready(ends, [], [])[0]
 
 
 def _head(source) -> bytes:

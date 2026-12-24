@@ -562,7 +562,6 @@ DEBIAN = {"gpl-2": STRONG_COPYLEFT, "gpl-2+": STRONG_COPYLEFT, "gpl-3": STRONG_C
           "busl-1.1": NOT_OPEN, "elastic-2.0": NOT_OPEN, "cc-by-nc-4.0": NOT_OPEN, "cc-by-nc-sa-4.0": NOT_OPEN,
           "gfdl": WEAK_COPYLEFT, "gfdl-ni": WEAK_COPYLEFT, "gfdl-niv-1.3": WEAK_COPYLEFT, "gfdl-niv-1.3+": WEAK_COPYLEFT,
           "artistic": WEAK_COPYLEFT, "artistic-2.0": PERMISSIVE, "gpl-1": STRONG_COPYLEFT, "gpl-1+": STRONG_COPYLEFT, "gfdl-1.2+": WEAK_COPYLEFT, "gfdl-1.3": WEAK_COPYLEFT}
-DPKG_TIMEOUT = 5
 FILES_ASSUMPTION = ("each Files stanza is assumed to reach the binary: GREG cannot tell which source files it was "
                     "built from")
 
@@ -674,14 +673,17 @@ def binary_assessment(package: str, text: str | None) -> dict:
                             ["no DEP-5 copyright file could be read"])
             + ([f"not classified by GREG: {', '.join(unknown)[:200]}"] if unknown else []),
             "parts": [part], "policy": "binary: held on any known network-copyleft or not-open term",
-            "parser": "dpkg-query + DEP-5 (GREG reader)", "limits": LIMITS, "package": package}
+            "parser": "dpkg file lists + DEP-5 (GREG reader)", "limits": LIMITS, "package": package}
 
 
-# dpkg's own record of what is installed. Read as a file, never through a spawn: the one dpkg-query run stays in
-# system_binary. A stanza counts only when its Status says the package is installed; a version is returned only when
+# dpkg's own record of what is installed and which package owns each file. Read as files, never through a program. A
+# stanza counts only when its Status says the package is installed; a version is returned only when
 # every installed stanza for the package (one per multiarch architecture) agrees and looks like a Debian version.
 DPKG_STATUS = Path("/var/lib/dpkg/status")
 MAX_DPKG_STATUS_BYTES = 64 << 20
+DPKG_INFO = Path("/var/lib/dpkg/info")
+DPKG_DIVERSIONS = Path("/var/lib/dpkg/diversions")
+MAX_DPKG_LIST_BYTES = 256 << 20            # every package's file list together (about 6 MiB on a small Debian body)
 _DEBIAN_VERSION = re.compile(r"[0-9][A-Za-z0-9.+~:-]{0,127}")
 
 
@@ -708,26 +710,37 @@ def installed_package_version(package: str, status: Path = DPKG_STATUS) -> str |
     return version if _DEBIAN_VERSION.fullmatch(version) else None
 
 
+def owning_package(path: str, info: Path = DPKG_INFO, diversions: Path = DPKG_DIVERSIONS) -> str | None:
+    """The one installed OS package whose dpkg file list names ``path``, or None when none or several do.
+
+    What ``dpkg-query -S <path>`` answers, read from the root-owned files it reads and never through a program: a
+    ``dpkg-query`` found first on the body's PATH was run unconfined by the body's own tick, and its output chose the
+    licence. A diverted path is not decided here (its owner depends on the diversion), so it is None too."""
+    wanted = path.encode("utf-8", "surrogateescape")
+    if not wanted.startswith(b"/") or b"\n" in wanted:
+        return None
+    line = b"\n" + wanted + b"\n"
+    owners, read = set(), 0
+    try:
+        if diversions.is_file() and line in b"\n" + diversions.read_bytes() + b"\n":
+            return None
+        for listing in info.glob("*.list"):
+            data = listing.read_bytes()
+            read += len(data)
+            if read > MAX_DPKG_LIST_BYTES:
+                return None
+            if line in b"\n" + data + b"\n":
+                owners.add(listing.name.removesuffix(".list").split(":")[0])       # drop a multiarch qualifier
+    except OSError:
+        return None                        # a list that cannot be read may be the second owner
+    return owners.pop() if len(owners) == 1 else None
+
+
 def system_binary(binary: str) -> dict | None:
     """The DEP-5 assessment of the OS package that owns ``binary``, or None when no package manager says."""
     import os
-    import shutil
-    import subprocess
-    dpkg = shutil.which("dpkg-query")
-    if dpkg is None:
-        return None
-    real = os.path.realpath(binary)
-    try:
-        proc = subprocess.run([dpkg, "-S", real], capture_output=True, text=True, timeout=DPKG_TIMEOUT,
-                              env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    owners = [line.split(":", 1)[0].strip() for line in proc.stdout.splitlines()
-              if line.rstrip().endswith(": " + real) or line.rstrip().endswith(":" + real)]
-    if proc.returncode or len(set(owners)) != 1:
-        return None
-    package = owners[0].split(":")[0]                          # strip a multiarch qualifier
-    if not re.fullmatch(r"[a-z0-9][a-z0-9.+-]+", package):
+    package = owning_package(os.path.realpath(binary))
+    if package is None or not re.fullmatch(r"[a-z0-9][a-z0-9.+-]+", package):
         return None
     try:
         text = (Path("/usr/share/doc") / package / "copyright").read_text(errors="replace")

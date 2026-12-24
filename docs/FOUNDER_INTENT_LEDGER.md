@@ -14,6 +14,15 @@
 
 **Changed axis:** immediate priority and sequence. **State:** active. **Authority delta:** none. **VEPMC:** 0.
 
+## Operational embodiment and institutional resilience — 2026-12-23
+
+`INTENT-20261223-OPERATIONAL-EMBODIMENT` ([record](intent/INTENT-20261223-OPERATIONAL-EMBODIMENT.json), [verbatim source](intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md)): finish #499 on real evidence; turn the `/tmp` wipe into safeguards; keep unfinished work without reviving authority; prepare the device run and each founder decision; reconcile the counts. It is chat intent evidence, not founder authentication.
+
+- **Built:** a containment launcher that proves itself before each destructive experiment, a work checkpoint, the [incident record](incidents/2026-12-23-shared-tmp-wipe.md) and the [founder package](collaboration/FOUNDER-PACKAGE-2026-12-23.md).
+- **Open:** H.G7's launchd run, the real-wipe test in CI, and every item in the founder package.
+
+**Changed axis:** immediate priority and evidence discipline. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+
 ## Full-machine acceptance, operational resilience and institutional completion — 2026-12-15
 
 `INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM` ([record](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json), [source](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md)): the founder's directive "OPUS MAXIMUS ABSOLUTUM" of 2026-12-15 in session `session_012cg2bknzWBFYr1ZucX4Bru`. It is chat intent evidence, not founder authentication. The source keeps its digest, headings and excerpts. The full text waits for the founder's answer on publishing a same-titled directive (draft #361).
@@ -268,6 +277,16 @@ Progress 2026-10-21 (measured; negative results kept):
   - `meta_global_workspace` is **NICHE**: it beats no communication 25-3-2 and ties the token ring 9-10-11, at 1.53x its latency. Its edge is on narrow, strongly coupled buses.
   - `meta_active_inference` is **SUPERSEDED**: it loses 0-24-6 to Bayesian decision theory without the epistemic term.
   - 64 of 86 are admitted: 46 DEFAULT and 18 NICHE. None is attached.
+- **Genome admission v11, the coverage-gap wave** ([evidence](evidence/greg-genome-admission/2026-12-18-v11/README.md)): the founder's "Build the remaining coverage gaps, all of them" (2026-12-15), built in five parallel lanes, pre-registered at `c846225a`, frozen at `fe42824b` and run once on seeds 2100-2129.
+  - **DEFAULT (5):**
+    - `formal_type_infer` (type-level guarantees): 18-0-12 against monomorphic inference, 7-0-23 against compiler-style blame, whose engine it shares;
+    - `develop_membranes`: 19-1-10 against a two-way circuit breaker, at about 1,000x its latency. On development data the gain came from one-way closure, not bounded permeability;
+    - `collective_ecology_dynamics`: 28-2 against sliding-window UCB;
+    - `forecast_robust_median`: ties `forecast_quantile` 15-15 and is faster;
+    - `control_robust_tube` 1.1.0 (affine disturbance feedback): 14-0-16 against open-loop min-max, abstaining on 9 of 30.
+  - **EXPERIMENTAL (3), predictions not met:** `evo_ga_factored` 1.1.0 (16-11-3 against hill climbing), `forecast_judgment_pool` 1.1.0 (7-6-17 against the mean), `search_mcts` 1.1.0 (2-6-22 against flat Monte Carlo in its new world).
+  - Not admissions: the Competency Compiler now runs an analysis for every directive mental model (19 added), and six Layer 5 items reach their consumers (antifragility in routing, community evidence and distinct VPL in Mission Control, reality tier and buildability on compile receipts, victim protection on the human route).
+  - 69 of 90 are admitted: 51 DEFAULT and 18 NICHE. None is attached.
 
 ## FABLE 5.1 OPUS MAXIMUS: one GREG, stacked on #178 — 2026-10-15
 

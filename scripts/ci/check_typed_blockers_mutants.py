@@ -18,9 +18,15 @@ B = "greg/blockers.py"
 M = "greg/missions.py"
 MUTANTS = [
     ("an unobservable mission's block is lifted at every tick and raised again",
-     [(M, "            return (False, sensor) if sensor else", "            return (True, sensor) if sensor else")]),
+     [(M, '                    return False, m.blocker["why"]\n', '                    return True, m.blocker["why"]\n')]),
     ("an unobservable mission's block never lifts",
-     [(M, 'else (True, "every check\'s sensor is read-only now")', 'else (False, "every check\'s sensor is read-only now")')]),
+     [(M, 'return True, "every check\'s sensor is read-only now"', 'return False, "every check\'s sensor is read-only now"')]),
+    ("a held no_strategy block stops the mission's readable checks",
+     [(M, "        if m.blocker and not holds:", "        if m.blocker:")]),
+    ("a changed unreadable sensor keeps the old cause",
+     [(M, "                if m.blocker == self._unreadable(manifest):", "                if True:")]),
+    ("a missing capability is hidden behind the unreadable sensor",
+     [(M, '                return True, "a capability an earlier check needs is missing"', "                continue")]),
     ("a blocker the engine's rule resolves is still listed",
      [(B, "        lifted = state if resolved else", "        lifted = None if resolved else")]),
     ("an abandoned mission's blocker is listed",

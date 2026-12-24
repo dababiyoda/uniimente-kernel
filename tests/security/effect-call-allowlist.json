@@ -43,12 +43,6 @@
    "why": "starts argv under the preexec_fn and env it is handed and only adds STOP polling and bounded output; the envelope comes from the caller"
   },
   {
-   "module": "greg/licensing.py",
-   "qualname": "system_binary",
-   "exempt_when": {},
-   "why": "spawns dpkg-query -S on whatever binary path it is handed, unconfined and with dpkg-query taken from the body's ambient PATH; it checks neither its caller nor the path, so every caller passes that spawn on"
-  },
-  {
    "module": "egregore/repository_audit.py",
    "qualname": "git_read",
    "exempt_when": {},
@@ -1393,48 +1387,6 @@
    "pin": "1604c03528770afbd6a14edc12168443525c1104fe739c22799e8d8fedb69a0f"
   },
   {
-   "module": "greg/licensing.py",
-   "qualname": "system_binary",
-   "callee": "subprocess.run",
-   "count": 1,
-   "serves": [
-    "body-loop:Body.tick -> MissionEngine._step/_deficit/_after_outage -> _form -> Genesis.resolve -> _manifest_for -> _binary_license/_companions (each installed tool a mission's deficit or formation finds)",
-    "body-loop:Body.tick -> MissionEngine._step -> _watch_while_blocked -> _observe -> _deficit -> _form -> Genesis.resolve -> _manifest_for (a sensing-blocked mission whose sensor stops resolving, for example after the founder detaches it; since a986fc74)",
-    "body-loop:Body.tick -> goal_gravity.tick -> _form_requested -> Genesis.form_for_goal -> resolve -> _manifest_for (a founder-signed goal whose plan node needs a function nothing attached serves)",
-    "body-loop:Body.tick -> MissionEngine._step or _watch_while_blocked -> _self_repair -> _form -> Genesis.repair -> resolve -> _manifest_for (an acquired binary that faults twice in service is re-formed)",
-    "body-loop:Body.tick -> MissionEngine._deficit -> _form -> Genesis.resolve -> _verify -> catalog_adapter -> requalify_binary (each frozen oracle vector while an installed binary is qualified; only when ACTIVE_BINARY_POLICY is 'P4c')",
-    "body-loop:Body.tick -> MissionEngine._observe -> authority.act -> execute -> catalog_adapter -> requalify_binary (each run of an attached acquired binary; only when ACTIVE_BINARY_POLICY is 'P4c')"
-   ],
-   "reason": "the argv ([dpkg-query, -S, the binary's real path]), the 5 s timeout (DPKG_TIMEOUT) and the scrubbed environment (PATH=/usr/bin:/bin, LC_ALL=C) are fixed; the executable is shutil.which('dpkg-query') on the body process's own ambient PATH, and it runs unconfined with the body's privileges, with no capability manifest, Gate, run_isolated confinement, worker envelope or person-run command behind it; a dpkg-query planted earlier on PATH ran (reproduced), and since its output names the package whose /usr/share/doc copyright file is read, it also chose the license verdict (reproduced: coreutils, GPL-3+, CLEARED_WITH_OBLIGATIONS, reported as zlib1g, Zlib, CLEARED); a change that pins the executable to a root-owned system file is proposed separately (branch claude/licensing-binary-pin-20261030, db09035e, not merged here), after which the spawn is still unconfined on the body loop and the entry stays here; a recorded finding, not an approval",
-   "pin": "a012802ab38a3c39602f34ac1ff19f19aa6501e25d4861b81e368b248df8175f"
-  },
-  {
-   "module": "greg/genesis.py",
-   "qualname": "_binary_license",
-   "callee": "greg.licensing.system_binary",
-   "count": 1,
-   "serves": [
-    "body-loop:Body.tick -> MissionEngine._step/_deficit/_after_outage -> _form -> Genesis.resolve -> _manifest_for -> _binary_license/_companions (each installed tool a mission's deficit or formation finds)",
-    "body-loop:Body.tick -> MissionEngine._step -> _watch_while_blocked -> _observe -> _deficit -> _form -> Genesis.resolve -> _manifest_for (a sensing-blocked mission whose sensor stops resolving; since a986fc74)",
-    "body-loop:Body.tick -> goal_gravity.tick -> _form_requested -> Genesis.form_for_goal -> resolve -> _manifest_for (a founder-signed goal whose plan node needs a function nothing attached serves)",
-    "body-loop:Body.tick -> MissionEngine._step or _watch_while_blocked -> _self_repair -> _form -> Genesis.repair -> resolve -> _manifest_for (an acquired binary that faults twice in service is re-formed)"
-   ],
-   "reason": "passes greg.licensing.system_binary's unconfined dpkg-query spawn (its own entry) on for each installed binary Genesis acquires and each companion _companions pins; it checks nothing itself, and the assessment it returns goes into the manifest's provenance, from which capability_qualification derives the use qualification, so whatever dpkg-query prints decides the license recorded; it also reads the owning package's installed version from dpkg's status database as a plain file (greg.licensing.installed_package_version, no spawn), recorded as package_version, which no qualification digest reads; a recorded finding, not an approval",
-   "pin": "c0b23c66797fcf6839171c6b0aa17d81a514fc8de9dc4d028fb9a06095a5d9e8"
-  },
-  {
-   "module": "greg/licensing.py",
-   "qualname": "requalify_binary",
-   "callee": "greg.licensing.system_binary",
-   "count": 2,
-   "serves": [
-    "body-loop:Body.tick -> MissionEngine._deficit -> _form -> Genesis.resolve -> _verify -> catalog_adapter -> requalify_binary (each frozen oracle vector while an installed binary is qualified; only when ACTIVE_BINARY_POLICY is 'P4c')",
-    "body-loop:Body.tick -> MissionEngine._observe -> authority.act -> execute -> catalog_adapter -> requalify_binary (each run of an attached acquired binary; only when ACTIVE_BINARY_POLICY is 'P4c')"
-   ],
-   "reason": "under the draft P4c policy it re-reads the DEP-5 facts of an acquired binary and of each companion through greg.licensing.system_binary's unconfined dpkg-query spawn (its own entry) before every run, in qualification and in service; while ACTIVE_BINARY_POLICY is 'P0', as now, it returns before the spawn, so the site is dead; the pin covers ACTIVE_BINARY_POLICY, so setting it to 'P4c' fails this check until the reason is re-read; a recorded finding, not an approval",
-   "pin": "17b923f7df7b6f8c838871073b0160422d449d8422eab84a9704ec694fadcd58"
-  },
-  {
    "module": "tools/offline_test.py",
    "qualname": "install_filter",
    "callee": "ctypes.util.find_library",
@@ -1613,14 +1565,6 @@
    "count": 2,
    "searches": "ambient PATH",
    "note": "a presence check, then the person's systemctl runs `--user show-environment`, in `greg doctor --chromebook` and the installer"
-  },
-  {
-   "module": "greg/licensing.py",
-   "qualname": "system_binary",
-   "program": "dpkg-query",
-   "count": 1,
-   "searches": "ambient PATH",
-   "note": "the known_unmediated finding: the file found first on the body's ambient PATH runs unconfined from the body loop with the body's privileges (planted one reproduced); claude/licensing-binary-pin-20261030 db09035e pins it, not merged here"
   },
   {
    "module": "greg/models.py",

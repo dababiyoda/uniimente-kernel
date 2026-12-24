@@ -41,6 +41,8 @@ from typing import Any
 
 import yaml
 
+from provenance.digests import compact_json_bytes
+
 from .treasury import POLICY_FILE, REGENERATIVE_ACCOUNTS, Posting, TreasuryError
 
 CENT = Decimal("0.01")
@@ -109,15 +111,15 @@ def _snapshot_mapping(value: Any, *, field_name: str) -> dict[Any, Any]:
     return dict(value.items())
 
 
-def _canonical_json(obj: Any) -> str:
+def _strict_json(obj: Any) -> str:
     try:
-        return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        return compact_json_bytes(obj, ensure_ascii=True, allow_nan=False).decode("utf-8")
     except (TypeError, ValueError) as exc:
         raise MetabolismError(f"payload is not strictly JSON-serializable: {exc}") from exc
 
 
 def _sha256_json(obj: Any) -> str:
-    return hashlib.sha256(_canonical_json(obj).encode("utf-8")).hexdigest()
+    return hashlib.sha256(_strict_json(obj).encode("utf-8")).hexdigest()
 
 
 def _parse_decimal(value: Any, *, field_name: str, allow_negative: bool = False) -> Decimal:
@@ -838,24 +840,24 @@ class _StoreAdapter:
     def emit(self, kind: str, payload: Mapping[str, Any], *, idempotent: bool = False) -> dict[str, Any]:
         if not _EVENT_KIND_RE.match(kind):
             raise MetabolismError(f"invalid event kind {kind!r}")
-        clean_payload = json.loads(_canonical_json(dict(payload)))
+        clean_payload = json.loads(_strict_json(dict(payload)))
         if self._mode == "journal":
             if idempotent:
                 event_key = _sha256_json({"kind": kind, "payload": clean_payload})
             else:
                 # Deterministic ordinal prevents silent deduplication when evaluated_at is omitted.
                 target_type = "greg." + kind
-                target_canon = _canonical_json(clean_payload)
+                target_canon = _strict_json(clean_payload)
                 occurrence = sum(
                     1
                     for ev in self._store.replay(kind)
-                    if ev.type == target_type and _canonical_json(ev.payload) == target_canon
+                    if ev.type == target_type and _strict_json(ev.payload) == target_canon
                 )
                 event_key = _sha256_json({"kind": kind, "payload": clean_payload, "occurrence": occurrence})
             self._store.record(kind, clean_payload, key=event_key)
         else:
             event = {"type": kind, **clean_payload}
-            if idempotent and any(_canonical_json(seen) == _canonical_json(event) for seen in self.events(type=kind)):
+            if idempotent and any(_strict_json(seen) == _strict_json(event) for seen in self.events(type=kind)):
                 return event
             self._store.append("event", event)
         return {"type": kind, **clean_payload}
@@ -1829,7 +1831,7 @@ def _normalize_items(items: Sequence[Any], *, field_name: str) -> list[Any]:
         raise MetabolismError(f"{field_name} must be a sequence, not {type(items).__name__}")
     normalized: list[Any] = []
     for item in items:
-        canonical = json.loads(_canonical_json(item))
+        canonical = json.loads(_strict_json(item))
         normalized.append(canonical)
     return normalized
 

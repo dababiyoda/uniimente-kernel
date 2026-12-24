@@ -62,7 +62,7 @@ def test_a_greg_chromium_too_long_to_look_at_is_passed_over_never_an_oserror(tmp
 def test_a_trust_bundle_too_long_to_look_at_imports_nothing_and_raises_nothing(tmp_path, monkeypatch):
     """The same class for the operator's CA bundle variable: a value GREG cannot look at is no bundle."""
     monkeypatch.setenv(computer.TRUST_BUNDLE_ENV, "/" + "b" * 300)
-    assert computer._trust_profile(tmp_path) == 0
+    assert computer._trust()[1] == 0
 
 
 def test_playwrights_chrome_for_testing_layout_is_found_newest_first(tmp_path, monkeypatch):

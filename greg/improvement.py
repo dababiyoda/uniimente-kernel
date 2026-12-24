@@ -22,7 +22,9 @@ One substrate, one lifecycle, two kinds of lever:
       -> a retained policy is what the next brief runs with; it keeps being compared with the policy
          it replaced and is REVERTED if it later loses (or when Alfonso signs a rejection of it)
       -> a regression opened by the originating critique closes only when its close condition is
-         proven by the retained evidence; a later reversion reopens it
+         proven by the retained evidence; a later reversion reopens it. A critique may also name one check
+         of a live signed mission: that regression closes on a measured failure followed by a pass, and
+         reopens when the check fails again (``check_regressions``)
 
 Everything above is derived from the ledger: learning lives in durable institutional state, not in
 process memory, so a fresh Body replays exactly the same policies.
@@ -689,6 +691,96 @@ def _reopen_regressions(journal: Journal, cand: dict, now):
                 "regression_id": data["regression_id"], "candidate_id": cand["candidate_id"],
                 "why": "the change that closed it was reverted", "at": iso(now)},
                 key=[data["regression_id"], cand["candidate_id"], "reopened"])
+
+
+def check_close_condition(book, named) -> dict:
+    """The executable close condition of a critique that names one check of a signed, live mission (S30.A2).
+
+    The check is the mission's own signed read-only sensor and predicate; nothing new runs and nothing is granted.
+    A mission id is bound to one signed spec for good, so the two names always mean this check; its digest is kept
+    as the record of what was named."""
+    if not isinstance(named, dict) or set(named) != {"mission_id", "check_id"}:
+        raise ImprovementError("a regression check names exactly mission_id and check_id")
+    from greg.missions import TERMINAL
+    mission = book.missions.get(named["mission_id"]) if isinstance(named["mission_id"], str) else None
+    if mission is None:
+        raise ImprovementError("the regression check names no registered mission")
+    if mission.status in TERMINAL:
+        raise ImprovementError(f"mission {mission.mission_id} is {mission.status} and observes nothing more; name a "
+                               "check of a live (for example a standing) mission")
+    check = next((c for c in mission.spec["success_checks"] if c["check_id"] == named["check_id"]), None)
+    if check is None:
+        raise ImprovementError(f"mission {mission.mission_id} has no check {named['check_id']!r}")
+    predicate = check["predicate"]
+    if predicate["op"] in ("gte", "lte", "count_gte") and (isinstance(predicate.get("value"), bool)
+                                                            or not isinstance(predicate.get("value"), (int, float))):
+        raise ImprovementError(f"check {check['check_id']!r} compares with {predicate.get('value')!r}, which is not a "
+                               "number: it fails on every reading, so it demonstrates nothing")
+    return {"kind": "check_fail_before_pass_after", "mission_id": mission.mission_id, "check_id": check["check_id"],
+            "check_digest": sha256_json(check),
+            "rule": "the check measured a failure and, after this critique, a pass; a later measured failure reopens it"}
+
+
+def _measured(observation: dict) -> bool:
+    """The sensor read the world and the predicate decided it: an unreadable or abstaining reading decides nothing."""
+    return not (observation.get("failure_class") or observation.get("declined")
+                or str(observation.get("detail", "")).startswith("sensor "))
+
+
+def check_regressions(journal: Journal) -> dict[str, dict]:
+    """regression_id -> where its executable check stands: ``state`` OPEN or CLOSED, the ``failed`` and ``passed``
+    observations that prove it, and ``transitions`` in ledger order. A pure fold of retained observations."""
+    out = {}
+    watched = [(e.event_id, e.payload) for e in journal.replay("critique.recorded")
+               if isinstance((e.payload.get("regression") or {}).get("close_condition"), dict)
+               and e.payload["regression"]["close_condition"].get("kind") == "check_fail_before_pass_after"]
+    if not watched:
+        return out
+    at = {e.event_id: i for i, e in enumerate(journal.replay())}
+    observations = journal.replay("mission.observed")
+    for critique_event, critique in watched:
+        condition, regression_id = critique["regression"]["close_condition"], critique["regression"]["regression_id"]
+        state, failed, passed, transitions = "OPEN", None, None, []
+        for e in observations:
+            o = e.payload
+            if (o["mission_id"], o["check_id"]) != (condition["mission_id"], condition["check_id"]) or not _measured(o):
+                continue
+            if not o["passed"]:
+                failed = {"event_id": e.event_id, "receipt": o.get("receipt"), "at": o["at"]}
+                if state == "CLOSED":
+                    state = "OPEN"
+                    transitions.append(("reopened", failed, passed))
+            elif at[e.event_id] < at[critique_event]:
+                if failed and failed["event_id"] != critique["target_event_id"]:
+                    failed = None      # fixed before the critique, and not the reading it criticizes
+            elif state == "OPEN" and failed:
+                state, passed = "CLOSED", {"event_id": e.event_id, "receipt": o.get("receipt"), "at": o["at"]}
+                transitions.append(("closed", failed, passed))
+        out[regression_id] = {"critique_id": critique["critique_id"], "condition": condition, "state": state,
+                              "failed": failed, "passed": passed, "transitions": transitions,
+                              **({"why_open": "the check has never measured a failure since what you criticized, so "
+                                              "it does not show it" if failed is None else
+                                              "the check measured the failure and has not passed since"}
+                                 if state == "OPEN" else {})}
+    return out
+
+
+def settle_check_regressions(journal: Journal) -> None:
+    """Record each close and reopening the observations prove. Idempotent: a record is keyed by the observation that
+    decided it and carries that observation's time, so a restart or a replay writes nothing twice."""
+    for regression_id, row in check_regressions(journal).items():
+        for step, failed, passed in row["transitions"]:
+            if step == "closed":
+                journal.record("critique.regression_closed", {
+                    "regression_id": regression_id, "critique_id": row["critique_id"], "candidate_id": None,
+                    "decision": "FAIL_BEFORE_PASS_AFTER", "close_condition": row["condition"],
+                    "proof": {"failed_before": failed, "passed_after": passed}, "at": passed["at"],
+                    "authority_changed": False}, key=[regression_id, passed["event_id"], "closed"])
+            else:
+                journal.record("critique.regression_reopened", {
+                    "regression_id": regression_id, "candidate_id": None,
+                    "why": "the check measured the failure again", "failed": failed, "at": failed["at"]},
+                    key=[regression_id, failed["event_id"], "reopened"])
 
 
 def attention_close_condition(labels: dict) -> dict:

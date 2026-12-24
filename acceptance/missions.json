@@ -144,6 +144,14 @@
    "starts": "supervisord"
   },
   {
+   "file": "tests/integration/test_greg_questions_process.py",
+   "starts": "greg run"
+  },
+  {
+   "file": "tests/integration/test_greg_morning_review_process.py",
+   "starts": "greg run"
+  },
+  {
    "file": "tests/integration/test_greg_recovery_scenarios_process.py",
    "starts": "greg run",
    "note": "test_mid_execution_kill_resume also starts a Body.run driver: the greg run loop with the real fs.write or brief.engineering adapter held inside its Gate dispatch. test_the_harness_reads_the_scenarios_the_yaml_declares and test_recovery_scenario_not_run start no process."

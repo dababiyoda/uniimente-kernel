@@ -657,6 +657,7 @@ def home_parts(console: Console) -> dict:
                "Every morning tell me which of my pull requests are failing checks and what is stale.'></textarea>"
                "<p><button>Propose a mission</button> <span class=muted>Nothing runs until you review and sign."
                "</span></p></form></section>")
+    add("ask", QUESTION_FORM)
     if st["decisions_required"]:
         rows = []
         for r in st["decisions_required"]:
@@ -853,6 +854,27 @@ def render_delivery(console: Console, name: str) -> bytes:
     return _page(name, f"<p><a href=/>Back</a></p><section><pre>{_e(path.read_text(errors='replace'))}</pre></section>")
 
 
+QUESTION_FORM = ("<section><h2>Ask GREG a question</h2><form method=get action=/question><input name=q maxlength=500 "
+                 "placeholder='what is m:brief waiting on? · what did GREG spend this week? · what happened overnight?'>"
+                 "<p><button>Ask</button> <span class=muted>Answered only from GREG's records, every sentence with "
+                 "the records it rests on. A question never starts, signs or approves anything.</span></p></form>"
+                 "</section>")
+
+
+def render_question(console: Console, question: str) -> bytes:
+    """One question answered from the ledger (greg/questions.py), read-only; the words are shown escaped."""
+    from greg import questions
+    out = questions.ask(console.home, question[:questions.MAX_QUESTION_CHARS])
+    rows = "".join(f"<tr><td>{_e(s['text'])}</td><td class=muted>{'<br>'.join(_e(i) for i in s['evidence'])}</td></tr>"
+                   for s in out["answer"])
+    extra = "" if out["known"] else (f"<p class=muted>Evidence that would answer it: {_e(out['evidence_needed'])}</p>"
+                                     + "".join(f"<p class=muted>· {_e(q)}</p>" for q in out.get("you_can_ask", [])))
+    return _page("GREG question", "<p><a href=/>Back</a></p><section><h2>" + _e(out["question"]) + "</h2><table>"
+                 "<tr><th>Answer</th><th>Records it rests on</th></tr>" + rows + "</table>" + extra
+                 + f"<p class=muted>{_e(out['read_only'])}. Ledger head {_e(out['as_of']['ledger_head'])}.</p>"
+                 "</section>" + QUESTION_FORM)
+
+
 def render_morning(console: Console) -> bytes:
     report = morning_projection(console.home)
     keep = {k: report[k] for k in ("q1_goals_worked_on", "q3_what_i_did", "q6_what_failed", "q7_surprises",
@@ -985,6 +1007,13 @@ def make_handler(console: Console):
                                       owner=owner, public_content=True)
                 if path == "/morning":
                     return self._send(200, render_morning(console), owner=True)
+                if path in ("/question", "/api/question"):
+                    q = parse_qs(parsed.query).get("q", [""])[0]
+                    if path == "/api/question":
+                        from greg import questions
+                        out = questions.ask(console.home, q[:questions.MAX_QUESTION_CHARS])
+                        return self._send(200, json.dumps(out).encode(), "application/json")
+                    return self._send(200, render_question(console, q), owner=True)
                 if path == "/api/state":
                     return self._send(200, json.dumps(console.snapshot(), default=str).encode(), "application/json")
             except FileNotFoundError:

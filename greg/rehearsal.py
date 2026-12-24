@@ -40,6 +40,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 import time
 
@@ -224,9 +225,9 @@ class _Clock:
         self.now += timedelta(seconds=seconds)
 
 
-def _post(home: Path, key, body_id: str, clock: _Clock, kind: str, body: dict) -> None:
+def _post(home: Path, key, body_id: str, clock: _Clock, kind: str, body: dict, **signing) -> None:
     from greg.founder import sign_command
-    envelope = sign_command(key, kind, body, body_id=body_id, now=clock.now)
+    envelope = sign_command(key, kind, body, body_id=body_id, now=clock.now, **signing)
     target = Path(home) / "inbox" / f"{envelope['nonce']}.json"
     temporary = target.with_suffix(".tmp")
     temporary.write_text(json.dumps(envelope))
@@ -361,17 +362,14 @@ class BodyProcess:
         return pid
 
     def post(self, kind: str, body: dict) -> None:
-        from greg.founder import sign_command
-        envelope = sign_command(self.key, kind, body, body_id=self.body_id, now=self.now(), ttl=timedelta(days=7))
-        target = self.home / "inbox" / f"{envelope['nonce']}.json"
-        temporary = target.with_suffix(".tmp")
-        temporary.write_text(json.dumps(envelope))
-        os.replace(temporary, target)
+        # the one rehearsal inbox writer (greg/ingress.py: rehearsal.signed), at this process's own clock
+        _post(self.home, self.key, self.body_id, SimpleNamespace(now=self.now()), kind, body, ttl=timedelta(days=7))
 
     def tick(self, ticks: int = 3) -> None:
         """Move the clock 4000 s, let the body take every waiting command, then wait ``ticks`` more turns."""
         self._move(self.offset + 4000)
-        inbox = self.home / "inbox"
+        from greg.body import Layout
+        inbox = Layout(self.home).inbox
         self._wait(lambda: not list(inbox.glob("*.json")), "the body to take every signed command in inbox/")
         after, seen = self.now(), set()
 

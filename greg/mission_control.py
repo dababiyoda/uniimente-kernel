@@ -472,6 +472,7 @@ def _overview(console, p, form) -> str:
                                                             _mission_controls(console, m)]
                                                            for m in p["missions"][-6:]]) if p["missions"] else
               "<span class=empty>No mission yet. The Founder's First Mission below is the intended start.</span>") + "</p></section>",
+           _question_form(),
            "<section class=q><h2>What valuable work can I command?</h2>" + _first_mission_form(console, form)
            + "<p>Or describe any goal in <a href=/mc/command>Command</a>; GREG proposes a contract you review before anything runs.</p></section>",
            f"<section class=q><h2>What needs my authority?</h2><p>{len(decisions)} decision(s) waiting. "
@@ -492,6 +493,11 @@ def _overview(console, p, form) -> str:
                          "Resume GREG (signed)" if body_paused else "Pause GREG (signed)") + "</section>")
     out.append(parts.get("stop", ""))
     return "".join(out)
+
+
+def _question_form() -> str:
+    from greg.console import QUESTION_FORM
+    return QUESTION_FORM
 
 
 def _command(console, p, form) -> str:

@@ -9,8 +9,8 @@
 What this server is allowed to do, and nothing else:
 
 * serve the static phone client;
-* answer reads (status, decisions, VEPMC) from the ledger opened READ-ONLY, and
-  only for a request signed by the founder key or a delegated, unexpired device key;
+* answer reads (status, decisions, VEPMC, and a question in plain words, greg/questions.py) from the ledger
+  opened READ-ONLY, and only for a request signed by the founder key or a delegated, unexpired device key;
 * accept a signed command envelope, pre-verify it (so unauthenticated traffic
   cannot flood the inbox), and drop it atomically into the inbox;
 * answer ``/api/alerts`` with the founder alert policy below.
@@ -58,6 +58,8 @@ ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/core.js": ("core.js", "text/javascript; charset=utf-8")}
 MAX_COMMAND_BYTES = 64 * 1024
+QUESTION = "/api/question/"
+MAX_QUESTION_PATH = 4096
 MAX_PENDING = 100
 _DELIVERY = threading.Lock()          # one delivery at a time, so the bound and the duplicate check hold together
 SECURITY_HEADERS = {
@@ -145,6 +147,21 @@ def handle(home: Path, method: str, path: str, headers, body: bytes, *, now: dat
             full["cognitive"] = cognitive
         data = full["decisions_required"] if path == "/api/decisions" else full
         return _json(200, {"principal": principal, "data": data})
+    if method == "GET" and path.startswith(QUESTION):
+        # A question is answered from the ledger, read-only; its words sit in the signed path, so the signature
+        # binds the question asked, and they select records to read and nothing else (greg/questions.py).
+        if len(path) > MAX_QUESTION_PATH:
+            raise RemoteError(414, "question too long")
+        from urllib.parse import unquote
+        from greg import questions
+        with _Reader(home) as reader:
+            try:
+                principal = reader.verifier.verify_read(headers, method=method, path=path, now=now)
+            except (FounderAuthError, ValueError) as exc:
+                raise RemoteError(401, str(exc))
+            out = questions.answer(reader.journal, unquote(path[len(QUESTION):]), home=home, now=now,
+                                   principal=principal)
+        return _json(200, {"principal": principal, "data": out})
     if method == "POST" and path == "/api/command":
         if len(body) > MAX_COMMAND_BYTES:
             raise RemoteError(413, "command too large")

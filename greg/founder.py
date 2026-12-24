@@ -39,6 +39,7 @@ COMMAND_KINDS = (
     "DECISION",           # answer one pending decision request, bound to its exact scope
     "LIFECYCLE",          # pause / resume / supersede / abandon one mission
     "CRITIQUE",           # morning-tribunal critique of retained evidence
+    "TRIBUNAL_REVIEWED",  # the founder read the morning report up to one named event; moves the review window only
     "CAPABILITY_ATTACH",  # attach a verified capability under a stated ceiling
     "CAPABILITY_DETACH",
     "CAPABILITY_GRANT",   # attach a reviewed set of read-only methods for a bounded window (greg/method_grant.py)

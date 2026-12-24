@@ -331,6 +331,22 @@ def host_socket_filter():
     Connected pairs (``socketpair``) stay, since programs talk to their own children over them, and so does the network.
     ``io_uring`` goes too: it can open a socket without the call this filter sees. Built here, in the parent; the child
     only loads it, after ``no_new_privs``."""
+    # The kernel reads the family as 32 bits (compare the low half).
+    return _refuse_sockets([[(0, 0xFFFFFFFF, 1)]], "the host's local sockets")       # AF_UNIX = 1
+
+
+def datagram_filter():
+    """A call that denies this process, and everything it starts, UDP and raw internet sockets; None without libseccomp.
+
+    For a browser whose TCP all goes through GREG: WebRTC sent a typed credential over UDP, past that connection (review
+    of #445). The type is compared without its flags (``SOCK_CLOEXEC``, ``SOCK_NONBLOCK``)."""
+    return _refuse_sockets([[(0, 0xFFFFFFFF, family), (1, 0xF, kind)] for family in (2, 10) for kind in (2, 3)],
+                           "UDP and raw sockets")                                    # AF_INET, AF_INET6; DGRAM, RAW
+
+
+def _refuse_sockets(rules, what: str):
+    """Refuse ``socket`` calls matching any rule, a list of (argument, mask, value), and ``io_uring``, which can open a
+    socket unseen by this filter. The returned call loads it for good (``no_new_privs`` comes with it)."""
     import errno
     try:
         lib = ctypes.CDLL("libseccomp.so.2", use_errno=True)
@@ -342,16 +358,17 @@ def host_socket_filter():
                                            ctypes.POINTER(_Compare)]
     lib.seccomp_load.argtypes = [ctypes.c_void_p]
     context = lib.seccomp_init(0x7FFF0000)                                     # allow what no rule names
-    # The kernel reads the family as 32 bits (compare the low half: SCMP_CMP_MASKED_EQ = 7).
-    local = _Compare(0, 7, 0xFFFFFFFF, 1)                                      # AF_UNIX = 1
     refuse = 0x00050000 | errno.EPERM
-    if not context or lib.seccomp_rule_add_array(context, refuse, lib.seccomp_syscall_resolve_name(b"socket"), 1,
-                                                 ctypes.byref(local)):
-        raise IsolationError("the filter for the host's local sockets cannot be built")
-    if lib.seccomp_rule_add_array(context, refuse, lib.seccomp_syscall_resolve_name(b"io_uring_setup"), 0, None):
-        raise IsolationError("the filter for the host's local sockets cannot be built")
+    masked = 7                                                                 # SCMP_CMP_MASKED_EQ
+    if not context:
+        raise IsolationError(f"the filter for {what} cannot be built")
+    for name, compares in [(b"socket", rule) for rule in rules] + [(b"io_uring_setup", [])]:
+        built = (_Compare * len(compares))(*[_Compare(arg, masked, mask, value) for arg, mask, value in compares])
+        if lib.seccomp_rule_add_array(context, refuse, lib.seccomp_syscall_resolve_name(name), len(compares),
+                                      built if compares else None):
+            raise IsolationError(f"the filter for {what} cannot be built")
 
     def load():
         if lib.seccomp_load(context) != 0:
-            raise IsolationError("the filter for the host's local sockets was not loaded")
+            raise IsolationError(f"the filter for {what} was not loaded")
     return load

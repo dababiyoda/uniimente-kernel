@@ -257,6 +257,10 @@ jobs:
         run: python scripts/ci/check_compose_rehearsal_mutants.py
       - name: Compile-unanswered mutations (a compile receipt that did not answer is no measured failure; a host stop is retried, not asked about at once)
         run: python scripts/ci/check_compile_unanswered_mutants.py
+      - name: Correction-watch mutations (a corrected output holds every step that would use it; settlement withholds the outcomes it impugns; a signed watch re-reads delivered claims)
+        run: python scripts/ci/check_correction_watch_mutants.py
+      - name: Critique and review mutations (a critique closes only on its check failing then passing; a signed review moves the window only)
+        run: python scripts/ci/check_critique_review_mutants.py
       - name: Unstartable-stop mutations (a STOP holds when the runtime cannot open its ledger; a started body's error stays an error)
         run: python scripts/ci/check_unstartable_stop_mutants.py
       - name: Credential-use mutations (a login goes only to its own server; a bound or expired handle is refused; every use is on the ledger)
@@ -332,7 +336,7 @@ jobs:
   authority:
     name: "3 · One source of authority"
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -349,6 +353,29 @@ jobs:
         # Fails, naming each artifact and the founder's exact steps, when a protected
         # artifact differs from what an enrolled founder key authorized.
         run: python -m governance.integrity --check
+      - run: pip install -r requirements-dev.txt -r requirements-cognition.txt
+      - name: Every ingress channel keeps data out of the authority plane (directive S34.A2)
+        # greg/ingress.py lists every channel; the test holds greg/ to the list and drives each channel on a
+        # real body with a validly signed founder command copied in as data.
+        run: python -m pytest -q -p no:cacheprovider tests/unit/test_ingress_plane_conformance.py
+      - name: Ingress plane mutations (each way data could reach the authority plane is caught)
+        run: python scripts/ci/check_ingress_plane_mutants.py
+      - name: No intent, horizon or frontier id disappears without a superseding record (directive S6.A3, S11.A1, S54.A2)
+        # A pull request compares with its merge-base on the target branch (greg/intent_ledger.py); a push compares
+        # with the commit it replaced, unless it created the branch, when the previous commit stands in.
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            export GREG_CONTINUITY_BASE="$BEFORE"
+          fi
+          python -m greg.intent_ledger --ci
+      - name: Intent-ledger mutations (an unread dialect, a vanished id or an unreadable base is never passed)
+        run: python scripts/ci/check_intent_ledger_mutants.py
+      - name: Questions are answered from the ledger, every sentence cited, and change nothing (directive S27.A2)
+        run: python -m pytest -q -p no:cacheprovider tests/unit/test_greg_questions.py
+      - name: Question mutations (an uncited or invented answer, a write, or a guessed question is caught)
+        run: python scripts/ci/check_questions_mutants.py
 
   sealed:
     name: "4 · Developmental work stays sealed"
@@ -699,4 +726,10 @@ jobs:
           GREG_REQUIRE_BROWSER: "1"
         run: |
           test -x "$GREG_CHROMIUM" || { echo "::error::GREG_CHROMIUM does not name the browser installed above: '$GREG_CHROMIUM'"; exit 1; }
-          python -m pytest -q -rs tests/unit/test_greg_computer.py tests/unit/test_greg_browser.py tests/integration/test_greg_mission_control_browser.py tests/integration/test_greg_phone_asks.py tests/integration/test_greg_phone_e2e.py tests/integration/test_greg_confined_egress.py tests/integration/test_greg_mcp_token.py
+          python -m pytest -q -rs tests/unit/test_greg_computer.py tests/unit/test_greg_browser.py tests/integration/test_greg_mission_control_browser.py tests/integration/test_greg_phone_asks.py tests/integration/test_greg_phone_e2e.py tests/integration/test_greg_confined_egress.py tests/integration/test_greg_mcp_token.py tests/unit/test_greg_browser_consequence_gate.py
+      - name: Browser consequence-gate mutations (method allowlist, GET/HEAD-only requests, typed credentials never sent, $from_action fills only declared values)
+        env:
+          GREG_REQUIRE_BROWSER: "1"
+        run: |
+          test -x "$GREG_CHROMIUM" || { echo "::error::GREG_CHROMIUM does not name the browser installed above: '$GREG_CHROMIUM'"; exit 1; }
+          python scripts/ci/check_browser_gate_mutants.py

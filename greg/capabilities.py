@@ -485,10 +485,11 @@ class InvocationContext:
     egress: object | None = None              # #26 relay when the body confines egress; never a grant of hosts
     worker_confinement: str = "required"      # founder's body setting for unconfinable workers; never widened here
 
-    def secret(self, name: str) -> str:
-        """A credential this capability declares, for the hosts its manifest lets it reach."""
+    def secret(self, name: str, *, hosts=None) -> str:
+        """A credential this capability declares, for the hosts its manifest lets it reach (or the narrower ``hosts``
+        the signed params name, for a capability whose manifest lists none)."""
         return self.secrets.resolve(name, declared=self.manifest.credentials,
-                                    hosts=self.manifest.egress_allowlist or None, use=self.credential_use())
+                                    hosts=self.manifest.egress_allowlist or hosts or None, use=self.credential_use())
 
     def credential_use(self) -> dict:
         return {"capability": self.manifest.capability_id, "mission_id": self.mission_id, "target": self.target}

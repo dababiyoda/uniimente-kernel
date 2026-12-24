@@ -76,6 +76,26 @@ function renderDecisions(list) {
   }
 }
 
+// A question is a signed read: the words are in the signed path, and the answer cites the records it rests on.
+async function askQuestion() {
+  const text = $("question").value.trim();
+  if (!text) return;
+  const box = $("answer");
+  try {
+    const out = (await api("/api/question/" + encodeURIComponent(text))).data;
+    const card = el("article", null, "card");
+    for (const s of out.answer) {
+      card.append(el("p", s.text));
+      if (s.evidence.length) card.append(el("p", "records: " + s.evidence.join(", "), "muted"));
+    }
+    if (!out.known) card.append(el("p", "Evidence that would answer it: " + out.evidence_needed, "muted"));
+    for (const q of out.you_can_ask || []) card.append(el("p", "• " + q, "muted"));
+    box.replaceChildren(card);
+  } catch (e) {
+    box.replaceChildren(el("p", "Not answered: " + e.message, "muted"));
+  }
+}
+
 // Founder alerts: the body's one alert policy (greg/remote.py alerts), read over the same signed read as status.
 // The list is the record, so a phone that was closed sees every alert still standing when it opens. With the
 // platform's permission, an alert this phone has not shown yet also raises a system notification, once.
@@ -176,6 +196,7 @@ async function main() {
   $("resume").onclick = () => send("BODY_RESUME", {});
   $("stop").onclick = () => { if (confirm("Stop GREG? It stays stopped until someone at the body's computer runs greg start.")) send("BODY_STOP", {}); };
   $("refresh").onclick = refresh;
+  $("ask").onclick = askQuestion;
   alertsSection();
   document.body.dataset.ready = "true";
   await refresh();

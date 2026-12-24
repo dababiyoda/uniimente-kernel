@@ -2,6 +2,18 @@
 
 # Founder Intent Ledger
 
+## Integrate what is built, and measure it — 2026-12-23
+
+`INTENT-20261223-FOUNDER-EXECUTION-DIRECTIVE` ([record](intent/INTENT-20261223-FOUNDER-EXECUTION-DIRECTIVE.json), [excerpts and digest](intent/sources/FOUNDER-EXECUTION-DIRECTIVE-2026-12-23-source.md)): chat intent evidence, not founder authentication.
+
+- **#445 may close its eight asks together** ([ruling](deliberations/FOUNDER-RULING-2026-12-23-eight-ask-closure.md)). The five-ask limit stays the rule and its check is unchanged.
+- **Integration before breadth.** "Measure it rather than assuming it." First measurement: [institutional state](collaboration/INSTITUTIONAL-STATE-2026-12-23.md).
+- **One failed case does not void a venture** unless it breaches a material trust, legal, safety or economic threshold. It stays visible. Owner: #506.
+- **WU-09:** the [authorization request](collaboration/WU-09-AUTHORIZATION-REQUEST-2026-12-23.md) is prepared, unsigned.
+- **Principal metric:** "Verified, founder-aligned, integrated institutional capabilities delivered per unit of time." "Establish the baseline before inventing targets."
+
+**Changed axis:** immediate priority and sequence. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+
 ## Operational embodiment and institutional resilience — 2026-12-23
 
 `INTENT-20261223-OPERATIONAL-EMBODIMENT` ([record](intent/INTENT-20261223-OPERATIONAL-EMBODIMENT.json), [verbatim source](intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md)): finish #499 on real evidence; turn the `/tmp` wipe into safeguards; keep unfinished work without reviving authority; prepare the device run and each founder decision; reconcile the counts. It is chat intent evidence, not founder authentication.

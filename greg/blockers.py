@@ -185,8 +185,24 @@ def _no_strategy(m, b: dict, request: dict, state: str, held: bool) -> dict:
                          "runs for it until then"}
 
 
+def _correction(m, b: dict, request: dict, state: str, held: bool) -> dict:
+    rid, step = b.get("request_id"), b.get("action_id")
+    return {"blocker": f"{step} would consume an output corrected after delivery (evidence correction "
+                       f"{b.get('cause_id')}, {b.get('class')})",
+            "why": _join(b.get("why"), state, "; ".join(f"{x['action_id']} is held too (ask {x['request_id']})"
+                                                        for x in b["steps"] if x["action_id"] != step)),
+            "reconsider_when": _join(b.get("reconsider"), "every tick while the mission re-observes at its cadence"),
+            "required_evidence": "a later reading of the same signed check that requalifies the output, or the "
+                                 f"input {step} consumes produced again (a later passing reading or run)",
+            "required_authority": f"your approve of ask {rid} lets {step} use this one output ({_signer('DECISION')}); "
+                                  "it covers no other step, input or correction, and the step still needs its own "
+                                  "authority to run",
+            "next_move": f"answer {rid}: approve to let {step} use the output, reject to keep it held; GREG keeps "
+                         "re-observing either way"}
+
+
 TYPES = {"decision": _decision, "reconciliation": _reconciliation, "capability": _capability,
-         "human_work": _human_work, "outage": _outage, "no_strategy": _no_strategy}
+         "human_work": _human_work, "outage": _outage, "no_strategy": _no_strategy, "correction": _correction}
 
 
 def _unknown(m, b: dict, request: dict, state: str, held: bool) -> dict:

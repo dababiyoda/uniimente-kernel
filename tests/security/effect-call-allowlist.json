@@ -629,7 +629,8 @@
    "count": 2,
    "serves": [
     "capability:git.inspect",
-    "operator:greg acceptance"
+    "operator:greg acceptance",
+    "operator:greg intents / python -m greg.intent_ledger (git show, ls-tree, merge-base, rev-parse on the repository)"
    ],
    "justification": "hardened read-only git (fsmonitor off, hooks /dev/null, every filter driver blanked, no global or system config) for git.inspect and the acceptance report's code identity",
    "pin": "7271651e4b9f1899f8bad2224de19de04e3d6f4e98b2a0c7d543eda3744e31c6"
@@ -856,17 +857,6 @@
    ],
    "justification": "times one interpreter spawn per run: `sys.executable -I -c pass`, a fixed argv with nothing from the caller, check=True, capture_output and a 60 s timeout; the person running the command chooses only --runs and --out",
    "pin": "cc7d8b781201045ebd44e1844e09a5ed30243e67a83f16c3ca16adaeda8c8a46"
-  },
-  {
-   "module": "greg/computer.py",
-   "qualname": "_trust_profile",
-   "callee": "subprocess.run",
-   "count": 2,
-   "serves": [
-    "capability:browser.session"
-   ],
-   "justification": "certutil creates the disposable session profile's NSS store and imports the operator-configured CA bundle; TLS verification stays on",
-   "pin": "0594348d71172e694669c9912310589402a524f5841d580da2c7fd3507ee8bb8"
   },
   {
    "module": "greg/console.py",
@@ -1336,6 +1326,28 @@
    ],
    "justification": "the held-test parent (itself run by run_tests inside the appraisal's confinement) starts one child per test item with an isolated interpreter, an empty environment, only its two protocol pipes and stdout/stderr discarded; the child confines itself with Landlock (reads the runtime and the patched view, writes only its scratch, signal- and socket-scoped at ABI >= 6) before anything of the patched tree is importable and exits if it cannot",
    "pin": "82ff1e5b57e95b46ac8eb16632a4ca1de95883095cf007a5d21d295c56b15e4d"
+  },
+  {
+   "module": "greg/computer.py",
+   "qualname": "_Line.listen",
+   "callee": "socket.create_server",
+   "count": 1,
+   "serves": [
+    "capability:browser.session"
+   ],
+   "justification": "loopback proxy that is an unconfined session's only way out; it refuses every origin the signed params do not name and closes for good before a credential is typed",
+   "pin": "194c3261815f4467135a2f6c11cd55e6f6bee716f0022286e772c8046193e575"
+  },
+  {
+   "module": "greg/computer.py",
+   "qualname": "session",
+   "callee": "socket.create_connection",
+   "count": 1,
+   "serves": [
+    "capability:browser.session"
+   ],
+   "justification": "passed to _Line, which opens it only for the signed origins; a confined body passes the relay's connect instead",
+   "pin": "974b5a53e9f351e1be916334d01f60cfe6d349053c3ce20ed374699c3cac6b5a"
   },
   {
    "module": "greg/remote.py",

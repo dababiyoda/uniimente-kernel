@@ -41,6 +41,22 @@ method that read it as competent as before. Every cause marks its claims NEEDS_R
 review; a terminal delivery, or one another mission or a founder decision depended on, is also put to the founder,
 once per triggering record and mission (EVIDENCE_CORRECTION, answer only recorded), from the stored correction.
 
+A correction also **holds consumption** (``consumption_hold``): a mission step whose signed input is an affected
+receipt (a ``bind`` edge from the corrected check or a later action that bound it, an inline ``$from_action``, or a
+sensor parameter handed on from such an action) is not run on it. The mission blocks with a typed ``correction``
+blocker naming the cause (greg/missions.py) until a later reading requalifies the cause, the step's input is produced
+again (a later passing reading of the check, a later run of the action), or the founder approves the step's own
+CORRECTED_INPUT ask, which covers that step, that input and that cause only and is void when it came from a device
+whose key is revoked. The review ask of the correction itself stays a record. Completed actions keep their receipts;
+nothing is undone. A cause that impugns the measurement also keeps its settled outcomes out of competence
+(``contained_receipts``, read by greg/cognition/settlement.py ``measured_outcomes``), so no competence or routing
+update learns from them until the cause is requalified.
+
+A **correction watch** (``watch_spec``) is a drafted, unsigned standing mission that re-reads the sources of the
+delivered claims at a cadence with their own signed read-only sensors. Signed by the founder it is an ordinary
+mission: its readings are another mission's readings, so a changed or retracted source, a failed replication or a
+requalification is found by the rules above. GREG drafts it and never runs it unsigned.
+
 A cause is **requalified** by evidence alone (``evidence.requalified``): a later passing reading of the same signed
 sensor, with no expired evidence of its own; a refuted appraisal only by a later
 VERIFIED appraisal of the same closure; a founder rejection never by evidence. The requalifying reading becomes the
@@ -52,7 +68,7 @@ later shows.
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 
 from greg import asks
@@ -128,6 +144,48 @@ def _instant(text: str) -> datetime | None:
     return value if value.tzinfo else None
 
 
+def sensor_identity(check: dict) -> str:
+    """A signed sensor: its instrument, input and claim (the predicate). Readings of one identity replicate it."""
+    s = check.get("sensor") or {}
+    return sha256_json({"sensor": s.get("capability") or s.get("function"), "params": s.get("params", {}),
+                     "predicate": check.get("predicate")})
+
+
+def content_of(reading: dict) -> list | None:
+    """What a reading measured, as one identity: [signed sensor, source key, source digest]. Two readings with the
+    same content are the same output: the same signed check on the same bytes, or the same signed computation on
+    its signed input (a sensor that names no source and is not a computation has no content: the world it read may
+    have moved on). None when the reading has no such identity."""
+    src = reading.get("source")
+    if not reading.get("sensor"):
+        return None
+    if src and src.get("digest") and not src.get("absent"):
+        return [reading["sensor"], src["key"], src["digest"]]
+    if src is None and str(reading.get("capability")).startswith(COMPUTATIONS):
+        return [reading["sensor"], None, None]
+    return None
+
+
+def _contents(journal: Journal, receipts) -> dict:
+    """receipt -> its reading's content (``content_of``) for the observation receipts among ``receipts``."""
+    wanted, out, specs = set(receipts), {}, None
+    if not wanted:
+        return out
+    for e in journal.replay("mission.observed"):
+        p = e.payload
+        if p.get("receipt") not in wanted or p["receipt"] in out:
+            continue
+        if specs is None:
+            specs = {x.payload["mission_id"]: x.payload["spec"] for x in journal.replay("mission.registered")}
+        check = next((c for c in (specs.get(p["mission_id"]) or {}).get("success_checks", [])
+                      if c["check_id"] == p.get("check_id")), None)
+        record = journal.ledger.find(p["receipt"])
+        output = (record.payload.get("result") or {}).get("output") if record is not None else None
+        out[p["receipt"]] = content_of({"sensor": sensor_identity(check) if check else None,
+                                        "source": source_of(output), "capability": p.get("capability")})
+    return out
+
+
 # -- the index ----------------------------------------------------------------------------------------------------
 
 class Index:
@@ -139,10 +197,7 @@ class Index:
         for e in journal.replay("mission.registered"):
             self.specs[e.payload["mission_id"]] = e.payload["spec"]
             for check in e.payload["spec"].get("success_checks", []):
-                s = check.get("sensor") or {}
-                sensors[(e.payload["mission_id"], check["check_id"])] = sha256_json(   # instrument, input and claim
-                    {"sensor": s.get("capability") or s.get("function"), "params": s.get("params", {}),
-                     "predicate": check.get("predicate")})
+                sensors[(e.payload["mission_id"], check["check_id"])] = sensor_identity(check)
         self.readings, self.by_receipt = [], {}
         for e in journal.replay("mission.observed"):
             p = e.payload
@@ -404,6 +459,70 @@ def contained_receipts(journal: Journal) -> dict:
     return out
 
 
+def _inline_actions(params) -> set:
+    from greg.missions import inline_refs
+    return {r.get("action_id") for r in inline_refs(params or {})}
+
+
+def open_corrections(journal: Journal) -> dict:
+    """receipt -> the recorded corrections not requalified whose affected receipts include it."""
+    if not journal.replay("evidence.correction"):
+        return {}
+    requalified = _recorded(journal, "evidence.requalified")
+    out = defaultdict(list)
+    for cid, c in sorted(_recorded(journal, "evidence.correction").items()):
+        if cid in requalified:
+            continue
+        summary = {"cause_id": cid, "class": c["class"], "why": c["why"], "root": c["root"]["receipt"],
+                   "root_mission": c["root"]["mission_id"]}
+        for r in c["affected"]["receipts"]:
+            out[r].append(summary)
+        if c.get("content"):                 # a later reading of the impugned content is the same output
+            out["content:" + json.dumps(c["content"])].append(summary)
+    return dict(out)
+
+
+def hold_scope(mission_id: str, role: str, step: str, hold: dict) -> str:
+    """The exact scope a founder's approve of a CORRECTED_INPUT ask covers: this step of this mission (``role`` says
+    whether the id names an action or a check: a mission may use one id for both) consuming this input (its content when it has one, so a re-read of the same bytes is the same question) despite this one cause."""
+    return sha256_json({"corrected_input": hold["cause_id"], "mission": mission_id, "role": role, "step": step,
+                        "input": hold.get("content") or hold["receipt"]})
+
+
+def consumption_hold(journal: Journal, receipts, *, mission_id: str, step: str, role: str = "action",
+                     approved=frozenset()) -> dict | None:
+    """The open correction that holds ``step`` of ``mission_id`` consuming any of ``receipts`` (its signed inputs), or
+    None: one whose affected receipts include it, or, for a cause that impugns the measurement, a later reading of the
+    same content (the same signed sensor on the same bytes, or the same signed computation).
+
+    ``approved`` is the mission's approved scopes, as the mission book derived them from signed DECISIONs and voided
+    them for a revoked device. A hold whose own ``hold_scope`` is there was re-confirmed by the founder. Nothing else
+    is: not an answer to the correction's review ask, and not an approve given for another cause, step or input.
+    Requalification by evidence lifts it as it lifts the claim's mark. Reads recorded facts only and writes nothing."""
+    holds = open_corrections(journal)
+    if not holds:
+        return None
+    receipts = [r for r in receipts if r]
+    contents = _contents(journal, receipts)
+    for r in receipts:
+        found, content = list(holds.get(r, ())), contents.get(r)
+        if content:
+            direct = {c["cause_id"] for c in found}
+            found += [{**c, "by": "the same content"} for c in holds.get("content:" + json.dumps(content), ())
+                      if c["cause_id"] not in direct]
+        for c in found:
+            hold = {**c, "receipt": r, **({"content": content} if content else {})}
+            hold["scope_digest"] = hold_scope(mission_id, role, step, hold)
+            if hold["scope_digest"] not in approved:
+                return hold
+    return None
+
+
+def hold_text(hold: dict) -> str:
+    return (f"held by evidence correction {hold['cause_id']} ({hold['class']}): the output it would consume "
+            f"({hold['receipt'][:19]}) rests on a reading that was corrected after delivery; {hold['why']}"[:400])
+
+
 def claims(journal: Journal, now: datetime) -> list[dict]:
     """Every delivered claim with its freshness and its correction state: CURRENT, EXPIRED or NEEDS_REVIEW."""
     index = Index(journal)
@@ -505,6 +624,9 @@ def propagate(journal: Journal, now: datetime) -> list[dict]:
                       "history_rewritten": False, "at": iso(now)}
         terminal = cause["class"] not in SELF_REPORTED and any(c["kind"] == "achieved" for c in affected["claims"])
         outside = any(a["mission_id"] != cause["root"]["mission_id"] for a in affected["actions"])
+        content = content_of(index.by_receipt[cause["root"]["receipt"]]) if cause["impugns_measurement"] else None
+        if content is not None:          # the impugned output itself: a later reading of the same content is it too
+            correction["content"] = content
         if terminal or outside or affected["decisions"]:
             correction["request_id"] = _group_id(cause)
         journal.record("evidence.correction", correction, key=[cid, "correction"])
@@ -535,6 +657,74 @@ def propagate(journal: Journal, now: datetime) -> list[dict]:
                                                   "why": "requalified: a later record of the same signed check "
                                                          "holds again", "at": iso(now)}, key=[rid, "withdrawn"])
     return recorded
+
+
+WATCH_MAX_CHECKS = 100                   # the mission contract's own limit on success checks
+
+
+def watch_spec(journal: Journal, now: datetime, *, mission_id: str = "m:correction-watch",
+               cadence_seconds: int = 86400, horizon_days: float = 30.0, manifests: dict | None = None) -> dict:
+    """A drafted, unsigned standing mission that re-reads every delivered claim's sources at ``cadence_seconds``.
+
+    Each check is a copy of the delivered claim's own signed check (sensor, params, target and predicate), so the
+    watch's readings are the same signed sensor read by another mission: a changed digest is SOURCE_CHANGED, an
+    absent source SOURCE_RETRACTED, a failing read of the same bytes REPLICATION_FAILED, and a passing read
+    requalifies. Only read-only sensors whose reading named a source are copied; a sensor whose params take an
+    earlier action's output is not (that output is the claim's own mission's). The draft carries no authority: it runs only
+    once the founder signs it as a MISSION, inside its own read-only light cone, budget 0 and horizon. Returns the
+    spec, what it watches, and what it could not watch and why."""
+    if manifests is None:
+        from greg.capabilities import BUILTINS
+        manifests = {mf.capability_id: mf for mf, _ in BUILTINS.values()}
+    index = Index(journal)
+    checks, watched, skipped, seen = [], [], [], set()
+    for claim in index.claims:
+        if claim["mission_id"] == mission_id:
+            continue                        # the watch's own holds are its homeostasis
+        for receipt in claim["receipts"]:
+            reading = index.by_receipt[receipt]
+            check = next((c for c in (index.specs.get(reading["mission_id"]) or {}).get("success_checks", [])
+                          if c["check_id"] == reading["check_id"]), None)
+            sensor = (check or {}).get("sensor") or {}
+            manifest = manifests.get(sensor.get("capability"))
+            where = {"claim": claim["claim"], "mission_id": reading["mission_id"], "check_id": reading["check_id"]}
+            why = ("its reading named no source" if not reading["source"] else
+                   "the signed check is not on record" if check is None else
+                   "its sensor is not a read-only capability" if manifest is None
+                   or getattr(manifest, "consequence_class", None) != "read_only" else
+                   "its sensor takes an earlier action's output" if _inline_actions(sensor.get("params")) else
+                   "its sensor names no target" if not sensor.get("target") else None)
+            if why:
+                skipped.append({**where, "why": why})
+                continue
+            identity = sha256_json({"sensor": sensor.get("capability"), "params": sensor.get("params", {}),
+                                    "predicate": check.get("predicate")})
+            if identity in seen:
+                continue
+            if len(checks) >= WATCH_MAX_CHECKS:
+                skipped.append({**where, "why": f"the watch holds at most {WATCH_MAX_CHECKS} checks"})
+                continue
+            seen.add(identity)
+            check_id = "w-" + identity[7:23]
+            checks.append({"check_id": check_id,
+                           "description": f"re-read {reading['source']['key']}"[:900] + f" (as {reading['mission_id']}"
+                                          f" {reading['check_id']} read it when it was delivered)",
+                           "sensor": {k: sensor[k] for k in ("capability", "params", "target") if k in sensor},
+                           "predicate": check["predicate"]})
+            watched.append({**where, "check_id": check_id, "source": reading["source"]["key"]})
+    horizon = (now + timedelta(days=horizon_days)).isoformat().replace("+00:00", "Z")
+    spec = {"mission_id": mission_id,
+            "founder_expression": "watch what GREG delivered: re-read each delivered claim's sources and record a "
+                                  "correction when one changed, disappeared or no longer holds",
+            "intended_effect": "a delivered claim whose source changes is marked NEEDS_REVIEW, the steps that would "
+                               "consume it are held, and the founder is asked; a passing re-read requalifies it",
+            "priority": 10, "closure": {"kind": "infinite", "cadence_seconds": int(cadence_seconds)},
+            "success_checks": checks, "strategies": [],
+            "light_cone": {"capabilities": sorted({c["sensor"]["capability"] for c in checks}),
+                           "targets": sorted({c["sensor"]["target"] for c in checks}),
+                           "max_consequence_class": "read_only", "budget_usd": 0.0, "horizon": horizon}}
+    return {"spec": spec if checks else None, "watched": watched, "skipped": skipped, "signed": False,
+            "authority_created": False}
 
 
 def now_utc() -> datetime:

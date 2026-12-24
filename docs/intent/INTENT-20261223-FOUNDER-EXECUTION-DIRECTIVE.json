@@ -1,0 +1,60 @@
+{
+ "intent_id": "INTENT-20261223-FOUNDER-EXECUTION-DIRECTIVE",
+ "title": "Founder execution directive: eight-ask closure for #445, measured integration, material trust breaches, WU-09 request, full reconciliation",
+ "statement": "Do not allow the requirement tracker to become a substitute for the institution itself.",
+ "exact_source_excerpt": "Verified, founder-aligned, integrated institutional capabilities delivered per unit of time.",
+ "source_refs": [
+  "docs/intent/sources/FOUNDER-EXECUTION-DIRECTIVE-2026-12-23-source.md",
+  "docs/deliberations/FOUNDER-RULING-2026-12-23-eight-ask-closure.md",
+  "docs/intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json",
+  "docs/intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json"
+ ],
+ "source_location": "docs/intent/sources/FOUNDER-EXECUTION-DIRECTIVE-2026-12-23-source.md",
+ "source_date": "2026-12-23",
+ "changed_axis": "immediate priority and sequence (integration before new breadth), and one bounded exception to the five-ask closure limit. The final effect and the authority envelope are unchanged.",
+ "intended_effect": "Finished work becomes one integrated institution faster than new fragments accumulate, and no measure of progress stands in for a working capability.",
+ "executable_interpretation": "Close the eight named asks together only in #445 and only with evidence on its final commit. Classify each test failure by cause and give it to its owner. Measure the bottleneck before acting on it. In venture books, keep every failed case visible and priced, and let one failure end a compounding claim only when it is material. Prepare the WU-09 request unsigned. Reconcile all 272 asks. Report verified integrated capabilities over time, baseline before target.",
+ "owner": "Alfonso Lopez (founder authority); the #196 integration owner and the sessions on board #96",
+ "state": "active",
+ "status": "active",
+ "authority_level": "active_requirement",
+ "consequence_class": "sequencing",
+ "binding_scope": "Work selection, implementation, verification and reporting in draft changes on the integration line. No merge, deployment, spending, publishing, outside contact, credential use or activation.",
+ "constitutional_constraints": [
+  "Chat text is intent evidence, not founder authentication",
+  "The five-ask limit stays the general rule and its check is not edited",
+  "No founder signature or grant is generated or simulated as real",
+  "Only the founder graduates GREG from its developmental period"
+ ],
+ "success_evidence": [
+  "docs/deliberations/FOUNDER-RULING-2026-12-23-eight-ask-closure.md",
+  "docs/collaboration/WU-09-AUTHORIZATION-REQUEST-2026-12-23.md",
+  "docs/collaboration/INSTITUTIONAL-STATE-2026-12-23.md",
+  "tests/unit/test_founder_directive_20261223.py"
+ ],
+ "failure_evidence": [
+  "The closure check is edited or skipped so that #445 passes",
+  "An ask closes without its own evidence on the final commit",
+  "A failed venture case disappears from the books, or one immaterial failure voids a venture",
+  "A target is set for the principal metric before its baseline is recorded"
+ ],
+ "dependencies": [
+  "INTENT-20261112-CONVERGENCE-USEFUL-PATH",
+  "INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM"
+ ],
+ "conflicts": [
+  "The five-ask limit and the eight-ask exception: resolved by scope, #445 only",
+  "#506 withholds a venture's surplus on any broken case; section 7 asks for a material threshold. #506 owns the correction (S44.A2)"
+ ],
+ "next_review_trigger": "#445 merges or closes; the founder answers the WU-09 request; the baseline is measured again",
+ "supersedes": [],
+ "superseded_by": [],
+ "implementation_refs": [
+  "docs/intent/sources/FOUNDER-EXECUTION-DIRECTIVE-2026-12-23-source.md",
+  "docs/deliberations/FOUNDER-RULING-2026-12-23-eight-ask-closure.md",
+  "docs/collaboration/WU-09-AUTHORIZATION-REQUEST-2026-12-23.md",
+  "docs/collaboration/INSTITUTIONAL-STATE-2026-12-23.md",
+  "docs/FOUNDER_INTENT_LEDGER.md"
+ ],
+ "authority_delta": "none"
+}

@@ -41,7 +41,6 @@ from greg.tools.contracts import (
     confine_path,
     find_executable,
     parse_node_version,
-    probe_node_version,
     refuse_if_stopped,
     reported_failure,
     require_bool_strict,
@@ -156,13 +155,6 @@ class ReaAdapter(BaseToolAdapter):
         self._transport = transport
         self._node_version_probe = node_version_probe
         self._node_path = str(node_path) if node_path is not None else None
-
-    def _probe_node(self) -> str | None:
-        if self._node_version_probe is not None:
-            return self._node_version_probe()
-        if self._node_path is not None:
-            return probe_node_version(self._node_path)
-        return probe_node_version(None)
 
     def _sandbox_status(self) -> dict[str, Any]:
         bwrap_path = find_executable(DEFAULT_BWRAP_PATHS)

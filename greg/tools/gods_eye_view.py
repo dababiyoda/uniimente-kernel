@@ -32,7 +32,6 @@ from greg.tools.contracts import (
     check_fuel_limit,
     collect_secrets,
     parse_node_version,
-    probe_node_version,
     refuse_if_stopped,
     reject_encoded_traversal,
     require_bool_strict,
@@ -330,13 +329,6 @@ class GodsEyeViewAdapter(BaseToolAdapter):
         self._node_version_probe = node_version_probe
         self._node_path = str(node_path) if node_path is not None else None
         self._env = dict(env) if env is not None else None
-
-    def _probe_node(self) -> str | None:
-        if self._node_version_probe is not None:
-            return self._node_version_probe()
-        if self._node_path is not None:
-            return probe_node_version(self._node_path)
-        return probe_node_version(None)
 
     def healthcheck(self) -> dict[str, Any]:
         node_ver = self._probe_node()

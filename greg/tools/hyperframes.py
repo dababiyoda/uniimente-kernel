@@ -50,7 +50,6 @@ from greg.tools.contracts import (
     confine_path,
     find_executable,
     parse_node_version,
-    probe_node_version,
     refuse_if_stopped,
     refuse_live_effect,
     require_bool_strict,
@@ -452,13 +451,6 @@ class HyperframesAdapter(BaseToolAdapter):
         if self._node_path is not None:
             return find_executable((self._node_path,))
         return find_executable(DEFAULT_NODE_PATHS)
-
-    def _probe_node(self) -> str | None:
-        if self._node_version_probe is not None:
-            return self._node_version_probe()
-        if self._node_path is not None:
-            return probe_node_version(self._node_path)
-        return probe_node_version(None)
 
     def _cli_present(self) -> bool:
         if not self._cli_path:

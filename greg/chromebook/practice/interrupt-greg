@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Interrupt GREG like a crash would, for CHROMEBOOK_PRACTICE_RUNS.md: ``interrupt-greg [FILE -- COMMAND...]``.
+
+With FILE it first runs COMMAND, then waits until FILE is there with something in it; a file that was there before
+COMMAND does not count, and FILE may use ``*``. It sends ``kill -9`` to the one process GREG's own heartbeat names,
+after checking that process is this body, and says when the service has started GREG again. Standard library only.
+"""
+import glob
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+HOME = Path(os.environ.get("GREG_HOME") or "~/.uniimente/greg").expanduser()
+PATIENCE = 180          # seconds
+
+
+def body_pid():
+    """The running body's process id, or None: named by the heartbeat and confirmed by the system."""
+    try:
+        beat = json.loads((HOME / "heartbeat.json").read_text())
+        argv = Path(f"/proc/{beat['pid']}/cmdline").read_bytes().split(b"\0")
+    except (OSError, ValueError, KeyError):
+        return None
+    ours = {os.fsencode(HOME), os.fsencode(HOME.resolve())} & set(argv)
+    return beat["pid"] if ours and b"greg" in argv and b"run" in argv else None
+
+
+def wait_for(ready, message):
+    deadline = time.monotonic() + PATIENCE
+    while time.monotonic() < deadline:
+        value = ready()
+        if value:
+            return value
+        time.sleep(0.1)
+    sys.exit(message)
+
+
+def present(pattern):
+    """Every non-empty file the pattern names, with the time it last changed."""
+    found = set()
+    for name in glob.glob(os.path.expanduser(pattern)):
+        try:
+            state = os.stat(name)
+        except OSError:
+            continue
+        if state.st_size:
+            found.add((name, state.st_mtime_ns))
+    return found
+
+
+def main(args):
+    if args and (len(args) < 3 or args[1] != "--"):
+        sys.exit("usage: interrupt-greg [FILE -- COMMAND...]")
+    if body_pid() is None:
+        sys.exit("GREG is not running, so nothing was interrupted.")
+    if args:
+        before = present(args[0])
+        if subprocess.run(args[2:]).returncode:
+            sys.exit("That command did not work, so nothing was interrupted.")
+        print("Waiting for the right moment. Press Ctrl-C to give up.", flush=True)
+        wait_for(lambda: present(args[0]) - before, "The moment did not come. Nothing was interrupted.")
+    pid = body_pid()
+    if pid is None:
+        sys.exit("GREG is not running, so nothing was interrupted.")
+    os.kill(pid, signal.SIGKILL)
+    print(f"GREG was interrupted (process {pid}).", flush=True)
+    back = wait_for(lambda: (now := body_pid()) != pid and now, "GREG has not come back. See \"If GREG does not come "
+                                                                "back\" in the runbook.")
+    print(f"GREG is back (process {back}).")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

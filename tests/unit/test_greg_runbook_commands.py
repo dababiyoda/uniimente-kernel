@@ -21,11 +21,31 @@ from tests.greg_fixtures import make_body
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNBOOK = ROOT / "greg" / "CHROMEBOOK_FIRST_MISSION.md"
+PRACTICE = ROOT / "greg" / "CHROMEBOOK_PRACTICE_RUNS.md"       # run whole by tests/integration/test_greg_practice_runs.py
 
 
 def installer_key() -> str:
     [path] = re.findall(r'^KEY="\$HOME/([^"]+)"', (ROOT / "greg/chromebook/install.sh").read_text(), re.M)
     return "~/" + path
+
+
+def steps(text: str) -> list[tuple[str, str | None]]:
+    """A runbook section as (command box, the box it promises or None), in reading order: a ```text box belongs to
+    the ```bash box before it."""
+    found: list[tuple[str, str | None]] = []
+    for kind, box in re.findall(r"^```(bash|text)\n(.*?)^```$", text, re.S | re.M):
+        if kind == "bash":
+            found.append((box, None))
+        else:
+            assert found and found[-1][1] is None, f"a promised result without its command: {box!r}"
+            found[-1] = (found[-1][0], box)
+    return found
+
+
+def section(text: str, heading: str) -> str:
+    """One ``## heading`` section, up to the next one."""
+    [body] = re.findall(rf"^## {re.escape(heading)}.*?$(.*?)(?=^## |\Z)", text, re.S | re.M)
+    return body
 
 
 def greg_cli(user_home, body_home, *args):
@@ -89,3 +109,17 @@ def test_step_2_keeps_the_report_that_judges_its_own_closure():
     fenced = "\n".join(re.findall(r"```bash\n(.*?)```", step2, re.S))
     assert "greg vepmc > ~/GREG/vepmc.json" in fenced and "greg acceptance" not in fenced
     assert text.index("## 4. The Founder's First Mission") < text.index("```bash\ngreg acceptance\n```")
+
+
+def test_every_signed_practice_command_names_the_installers_key_and_the_first_runbook_links_the_page():
+    text = PRACTICE.read_text()
+    assert set(re.findall(r"--key\s+([^\s`]+)", text)) == {installer_key()}
+    assert f"]({PRACTICE.name})" in RUNBOOK.read_text() and f"]({RUNBOOK.name})" in text
+    signed = re.compile(r"\bgreg (pause|resume|accept|decide|critique|lifecycle|mission new|gravity authorize)\b")
+    commands = [line for box, _ in steps(text) for line in box.splitlines()]
+    assert commands and all("--key" in line for line in commands if signed.search(line))
+    # Every other box only looks, waits, hands GREG data or runs the practice tools: no command hides outside a rule.
+    rest = [line for line in commands if "--key" not in line]
+    known = re.compile(r"(greg (status|decisions --short|vepmc|morning|gravity goals|gravity evidence)\b|ls |cat |sleep \d+$"
+                       r"|mkdir -p |cp |echo .* (\| greg intake |> ~/\.uniimente/)|~/src/greg-practice/interrupt-greg$)")
+    assert [line for line in rest if not known.match(line)] == []

@@ -496,6 +496,17 @@ def _model_builder(secrets, config, egress=None):
     return ModelBuilder(ModelRouter(routes))
 
 
+def _short_asks(shown: list[dict]) -> str:
+    """The asks as plain lines for a terminal: what is asked, the exact authority it asks for, nothing left unsaid
+    about where the rest is."""
+    lines = [line for r in shown for line in
+             (f"{r['kind']}  {r['request_id']}  {r.get('mission_id') or 'this computer'}",
+              f"    {r.get('recommendation') or r.get('why_now')}",
+              f"    asks for: {json.dumps(r.get('authority_requested'), sort_keys=True)}")]
+    return "\n".join([*lines, f"{len(shown)} waiting. The full record: greg decisions"] if shown
+                     else ["No question is waiting."])
+
+
 def bundle_verify(root: Path | None = None) -> dict:
     """Read-only (S26-A): does the code this command runs from still match the verified bundle it was installed from?
 
@@ -784,7 +795,9 @@ def main(argv=None) -> int:
                          "chain and constitution, asserts shutdown, lists the revocations to sign; writes nothing "
                          "in that home (exit 0 shown down, 1 not shown down, 3 history does not verify)")
     bks.add_argument("--out", help="also write the notification for Alfonso here (outside the home; not sent)")
-    sub.add_parser("status"); sub.add_parser("decisions"); sub.add_parser("vepmc"); sub.add_parser("routing")
+    dec = sub.add_parser("decisions")
+    dec.add_argument("--short", action="store_true", help="three lines a question instead of the full record")
+    sub.add_parser("status"); sub.add_parser("vepmc"); sub.add_parser("routing")
     sub.add_parser("setup", help="read-only: the eleven install-to-run steps, each from this body's state, and the "
                                  "command for the next one; signs and grants nothing").add_argument("--json",
                                                                                                   action="store_true")
@@ -1022,6 +1035,13 @@ def main(argv=None) -> int:
                         raise BodyError("human-work needs --function and --purpose")
                     spec = templates.human_work(function=args.function, purpose=args.purpose,
                                                 deliverable=args.deliverable, workspace_root=Layout(home).workspace)
+                elif args.target in ("practice-goal", "practice-post", "practice-worker"):
+                    from greg import practice
+                    if not args.text or (args.target == "practice-post" and not args.file):
+                        raise BodyError(f"{args.target} needs --text (a name for this run; for practice-post the line "
+                                        "to post, with --file, the practice folder)")
+                    spec = practice.build(args.target, text=args.text, folder=args.file,
+                                          workspace_root=Layout(home).workspace)
                 elif args.target == "engineering-brief":
                     spec = templates.engineering_brief(local=dict(r.split("=", 1) for r in args.local),
                                                        github=args.github, daily=args.daily,
@@ -1653,7 +1673,8 @@ def main(argv=None) -> int:
             print(json.dumps(report, indent=1))
             return 0 if report["ready_for_linux_service"] else 2
         elif args.cmd == "decisions":
-            print(json.dumps(status(home)["decisions_required"], indent=1))
+            waiting = status(home)["decisions_required"]
+            print(_short_asks(waiting) if args.short else json.dumps(waiting, indent=1))
         elif args.cmd == "morning":
             if args.mark_reviewed:  # advancing the review window writes history: the body must be stopped
                 try:

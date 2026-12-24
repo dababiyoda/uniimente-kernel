@@ -446,27 +446,16 @@
      "state": "OPEN",
      "buildable_now": false,
      "dependency": "founder",
-     "next": "Run the G3 harness flow as the greg/CHROMEBOOK_FIRST_MISSION.md runbook on Alfonso's designated body with his key. Archive the ledger, and anchor it with `greg anchor` if configured, as the FOUNDER_ACCEPTED evidence record.",
+     "next": "Alfonso runs Part A of greg/CHROMEBOOK_PRACTICE_RUNS.md on his own body with his own key and signs his judgment.",
      "dependency_analysis": {
       "reconciled_against": "6cc647ac8f8162ec55dd30ec8087128ed5891594",
-      "reconciliation": "Open and correctly founder-dependent. #420 (open draft, lane 1 of claim 7743252484) builds the single Mission A harness (A.G3) at BODY_VERIFIED with a per-test key and names A.G6 as the founder-run step that follows it. greg/CHROMEBOOK_FIRST_MISSION.md is on the line.",
+      "reconciliation": "Open and correctly founder-dependent. #420 (open draft, lane 1 of claim 7743252484) builds the single Mission A harness (A.G3) at BODY_VERIFIED with a per-test key and names A.G6 as the founder-run step that follows it. greg/CHROMEBOOK_FIRST_MISSION.md is on the line. The runbook is built: greg/CHROMEBOOK_PRACTICE_RUNS.md, Part A, whose every command box tests/integration/test_greg_practice_runs.py runs on an installed supervised Body (Linux container, per-test key).",
       "related": [
        "#420",
-       "greg/CHROMEBOOK_FIRST_MISSION.md"
+       "greg/CHROMEBOOK_FIRST_MISSION.md",
+       "greg/CHROMEBOOK_PRACTICE_RUNS.md"
       ],
       "components": [
-       {
-        "component": "One Mission A harness flow to run on the founder body",
-        "class": "missing_integration",
-        "buildable_now": true,
-        "detail": "Built by #420 (A.G3); lands when the integrator takes it."
-       },
-       {
-        "component": "Runbook steps that reproduce the #420 flow with the greg CLI only",
-        "class": "missing_implementation",
-        "buildable_now": true,
-        "detail": "The Chromebook runbook covers install and the first mission, not the A.G3 flow with its three injected deaths."
-       },
        {
         "component": "Alfonso runs the flow on his designated body with his own enrolled founder key and accepts the closure",
         "class": "missing_founder_device_acceptance",
@@ -487,8 +476,6 @@
        }
       ],
       "buildable_around": [
-       "Integrate #420",
-       "Extend the Chromebook runbook with the A.G3 flow",
        "A founder-mode acceptance driver already exists in part (S57.A4)"
       ]
      }
@@ -1937,20 +1924,15 @@
      "state": "OPEN",
      "buildable_now": false,
      "dependency": "founder",
-     "next": "After G1, Alfonso runs it on his own body with his enrolled key and real authorized sensing feeds.",
+     "next": "Alfonso runs Part F of greg/CHROMEBOOK_PRACTICE_RUNS.md on his own body with his own key and signs his judgment. Then real authorized sensing feeds.",
      "dependency_analysis": {
       "reconciled_against": "6cc647ac8f8162ec55dd30ec8087128ed5891594",
-      "reconciliation": "Open and correctly founder-dependent. F.G1 (a real greg run process wakes a founder-signed GOAL) is CLOSED on the line, so the flow the founder would run exists.",
+      "reconciliation": "Open and correctly founder-dependent. F.G1 (a real greg run process wakes a founder-signed GOAL) is CLOSED on the line, so the flow the founder would run exists. The runbook is built: greg/CHROMEBOOK_PRACTICE_RUNS.md, Part F, whose every command box tests/integration/test_greg_practice_runs.py runs on an installed supervised Body (Linux container, per-test key).",
       "related": [
-       "F.G1"
+       "F.G1",
+       "greg/CHROMEBOOK_PRACTICE_RUNS.md"
       ],
       "components": [
-       {
-        "component": "Runbook steps that run the Mission F flow (a dormant goal woken on a Body) with the greg CLI only",
-        "class": "missing_implementation",
-        "buildable_now": true,
-        "detail": "No runbook covers Goal Gravity."
-       },
        {
         "component": "Alfonso runs the flow on his designated body with his own enrolled founder key and accepts the closure",
         "class": "missing_founder_device_acceptance",
@@ -1970,9 +1952,7 @@
         "detail": "None are available to this work."
        }
       ],
-      "buildable_around": [
-       "Runbook entry for the Mission F flow on the founder body"
-      ]
+      "buildable_around": []
      }
     }
    ]
@@ -2601,20 +2581,15 @@
      "state": "OPEN",
      "buildable_now": false,
      "dependency": "founder",
-     "next": "Ship the G3 and G4 scenarios as an operator runbook (greg CLI only, no code) that Alfonso can run on his own body. He accepts the closure with `greg accept`; the vepmc row then names the founder_body.",
+     "next": "Alfonso runs Part H of greg/CHROMEBOOK_PRACTICE_RUNS.md on his own body with his own key and signs his judgment.",
      "dependency_analysis": {
       "reconciled_against": "6cc647ac8f8162ec55dd30ec8087128ed5891594",
-      "reconciliation": "Open and correctly founder-dependent. `greg accept` exists on the line (it drops a CRITIQUE with verdict accept).",
+      "reconciliation": "Open and correctly founder-dependent. `greg accept` exists on the line (it drops a CRITIQUE with verdict accept). The runbook is built: greg/CHROMEBOOK_PRACTICE_RUNS.md, Part H, whose every command box tests/integration/test_greg_practice_runs.py runs on an installed supervised Body (Linux container, per-test key).",
       "related": [
-       "greg/cli.py accept"
+       "greg/cli.py accept",
+       "greg/CHROMEBOOK_PRACTICE_RUNS.md"
       ],
       "components": [
-       {
-        "component": "An operator runbook of the G3 and G4 fault scenarios using the greg CLI only",
-        "class": "missing_implementation",
-        "buildable_now": true,
-        "detail": "No such runbook exists."
-       },
        {
         "component": "Alfonso runs the flow on his designated body with his own enrolled founder key and accepts the closure",
         "class": "missing_founder_device_acceptance",
@@ -2622,9 +2597,7 @@
         "detail": "No test can produce this record; every key in the suite is a per-test key on a Linux container (acceptance/README.md, Rules)."
        }
       ],
-      "buildable_around": [
-       "The runbook"
-      ]
+      "buildable_around": []
      }
     },
     {
@@ -3506,7 +3479,7 @@
   {
    "id": "L",
    "title": "Whole-machine comprehension",
-   "directive": "From the founder interface, trace a single mission through: Goal \u2192 Mind \u2192 Organs \u2192 Body \u2192 Action \u2192 Evidence \u2192 Outcome \u2192 Learning \u2192 Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
+   "directive": "From the founder interface, trace a single mission through: Goal → Mind → Organs → Body → Action → Evidence → Outcome → Learning → Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
    "requirements": [
     {
      "id": "L1",

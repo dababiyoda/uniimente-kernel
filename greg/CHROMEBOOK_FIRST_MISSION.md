@@ -229,6 +229,9 @@ that the key is protected (the founder tier records the key holder's claim), so 
 inspection and acceptance remain the external check. This does not stop the
 signed mission runtime or delete later capability nodes.
 
+When this step is done, [the practice runs](CHROMEBOOK_PRACTICE_RUNS.md) let you interrupt GREG yourself at the
+hardest moments, wake a sleeping goal and judge each result. About 45 minutes, free, in three separate parts.
+
 ## After the first closure: the second node (N2), still without a model
 
 If your first closure was signed at the founder tier, `greg path` now shows N2: a closure that

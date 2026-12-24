@@ -14,7 +14,7 @@
   "required_host_runtime": "python >=3.11 (external VoiceStudio process / MCP stdio backend.mcp_server; zero vendored AGPL-3.0 code)",
   "runtime_note": "wasmtime 49.0.0 runs core WebAssembly modules only (foundry/systems/wasm.py lacks Wasm Component Model / WIT compilation); these are declarative WIT-shaped JSON interface manifests enforced at the Python Gate/adapter boundary, NOT native Wasm Component Model artifacts.",
   "resources": ["voice://{profile_id}", "history://recent"],
-  "security_notice": "AGPL-3.0-only strict external process / MCP stdio / loopback :3900 boundary. Never vendor VoiceStudio source into Kernel. Never forward arbitrary HTTP routes (especially telephony_twilio, calls, auth, marketplace). clone_voice always requires GateApproval with consent_attested=true.",
+  "security_notice": "AGPL-3.0-only strict external process / MCP stdio / loopback :3900 boundary. Never vendor VoiceStudio source into Kernel. Never forward arbitrary HTTP routes (especially telephony_twilio, calls, auth, marketplace). Live calls are unsupported (the backend on 127.0.0.1:3900 is unreachable from GREG's confined MCP lane) and every live effect is refused until it is a registered Kernel capability. A clone_voice preview requires an approval object with consent_attested=true; that object is not an authority.",
   "metadata": {
     "default_port": 3900,
     "mcp_entrypoint": "backend.mcp_server",
@@ -155,7 +155,7 @@
       "outputs_schema": {"type": "object"}
     },
     "clone_voice": {
-      "description": "Clone a voice from reference audio (biometric action; always requires GateApproval with consent_attested=true).",
+      "description": "Clone a voice from reference audio (biometric action; live use is refused until it is a registered Kernel capability; a preview requires consent_attested=true).",
       "consequence_class": "external_contact",
       "requires_consent": true,
       "inputs_schema": {

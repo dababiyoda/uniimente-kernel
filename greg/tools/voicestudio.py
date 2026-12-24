@@ -16,6 +16,7 @@ adapter enforces a declarative WIT-shaped JSON manifest at the Python boundary.
 from __future__ import annotations
 
 import base64
+import json
 import os
 import re
 import stat
@@ -24,9 +25,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from greg.capabilities import CapabilityError, InvocationContext
+from greg.capabilities import CapabilityError
 from greg.tools.contracts import (
     DEFAULT_BWRAP_PATHS,
+    FUEL_NOTE,
     BaseToolAdapter,
     GateApproval,
     ToolAdapterError,
@@ -35,6 +37,9 @@ from greg.tools.contracts import (
     compute_scope_digest,
     confine_path,
     find_executable,
+    refuse_if_stopped,
+    refuse_live_effect,
+    reported_failure,
     require_bool_strict,
     validate_action_and_params,
     validate_timeout,
@@ -48,7 +53,13 @@ DEFAULT_PORT = 3900
 RECOMMENDED_OUTPUT_MODE = "files"
 FORBIDDEN_HTTP_ROUTES = ("telephony_twilio", "calls", "auth", "marketplace")
 SPEECH_FORMATS = ("wav", "ogg", "opus")
-ALLOWED_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# Why no live call is started here. Every tool but ``list_languages`` (a fixed string) calls the VoiceStudio backend
+# on 127.0.0.1:3900, and GREG's MCP servers run in a namespace with no network or a relay to port 443 only.
+LIVE_LANE_UNSUPPORTED_REASON = (
+    "VoiceStudio's MCP server needs its own backend on 127.0.0.1:3900, which GREG's confined MCP lane cannot reach "
+    "(no network, or a relay to port 443 only); the lane also cannot set OMNIVOICE_MCP_OUTPUT_MODE/BASE_PATH or "
+    "start backend.mcp_server from the checkout, so live calls are unsupported and nothing was started"
+)
 VERIFIED_TOOLS = (
     "generate_speech",
     "list_voices",
@@ -148,6 +159,21 @@ def _validate_base64_audio(encoded: Any, field_name: str) -> dict[str, Any]:
     return {"lane": "base64", "decoded_bytes": decoded_len}
 
 
+def _reported_error(result: Any) -> str | None:
+    """VoiceStudio reports a failed call as ordinary text: a JSON object with an ``error`` key (its mcp_server.py)."""
+    value = result
+    if isinstance(value, dict) and "error" not in value:
+        value = value.get("result", value.get("text"))
+    if type(value) is str and value.lstrip().startswith("{"):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return None
+    if isinstance(value, dict) and value.get("error"):
+        return f"VoiceStudio reported: {value['error']}"
+    return None
+
+
 def _check_regular_file_size(path: Path) -> int:
     """Open an existing file with ``O_NOFOLLOW | O_NONBLOCK`` and confirm regular file <= ``MAX_INPUT_BYTES``."""
     flags = (
@@ -199,17 +225,10 @@ class VoiceStudioAdapter(BaseToolAdapter):
         now_fn: Callable[[], datetime] | None = None,
     ) -> None:
         super().__init__()
+        # Accepted so existing callers keep working, and unused: they configured a live lane that cannot work
+        # (LIVE_LANE_UNSUPPORTED_REASON).
+        del python_path, server_root, writable_paths, allowed_loopback_hosts
         self._base_path = str(base_path) if base_path is not None else None
-        self._python_path = str(python_path) if python_path is not None else None
-        self._server_root = str(server_root) if server_root is not None else None
-        self._writable_paths = (
-            tuple(str(p) for p in writable_paths) if writable_paths is not None else None
-        )
-        self._allowed_loopback_hosts = (
-            tuple(str(h) for h in allowed_loopback_hosts)
-            if allowed_loopback_hosts is not None
-            else None
-        )
         self._transport = transport
         self._now_fn = now_fn
 
@@ -272,8 +291,11 @@ class VoiceStudioAdapter(BaseToolAdapter):
         configured, valid, reason = self._base_path_status()
         bwrap_path = find_executable(DEFAULT_BWRAP_PATHS)
         return {
-            "ok": bool(configured and valid and (self._transport is not None or bwrap_path is not None)),
-            "status": "ready" if (configured and valid and (self._transport is not None or bwrap_path is not None)) else "degraded",
+            # Bubblewrap alone does not make this ready: without a transport no live call can be made.
+            "ok": bool(configured and valid and self._transport is not None),
+            "status": "ready" if (configured and valid and self._transport is not None) else "degraded",
+            "live_lane": "unsupported",
+            "live_lane_reason": LIVE_LANE_UNSUPPORTED_REASON,
             "tool_id": self.tool_id,
             "version": self._manifest["version"],
             "license_boundary": self.license_boundary,
@@ -374,8 +396,10 @@ class VoiceStudioAdapter(BaseToolAdapter):
             )
             now = self._now_fn() if self._now_fn is not None else None
 
-            # clone_voice ALWAYS requires explicit Gate approval, consent attestation,
-            # and external contact approval, even when dry_run=True.
+            if not run_dry:
+                refuse_live_effect(self.tool_id, action, consequence_class)
+            # A clone preview still needs attested consent and an explicit external-contact approval. This is a
+            # requirement on the caller, never an authority: the live call above is refused with or without it.
             if action == "clone_voice":
                 verify_gate_approval(
                     gate,
@@ -383,14 +407,6 @@ class VoiceStudioAdapter(BaseToolAdapter):
                     consequence_class="external_contact",
                     requires_consent=True,
                     requires_external_contact=True,
-                    now=now,
-                )
-            elif not run_dry and consequence_class != "read_only":
-                verify_gate_approval(
-                    gate,
-                    expected_scope=scope_digest,
-                    consequence_class=consequence_class,
-                    requires_consent=bool(action_spec["requires_consent"]),
                     now=now,
                 )
 
@@ -410,6 +426,8 @@ class VoiceStudioAdapter(BaseToolAdapter):
                     "recommended_output_mode": RECOMMENDED_OUTPUT_MODE,
                     "timeout_s": effective_timeout,
                     "fuel_limit": effective_fuel,
+                    "fuel": FUEL_NOTE,
+                    "live_lane": "refused" if consequence_class != "read_only" else "unsupported",
                 }
                 if audio_meta is not None:
                     stub_payload["audio"] = audio_meta
@@ -426,12 +444,8 @@ class VoiceStudioAdapter(BaseToolAdapter):
             call_params = {
                 k: v for k, v in actual_params.items() if k not in ("timeout_s", "fuel_limit")
             }
-            if audio_meta is not None and "resolved_path" in audio_meta:
-                call_params["resolved_path"] = audio_meta["resolved_path"]
-                if action == "transcribe":
-                    call_params["audio_path"] = audio_meta["resolved_path"]
-                elif action == "clone_voice":
-                    call_params["ref_audio_path"] = audio_meta["resolved_path"]
+            if action == "transcribe" and audio_meta is not None and "resolved_path" in audio_meta:
+                call_params["audio_path"] = audio_meta["resolved_path"]
 
             raw_base = self._effective_base_path()
             base_resolved = (
@@ -443,13 +457,28 @@ class VoiceStudioAdapter(BaseToolAdapter):
             if base_resolved is not None:
                 mcp_env["OMNIVOICE_MCP_BASE_PATH"] = base_resolved
 
+            refuse_if_stopped(context)
             if self._transport is not None:
+                # The caller's own transport runs the call; nothing here confined it or checked that it did.
+                confinement_info["applied"] = "none: injected transport, not verified"
                 raw_result = self._transport(
                     action,
                     call_params,
                     timeout_s=effective_timeout,
                     env=mcp_env,
                 )
+                failure = reported_failure(raw_result) or _reported_error(raw_result)
+                if failure is not None:
+                    return self._error_envelope(
+                        action=action,
+                        dry_run=False,
+                        error=failure,
+                        error_code="TOOL_REPORTED_ERROR",
+                        failure_class="transient",
+                        payload={"result": raw_result},
+                        secrets=secrets,
+                        confinement=confinement_info,
+                    )
                 return self._ok_envelope(
                     action=action,
                     dry_run=False,
@@ -458,158 +487,12 @@ class VoiceStudioAdapter(BaseToolAdapter):
                     confinement=confinement_info,
                 )
 
-            if not isinstance(context, InvocationContext):
-                return self._error_envelope(
-                    action=action,
-                    dry_run=False,
-                    error="no VoiceStudio transport injected and no greg.capabilities.InvocationContext supplied",
-                    error_code="TRANSPORT_NOT_CONFIGURED",
-                    failure_class="transient",
-                    secrets=secrets,
-                    confinement=confinement_info,
-                )
-
-            if not self._python_path or not self._server_root:
-                return self._error_envelope(
-                    action=action,
-                    dry_run=False,
-                    error=(
-                        "live mcp_tools invocation requires explicit python_path and server_root "
-                        "configured inside context.read_roots"
-                    ),
-                    error_code="MCP_LIVE_CONFIG_REQUIRED",
-                    failure_class="policy",
-                    secrets=secrets,
-                    confinement=confinement_info,
-                )
-            py_path_obj = Path(self._python_path)
-            srv_root_obj = Path(self._server_root)
-            if not py_path_obj.is_absolute() or not srv_root_obj.is_absolute():
-                return self._error_envelope(
-                    action=action,
-                    dry_run=False,
-                    error="python_path and server_root must be absolute paths inside context.read_roots",
-                    error_code="MCP_LIVE_CONFIG_REQUIRED",
-                    failure_class="policy",
-                    secrets=secrets,
-                    confinement=confinement_info,
-                )
-            read_roots_real = [Path(os.path.realpath(r)) for r in context.read_roots]
-            srv_root_real = Path(os.path.realpath(srv_root_obj))
-            py_real = Path(os.path.realpath(py_path_obj))
-            if not any(srv_root_real.is_relative_to(root) for root in read_roots_real):
-                return self._error_envelope(
-                    action=action,
-                    dry_run=False,
-                    error=f"server_root {srv_root_real} is outside context.read_roots",
-                    error_code="EXECUTABLE_OUTSIDE_ROOT",
-                    failure_class="policy",
-                    secrets=secrets,
-                    confinement=confinement_info,
-                )
-            if not py_real.is_relative_to(srv_root_real) or not any(
-                py_real.is_relative_to(root) for root in read_roots_real
-            ):
-                return self._error_envelope(
-                    action=action,
-                    dry_run=False,
-                    error=f"python_path {py_real} must reside inside server_root {srv_root_real} and context.read_roots",
-                    error_code="EXECUTABLE_OUTSIDE_ROOT",
-                    failure_class="policy",
-                    secrets=secrets,
-                    confinement=confinement_info,
-                )
-
-            from greg import mcp_tools
-
-            # Note: greg.mcp_tools only forwards credential handles from secrets/secret_files,
-            # not arbitrary non-secret env vars; env metadata is attached for transparency/mocks.
-            confinement_info["mcp_env_note"] = (
-                "greg.mcp_tools forwards credential handles only (not arbitrary non-secret env vars); "
-                "OMNIVOICE_MCP_OUTPUT_MODE/BASE_PATH must be configured on the external server process"
-            )
-            mcp_params: dict[str, Any] = {
-                "server": "voicestudio",
-                "tool": action,
-                "root": str(srv_root_real),
-                "command": [str(py_real), "-m", "backend.mcp_server"],
-                "arguments": call_params,
-                "env": mcp_env,
-            }
-            if consequence_class == "read_only":
-                raw_result = mcp_tools.call(mcp_params, context)
-            else:
-                writable: list[str] = []
-                if self._writable_paths is not None:
-                    for raw_w in self._writable_paths:
-                        w_path = Path(raw_w)
-                        if not w_path.is_absolute():
-                            return self._error_envelope(
-                                action=action,
-                                dry_run=False,
-                                error=f"writable path must be absolute: {raw_w}",
-                                error_code="MCP_LIVE_SCOPE_REQUIRED",
-                                failure_class="policy",
-                                secrets=secrets,
-                                confinement=confinement_info,
-                            )
-                        w_real = Path(os.path.realpath(w_path))
-                        if not any(w_real.is_relative_to(root) for root in read_roots_real) or not w_real.exists():
-                            return self._error_envelope(
-                                action=action,
-                                dry_run=False,
-                                error=f"writable path must exist inside context.read_roots: {w_real}",
-                                error_code="MCP_LIVE_SCOPE_REQUIRED",
-                                failure_class="policy",
-                                secrets=secrets,
-                                confinement=confinement_info,
-                            )
-                        writable.append(str(w_real))
-                elif (
-                    action == "generate_speech"
-                    and base_resolved is not None
-                    and any(Path(base_resolved).is_relative_to(root) for root in read_roots_real)
-                ):
-                    writable.append(base_resolved)
-
-                hosts: list[str] = []
-                if self._allowed_loopback_hosts is not None:
-                    for host in self._allowed_loopback_hosts:
-                        norm_h = host.strip().lower()
-                        if norm_h not in ALLOWED_LOOPBACK_HOSTS:
-                            return self._error_envelope(
-                                action=action,
-                                dry_run=False,
-                                error=f"non-loopback host refused for VoiceStudio mcp.act: {host!r}",
-                                error_code="LOOPBACK_REFUSED",
-                                failure_class="policy",
-                                secrets=secrets,
-                                confinement=confinement_info,
-                            )
-                        hosts.append(norm_h)
-
-                if not writable and not hosts:
-                    return self._error_envelope(
-                        action=action,
-                        dry_run=False,
-                        error=(
-                            "live mcp_tools.act requires explicit writable path inside context.read_roots "
-                            "(or OMNIVOICE_MCP_BASE_PATH for generate_speech) or explicit loopback hosts scope"
-                        ),
-                        error_code="MCP_LIVE_SCOPE_REQUIRED",
-                        failure_class="policy",
-                        secrets=secrets,
-                        confinement=confinement_info,
-                    )
-                if writable:
-                    mcp_params["writable"] = writable
-                if hosts:
-                    mcp_params["hosts"] = hosts
-                raw_result = mcp_tools.act(mcp_params, context)
-            return self._ok_envelope(
+            return self._error_envelope(
                 action=action,
                 dry_run=False,
-                payload=raw_result,
+                error=LIVE_LANE_UNSUPPORTED_REASON,
+                error_code="LIVE_LANE_UNSUPPORTED",
+                failure_class="policy",
                 secrets=secrets,
                 confinement=confinement_info,
             )

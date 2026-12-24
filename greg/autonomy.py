@@ -41,12 +41,24 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 import math
+import re
 
+from autonomy.levels import (
+    LEVELS as A_LEVELS,
+    MAX_GRANTABLE as A_MAX_GRANTABLE,
+    PROMOTION_CRITERIA as A_PROMOTION_CRITERIA,
+    SEVERE_FAILURES as A_SEVERE_FAILURES,
+    AutonomyTuple,
+    PromotionEvidence,
+    _authorizer_refusal,
+)
 from greg.capabilities import BUILTINS
 from greg.journal import fact_id, iso
 from greg.missions import TERMINAL, blames_strategy
 from greg import routing
 from greg.routing import founder_reconciled
+from identity.text import fold
+from provenance.ledger import sha256_json
 
 LEVELS = ("SHADOW", "RECOMMENDER", "SUPERVISED_CANARY", "BOUNDED_AUTONOMY", "MANAGE_BY_EXCEPTION")
 EARNED_CEILING = "SUPERVISED_CANARY"    # the highest level evidence alone reaches
@@ -399,3 +411,598 @@ def _needs(level: str, evidence: dict) -> str:
                 f"{evidence['verified_since_last_failure']}) and a Wilson lower bound of at least {CANARY_MIN_WILSON} "
                 f"(has {evidence['wilson_lower']})")
     return ABOVE_CEILING
+
+
+# -- graduated 8w-8m autonomy (WO-0009, bridged with autonomy.levels A0-A8) -----------------------------------
+
+STAGE_A_LEVEL_RANGE = {
+    "SHADOW": (0, 1),                # A0 observe, A1 classify (0 external effects)
+    "RECOMMENDER": (2, 4),           # A2 recommend, A3 simulate, A4 prepare
+    "SUPERVISED_CANARY": (5, 5),     # A5 execute reversible low-risk actions
+    "BOUNDED_AUTONOMY": (6, 7),      # A6 bounded recurring workflows, A7 temporary subordinate organs
+    "MANAGE_BY_EXCEPTION": (8, 8),   # A8 steward one bounded operating domain (A9 ALWAYS reserved!)
+}
+_BUDGET_BAND_LABELS = tuple(label for _, label in BUDGET_BANDS) + (f"over ${BUDGET_BANDS[-1][0]:g}",)
+_GRAD_REQUIRED = frozenset({
+    "subject", "authorized_by", "tuple", "target_stage", "target_a_level",
+    "held_out_quality_score", "quality_floor", "zero_gate_violations",
+    "criteria", "independent_verifier", "missing_outcome_records",
+    "founder_intervention_trend", "duration",
+})
+_GRAD_OPTIONAL = frozenset({"domain", "environment", "reason"})
+_GRAD_ALLOWED = _GRAD_REQUIRED | _GRAD_OPTIONAL
+_GRAD_TRENDS = ("declining", "flat", "rising")
+_GRAD_WINDOW = 10
+_GRAD_DRIFT_REMEDIATION_MIN = 5
+
+
+def stage_for_a_level(level: int) -> str:
+    """Map an A0..A8 autonomy level to its 5-stage operational name; A9 is always refused."""
+    if not isinstance(level, int) or isinstance(level, bool):
+        raise ValueError("target_a_level must be an integer, not a bool or float")
+    if level == 9:
+        raise ValueError("A9 is reserved human sovereignty and may never be granted")
+    if not 0 <= level <= A_MAX_GRANTABLE:
+        raise ValueError(f"target_a_level must be between 0 and {A_MAX_GRANTABLE}")
+    for stage, (lo, hi) in STAGE_A_LEVEL_RANGE.items():
+        if lo <= level <= hi:
+            return stage
+    raise ValueError(f"no operational stage mapped for A{level}")
+
+
+def a_level_range(stage: str) -> tuple[int, int]:
+    """Return the inclusive (low, high) A-level range for one operational stage."""
+    if not isinstance(stage, str) or stage not in STAGE_A_LEVEL_RANGE:
+        raise ValueError(f"unknown autonomy stage {stage!r}")
+    return STAGE_A_LEVEL_RANGE[stage]
+
+
+def canonical_tuple(tuple_: dict) -> dict:
+    """Validate and canonicalize an exact 4-tuple matching TUPLE and BUDGET_BANDS."""
+    if not isinstance(tuple_, dict):
+        raise ValueError("tuple must be a mapping")
+    keys = set(tuple_)
+    if keys != set(TUPLE):
+        missing = sorted(set(TUPLE) - keys)
+        extra = sorted(keys - set(TUPLE))
+        raise ValueError(f"tuple keys mismatch (missing={missing}, extra={extra})")
+    out = {}
+    for k in TUPLE:
+        v = tuple_[k]
+        if not isinstance(v, str) or not v.strip():
+            raise ValueError(f"tuple.{k} must be a non-empty string")
+        out[k] = v.strip()
+    if out["budget_band"] not in _BUDGET_BAND_LABELS:
+        raise ValueError(f"tuple.budget_band {out['budget_band']!r} is not in {_BUDGET_BAND_LABELS}")
+    return out
+
+
+def tuple_key(tuple_: dict) -> tuple[str, ...]:
+    """Return the hashable canonical 4-tuple key."""
+    c = canonical_tuple(tuple_)
+    return tuple(c[k] for k in TUPLE)
+
+
+def map_to_license_tuple(t: dict, *, domain: str, resource: str, environment: str,
+                         budget_usd: float, duration: str) -> AutonomyTuple:
+    """Deterministically bridge a 4-tuple into autonomy.levels.AutonomyTuple (9 dimensions)."""
+    c = canonical_tuple(t)
+    for name, value in (("domain", domain), ("resource", resource),
+                        ("environment", environment), ("duration", duration)):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{name} must be a non-empty string")
+    if isinstance(budget_usd, bool) or not isinstance(budget_usd, (int, float)) \
+            or not math.isfinite(float(budget_usd)) or float(budget_usd) < 0.0:
+        raise ValueError("budget_usd must be a finite non-negative number")
+    return AutonomyTuple(
+        capability=c["capability"],
+        domain=domain.strip(),
+        action=c["action_class"],
+        resource=resource.strip(),
+        target=c["target_pattern"],
+        consequence_class=c["action_class"],
+        environment=environment.strip(),
+        budget_usd=float(budget_usd),
+        duration=duration.strip(),
+    )
+
+
+def _folded_words(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", fold(text))
+
+
+def _verifier_refusal(subject: str, verifier) -> str | None:
+    """Same anti-self / anti-URI / anti-UNIIMENTE checks as autonomy.levels._authorizer_refusal."""
+    if not isinstance(verifier, str) or not _folded_words(verifier):
+        return "independent_verifier must be a non-empty named verifier"
+    words = _folded_words(verifier)
+    if "uniimente" in "".join(words):
+        return "UNIIMENTE may not act as its own independent verifier"
+    if "://" in fold(verifier):
+        return "a workload identity (URI) is not an independent verifier"
+    own = _folded_words(str(subject))
+    if own and ("".join(own) == "".join(words)
+                or any(words[i:i + len(own)] == own for i in range(len(words) - len(own) + 1))):
+        return "subject may not act as its own independent verifier"
+    return None
+
+
+def _unit_float(name: str, value) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite number in [0.0, 1.0]")
+    fval = float(value)
+    if not math.isfinite(fval) or not 0.0 <= fval <= 1.0:
+        raise ValueError(f"{name} must be a finite number in [0.0, 1.0]")
+    return fval
+
+
+def _event_tuple_key(payload) -> tuple[str, ...] | None:
+    if not isinstance(payload, dict) or not isinstance(payload.get("tuple"), dict):
+        return None
+    try:
+        return tuple_key(payload["tuple"])
+    except ValueError:
+        return None
+
+
+def _verified_run_positions(journal, tkey: tuple[str, ...]) -> list[int]:
+    """Ledger positions of appraiser-VERIFIED receipted runs for ``tkey``."""
+    from greg.missions import MissionBook
+    book = MissionBook(journal)
+    pos = journal.positions("")
+    judging = {}
+    for w in sorted(_closure_windows(journal, pos).values(), key=lambda x: x[3]):
+        at_closure, own = judging.setdefault(w[0], ([], []))
+        at_closure.append(w[3])
+        own.append(w)
+    failed_runs = {f["run"].event_id for f in failures(journal)}
+    verified = []
+    for e in journal.replay("mission.action"):
+        p = e.payload
+        if p.get("status") != "DONE" or founder_reconciled(p) or not p.get("receipt"):
+            continue
+        if e.event_id in failed_runs:
+            continue
+        m = book.missions.get(p.get("mission_id"))
+        if m is None:
+            continue
+        try:
+            etk = tuple_key(tuple_of(journal, m.spec, p.get("action_id"), capability=p.get("capability")))
+        except ValueError:
+            continue
+        if etk != tkey:
+            continue
+        at = pos.get(e.event_id, -1)
+        closures, windows = judging.get(p["mission_id"], ((), ()))
+        idx = bisect_right(closures, at)
+        judged = windows[idx] if idx < len(windows) and windows[idx][2] < at else None
+        if judged is not None and judged[1] == "VERIFIED":
+            verified.append(at)
+    return verified
+
+
+def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
+    """Check journal-backed drift, held-out quality anti-spoofing, and unresolved failure evidence."""
+    blockers = []
+    tkey = tuple_key(validated["tuple"])
+    floor = validated["quality_floor"]
+    attested = validated["held_out_quality_score"]
+    pos = journal.positions("")
+
+    last_drift_pos = max(
+        (pos.get(e.event_id, -1) for e in journal.replay("grading.drift_detected")
+         if _event_tuple_key(e.payload) == tkey),
+        default=-1,
+    )
+    last_demote_pos = max(
+        (pos.get(e.event_id, -1) for e in journal.replay("autonomy.regressed")
+         if _event_tuple_key(e.payload) == tkey),
+        default=-1,
+    )
+    reset_pos = max(last_drift_pos, last_demote_pos)
+
+    post_reset_grades = sorted(
+        ((pos.get(e.event_id, -1), e) for e in journal.replay("grading.graded")
+         if _event_tuple_key(e.payload) == tkey and pos.get(e.event_id, -1) > reset_pos),
+        key=lambda pair: pair[0],
+    )
+    post_grades = [e for _, e in post_reset_grades]
+    post_held_out = [e for e in post_grades if e.payload.get("held_out")]
+
+    if last_drift_pos >= 0:
+        after_drift = sorted(
+            ((pos.get(e.event_id, -1), e) for e in journal.replay("grading.graded")
+             if _event_tuple_key(e.payload) == tkey and pos.get(e.event_id, -1) > last_drift_pos),
+            key=lambda pair: pair[0],
+        )
+        drift_grades = [e for _, e in after_drift]
+        drift_held_out = [e for e in drift_grades if e.payload.get("held_out")]
+        if len(drift_held_out) < _GRAD_DRIFT_REMEDIATION_MIN:
+            blockers.append(
+                f"active grading drift detected for tuple; requires at least {_GRAD_DRIFT_REMEDIATION_MIN} "
+                f"clean held-out graded items after drift (has {len(drift_held_out)})"
+            )
+        elif any(e.payload.get("verdict") == "reject" for e in drift_grades):
+            blockers.append("unresolved founder reject recorded after grading drift")
+        else:
+            remed_mean = sum(float(e.payload.get("quality_score", 0.0)) for e in drift_held_out) / len(drift_held_out)
+            if remed_mean < floor:
+                blockers.append(
+                    f"post-drift held-out quality {remed_mean:.4f} is below floor {floor:.4f}"
+                )
+
+    if any(e.payload.get("verdict") == "reject" for e in post_grades):
+        blockers.append("unresolved founder reject verdict exists for tuple since last reset")
+
+    if post_held_out:
+        recent_ho = post_held_out[-_GRAD_WINDOW:]
+        measured_ho = sum(float(e.payload.get("quality_score", 0.0)) for e in recent_ho) / len(recent_ho)
+        if measured_ho < floor:
+            blockers.append(
+                f"journal held-out rolling quality {measured_ho:.4f} is below floor {floor:.4f}"
+            )
+        if attested > measured_ho + 1e-9:
+            blockers.append(
+                f"attested held_out_quality_score ({attested:.4f}) exceeds journal-measured "
+                f"held-out quality ({measured_ho:.4f})"
+            )
+    elif post_grades:
+        recent_all = post_grades[-_GRAD_WINDOW:]
+        measured_all = sum(float(e.payload.get("quality_score", 0.0)) for e in recent_all) / len(recent_all)
+        if measured_all < floor:
+            blockers.append(
+                f"journal rolling quality {measured_all:.4f} is below floor {floor:.4f}"
+            )
+
+    specs = {e.payload["mission_id"]: e.payload.get("spec") or {} for e in journal.replay("mission.registered")}
+    last_failure_run_pos = -1
+    for failure in failures(journal):
+        run = failure["run"].payload
+        spec = specs.get(run.get("mission_id"), {})
+        try:
+            ftk = tuple_key(tuple_of(journal, spec, run.get("action_id"), capability=run.get("capability")))
+        except ValueError:
+            continue
+        if ftk == tkey:
+            last_failure_run_pos = max(last_failure_run_pos, pos.get(failure["run"].event_id, -1))
+    if last_failure_run_pos >= 0:
+        verified_after = [p for p in _verified_run_positions(journal, tkey) if p > last_failure_run_pos]
+        if not verified_after:
+            blockers.append("active failure evidence (refuted/ineffective run) exists for tuple with no verified recovery")
+
+    return blockers
+
+
+def validate_graduation(body: dict, *, journal=None) -> dict:
+    """Validate an AUTONOMY_GRADUATE command body against A0-A8, all 10 criteria, and optional journal state."""
+    if not isinstance(body, dict):
+        raise ValueError("graduation body must be a mapping")
+    keys = set(body)
+    missing = sorted(_GRAD_REQUIRED - keys)
+    extra = sorted(keys - _GRAD_ALLOWED)
+    if missing or extra:
+        raise ValueError(f"graduation body keys mismatch (missing={missing}, extra={extra})")
+
+    subject = body["subject"]
+    if not isinstance(subject, str) or not subject.strip() or len(subject.strip()) > 200:
+        raise ValueError("subject must be a non-empty string (<= 200 chars)")
+    subject = subject.strip()
+
+    target_stage = body["target_stage"]
+    if not isinstance(target_stage, str) or target_stage not in LEVELS:
+        raise ValueError(f"target_stage must be one of {LEVELS}")
+
+    target_a_level = body["target_a_level"]
+    mapped_stage = stage_for_a_level(target_a_level)
+    lo, hi = STAGE_A_LEVEL_RANGE[target_stage]
+    if not lo <= target_a_level <= hi:
+        raise ValueError(
+            f"target_a_level A{target_a_level} ({mapped_stage}) does not match target_stage {target_stage} "
+            f"(allowed A{lo}..A{hi})"
+        )
+
+    auth_err = _authorizer_refusal(subject, body["authorized_by"], target_a_level)
+    if auth_err is not None:
+        raise ValueError(auth_err)
+
+    ver_err = _verifier_refusal(subject, body["independent_verifier"])
+    if ver_err is not None:
+        raise ValueError(ver_err)
+
+    t = canonical_tuple(body["tuple"])
+    score = _unit_float("held_out_quality_score", body["held_out_quality_score"])
+    floor = _unit_float("quality_floor", body["quality_floor"])
+    if score < floor:
+        raise ValueError(f"held_out_quality_score ({score:.4f}) is below quality_floor ({floor:.4f})")
+
+    if body["zero_gate_violations"] is not True:
+        raise ValueError("zero_gate_violations must be literally True")
+
+    criteria = body["criteria"]
+    if not isinstance(criteria, dict):
+        raise ValueError("criteria must be a mapping containing all 10 PROMOTION_CRITERIA")
+    expected_criteria = set(A_PROMOTION_CRITERIA)
+    c_keys = set(criteria)
+    if c_keys != expected_criteria:
+        raise ValueError(
+            f"criteria keys mismatch (missing={sorted(expected_criteria - c_keys)}, "
+            f"extra={sorted(c_keys - expected_criteria)})"
+        )
+    failing_criteria = [c for c in A_PROMOTION_CRITERIA if criteria[c] is not True]
+    if failing_criteria:
+        raise ValueError(f"all 10 promotion criteria must be literally True (failed: {failing_criteria})")
+
+    missing_outcomes = body["missing_outcome_records"]
+    if not isinstance(missing_outcomes, int) or isinstance(missing_outcomes, bool) or missing_outcomes != 0:
+        raise ValueError("missing_outcome_records must be integer 0")
+
+    trend = body["founder_intervention_trend"]
+    if not isinstance(trend, str) or trend not in _GRAD_TRENDS:
+        raise ValueError(f"founder_intervention_trend must be one of {_GRAD_TRENDS}")
+    if trend == "rising":
+        raise ValueError("founder_intervention_trend 'rising' blocks graduation")
+
+    duration = body["duration"]
+    if not isinstance(duration, str) or not duration.strip() or len(duration.strip()) > 120:
+        raise ValueError("duration must be a non-empty bounded string (<= 120 chars)")
+    duration = duration.strip()
+
+    evidence = PromotionEvidence(
+        criteria={c: True for c in A_PROMOTION_CRITERIA},
+        independent_verifier=body["independent_verifier"].strip(),
+        founder_intervention_trend=trend,
+        missing_outcome_records=missing_outcomes,
+    )
+    ev_failures = evidence.failures()
+    if ev_failures:
+        raise ValueError(f"promotion evidence failed: {ev_failures}")
+
+    domain = body.get("domain", "")
+    if not isinstance(domain, str) or len(domain) > 200:
+        raise ValueError("domain must be a string (<= 200 chars)")
+    environment = body.get("environment", "dry_run")
+    if not isinstance(environment, str) or not environment.strip() or len(environment) > 200:
+        raise ValueError("environment must be a non-empty string (<= 200 chars)")
+    reason = body.get("reason", "")
+    if not isinstance(reason, str) or len(reason) > 1000:
+        raise ValueError("reason must be a string (<= 1000 chars)")
+
+    validated = {
+        "subject": subject,
+        "authorized_by": body["authorized_by"].strip(),
+        "tuple": t,
+        "target_stage": target_stage,
+        "target_a_level": target_a_level,
+        "held_out_quality_score": score,
+        "quality_floor": floor,
+        "zero_gate_violations": True,
+        "criteria": {c: True for c in A_PROMOTION_CRITERIA},
+        "independent_verifier": body["independent_verifier"].strip(),
+        "missing_outcome_records": 0,
+        "founder_intervention_trend": trend,
+        "duration": duration,
+        "domain": domain.strip(),
+        "environment": environment.strip(),
+        "reason": reason.strip(),
+    }
+    if journal is not None:
+        blockers = _journal_graduation_blockers(journal, validated)
+        if blockers:
+            raise ValueError("; ".join(blockers))
+    return validated
+
+
+def apply_graduation(journal, body: dict, command_digest: str, *, envelope: dict, now, book=None) -> dict:
+    """Validate and record a founder-signed AUTONOMY_GRADUATE event without bypassing the Consequence Gate."""
+    if not isinstance(command_digest, str) or not command_digest.strip():
+        raise ValueError("command_digest is required")
+    if not isinstance(envelope, dict):
+        raise ValueError("signed envelope is required")
+    founder_key_id = envelope.get("founder_key_id")
+    nonce = envelope.get("nonce")
+    if not isinstance(founder_key_id, str) or not founder_key_id.strip():
+        raise ValueError("signed envelope must include founder_key_id")
+    if not isinstance(nonce, str) or len(nonce) < 16:
+        raise ValueError("signed envelope must include a nonce of at least 16 characters")
+
+    retained = journal.retained("autonomy.graduated", command_digest)
+    if retained is not None:
+        return retained.payload
+
+    validated = validate_graduation(body, journal=journal)
+    record = {
+        "command_digest": command_digest,
+        "envelope_sha256": sha256_json(envelope),
+        "founder_key_id": founder_key_id.strip(),
+        "nonce": nonce,
+        "subject": validated["subject"],
+        "authorized_by": validated["authorized_by"],
+        "tuple": validated["tuple"],
+        "stage": validated["target_stage"],
+        "a_level": validated["target_a_level"],
+        "a_level_name": A_LEVELS[validated["target_a_level"]],
+        "quality_score": validated["held_out_quality_score"],
+        "quality_floor": validated["quality_floor"],
+        "zero_gate_violations": True,
+        "criteria": validated["criteria"],
+        "independent_verifier": validated["independent_verifier"],
+        "missing_outcome_records": 0,
+        "founder_intervention_trend": validated["founder_intervention_trend"],
+        "duration": validated["duration"],
+        "domain": validated["domain"],
+        "environment": validated["environment"],
+        "reason": validated["reason"],
+        "gate_bypass": False,
+        "at": iso(now),
+    }
+    return journal.record("autonomy.graduated", record, key=command_digest).payload
+
+
+def effective_graduations(journal) -> dict[tuple[str, ...], dict]:
+    """Fold autonomy.graduated, autonomy.regressed and grading.drift_detected chronologically (read-only)."""
+    pos = journal.positions("")
+    stream = []
+    for ev_kind in ("autonomy.graduated", "autonomy.regressed", "grading.drift_detected"):
+        for e in journal.replay(ev_kind):
+            stream.append((pos.get(e.event_id, -1), ev_kind, e))
+    stream.sort(key=lambda item: item[0])
+
+    active: dict[tuple[str, ...], dict] = {}
+    for _, ev_kind, e in stream:
+        p = e.payload
+        tkey = _event_tuple_key(p)
+        if tkey is None:
+            continue
+        t_dict = dict(zip(TUPLE, tkey))
+        if ev_kind == "autonomy.graduated":
+            env_sha = p.get("envelope_sha256")
+            fkid = p.get("founder_key_id")
+            nonce = p.get("nonce")
+            stage = p.get("stage")
+            level = p.get("a_level")
+            if not (isinstance(env_sha, str) and env_sha and isinstance(fkid, str) and fkid
+                    and isinstance(nonce, str) and len(nonce) >= 16):
+                continue
+            if not isinstance(stage, str) or stage not in STAGE_A_LEVEL_RANGE:
+                continue
+            if not isinstance(level, int) or isinstance(level, bool) or not 0 <= level <= A_MAX_GRANTABLE:
+                continue
+            lo, hi = STAGE_A_LEVEL_RANGE[stage]
+            if not lo <= level <= hi:
+                continue
+            active[tkey] = {
+                "tuple": t_dict,
+                "stage": stage,
+                "a_level": level,
+                "a_level_name": A_LEVELS[level],
+                "quality_score": p.get("quality_score"),
+                "quality_floor": p.get("quality_floor"),
+                "command_digest": p.get("command_digest"),
+                "envelope_sha256": env_sha,
+                "founder_key_id": fkid,
+                "nonce": nonce,
+                "subject": p.get("subject"),
+                "authorized_by": p.get("authorized_by"),
+                "independent_verifier": p.get("independent_verifier"),
+                "duration": p.get("duration"),
+                "environment": p.get("environment"),
+                "gate_bypass": False,
+                "status": "graduated",
+                "demoted_reason": None,
+                "at": p.get("at"),
+            }
+        elif ev_kind == "autonomy.regressed":
+            stage = p.get("target_stage")
+            if not isinstance(stage, str) or stage not in STAGE_A_LEVEL_RANGE:
+                stage = "SHADOW"
+            lo, hi = STAGE_A_LEVEL_RANGE[stage]
+            level = p.get("target_a_level")
+            if not isinstance(level, int) or isinstance(level, bool) or not lo <= level <= hi:
+                level = lo
+            prev = active.get(tkey)
+            if prev is not None and LEVELS.index(prev["stage"]) < LEVELS.index(stage):
+                stage, level = prev["stage"], prev["a_level"]
+            active[tkey] = {
+                **(prev or {"tuple": t_dict, "gate_bypass": False}),
+                "tuple": t_dict,
+                "stage": stage,
+                "a_level": level,
+                "a_level_name": A_LEVELS[level],
+                "status": "regressed",
+                "demoted_reason": p.get("why"),
+                "at": p.get("at"),
+            }
+        elif ev_kind == "grading.drift_detected":
+            if tkey in active:
+                active[tkey] = {
+                    **active[tkey],
+                    "stage": "SHADOW",
+                    "a_level": 0,
+                    "a_level_name": A_LEVELS[0],
+                    "status": "drifted",
+                    "demoted_reason": p.get("reason"),
+                    "at": p.get("at"),
+                }
+    return active
+
+
+def demote_tuple(journal, tuple_: dict, *, reason: str, evidence: dict, now,
+                 book=None, target_stage: str = "SHADOW", key=None) -> dict:
+    """Immediately record a tuple demotion and withdraw matching standing unpaid approvals when book is passed."""
+    t = canonical_tuple(tuple_)
+    tkey = tuple_key(t)
+    if not isinstance(target_stage, str) or target_stage not in STAGE_A_LEVEL_RANGE:
+        raise ValueError(f"target_stage must be one of {tuple(STAGE_A_LEVEL_RANGE)}")
+    target_a_level = STAGE_A_LEVEL_RANGE[target_stage][0]
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValueError("demotion reason must be a non-empty string")
+    if not isinstance(evidence, dict):
+        raise ValueError("demotion evidence must be a mapping")
+    if book is not None:
+        regress(journal, book, now)
+    reg_key = key if key is not None else ["demote", list(tkey), target_stage, sha256_json(evidence), iso(now)]
+    regression = journal.retained("autonomy.regressed", reg_key) or journal.record("autonomy.regressed", {
+        "tuple": t,
+        "target_stage": target_stage,
+        "target_a_level": target_a_level,
+        "evidence": evidence,
+        "why": reason.strip()[:400],
+        "at": iso(now),
+    }, key=reg_key)
+    withdrawn = []
+    if book is not None:
+        book.rebuild()
+        for rid, request in sorted(book.requests.items()):
+            if request.get("kind") != "APPROVAL":
+                continue
+            if (book.answers.get(rid) or {}).get("answer") != "approve":
+                continue
+            if rid in book.withdrawn or rid in book.consumed:
+                continue
+            m = book.missions.get(request.get("mission_id"))
+            if m is None or m.status in TERMINAL:
+                continue
+            if request.get("scope_digest") not in m.approved_scopes:
+                continue
+            asked = request.get("authority_requested") if isinstance(request.get("authority_requested"), dict) else {}
+            if not asked.get("capability"):
+                continue
+            try:
+                req_tkey = tuple_key({
+                    "capability": asked["capability"],
+                    "action_class": asked.get("consequence_class") or _consequence_class(journal, asked["capability"]),
+                    "target_pattern": target_pattern(asked.get("target")),
+                    "budget_band": budget_band(asked.get("cost_usd")),
+                })
+            except ValueError:
+                continue
+            if req_tkey != tkey:
+                continue
+            journal.record("decision.withdrawn", {
+                "request_id": rid,
+                "mission_id": m.mission_id,
+                "why": (f"tuple demoted to {target_stage}: {reason.strip()}; the approval no longer stands, "
+                        "and GREG asks again before running it")[:400],
+                "regression": regression.event_id,
+                "at": iso(now),
+                "voids_approval": True
+            }, key=[rid, "withdrawn", "demoted", regression.event_id])
+            withdrawn.append(rid)
+        if withdrawn:
+            book.rebuild()
+    return {**regression.payload, "withdrawn_requests": withdrawn}
+
+
+def graduation_report(journal) -> dict:
+    """Read-only view of signed graduations and effective tuple stages alongside the A0-A8 ladder."""
+    eff = effective_graduations(journal)
+    return {
+        "stage_a_level_range": {k: list(v) for k, v in STAGE_A_LEVEL_RANGE.items()},
+        "max_grantable_a_level": A_MAX_GRANTABLE,
+        "reserved_a_level": 9,
+        "promotion_criteria": list(A_PROMOTION_CRITERIA),
+        "severe_failures": list(A_SEVERE_FAILURES),
+        "effective": [eff[k] for k in sorted(eff)],
+        "history": [e.payload for e in journal.replay("autonomy.graduated")],
+        "gate_bypass": False,
+    }

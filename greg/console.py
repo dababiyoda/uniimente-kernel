@@ -760,7 +760,7 @@ def home_parts(console: Console) -> dict:
     add("history", "<section><h2>Recent history</h2><table>" + "".join(
         f"<tr><td class=muted>{_e(r['at'][11:19])}</td><td>{_e(r['type'])}</td><td>{_e(r['mission_id'] or '')}</td>"
         f"<td>{_e(r['summary'])}</td></tr>" for r in snap["recent"]) + "</table>"
-        "<p><a href=/morning>Morning report</a> · <a href=/api/state>JSON state</a> · <a href=/owned>Owned content</a></p></section>")
+        "<p><a href=/morning>Morning report</a> · <a href=/grading>Grading Desk</a> · <a href=/api/state>JSON state</a> · <a href=/owned>Owned content</a></p></section>")
     add("stop", "<section><h2>Stop</h2><p class=muted>Shutdown always wins. A signed stop is recorded as your "
                "command; the local stop file works even without a key.</p>" +
                _form(console, "/stop", {"mode": "signed"}, "Stop GREG (signed)", cls="danger", disabled=not can,
@@ -783,7 +783,7 @@ def render_mission_control(console: Console, view: str = "overview", query: str 
     parts = home_parts(console)
     parts["_query"] = query[:200]
     body = parts.get("flash", "") + parts.get("founder_tier", "") + mission_control.render_view(console, view, parts)
-    body += "<p class=muted><a href=/classic>Classic page</a> · <a href=/morning>Morning report</a> · <a href=/api/mc>JSON</a></p>"
+    body += "<p class=muted><a href=/classic>Classic page</a> · <a href=/morning>Morning report</a> · <a href=/grading>Grading Desk</a> · <a href=/api/mc>JSON</a></p>"
     return _page("GREG Mission Control", f"<style>{mission_control.STYLE_EXTRA}</style>" + body,
                  refresh=view == "overview")
 
@@ -860,6 +860,210 @@ def render_morning(console: Console) -> bytes:
                                    "claims_not_made")}
     return _page("GREG morning", "<p><a href=/>Back</a></p><section><h2>Morning report</h2><pre>"
                  + _e(json.dumps(keep, indent=1, default=str)) + "</pre></section>")
+
+
+def _grading_snapshot(console: Console, organ: str | None = None) -> dict:
+    from greg import grading as _desk
+    with observe(console.home, actor="spiffe://uniimente.internal/greg/console-grading-reader") as journal:
+        return _desk.desk_snapshot(journal, organ=organ)
+
+
+def _submit_grade_form(console: Console, form: dict) -> Path:
+    if console.key is None:
+        raise PermissionError("this console has no founder key; restart it with --key to sign")
+    item_id = form.get("item_id", "").strip()
+    if not item_id:
+        raise ValueError("item_id is required")
+    verdict = form.get("verdict", "").strip()
+    if verdict not in ("approve", "approve_with_edits", "reject"):
+        raise ValueError("verdict must be approve, approve_with_edits or reject")
+    reason = form.get("reason", "").strip()
+    edits = form.get("edits", "").strip()
+    if verdict == "reject" and not reason:
+        raise ValueError("reject requires a non-empty reason")
+    with observe(console.home, actor="spiffe://uniimente.internal/greg/console-grading-reader") as journal:
+        item_ev = next((e for e in journal.replay("grading.item") if e.payload.get("item_id") == item_id), None)
+    if item_ev is None:
+        raise ValueError(f"unknown grading item {item_id!r}")
+    if verdict == "approve":
+        crit_verdict = "accept"
+        text = reason[:4000] or "approved in grading desk"
+    elif verdict == "reject":
+        crit_verdict = "reject"
+        text = reason[:4000]
+    else:
+        crit_verdict = "note"
+        text = "approve_with_edits: " + json.dumps(
+            {"reason": reason[:1000], "edits": edits[:2000]}, ensure_ascii=False
+        )
+        if len(text) > 4000:
+            raise ValueError("approve_with_edits text exceeds 4000 characters")
+    return console.sign("CRITIQUE", {
+        "target_event_id": item_ev.event_id,
+        "verdict": crit_verdict,
+        "evidence_type": "founder_judgment",
+        "text": text,
+    })
+
+
+def _submit_graduate_form(console: Console, form: dict) -> Path:
+    if console.key is None:
+        raise PermissionError("this console has no founder key; restart it with --key to sign")
+    from greg import autonomy as _grad_mod
+    raw_json = form.get("payload_json", "").strip()
+    if raw_json:
+        try:
+            body = json.loads(raw_json)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"invalid payload_json: {exc}") from exc
+    else:
+        raw_criteria = form.get("criteria_json", "").strip()
+        if raw_criteria:
+            try:
+                criteria = json.loads(raw_criteria)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"invalid criteria_json: {exc}") from exc
+        else:
+            criteria = {
+                name: form.get(f"criteria_{name}", "").strip().lower() in ("true", "1", "on", "yes")
+                for name in _grad_mod.A_PROMOTION_CRITERIA
+            }
+        try:
+            target_a_level = int(form["target_a_level"].strip())
+            missing_outcomes = int(form.get("missing_outcome_records", "0").strip())
+            held_out_score = float(form["held_out_quality_score"].strip())
+            q_floor = float(form["quality_floor"].strip())
+        except (KeyError, ValueError) as exc:
+            raise ValueError(f"invalid numeric graduation field: {exc}") from exc
+        zero_gv = form.get("zero_gate_violations", "").strip().lower() in ("true", "1", "on", "yes")
+        body = {
+            "subject": form.get("subject", "").strip(),
+            "authorized_by": form.get("authorized_by", "").strip(),
+            "tuple": {
+                "capability": form.get("capability", "").strip(),
+                "action_class": form.get("action_class", "").strip(),
+                "target_pattern": form.get("target_pattern", "").strip(),
+                "budget_band": form.get("budget_band", "").strip(),
+            },
+            "target_stage": form.get("target_stage", "").strip(),
+            "target_a_level": target_a_level,
+            "held_out_quality_score": held_out_score,
+            "quality_floor": q_floor,
+            "zero_gate_violations": zero_gv,
+            "criteria": criteria,
+            "independent_verifier": form.get("independent_verifier", "").strip(),
+            "missing_outcome_records": missing_outcomes,
+            "founder_intervention_trend": form.get("founder_intervention_trend", "").strip(),
+            "duration": form.get("duration", "").strip(),
+        }
+        for opt_key in ("domain", "environment", "reason"):
+            val = form.get(opt_key, "").strip()
+            if val:
+                body[opt_key] = val
+    with observe(console.home, actor="spiffe://uniimente.internal/greg/console-grading-reader") as journal:
+        _grad_mod.validate_graduation(body, journal=journal)
+    return console.sign("AUTONOMY_GRADUATE", body)
+
+
+def render_grading_desk(console: Console) -> bytes:
+    """Read-only Founder Grading Desk over Journal state; writes drop signed inbox commands only."""
+    from greg import autonomy as _grad_mod
+    snap = _grading_snapshot(console)
+    can = console.key is not None
+    agree = snap["critic_agreement"]
+    summary = snap["summary"]
+    out = [
+        "<p><a href=/>Mission Control</a> · <a href=/api/grading>JSON</a></p>",
+        "<h1>Founder Grading Desk</h1>",
+        "<section><div class=grid>"
+        f"<div class=stat><span class=muted>Pending</span><b>{_e(summary['pending'])}</b></div>"
+        f"<div class=stat><span class=muted>Graded</span><b>{_e(summary['graded'])}</b></div>"
+        f"<div class=stat><span class=muted>Quality floor</span><b>{_e(snap['quality_floor'])}</b></div>"
+        f"<div class=stat><span class=muted>Drift alerts</span><b>{_e(summary['drift_alerts'])}</b></div>"
+        "</div></section>",
+    ]
+    if console.flash:
+        out.append("<section>" + "".join(f"<p class=ok>{_e(m)}</p>" for m in console.flash) + "</section>")
+        console.flash.clear()
+    out.append(
+        "<section><h2>Held-out Quality Critic agreement</h2>"
+        f"<p>Paired: <b>{_e(agree['paired'])}</b> · Agreed: <b>{_e(agree['agreed'])}</b> · "
+        f"Rate: <b>{_e(agree['agreement_rate'])}</b> · False approves: <b>{_e(agree['false_approves'])}</b> · "
+        f"False rejects: <b>{_e(agree['false_rejects'])}</b> · "
+        f"Ready: <b>{_e(agree['ready_for_calibration'])}</b></p></section>"
+    )
+    if snap["pending"]:
+        rows = []
+        for item in snap["pending"]:
+            iid = item["item_id"]
+            t_str = json.dumps(item["tuple"], ensure_ascii=False)
+            approve_btn = _form(console, "/grading/grade",
+                                {"item_id": iid, "verdict": "approve", "reason": "approved in grading desk"},
+                                "Approve", disabled=not can)
+            edits_form = (
+                f"<form method=post action=/grading/grade>"
+                f"<input type=hidden name=csrf value='{_e(console.csrf)}'>"
+                f"<input type=hidden name=item_id value='{_e(iid)}'>"
+                f"<input type=hidden name=verdict value=approve_with_edits>"
+                f"<input name=reason placeholder='Edit reason'>"
+                f"<input name=edits placeholder='Edits note'>"
+                f"<button class=secondary type=submit{' disabled' if not can else ''}>Approve with edits</button>"
+                f"</form>"
+            )
+            reject_form = (
+                f"<form method=post action=/grading/grade>"
+                f"<input type=hidden name=csrf value='{_e(console.csrf)}'>"
+                f"<input type=hidden name=item_id value='{_e(iid)}'>"
+                f"<input type=hidden name=verdict value=reject>"
+                f"<input name=reason placeholder='Required reject reason'>"
+                f"<button class=danger type=submit{' disabled' if not can else ''}>Reject</button>"
+                f"</form>"
+            )
+            rows.append(
+                f"<tr><td><code>{_e(iid)}</code><br><span class=muted>{_e(item['organ'])}</span></td>"
+                f"<td>{_e(item['summary'])}<br><span class=muted>{_e(t_str)}</span>"
+                f"<br><span class=muted>Producer: {_e(item['producer_actor'])} · Held-out: {_e(item['held_out'])}</span></td>"
+                f"<td>{_e(item.get('critic_verdict') or '—')} ({_e(item.get('critic_score'))})</td>"
+                f"<td>{approve_btn}{edits_form}{reject_form}</td></tr>"
+            )
+        out.append("<section><h2>Pending dry-run items</h2><table>"
+                   "<tr><th>Item</th><th>Summary &amp; tuple</th><th>Critic</th><th>Grade</th></tr>"
+                   + "".join(rows) + "</table></section>")
+    else:
+        out.append("<section><h2>Pending dry-run items</h2><p class=muted>No items awaiting review.</p></section>")
+    if snap["drift_alerts"]:
+        alerts = "".join(
+            f"<li><b>{_e(a.get('organ'))}</b>: {_e(a.get('reason'))} "
+            f"<span class=muted>(demoted to {_e(a.get('demoted_to'))})</span></li>"
+            for a in snap["drift_alerts"]
+        )
+        out.append(f"<section><h2>Drift alerts</h2><ul>{alerts}</ul></section>")
+    if snap["graduations"]:
+        g_rows = "".join(
+            f"<tr><td>{_e(json.dumps(g['tuple'], ensure_ascii=False))}</td>"
+            f"<td><span class=pill>{_e(g['stage'])} (A{_e(g['a_level'])})</span></td>"
+            f"<td>{_e(g['status'])}</td><td>{_e(g.get('demoted_reason') or '—')}</td></tr>"
+            for g in snap["graduations"]
+        )
+        out.append("<section><h2>Effective tuple stages</h2><table>"
+                   "<tr><th>Tuple</th><th>Stage</th><th>Status</th><th>Note</th></tr>"
+                   + g_rows + "</table></section>")
+    else:
+        out.append("<section><h2>Effective tuple stages</h2><p class=muted>No graduated tuples yet.</p></section>")
+    stage_opts = "".join(f"<option value='{_e(s)}'>{_e(s)}</option>" for s in _grad_mod.LEVELS)
+    disabled_attr = " disabled" if not can else ""
+    out.append(
+        "<section><h2>Signed graduation envelope (founder key only)</h2>"
+        "<p class=muted>Submits a signed graduation command to the body inbox. "
+        "Consequence Gate checks always remain active; A9 is permanently reserved.</p>"
+        "<form method=post action=/grading/graduate>"
+        f"<input type=hidden name=csrf value='{_e(console.csrf)}'>"
+        "<label>Target stage <select name=target_stage>" + stage_opts + "</select></label><br>"
+        "<textarea name=payload_json rows=8 placeholder='Paste graduation JSON payload'></textarea>"
+        f"<button type=submit{disabled_attr}>Sign &amp; drop graduation envelope</button>"
+        "</form></section>"
+    )
+    return _page("GREG Grading Desk", "".join(out))
 
 
 # -- HTTP -----------------------------------------------------------------------------------
@@ -985,6 +1189,11 @@ def make_handler(console: Console):
                                       owner=owner, public_content=True)
                 if path == "/morning":
                     return self._send(200, render_morning(console), owner=True)
+                if path == "/grading":
+                    return self._send(200, render_grading_desk(console), owner=True)
+                if path == "/api/grading":
+                    return self._send(200, json.dumps(_grading_snapshot(console), default=str).encode(),
+                                      "application/json")
                 if path == "/api/state":
                     return self._send(200, json.dumps(console.snapshot(), default=str).encode(), "application/json")
             except FileNotFoundError:
@@ -1038,6 +1247,14 @@ def make_handler(console: Console):
                                               "evidence_type": "founder_judgment",
                                               "text": "accepted in the GREG console after review"})
                     console.flash.append("Acceptance signed.")
+                elif path == "/grading/grade":
+                    target = _submit_grade_form(console, form)
+                    console.flash.append(f"Grade signed and sent: {target.name}")
+                    return self._send(303, b"", location="/grading", owner=True)
+                elif path == "/grading/graduate":
+                    target = _submit_graduate_form(console, form)
+                    console.flash.append(f"Graduation envelope signed and sent: {target.name}")
+                    return self._send(303, b"", location="/grading", owner=True)
                 elif path == "/body":
                     kind = {"pause": "BODY_PAUSE", "resume": "BODY_RESUME"}[form["mode"]]
                     console.sign(kind, {})

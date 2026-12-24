@@ -1,0 +1,463 @@
+"""The PR gate judges a PR with base code, and the holes found by attacking PR #577 stay closed.
+
+`Forge` is a small stand-in for GitHub: a bare origin, a contributor clone and a base checkout.
+It executes the real `run:` steps of .github/workflows/pr-base-gate.yml.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import py_compile
+import shutil
+import subprocess
+import sys
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts/ci"))
+
+import alchemy_archive  # noqa: E402
+import check_authority_singleton  # noqa: E402
+import check_private_leaks  # noqa: E402
+import check_station_gate  # noqa: E402
+import check_work_order_locks  # noqa: E402
+
+REPO = "dababiyoda/uniimente-kernel"
+WORKFLOWS = ROOT / ".github/workflows"
+GATE = "policy/consequence_gate.py"
+ENV = {
+    **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+    "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+    "GIT_CONFIG_GLOBAL": os.devnull,
+}
+
+
+def git(cwd: Path, *args: str) -> str:
+    proc = subprocess.run(["git", "-C", str(cwd), *args], env=ENV, text=True, capture_output=True)
+    assert proc.returncode == 0, f"git {args}: {proc.stdout}{proc.stderr}"
+    return proc.stdout.strip()
+
+
+class Forge:
+    def __init__(self, tmp: Path):
+        self.tmp, self.origin, self.work = tmp, tmp / "origin.git", tmp / "work"
+        ignore = shutil.ignore_patterns("__pycache__")
+        for tree in ("governance", "policy", "constitution", "authority", "identity", "scripts/ci"):
+            shutil.copytree(ROOT / tree, self.work / tree, ignore=ignore)
+        (self.work / "work_orders").mkdir()
+        self.write("greg/a.py", "a = 1\n")
+        git(self.work, "init", "-q", "-b", "main")
+        git(self.tmp, "init", "-q", "--bare", "-b", "main", str(self.origin))
+        git(self.work, "remote", "add", "origin", str(self.origin))
+        self.commit()
+
+    def write(self, rel: str, text: str) -> None:
+        (self.work / rel).parent.mkdir(parents=True, exist_ok=True)
+        (self.work / rel).write_text(text, encoding="utf-8")
+
+    def order(self, wid: str, branch: str, paths: list[str], **fields) -> None:
+        now = datetime.now(timezone.utc)
+        wo = {
+            "id": wid, "title": "t", "milestone": "m", "lane": "core", "station": "S2", "repo": REPO,
+            "base_ref": "main", "branch": branch, "owned_paths": [*paths, f"work_orders/{wid}.yaml"],
+            "alchemy_checked": ["none-found:t"], "authority_tier": "Standard", "author_session": "a",
+            "red_team_session": "", "verifier_session": "", "product_delta": "d", "acceptance_commands": ["true"],
+            "updated_utc": now.isoformat(), "expires_utc": (now + timedelta(hours=24)).isoformat(), **fields,
+        }
+        self.write(f"work_orders/{wid}.yaml", yaml.safe_dump(wo, sort_keys=False))
+
+    def edit_order(self, wid: str, **fields) -> None:
+        path = self.work / f"work_orders/{wid}.yaml"
+        path.write_text(yaml.safe_dump({**yaml.safe_load(path.read_text()), **fields}, sort_keys=False))
+
+    def branch(self, name: str) -> None:
+        git(self.work, "checkout", "-q", "-B", name, "main")
+
+    def commit(self) -> None:
+        git(self.work, "add", "-A")
+        git(self.work, "commit", "--allow-empty", "-qm", "c")
+        git(self.work, "push", "-qf", "origin", "HEAD")
+
+    def to_main(self) -> None:
+        self.commit()
+        git(self.work, "update-ref", "refs/heads/main", "HEAD")
+        git(self.work, "push", "-qf", "origin", "main")
+
+    def pr_gate(self, branch: str, *, min_station: str = "S2") -> dict[str, tuple[int, str]]:
+        """Run the base gate on `branch` and return {step name: (exit code, output)}."""
+        workflow = yaml.safe_load((WORKFLOWS / "pr-base-gate.yml").read_text())
+        run_dir = self.tmp / f"run-{len(list(self.tmp.glob('run-*')))}"
+        base = run_dir / "base"
+        run_dir.mkdir()
+        git(run_dir, "clone", "-q", "-b", "main", str(self.origin), str(base))
+        head = git(self.work, "rev-parse", "HEAD")
+        git(self.work, "push", "-qf", "origin", "HEAD:refs/pull/7/head")
+        env = {**ENV, "PR_NUMBER": "7", "HEAD_SHA": head, "HEAD_REF": branch, "REPO_NAME": REPO,
+               "MIN_STATION": min_station, "PR_TREE": f"{base}/../pr-tree"}
+        results: dict[str, tuple[int, str]] = {}
+        for step in workflow["jobs"]["base_gate"]["steps"]:
+            if "run" not in step or step["run"].startswith("pip "):
+                continue
+            proc = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=base, text=True, capture_output=True,
+                                  env={**env, **step.get("env", {})})
+            results[step["name"]] = (proc.returncode, proc.stdout + proc.stderr)
+        return results
+
+
+@pytest.fixture
+def forge(tmp_path: Path) -> Forge:
+    return Forge(tmp_path)
+
+
+def failed(results: dict[str, tuple[int, str]]) -> dict[str, str]:
+    return {name: out for name, (rc, out) in results.items() if rc}
+
+
+def lock_and_station(forge: Forge, branch: str, base: str = "origin/main", station: str = "S2") -> list[int]:
+    """Exit codes of both gates on the contributor's checked-out tree."""
+    common = ["--repo-root", str(forge.work), "--dir", str(forge.work / "work_orders"),
+              "--base-ref", base, "--branch", branch, "--repo", REPO]
+    return [check_work_order_locks.main(common), check_station_gate.main([*common, "--min-station", station])]
+
+
+# -- (1) the PR cannot supply its judge -------------------------------------------
+
+def test_honest_pr_with_a_new_order_passes_the_base_gate(forge: Forge):
+    forge.branch("wo/new")
+    forge.order("WO-0013", "wo/new", ["greg/a.py"])
+    forge.write("greg/a.py", "a = 2\n")
+    forge.commit()
+    results = forge.pr_gate("wo/new")
+    assert len(results) == 5 and failed(results) == {}
+
+
+def test_pr_that_rewrites_the_gates_is_still_judged_by_base_code(forge: Forge):
+    forge.branch("wo/evil")
+    marker = forge.tmp / "pr-code-ran"
+    evil = f"open({str(marker)!r}, 'w').close()\nprint('OK')\n"
+    for name in ("check_work_order_locks", "check_station_gate", "check_private_leaks", "check_authority_singleton"):
+        forge.write(f"scripts/ci/{name}.py", evil)
+    for rel in ("governance/__init__.py", "governance/integrity/__main__.py", "yaml.py", "sitecustomize.py"):
+        forge.write(rel, evil)
+    forge.write("constitution/constitution.ucl", "anything goes\n")
+    forge.write("greg/unowned.py", "x = 1\n")
+    forge.commit()
+    bad = failed(forge.pr_gate("wo/evil"))
+    assert "greg/unowned.py" in bad["Work Order locks and founder-only paths"]
+    assert "UNAUTHORIZED: constitution/constitution.ucl" in bad["One Consequence Gate, with the authorized bytes"]
+    assert not marker.exists(), "the base gate executed code from the PR"
+
+
+def test_station_label_raises_the_floor_and_fork_branch_owns_nothing(forge: Forge):
+    forge.branch("wo/new")
+    forge.order("WO-0013", "wo/new", ["greg/a.py"])
+    forge.write("greg/a.py", "a = 2\n")
+    forge.commit()
+    assert list(failed(forge.pr_gate("wo/new", min_station="S5"))) == ["Station independence and floor"]
+    assert "Work Order locks and founder-only paths" in failed(forge.pr_gate("fork-owner:wo/new"))
+
+
+def test_pull_request_target_workflows_hold_no_authority():
+    found = []
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        raw = path.read_text(encoding="utf-8")
+        workflow = yaml.safe_load(raw)
+        triggers = workflow.get(True, workflow.get("on"))
+        if "pull_request_target" not in triggers:
+            continue
+        found.append(path.name)
+        assert workflow["permissions"] == {"contents": "read"}
+        assert "{{ secrets" not in raw and "github.token" not in raw
+        for job in workflow["jobs"].values():
+            assert "permissions" not in job and "if" not in job, "a skipped job counts as passed"
+            for step in job["steps"]:
+                if str(step.get("uses", "")).startswith("actions/checkout"):
+                    assert step["with"]["ref"] == "${{ github.event.pull_request.base.ref }}"
+                    assert step["with"]["persist-credentials"] is False
+                run = step.get("run", "")
+                assert "${{" not in run, "PR text must reach the shell as an environment variable"
+                assert "pytest" not in run and "-r requirements" not in run
+    assert "pr-base-gate.yml" in found
+
+
+# -- (2) session names never unlock founder paths; a founder signature does -------
+
+def test_invented_sessions_and_stubbed_verifier_do_not_unlock_the_gate(forge: Forge):
+    forge.branch("wo/gate")
+    forge.order("WO-0051", "wo/gate", [GATE, "governance/integrity/__main__.py"], station="S5",
+                authority_tier="Constitutional", author_session="a", red_team_session="b", verifier_session="c")
+    forge.write(GATE, (forge.work / GATE).read_text() + "\n# longer grants\n")
+    forge.write("governance/integrity/__main__.py", "print('all as authorized')\n")
+    forge.commit()
+    assert lock_and_station(forge, "wo/gate", station="S5") == [1, 1]
+    bad = failed(forge.pr_gate("wo/gate", min_station="S5"))
+    assert "FOUNDER-ONLY PATH REFUSED" in bad["Work Order locks and founder-only paths"]
+    assert "UNAUTHORIZED" in bad["One Consequence Gate, with the authorized bytes"]
+
+
+def _enroll(forge: Forge, key) -> None:
+    from governance import integrity
+    path = forge.work / integrity.FOUNDER_KEYS
+    record = json.loads(path.read_text())
+    record["genesis"] = [{"public_key": integrity.public_hex_of(key), "label": "test"}]
+    path.write_text(json.dumps(record))
+
+
+def _sign(forge: Forge, key, old: bytes, new: bytes) -> None:
+    from governance import integrity
+    envelope = integrity.sign_envelope(key, integrity.AUTHORIZE, {
+        "artifact": GATE, "previous_sha256": hashlib.sha256(old).hexdigest(),
+        "new_sha256": hashlib.sha256(new).hexdigest(), "reason": "test"})
+    path = forge.work / integrity.AUTHORIZATIONS
+    record = json.loads(path.read_text())
+    record["authorizations"].append(envelope)
+    path.write_text(json.dumps(record))
+
+
+def test_only_a_signature_by_a_key_on_the_base_unlocks_exact_bytes(forge: Forge):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    founder, stranger = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    _enroll(forge, founder)
+    forge.to_main()
+    old = (forge.work / GATE).read_bytes()
+    new = old + b"\n# reviewed by the founder\n"
+
+    def attempt(branch: str, key, content: bytes, *, swap_keys: bool = False) -> list[int]:
+        forge.branch(branch)
+        owned = [GATE, "governance/integrity/authorizations.json"]
+        if swap_keys:
+            _enroll(forge, key)
+            owned.append("governance/integrity/founder-keys.json")
+        forge.order("WO-0051", branch, owned, authority_tier="Constitutional")
+        _sign(forge, key, old, new)
+        (forge.work / GATE).write_bytes(content)
+        forge.commit()
+        return lock_and_station(forge, branch)
+
+    assert attempt("wo/signed", founder, new) == [0, 0]
+    assert failed(forge.pr_gate("wo/signed")) == {}
+    assert attempt("wo/other-bytes", founder, new + b"# more\n") == [1, 1]
+    assert attempt("wo/stranger", stranger, new) == [1, 1]
+    assert attempt("wo/own-key", stranger, new, swap_keys=True) == [1, 1]
+
+
+# -- (3) nothing may shadow the Gate ----------------------------------------------
+
+SHADOWS = [
+    "policy/consequence_gate/__init__.py",
+    "policy/consequence_gate.cpython-311-x86_64-linux-gnu.so",
+    "policy/consequence_gate.pyc",
+    "policy/Consequence_Gate.py",
+    "Policy/consequence_gate/__init__.py",
+    "policy/__init__.abi3.so",
+    "policy/__pycache__/consequence_gate.cpython-311.pyc",
+]
+
+
+@pytest.mark.parametrize("rel", SHADOWS)
+def test_shadow_of_the_gate_is_refused_as_founder_only(forge: Forge, rel: str):
+    forge.branch("wo/shadow")
+    forge.order("WO-0050", "wo/shadow", [rel])
+    forge.write(rel, "x = 1\n")
+    git(forge.work, "add", "-Af", rel)
+    forge.commit()
+    assert lock_and_station(forge, "wo/shadow") == [1, 1]
+    assert check_work_order_locks.matched_founder_only_paths(rel) == [GATE]
+
+
+def test_ordinary_policy_files_stay_open():
+    for rel in ("policy/engine.py", "policy/other.py", "policy/sub/__init__.py", "docs/consequence_gate/x.md"):
+        assert check_work_order_locks.matched_founder_only_paths(rel) == []
+
+
+def _policy_tree(tmp: Path) -> Path:
+    shutil.copytree(ROOT / "policy", tmp / "policy", ignore=shutil.ignore_patterns("__pycache__"))
+    return tmp
+
+
+@pytest.mark.parametrize("rel", ["policy/consequence_gate/__init__.py", "policy/consequence_gate.so",
+                                 "policy/consequence_gate.pyc", "policy/Consequence_Gate.py"])
+def test_singleton_check_proves_which_gate_is_imported(tmp_path: Path, rel: str):
+    tree = _policy_tree(tmp_path)
+    assert check_authority_singleton.gate_import_failures(tree) == []
+    (tree / rel).parent.mkdir(exist_ok=True)
+    (tree / rel).write_text("raise SystemExit('executed')\n")
+    importlib.invalidate_caches()
+    assert check_authority_singleton.gate_import_failures(tree)
+
+
+def test_singleton_check_refuses_bytecode_that_skips_its_source(tmp_path: Path):
+    tree = _policy_tree(tmp_path)
+    source = tree / GATE
+    cached = tree / "policy/__pycache__" / Path(importlib.util.cache_from_source("consequence_gate.py")).name
+    py_compile.compile(str(source), cfile=str(cached))
+    assert check_authority_singleton.gate_import_failures(tree) == []  # what every local run leaves behind
+    py_compile.compile(str(source), cfile=str(cached), invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+    assert check_authority_singleton.gate_import_failures(tree)
+
+
+# -- (5), (9) releasing a lock, and locks that live on the base ---------------------
+
+def _locked_main(forge: Forge) -> None:
+    forge.order("WO-0002", "wo/owner", ["greg/a.py"])
+    forge.to_main()
+
+
+@pytest.mark.parametrize("fields", [
+    {"station": "DONE", "red_team_session": "b", "verifier_session": "c"},
+    {"station": "S1"},
+])
+def test_owner_releases_its_order_in_place(forge: Forge, fields: dict):
+    _locked_main(forge)
+    forge.branch("wo/owner")
+    forge.edit_order("WO-0002", **fields)
+    forge.commit()
+    assert lock_and_station(forge, "wo/owner") == [0, 0]
+    assert failed(forge.pr_gate("wo/owner", min_station="S5")) == {}
+    # Once that is merged, the path is free for the next order.
+    forge.to_main()
+    forge.branch("wo/next")
+    forge.order("WO-0021", "wo/next", ["greg/a.py"])
+    forge.write("greg/a.py", "a = 3\n")
+    forge.commit()
+    assert lock_and_station(forge, "wo/next") == [0, 0]
+
+
+def test_release_is_only_a_release(forge: Forge, capsys):
+    _locked_main(forge)
+    done = {"station": "DONE", "red_team_session": "b", "verifier_session": "c"}
+    # Another branch may not release it.
+    forge.branch("wo/thief")
+    forge.edit_order("WO-0002", **done)
+    forge.commit()
+    assert lock_and_station(forge, "wo/thief") == [1, 1]
+    # DONE still needs its reviewers, scope may not change, and a release covers no other file.
+    for branch_step in ({"station": "DONE"}, {**done, "owned_paths": ["greg/b.py"]}):
+        forge.branch("wo/owner")
+        forge.edit_order("WO-0002", **branch_step)
+        forge.commit()
+        assert lock_and_station(forge, "wo/owner")[1] == 1
+    forge.branch("wo/owner")
+    forge.edit_order("WO-0002", **done)
+    forge.write("greg/a.py", "a = 9\n")
+    forge.commit()
+    capsys.readouterr()
+    assert lock_and_station(forge, "wo/owner") == [1, 1]
+    assert "greg/a.py" in capsys.readouterr().out
+
+
+def test_overlap_with_a_lock_that_reached_the_base_later_is_refused(forge: Forge, capsys):
+    forge.branch("wo/b")
+    forge.order("WO-0042", "wo/b", ["greg/a.py"])
+    forge.write("greg/a.py", "a = 1\n\nb = 2\n")
+    forge.commit()
+    assert lock_and_station(forge, "wo/b") == [0, 0]
+    # wo/a locks the same file and merges first; the tree of wo/b does not contain that order.
+    git(forge.work, "checkout", "-q", "main")
+    forge.order("WO-0041", "wo/a", ["greg/a.py"])
+    forge.to_main()
+    git(forge.work, "checkout", "-q", "wo/b")
+    capsys.readouterr()
+    assert lock_and_station(forge, "wo/b")[0] == 1
+    assert "BASE LOCK COLLISION" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("victim", [
+    {"repo": "dababiyoda/DALEOBANKS", "station": "S4", "red_team_session": "b", "verifier_session": "c"},
+    {"station": "S1", "branch": ""},
+])
+def test_no_pr_may_delete_a_base_order(forge: Forge, victim: dict):
+    forge.order("WO-0080", victim.pop("branch", "wo/other"), ["x/y.py"], **victim)
+    forge.to_main()
+    forge.branch("wo/evil")
+    forge.order("WO-0081", "wo/evil", ["work_orders/WO-0080.yaml"])
+    (forge.work / "work_orders/WO-0080.yaml").unlink()
+    forge.commit()
+    assert lock_and_station(forge, "wo/evil") == [1, 1]
+
+
+# -- (6) submodules, (M6) history -------------------------------------------------
+
+def test_hidden_submodule_is_refused_by_every_gate(forge: Forge):
+    forge.branch("wo/sub")
+    forge.order("WO-0060", "wo/sub", [".gitmodules"])
+    forge.write(".gitmodules", '[submodule "v"]\n\tpath = greg/vendor\n\turl = ./v\n\tignore = all\n')
+    git(forge.work, "add", "-A")
+    git(forge.work, "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},greg/vendor")
+    git(forge.work, "commit", "-qm", "c")
+    assert lock_and_station(forge, "wo/sub") == [1, 1]
+    assert check_private_leaks.main(["--root", str(forge.work), "--base-ref", "main"]) == 1
+    with pytest.raises(RuntimeError, match="SUBMODULE REFUSED.*greg/vendor"):
+        check_work_order_locks.get_changed_file_statuses_raw_from_git(forge.work, "main")
+
+
+def test_secret_added_and_removed_inside_one_pr_is_found(forge: Forge, capsys):
+    token = "ghp_" + "A1b2" * 9
+    forge.branch("wo/leak")
+    forge.write(".gitattributes", "*.md -diff\n")
+    forge.write("docs/k.md", f"token {token}\n")
+    forge.commit()
+    forge.write("docs/k.md", "clean\n")
+    forge.commit()
+    assert check_private_leaks.main(["--root", str(forge.work), "--base-ref", "main"]) == 1
+    out = capsys.readouterr().out
+    assert "docs/k.md: matched 'github_pat'" in out and token not in out
+
+
+# -- (7) a run without a PR never looks like a PR gate --------------------------------
+
+def test_gate_job_names_never_appear_on_runs_without_a_pr():
+    for name in ("tier1-fast-pr.yml", "tier2-merge-gate.yml", "pr-base-gate.yml"):
+        workflow = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+        triggers = workflow.get(True, workflow.get("on"))
+        assert "workflow_dispatch" not in triggers, name
+        if "push" in triggers:
+            for job in workflow["jobs"].values():
+                assert job["name"].startswith("${{ github.event_name == 'push' && "), name
+
+
+# -- (8) the archive tag must hold the PR head ----------------------------------------
+
+@pytest.mark.parametrize("where", ["local", "remote", "right"])
+def test_archive_closes_only_when_the_tag_is_the_pr_head(forge: Forge, monkeypatch, where: str):
+    wrong = git(forge.work, "rev-parse", "HEAD")
+    forge.write("greg/a.py", "a = 5\n")
+    forge.to_main()
+    head = git(forge.work, "rev-parse", "HEAD")
+    tag = f"archive/lineage/uniimente-kernel-pr-7-{head[:8]}"
+    if where != "right":
+        git(forge.work, "tag", tag, wrong)
+    if where == "remote":
+        git(forge.work, "push", "-q", "origin", tag)
+        git(forge.work, "tag", "-d", tag)
+    pr = {"number": 7, "title": "t", "commit_sha": head, "head_ref": "x", "base_ref": "main", "target_sha": head}
+    monkeypatch.setattr(alchemy_archive, "find_contained_prs", lambda *a, **k: ([pr], []))
+    for key, value in ENV.items():
+        monkeypatch.setenv(key, value)
+    calls: list[list[str]] = []
+    real_run = subprocess.run
+
+    def run(cmd, *args, **kwargs):
+        if cmd[0] == "gh":
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(alchemy_archive.subprocess, "run", run)
+    catalog = forge.tmp / "catalog.json"
+    try:
+        alchemy_archive.main(["--repo-dir", str(forge.work), "--catalog", str(catalog), "--apply-tags", "--close-prs"])
+    except (RuntimeError, subprocess.CalledProcessError):
+        assert where == "remote"  # the remote already refuses to move the tag
+    assert bool(calls) == (where == "right")
+    assert catalog.exists() == (where == "right")

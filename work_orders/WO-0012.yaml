@@ -1,0 +1,27 @@
+id: WO-0012
+title: Package turnkey Press-Turn-On GREG App, Docker Compose, Sleep-Time Compute
+  and 72h Dry-Run
+milestone: Wave-4-Turnkey-App
+lane: app
+station: S1
+repo: dababiyoda/uniimente-kernel
+base_ref: main
+branch: ''
+owned_paths:
+- deploy/docker-compose.yml
+- greg/app
+- greg/sleep_compute.py
+- greg/lab.py
+- greg/funnel_morphogenesis.py
+alchemy_checked:
+- ALC-egregore-kimi-clarity
+authority_tier: Standard
+author_session: ''
+red_team_session: ''
+verifier_session: ''
+product_delta: Delivers the downloadable onboard-and-turn-on app, morphogenetic funnel
+  spawner, Sleep-Time Compute daemon, and whole-organism dry-run proof.
+acceptance_commands:
+- docker compose -f deploy/docker-compose.yml config
+updated_utc: '2026-12-24T15:56:00Z'
+expires_utc: ''

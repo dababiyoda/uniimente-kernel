@@ -1,0 +1,82 @@
+name: Tier 1 · Fast PR Gate (<5 min)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  # No workflow_dispatch: without a PR there is no diff to judge, yet the run would be green
+  # under the same job name on the same commit.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tier1-fast-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  fast_gate:
+    name: "Tier 1 · Locks, Station Gate, Leak Guard & Changed Unit Tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt pyyaml
+      - name: Work Order schema, S2 file-lock collisions and PR diff coverage
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.event.pull_request.head.label }}
+          REPO_NAME: ${{ github.repository }}
+        run: |
+          python scripts/ci/check_work_order_locks.py --verify-all
+          if [ -n "$BASE_REF" ]; then
+            git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+            python scripts/ci/check_work_order_locks.py --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME"
+          fi
+      - name: Station independence gate (S2 != S3 != S4) and PR diff coverage (>= S2)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.event.pull_request.head.label }}
+          REPO_NAME: ${{ github.repository }}
+        run: |
+          python scripts/ci/check_station_gate.py --verify-all
+          if [ -n "$BASE_REF" ]; then
+            python scripts/ci/check_station_gate.py --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME" --min-station S2
+          fi
+      - name: Secret and private-context leak guard (canonical public surfaces + PR diff)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            python scripts/ci/check_private_leaks.py --base-ref "origin/${BASE_REF}"
+          else
+            python scripts/ci/check_private_leaks.py
+          fi
+      - name: Single source of authority
+        run: python scripts/ci/check_authority_singleton.py
+      - name: Contract schema references resolve
+        run: python scripts/ci/check_schema_refs.py
+      - name: Factory OS & tests mapped to PR diff
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          TARGETS=("tests/unit/test_factory_os.py")
+          if [ -n "$BASE_REF" ]; then
+            sel_file="$(mktemp)"
+            trap 'rm -f "$sel_file"' EXIT
+            python scripts/ci/select_tests_for_diff.py --base-ref "origin/${BASE_REF}" > "$sel_file"
+            while IFS= read -r t; do
+              if [ -n "$t" ] && [ "$t" != "tests/unit/test_factory_os.py" ]; then
+                TARGETS+=("$t")
+              fi
+            done < "$sel_file"
+          fi
+          echo "Running ${#TARGETS[@]} test file(s):"
+          printf '  %s\n' "${TARGETS[@]}"
+          python -m pytest -q "${TARGETS[@]}"

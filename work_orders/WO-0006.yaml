@@ -1,0 +1,21 @@
+id: WO-0006
+title: 'Verify and merge RAILSCOUT #9 and #13 onto RAILSCOUT/main'
+milestone: Wave-2-Organ-Convergence
+lane: organs
+station: S1
+repo: dababiyoda/RAILSCOUT
+base_ref: main
+branch: ''
+owned_paths: []
+alchemy_checked:
+- none-found:railscout
+authority_tier: Standard
+author_session: ''
+red_team_session: ''
+verifier_session: ''
+product_delta: Gives RAILSCOUT its first executable source-bound opportunity appraiser
+  and refinement loop on main.
+acceptance_commands:
+- pytest -q
+updated_utc: '2026-12-24T15:56:00Z'
+expires_utc: ''

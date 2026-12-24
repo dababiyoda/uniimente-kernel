@@ -1,0 +1,213 @@
+{
+  "tool_id": "voicestudio",
+  "version": "0.5.7",
+  "license_boundary": "AGPL-3.0-only",
+  "source_repo": "dababiyoda/VoiceStudio",
+  "source_commit": "06c6e077f0fc35149efefc3561e9be5ae835d916",
+  "consequence_class": "external_contact",
+  "allowed_hosts": ["127.0.0.1", "localhost", "::1"],
+  "read_roots": ["$OMNIVOICE_MCP_BASE_PATH"],
+  "write_roots": ["$OMNIVOICE_MCP_BASE_PATH"],
+  "dry_run_default": true,
+  "fuel_limit": 50000,
+  "timeout_s": 300,
+  "required_host_runtime": "python >=3.11 (external VoiceStudio process / MCP stdio backend.mcp_server; zero vendored AGPL-3.0 code)",
+  "runtime_note": "wasmtime 49.0.0 runs core WebAssembly modules only (foundry/systems/wasm.py lacks Wasm Component Model / WIT compilation); these are declarative WIT-shaped JSON interface manifests enforced at the Python Gate/adapter boundary, NOT native Wasm Component Model artifacts.",
+  "resources": ["voice://{profile_id}", "history://recent"],
+  "security_notice": "AGPL-3.0-only strict external process / MCP stdio / loopback :3900 boundary. Never vendor VoiceStudio source into Kernel. Never forward arbitrary HTTP routes (especially telephony_twilio, calls, auth, marketplace). clone_voice always requires GateApproval with consent_attested=true.",
+  "metadata": {
+    "default_port": 3900,
+    "mcp_entrypoint": "backend.mcp_server",
+    "recommended_output_mode": "files",
+    "output_mode_note": "Set OMNIVOICE_MCP_OUTPUT_MODE=files with OMNIVOICE_MCP_BASE_PATH to avoid MAX_RESULT_BYTES (256 KiB) overflow from inline wav_base64.",
+    "max_input_bytes": 209715200,
+    "max_result_bytes": 262144,
+    "speech_formats": ["wav", "ogg", "opus"],
+    "forbidden_http_routes": ["telephony_twilio", "calls", "auth", "marketplace"]
+  },
+  "inputs_schema": {
+    "type": "object",
+    "required": ["action"],
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "generate_speech",
+          "list_voices",
+          "list_personalities",
+          "list_languages",
+          "transcribe",
+          "check_health",
+          "clone_voice",
+          "describe_voice",
+          "design_voice"
+        ]
+      },
+      "params": {"type": "object"}
+    },
+    "additionalProperties": false
+  },
+  "outputs_schema": {
+    "type": "object",
+    "required": ["ok", "dry_run", "trust", "result_sha256", "payload"],
+    "properties": {
+      "ok": {"type": "boolean"},
+      "dry_run": {"type": "boolean"},
+      "trust": {"const": "untrusted-external-data"},
+      "result_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+      "payload": {}
+    }
+  },
+  "actions": {
+    "generate_speech": {
+      "description": "Synthesize speech via VoiceStudio MCP tool (writes output files when OMNIVOICE_MCP_OUTPUT_MODE=files).",
+      "consequence_class": "internal_write",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": {"type": "string", "minLength": 1},
+          "language": {"type": ["string", "null"]},
+          "profile_id": {"type": ["string", "null"]},
+          "instruct": {"type": ["string", "null"]},
+          "speed": {"type": "number", "minimum": 0.25, "maximum": 4.0},
+          "steps": {"type": "integer", "minimum": 1, "maximum": 200},
+          "format": {"type": "string", "enum": ["wav", "ogg", "opus"]},
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    },
+    "list_voices": {
+      "description": "List available voice profiles.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "properties": {
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    },
+    "list_personalities": {
+      "description": "List voice personality presets.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "properties": {
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    },
+    "list_languages": {
+      "description": "List supported VoiceStudio languages.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "properties": {
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    },
+    "transcribe": {
+      "description": "Transcribe audio from exactly one of audio_base64 or audio_path (<=200 MiB; path confined to OMNIVOICE_MCP_BASE_PATH).",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "properties": {
+          "audio_base64": {"type": ["string", "null"]},
+          "audio_path": {"type": ["string", "null"]},
+          "language": {"type": ["string", "null"]},
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    },
+    "check_health": {
+      "description": "Check external VoiceStudio MCP/HTTP health.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "properties": {
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    },
+    "clone_voice": {
+      "description": "Clone a voice from reference audio (biometric action; always requires GateApproval with consent_attested=true).",
+      "consequence_class": "external_contact",
+      "requires_consent": true,
+      "inputs_schema": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "ref_audio_base64": {"type": ["string", "null"]},
+          "ref_audio_path": {"type": ["string", "null"]},
+          "ref_text": {"type": "string"},
+          "instruct": {"type": "string"},
+          "language": {"type": "string"},
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    },
+    "describe_voice": {
+      "description": "Describe voice attributes from text without persisting a profile.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "required": ["description"],
+        "properties": {
+          "description": {"type": "string", "minLength": 1},
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    },
+    "design_voice": {
+      "description": "Design and save a synthetic voice profile from a text description.",
+      "consequence_class": "internal_write",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "required": ["name", "description"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "description": {"type": "string", "minLength": 1},
+          "language": {"type": "string"},
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    }
+  }
+}

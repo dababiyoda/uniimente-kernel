@@ -1,0 +1,135 @@
+{
+  "tool_id": "gods_eye_view",
+  "version": "0.1.1",
+  "license_boundary": "MIT",
+  "source_repo": "dababiyoda/gods-eye-view-EGGREGORE-TOOL",
+  "source_commit": "374ee891f6717382cb8cfafb0741081a155b9f95",
+  "consequence_class": "read_only",
+  "allowed_hosts": ["127.0.0.1", "localhost", "::1"],
+  "read_roots": [],
+  "write_roots": [],
+  "dry_run_default": true,
+  "fuel_limit": 50000,
+  "timeout_s": 30,
+  "required_host_runtime": "node >=24.14.0 <25 || >=26 <27",
+  "runtime_note": "wasmtime 49.0.0 runs core WebAssembly modules only (foundry/systems/wasm.py lacks Wasm Component Model / WIT compilation); these are declarative WIT-shaped JSON interface manifests enforced at the Python Gate/adapter boundary, NOT native Wasm Component Model artifacts.",
+  "security_notice": "Strictly read-only loopback HTTP GET wrapper. Refuses non-loopback hosts, redirects, mutating/credential/cost-bearing routes, realtime=true, LLM_PROVIDER=openai, and OPENAI_API_KEY. Requires Node >=24.14.0 <25 || >=26 <27 for live server runtime.",
+  "metadata": {
+    "default_base_url": "http://127.0.0.1:4173",
+    "default_llm_provider": "template",
+    "allowed_llm_providers": ["template", "ollama"],
+    "allowed_endpoints": [
+      "/api/adsblol/mil",
+      "/api/adsblol/trace",
+      "/api/adsbdb",
+      "/api/opensky",
+      "/api/opensky-track",
+      "/api/celestrak",
+      "/api/launches",
+      "/api/firms",
+      "/api/gbfs",
+      "/api/overpass",
+      "/api/military-installations",
+      "/api/regional-brief",
+      "/api/geocode",
+      "/api/weather-effects",
+      "/api/cctv",
+      "/api/radio",
+      "/api/terrain/heights",
+      "/api/tomtom",
+      "/api/ais-live",
+      "/api/route"
+    ],
+    "blocked_prefixes": [
+      "/api/setup",
+      "/api/realtime",
+      "/api/openai",
+      "/api/google"
+    ]
+  },
+  "inputs_schema": {
+    "type": "object",
+    "required": ["action"],
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": ["get_public_feed", "health_status"]
+      },
+      "params": {"type": "object"}
+    },
+    "additionalProperties": false
+  },
+  "outputs_schema": {
+    "type": "object",
+    "required": ["ok", "dry_run", "trust", "result_sha256", "payload"],
+    "properties": {
+      "ok": {"type": "boolean"},
+      "dry_run": {"type": "boolean"},
+      "trust": {"const": "untrusted-external-data"},
+      "result_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+      "payload": {}
+    }
+  },
+  "actions": {
+    "get_public_feed": {
+      "description": "Perform a read-only GET against one allowlisted public-data endpoint on loopback only.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "required": ["endpoint"],
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "enum": [
+              "/api/adsblol/mil",
+              "/api/adsblol/trace",
+              "/api/adsbdb",
+              "/api/opensky",
+              "/api/opensky-track",
+              "/api/celestrak",
+              "/api/launches",
+              "/api/firms",
+              "/api/gbfs",
+              "/api/overpass",
+              "/api/military-installations",
+              "/api/regional-brief",
+              "/api/geocode",
+              "/api/weather-effects",
+              "/api/cctv",
+              "/api/radio",
+              "/api/terrain/heights",
+              "/api/tomtom",
+              "/api/ais-live",
+              "/api/route"
+            ]
+          },
+          "query_params": {
+            "type": "object",
+            "additionalProperties": {"type": ["string", "integer", "number", "boolean"]}
+          },
+          "realtime": {"type": "boolean"},
+          "llm_provider": {"type": "string"},
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    },
+    "health_status": {
+      "description": "Report Node runtime compatibility and loopback configuration without making network calls.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "properties": {
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    }
+  }
+}

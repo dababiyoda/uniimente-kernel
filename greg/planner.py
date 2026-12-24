@@ -699,6 +699,34 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
     return None
 
 
+PLAYBOOK = re.compile(r"[,;]?\s+(?:using|with|following|by)\s+(?:(?:the|a|an|my)\s+)?(?P<name>[A-Za-z0-9][\w-]*)\s+"
+                      r"(?:skill|playbook)\b", re.I)
+UNNAMED_PLAYBOOK = {"right", "best", "matching", "fitting", "suitable"}      # the founder asks which to use
+
+
+def _playbook(objective: str, ctx: PlannerContext) -> tuple:
+    """``(objective without the clause, playbook, note or question)`` when the words ask for a playbook. The founder
+    names it: GREG's ranking compares words, not meaning, so it only offers a shortlist."""
+    from greg import skills
+    said = PLAYBOOK.search(objective)
+    if not said:
+        return objective, None, None
+    rest, name = (objective[:said.start()] + objective[said.end():]).strip(), said.group("name").lower()
+    named = [] if name in UNNAMED_PLAYBOOK else skills.find(ctx.read_roots, name=name)
+    if len(named) == 1:
+        one = {k: named[0][k] for k in ("name", "path", "sha256")}
+        return rest, one, (f"playbook: {one['name']} ({one['path']}), as it reads now; if the file changes, the worker "
+                           "does not start. It advises the worker and changes nothing about how the work is judged")
+    if named:
+        return rest, None, (f"More than one playbook is called {name!r}: {', '.join(s['path'] for s in named)}. "
+                            "GREG does not pick between them; keep one under its read roots, or name another.")
+    near = skills.find(ctx.read_roots, rest if name in UNNAMED_PLAYBOOK else f"{name.replace('-', ' ')} {rest}")[:5]
+    offered = "; ".join(f"{s['name']}: {s['description'][:100]}" for s in near)
+    return rest, None, ("Which playbook? " + ("" if name in UNNAMED_PLAYBOOK else f"None is called {name!r}. ")
+                        + (f"Closest by words: {offered}. Say \"using the <name> playbook\"." if near else
+                           "GREG looks for SKILL.md files under its read roots and found none close to this request."))
+
+
 def _code_work_route(text: str, work, ctx: PlannerContext) -> dict:
     name = work.group("name").lower()
     repos = ctx.repos()
@@ -710,6 +738,9 @@ def _code_work_route(text: str, work, ctx: PlannerContext) -> dict:
                 "questions": [f"Which repository is {work.group('name')!r}? Visible: {', '.join(sorted(repos)) or 'none'}"]}
     (repo_name, repo), = chosen.items()
     objective, tests, held_out = work.group("objective").strip(), None, None
+    objective, playbook, said = _playbook(objective, ctx)
+    if said and not playbook:
+        return {"status": "NEEDS_INPUT", "origin": "template:code-change", "questions": [said]}
     named = ACCEPTED_BY.search(objective)
     if named and NAMES_EVIDENCE.search(named.group("evidence")):
         tests, held_out, question = _named_evidence(named.group("evidence"), Path(repo["path"]), ctx)
@@ -720,7 +751,7 @@ def _code_work_route(text: str, work, ctx: PlannerContext) -> dict:
             return {"status": "NEEDS_INPUT", "origin": "template:code-change",
                     "questions": ["What should change? Say it before the acceptance."]}
     spec = templates.code_change(repo=repo["path"], objective=objective, workspace_root=ctx.workspace,
-                                 founder_expression=text, tests=tests, held_out=held_out)
+                                 founder_expression=text, tests=tests, held_out=held_out, playbook=playbook)
     judged = ("accepted only if your own evidence passes: " + ", ".join(
                   [t[-1] for t in tests or []] + ([held_out["path"]] if held_out else []))
               if tests or held_out else templates.NO_INDEPENDENT_TEST
@@ -728,7 +759,8 @@ def _code_work_route(text: str, work, ctx: PlannerContext) -> dict:
                 "\"..., accepted by tests/unit/test_x.py\"")
     return _proposal(spec, "template:code-change",
                      notes=[f"repository: {repo_name}", "a temporary coding worker edits a private clone; GREG "
-                            "appraises independently; spend capped at the signed budget; no push or merge", judged])
+                            "appraises independently; spend capped at the signed budget; no push or merge", judged,
+                            *([said] if playbook else [])])
 
 
 def _named_evidence(said: str, repo: Path, ctx: PlannerContext) -> tuple:

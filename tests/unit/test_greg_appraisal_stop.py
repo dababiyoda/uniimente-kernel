@@ -12,6 +12,7 @@ import pytest
 
 from greg import workers
 from greg.capabilities import BUILTINS, CapabilityError, InvocationContext, SecretBroker
+from tests.greg_fixtures import founder_test
 from tests.unit.test_greg_workers import GOOD, ScriptedWorker, acceptance_envelope, make_repo  # noqa: F401
 
 BAD = {**GOOD, "pkg/calc.py": "def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n    return a + b\n"}
@@ -23,6 +24,7 @@ def appraise(tmp_path, monkeypatch):
     data = tmp_path / "data"
     data.mkdir()
     repo = make_repo(data)
+    named = founder_test(repo)       # accepted on the founder's own test, never on the worker's alone (I.G10)
 
     def go(edits, stop):
         monkeypatch.setitem(workers.PROVIDERS, "scripted", ScriptedWorker(edits))
@@ -30,7 +32,7 @@ def appraise(tmp_path, monkeypatch):
                                 secrets=SecretBroker(tmp_path / "secrets.json"), manifest=BUILTINS["worker.commission"][0])
         workers.commission({"order": "add-sub", "mode": "repository", "provider": "scripted", "repo": str(repo),
                             "objective": "add sub()", "max_budget_usd": 1.0, "timeout_seconds": 60,
-                            "allowed_paths": ["pkg/*", "tests/*"], "acceptance": {"run_changed_tests": True}}, ctx)
+                            "allowed_paths": ["pkg/*", "tests/*"], "acceptance": {"run_changed_tests": True, "tests": named}}, ctx)
         return workers.appraise({"order": "add-sub"}, dataclasses.replace(ctx, stop_check=stop))
     return go
 

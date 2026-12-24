@@ -2,6 +2,8 @@
 
 What only Alfonso can do, ready to act on. It updates [FOUNDER-ACTIONS-2026-10-22](FOUNDER-ACTIONS-2026-10-22.md) and points to the existing runbook and reviewer package; it does not replace them. Nothing here grants, signs, spends or merges anything.
 
+> **Correction, 2026-12-24.** This package put the Chromebook run first. That contradicts Alfonso twice: "No real Chromebook run is needed. That is done when we completely build the prompt" (2026-10-30), and "The founder-device run follows completion of the build as its acceptance" (2026-12-15). The run is the last step, not the first. Nothing here waits for it. The original order is kept below as written.
+
 **Order that unblocks the most:** 1 (device run), then 2 (#182 signature), then 3 (RailScout #9). The rest can wait.
 
 | # | Item | Your time | Cost | Ready? |

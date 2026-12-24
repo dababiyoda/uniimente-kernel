@@ -2,6 +2,14 @@
 
 # Founder Intent Ledger
 
+## Open question: literal or by effect, and the soup's path into GREG — 2026-12-24
+
+- **Open, for Alfonso:** whether his metaphors are to be built literally or by effect. His words point both ways and agents treated it as settled: [side by side](intent/INTENT-CONFLICT-2026-12-24-literal-or-effect.md).
+- **Corrected:** the 2026-11-22 entry below says the SymbioSoup lab "is not wired to GREG". It now has one read-only path that he must attach ([what it shows and does not](evidence/greg-symbiosoup-path/2026-12-24/README.md)). The separation was a research report's design, not his sentence.
+- **Corrected:** the device run comes after the build (2026-10-30, 2026-12-15), not first as the 2026-12-23 founder package had it.
+
+**Changed axis:** sequence, and the soup's reach. **State:** open. **Authority delta:** none. **VEPMC:** 0.
+
 ## Operational embodiment and institutional resilience — 2026-12-23
 
 `INTENT-20261223-OPERATIONAL-EMBODIMENT` ([record](intent/INTENT-20261223-OPERATIONAL-EMBODIMENT.json), [verbatim source](intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md)): finish #499 on real evidence; turn the `/tmp` wipe into safeguards; keep unfinished work without reviving authority; prepare the device run and each founder decision; reconcile the counts. It is chat intent evidence, not founder authentication.

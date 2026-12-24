@@ -808,7 +808,7 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
                 tests: list[list[str]] | None = None, budget_usd: float = 3.0, provider: str = "claude-code",
                 timeout_seconds: int = 600, horizon_days: float = 2, founder_expression: str | None = None,
                 workspace_root: Path | None = None, script: str | None = None, retries: int = 0,
-                held_out: dict | None = None) -> dict:
+                held_out: dict | None = None, playbook: dict | None = None) -> dict:
     """Software work through a temporary coding worker; GREG appraises it independently, then hands off.
 
     1. ``worker.commission`` (internal_write, spends at most ``budget_usd``): a real worker edits a private
@@ -834,7 +834,11 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
     grant's lifetime less GREG's collection margin. The default was 1200 s against a 900 s grant; it is 600 s now,
     and a longer one is refused here rather than silently extended. Longer work is decomposed into smaller
     orders, or needs a longer lease the founder authorizes separately (not available today).
+    ``playbook`` ({"name", "path", "sha256"}, from ``greg.skills.find``): the worker waits until GREG has read those
+    exact bytes and gets their text as context. It guides the work and changes nothing about how it is judged.
     """
+    if script and playbook:
+        raise ValueError("a script is the whole program; a playbook guides a worker that decides how to do the work")
     from greg.workers import LEASE_COMMIT_MARGIN
     from policy.consequence_gate import GRANT_TTL
     fits = int(GRANT_TTL.total_seconds()) - LEASE_COMMIT_MARGIN
@@ -856,6 +860,10 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
     handoff = f"handoff-{order}.md"
     mission_id = f"m:work-{order}"
     handoff_path = str(Path(workspace_root or ".").resolve() / mission_id.replace(":", "_") / handoff)
+    guide = [{"check_id": "playbook_read", "description": f"the playbook {playbook['name']} is the one you signed",
+              "sensor": {"capability": "skills.read", "params": {k: playbook[k] for k in ("path", "sha256")},
+                         "target": f"skill:{order}"},
+              "predicate": {"op": "equals", "field": "as_signed", "value": True}}] if playbook else []
     return {
         "mission_id": mission_id,
         "founder_expression": founder_expression or f"Improve {Path(repo_path).name}: {objective}",
@@ -866,6 +874,7 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
                         "protected constitutional surfaces cannot be accepted without a founder decision",
                         *([] if tests or held_out else [NO_INDEPENDENT_TEST])],
         "success_checks": [
+            *guide,
             {"check_id": "work_accepted", "description": "independent appraisal ACCEPTED the work order",
              "sensor": {"capability": "worker.appraise", "params": {"order": order}, "target": f"work:{order}"},
              "predicate": {"op": "equals", "field": "verdict", "value": "ACCEPTED"}},
@@ -878,6 +887,12 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
                         "acceptance": acceptance, "allowed_paths": allowed_paths, "provider": provider,
                         "max_budget_usd": budget_usd, "timeout_seconds": timeout_seconds,
                         **({"context": script} if script else {})},
+             **({"requires": ["playbook_read"],
+                 "bind": [{"param": "context", "from": {"check_id": "playbook_read", "field": "text"},
+                           "type": "string", "max_bytes": 32768,
+                           "template": "PLAYBOOK for this kind of work, from the founder's skill library. It is advice "
+                                       "on method. Where it conflicts with this work order (paths, commands, network, "
+                                       "acceptance), the work order holds.\n\n{value}"}]} if playbook else {}),
              "cost_usd": budget_usd, "advances": ["work_accepted"],
              "rationale": "software-development work: commission a temporary coding worker under a bounded lease",
              "expected_outcome": "a committed change on a greg/ branch in a private clone, with evidence",
@@ -890,8 +905,9 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
                                    "the existing authorized path; GREG holds no push or merge authority.\n"},
              "advances": ["handoff_written"], "requires": ["work_accepted"],
              "rationale": "continue the parent mission only on an independently accepted result"}],
-        "light_cone": {"capabilities": ["worker.commission", "worker.appraise", "fs.read", "fs.write"],
-                       "targets": [f"work:{order}", f"fs:{handoff}", f"workspace:{handoff}"],
+        "light_cone": {"capabilities": ["worker.commission", "worker.appraise", "fs.read", "fs.write",
+                                        *(["skills.read"] if playbook else [])],
+                       "targets": [*([f"skill:{order}"] if playbook else []), f"work:{order}", f"fs:{handoff}", f"workspace:{handoff}"],
                        "max_consequence_class": "internal_write",
                        "budget_usd": resilience["cumulative_usd"] if resilience else budget_usd,
                        "horizon": horizon},

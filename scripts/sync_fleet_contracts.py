@@ -111,7 +111,7 @@ def sync_repo(repo_dir: Path, repo_name: str, *, filenames: tuple[str, ...] = ("
     if repo_name not in FLEET_ROLES:
         raise ValueError(f"Unknown repo '{repo_name}'. Known: {sorted(FLEET_ROLES)}")
     block = f"{BANNER_START}\n{render_contract(repo_name)}\n{BANNER_END}\n\n"
-    written = []
+    planned: list[tuple[Path, str, str]] = []
     for fn in filenames:
         p = repo_dir / fn
         if p.is_file():
@@ -136,6 +136,10 @@ def sync_repo(repo_dir: Path, repo_name: str, *, filenames: tuple[str, ...] = ("
                 new_text = f"{block}---\n\n{existing}"
         else:
             new_text = block.rstrip() + "\n"
+        planned.append((p, fn, new_text))
+
+    written: list[str] = []
+    for p, fn, new_text in planned:
         p.write_text(new_text, encoding="utf-8")
         written.append(fn)
     return written

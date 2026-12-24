@@ -1032,3 +1032,357 @@ def test_select_tests_critical_path_stopping_mapping(tmp_path: Path):
     assert "tests/unit/test_greg_stopping.py" in sel_body
     assert "tests/unit/test_greg_stopping.py" in sel_workers
 
+
+def test_check_private_leaks_unreadable_dirs_and_escaping_symlink_in_dir(tmp_path: Path):
+    root = tmp_path / "repo"
+    (root / "scripts/sub/locked2").mkdir(parents=True)
+    (root / "scripts/locked_sub").mkdir(parents=True)
+    (root / "locked_dir").mkdir(parents=True)
+    dummy_tok = "token=" + "ghp_" + "123456789012345678901234\n"
+    (root / "scripts/sub/locked2/leak.py").write_text(dummy_tok, encoding="utf-8")
+    (root / "scripts/locked_sub/leak.py").write_text(dummy_tok, encoding="utf-8")
+    (root / "locked_dir/secret.py").write_text(dummy_tok, encoding="utf-8")
+
+    # Escaping symlink inside scanned dir must report escape instead of reading outside file.
+    esc_root = tmp_path / "esc_repo"
+    (esc_root / "scripts").mkdir(parents=True)
+    outside = tmp_path / "outside_secret.txt"
+    outside.write_text("token=" + "ghp_" + "A1B2C3D4E5F6G7H8I9J0K1L2\n", encoding="utf-8")
+    esc_link = esc_root / "scripts/escape_link.txt"
+    esc_link.symlink_to(outside)
+    esc_findings = check_private_leaks.scan_paths(esc_root, ["scripts"])
+    assert any("scripts/escape_link.txt" in f and "path escapes repository root" in f for f in esc_findings)
+    assert all("github_pat" not in f for f in esc_findings)
+    esc_link.unlink()
+
+    # Escaping directory symlink inside scanned dir must also report escape without walking outside.
+    outside_dir = tmp_path / "outside_dir"
+    outside_dir.mkdir()
+    (outside_dir / "ext.py").write_text("token=" + "ghp_" + "B1B2C3D4E5F6G7H8I9J0K1L2\n", encoding="utf-8")
+    esc_dir_link = esc_root / "scripts/escape_dir"
+    esc_dir_link.symlink_to(outside_dir)
+    esc_dir_findings = check_private_leaks.scan_paths(esc_root, ["scripts"])
+    assert any("scripts/escape_dir" in f and "path escapes repository root" in f for f in esc_dir_findings)
+    assert all("github_pat" not in f for f in esc_dir_findings)
+    esc_dir_link.unlink()
+
+    # Unreadable directories (direct, nested, 2-level, under ".") fail closed when non-root.
+    if hasattr(os, "geteuid") and os.geteuid() != 0:
+        locked_paths = [root / "locked_dir", root / "scripts/locked_sub", root / "scripts/sub/locked2"]
+        for lp in locked_paths:
+            lp.chmod(0o000)
+        try:
+            for scope, expected in [
+                (["locked_dir"], "locked_dir"),
+                (["scripts"], "scripts/locked_sub"),
+                (["scripts"], "scripts/sub/locked2"),
+                (["."], "locked_dir"),
+            ]:
+                findings = check_private_leaks.scan_paths(root, scope)
+                assert any(expected in f and "unreadable path (PermissionError)" in f for f in findings), (
+                    f"expected unreadable path finding for {expected} under {scope}, got {findings}"
+                )
+        finally:
+            for lp in locked_paths:
+                lp.chmod(0o755)
+
+
+def test_check_private_leaks_base_ref_raw_whitespace_backslash_and_missing_non_delete(tmp_path: Path, capsys):
+    root = tmp_path / "repo"
+    root.mkdir()
+    _init_git_repo(root)
+    _git_cmd(root, "config", "core.quotepath", "true")
+
+    dl = tmp_path / "dl.txt"
+    dl.write_text("ZzAdvSyntheticAlpha\n", encoding="utf-8")
+
+    for idx, fname in enumerate([" lead.py", "trail.py ", "foo\\bar.py"]):
+        branch = f"feat/raw-{idx}"
+        _git_cmd(root, "checkout", "-q", "-b", branch, "main")
+        (root / fname).write_text("x = 'ZzAdvSyntheticAlpha'\n", encoding="utf-8")
+        _git_cmd(root, "add", "--", fname)
+        _git_cmd(root, "commit", "-q", "-m", f"add {fname!r}")
+        rc = check_private_leaks.main(["--root", str(root), "--paths", "--base-ref", "main", "--denylist-file", str(dl)])
+        out = capsys.readouterr().out
+        assert rc == 1, f"expected rc=1 for {fname!r}, got {rc}: {out}"
+        assert "external_denylist_term[1]" in out
+        assert "ZzAdvSyntheticAlpha" not in out
+
+    # Missing non-deleted file from --base-ref fails closed; deleted ("D") file is skipped cleanly.
+    _git_cmd(root, "checkout", "-q", "-b", "feat/missing-non-d", "main")
+    (root / "deleted.py").unlink()
+    (root / "greg/kept.py").write_text("clean = 1\n", encoding="utf-8")
+    _git_cmd(root, "add", "-A")
+    _git_cmd(root, "commit", "-q", "-m", "delete old and add kept")
+    (root / "greg/kept.py").unlink()
+    rc_missing = check_private_leaks.main(["--root", str(root), "--paths", "--base-ref", "main", "--denylist-file", str(dl)])
+    out_missing = capsys.readouterr().out
+    assert rc_missing == 1
+    assert "greg/kept.py" in out_missing and "missing changed file" in out_missing
+
+
+def test_founder_only_casefold_symlink_typechange_and_escaping_wo(tmp_path: Path):
+    # HIGH 1: Mixed-case founder-only paths refused in both cwl and csg (WO + diff).
+    for idx, bad_path in enumerate([
+        "Policy/Consequence_Gate.py",
+        "POLICY/CONSEQUENCE_GATE.PY",
+        "Constitution/ucl.md",
+        ".GitHub/CODEOWNERS",
+    ]):
+        d = tmp_path / f"case_{idx}"
+        d.mkdir()
+        _write_wo(d, "WO-9101", station="S2", authority_tier="Standard", branch="feat/c", owned_paths=[bad_path])
+        assert any("FOUNDER-ONLY PATH REFUSED" in e for e in check_work_order_locks.validate_work_orders(d)[0])
+        assert any("FOUNDER-ONLY PATH REFUSED" in e for e in check_station_gate.validate_station_gates(d))
+        assert any(
+            "FOUNDER-ONLY PATH REFUSED" in e
+            for e in check_work_order_locks.validate_diff_coverage(d, [bad_path], branch="feat/c")[0]
+        )
+        assert any(
+            "FOUNDER-ONLY PATH REFUSED" in e
+            for e in check_station_gate.validate_diff_station_gates(d, [bad_path], branch="feat/c", min_station="S2")
+        )
+
+    # HIGH 2A: New symlinks pointing to policy/consequence_gate.py and policy/.
+    repo = tmp_path / "sym_repo"
+    wo_dir = repo / "work_orders"
+    wo_dir.mkdir(parents=True)
+    _init_git_repo(repo)
+    (repo / "policy").mkdir()
+    (repo / "policy/consequence_gate.py").write_text("# gate\n", encoding="utf-8")
+    (repo / "greg/body.py").write_text("# body\n", encoding="utf-8")
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "add policy and body")
+
+    _git_cmd(repo, "checkout", "-q", "-b", "feat/sym")
+    (repo / "greg/innocent_link.py").symlink_to("../policy/consequence_gate.py")
+    (repo / "my_pol").symlink_to("policy")
+    _write_wo(
+        wo_dir, "WO-9201", station="S2", authority_tier="Standard", branch="feat/sym",
+        owned_paths=["greg/innocent_link.py", "my_pol"],
+    )
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "add symlinks to founder-only")
+    assert check_work_order_locks.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "feat/sym", "--repo", "dababiyoda/uniimente-kernel",
+    ]) == 1
+    assert check_station_gate.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "feat/sym", "--repo", "dababiyoda/uniimente-kernel", "--min-station", "S2",
+    ]) == 1
+
+    # HIGH 2B: Existing symlink dir my_pol/consequence_gate.py via --changed-files.
+    _write_wo(
+        wo_dir, "WO-9201", station="S2", authority_tier="Standard", branch="feat/sym",
+        owned_paths=["my_pol/consequence_gate.py"],
+    )
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "update WO-9201 to my_pol/consequence_gate.py")
+    assert check_work_order_locks.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--changed-files", "my_pol/consequence_gate.py",
+        "--branch", "feat/sym", "--repo", "dababiyoda/uniimente-kernel",
+    ]) == 1
+    assert check_station_gate.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--changed-files", "my_pol/consequence_gate.py",
+        "--branch", "feat/sym", "--repo", "dababiyoda/uniimente-kernel", "--min-station", "S2",
+    ]) == 1
+
+    # HIGH 2C: Typechange T replacing tracked greg/body.py with symlink to ../policy/consequence_gate.py.
+    _git_cmd(repo, "checkout", "-q", "-b", "feat/typechange", "main")
+    (repo / "greg/body.py").unlink()
+    (repo / "greg/body.py").symlink_to("../policy/consequence_gate.py")
+    wo_dir.mkdir(exist_ok=True)
+    _write_wo(
+        wo_dir, "WO-9202", station="S2", authority_tier="Standard", branch="feat/typechange",
+        owned_paths=["greg/body.py"],
+    )
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "typechange body to gate symlink")
+    assert check_work_order_locks.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "feat/typechange", "--repo", "dababiyoda/uniimente-kernel",
+    ]) == 1
+    assert check_station_gate.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "feat/typechange", "--repo", "dababiyoda/uniimente-kernel", "--min-station", "S2",
+    ]) == 1
+
+    # LOW 8: Symlinked WO-0099.yaml pointing outside repository root is refused.
+    _git_cmd(repo, "checkout", "-q", "-b", "feat/sym-wo", "main")
+    evil_wo = tmp_path / "evil_wo.yaml"
+    _write_wo(tmp_path, "evil_wo", id="WO-0099", station="S2", branch="feat/sym-wo", owned_paths=["greg/old.py"])
+    assert evil_wo.is_file()
+    wo_dir.mkdir(exist_ok=True)
+    (wo_dir / "WO-0099.yaml").symlink_to(evil_wo)
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "symlinked wo")
+    assert check_work_order_locks.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "feat/sym-wo", "--repo", "dababiyoda/uniimente-kernel",
+    ]) == 1
+    assert check_station_gate.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "feat/sym-wo", "--repo", "dababiyoda/uniimente-kernel", "--min-station", "S2",
+    ]) == 1
+
+
+def test_base_ref_protects_existing_wo_from_hijack_and_mv_eviction(tmp_path: Path):
+    repo = tmp_path / "repo"
+    wo_dir = repo / "work_orders"
+    wo_dir.mkdir(parents=True)
+    _init_git_repo(repo)
+    _write_wo(
+        wo_dir, "WO-0002", station="S2", branch="factory/wave1-alignment-and-ci",
+        owned_paths=["work_orders/WO-0002.yaml", "README.md"], author_session="wave1",
+    )
+    (repo / "README.md").write_text("# readme\n", encoding="utf-8")
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "add WO-0002")
+
+    # (a) Rewriting branch: inside WO-0002.yaml on feat/other fails both cwl and csg.
+    _git_cmd(repo, "checkout", "-q", "-b", "feat/hijack", "main")
+    wo2 = wo_dir / "WO-0002.yaml"
+    wo2.write_text(
+        wo2.read_text(encoding="utf-8").replace("factory/wave1-alignment-and-ci", "feat/hijack"),
+        encoding="utf-8",
+    )
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "hijack WO-0002 branch")
+    assert check_work_order_locks.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "feat/hijack", "--repo", "dababiyoda/uniimente-kernel",
+    ]) == 1
+    assert check_station_gate.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "feat/hijack", "--repo", "dababiyoda/uniimente-kernel", "--min-station", "S2",
+    ]) == 1
+
+    # (b) git mv WO-0002.yaml WO-0099.yaml + claiming old path in WO-0099.yaml fails both gates.
+    _git_cmd(repo, "checkout", "-q", "-b", "feat/evict", "main")
+    _git_cmd(repo, "mv", "work_orders/WO-0002.yaml", "work_orders/WO-0099.yaml")
+    _write_wo(
+        wo_dir, "WO-0099", station="S2", branch="feat/evict",
+        owned_paths=["work_orders/WO-0002.yaml", "greg/other.py"], author_session="attacker",
+    )
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "evict WO-0002")
+    assert check_work_order_locks.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "feat/evict", "--repo", "dababiyoda/uniimente-kernel",
+    ]) == 1
+    assert check_station_gate.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "feat/evict", "--repo", "dababiyoda/uniimente-kernel", "--min-station", "S2",
+    ]) == 1
+
+    # (c) Updating WO-0002.yaml on its own branch still passes cleanly.
+    _git_cmd(repo, "checkout", "-q", "-b", "factory/wave1-alignment-and-ci", "main")
+    _write_wo(
+        wo_dir, "WO-0002", station="S3", branch="factory/wave1-alignment-and-ci",
+        owned_paths=["work_orders/WO-0002.yaml", "README.md"],
+        author_session="wave1", red_team_session="checker1",
+    )
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "advance WO-0002 to S3 on owning branch")
+    assert check_work_order_locks.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "factory/wave1-alignment-and-ci", "--repo", "dababiyoda/uniimente-kernel",
+    ]) == 0
+    assert check_station_gate.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "factory/wave1-alignment-and-ci", "--repo", "dababiyoda/uniimente-kernel", "--min-station", "S3",
+    ]) == 0
+
+
+def test_med4_med5_med6_low7_low8_hardening(tmp_path: Path):
+    # MED 4: invalid paths ("." and "policy/sub/../consequence_gate.py") rejected at S1 and DONE in both cwl and csg.
+    assert check_work_order_locks.matched_founder_only_paths(".") == list(check_work_order_locks.FOUNDER_ONLY_PATHS)
+    assert "policy/consequence_gate.py" in check_work_order_locks.matched_founder_only_paths(
+        "policy/sub/../consequence_gate.py"
+    )
+    for st in ("S1", "DONE"):
+        for bad_op in (".", "policy/sub/../consequence_gate.py"):
+            d = tmp_path / f"m4_{st}_{abs(hash(bad_op))}"
+            d.mkdir()
+            _write_wo(
+                d, "WO-9301", station=st, authority_tier="Standard", owned_paths=[bad_op],
+                author_session="a", red_team_session="b", verifier_session="c",
+            )
+            assert check_work_order_locks.validate_work_orders(d)[0]
+            assert check_station_gate.validate_station_gates(d)
+
+    # MED 5: normalized duplicate WO IDs collide in both cwl and csg.
+    for idx, dup_id in enumerate(["wo-0002", "WO-0002 ", "WO-0002\u200b"]):
+        d = tmp_path / f"m5_{idx}"
+        d.mkdir()
+        _write_wo(d, "WO-0002", station="S2", branch="feat/a", owned_paths=["greg/a.py"])
+        _write_wo(d, "WO-0099", id=dup_id, station="S2", branch="feat/b", owned_paths=["greg/b.py"])
+        cwl_errs, _ = check_work_order_locks.validate_work_orders(d)
+        assert any("duplicate id" in e for e in cwl_errs)
+        sc_errs, _, _ = check_work_order_locks.validate_new_work_order_self_cover(
+            d, check_work_order_locks.load_work_orders(d), "work_orders/WO-0099.yaml",
+            branch_clean="feat/b", repo="dababiyoda/uniimente-kernel", now=datetime.now(timezone.utc),
+        )
+        assert any("duplicate id" in e for e in sc_errs)
+
+    # MED 6: Constitutional S5 passes --min-station S5, fails S6/DONE; missing expires_utc fails diff-only mode.
+    d6 = tmp_path / "m6"
+    d6.mkdir()
+    _write_wo(
+        d6, "WO-9401", station="S5", authority_tier="Constitutional", branch="feat/const",
+        owned_paths=["policy/consequence_gate.py"],
+        author_session="s-a", red_team_session="s-b", verifier_session="s-c",
+    )
+    assert check_station_gate.validate_diff_station_gates(
+        d6, ["policy/consequence_gate.py"], branch="feat/const", min_station="S5"
+    ) == []
+    assert check_station_gate.validate_diff_station_gates(
+        d6, ["policy/consequence_gate.py"], branch="feat/const", min_station="S6"
+    )
+    assert check_station_gate.validate_diff_station_gates(
+        d6, ["policy/consequence_gate.py"], branch="feat/const", min_station="DONE"
+    )
+
+    p_no_exp = d6 / "WO-9401.yaml"
+    data = yaml.safe_load(p_no_exp.read_text(encoding="utf-8"))
+    del data["expires_utc"]
+    p_no_exp.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    assert check_work_order_locks.main([
+        "--dir", str(d6), "--repo-root", str(tmp_path),
+        "--changed-files", "policy/consequence_gate.py", "--branch", "feat/const",
+    ]) == 1
+    assert check_station_gate.main([
+        "--dir", str(d6), "--repo-root", str(tmp_path),
+        "--changed-files", "policy/consequence_gate.py", "--branch", "feat/const", "--min-station", "S5",
+    ]) == 1
+
+    # LOW 7: invisible/blank fillers collapse and fail.
+    for idx, filler in enumerate(["\u034f", "\u3164", "\u2800", "\u115f", "\u1160", "\uffa0"]):
+        d7 = tmp_path / f"l7_{idx}"
+        d7.mkdir()
+        _write_wo(
+            d7, "WO-9501", station="S6",
+            author_session="builder-1", red_team_session=f"builder-1{filler}", verifier_session="other-3",
+        )
+        assert any("self-red-team" in e for e in check_station_gate.validate_station_gates(d7))
+        _write_wo(
+            d7, "WO-9501", station="S6",
+            author_session=filler, red_team_session="rt", verifier_session="vf",
+        )
+        assert any("requires author_session" in e for e in check_station_gate.validate_station_gates(d7))
+
+    # LOW 8: sync_fleet_contracts validates all target files before writing any.
+    sdir = tmp_path / "sync_atomic"
+    sdir.mkdir()
+    agents_orig = "# Existing AGENTS\n"
+    claude_bad = f"top\n{sync_fleet_contracts.BANNER_END}\nmid\n{sync_fleet_contracts.BANNER_START}\n"
+    (sdir / "AGENTS.md").write_text(agents_orig, encoding="utf-8")
+    (sdir / "CLAUDE.md").write_text(claude_bad, encoding="utf-8")
+    with pytest.raises(ValueError):
+        sync_fleet_contracts.sync_repo(sdir, "RAILSCOUT")
+    assert (sdir / "AGENTS.md").read_text(encoding="utf-8") == agents_orig
+    assert (sdir / "CLAUDE.md").read_text(encoding="utf-8") == claude_bad
+    assert not (sdir / "GEMINI.md").exists()
+
+

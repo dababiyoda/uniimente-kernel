@@ -9,16 +9,18 @@ reviewer session (red_team_session or verifier_session).
 
 NOTE: Session IDs are self-declared text strings in Work Order YAML files.
 Comparisons apply NFKC normalization, strip Unicode control/format characters
-(`Cc`/`Cf`), trim surrounding whitespace, and apply Unicode case-folding
-(`.strip().casefold()`), so case, whitespace, width, NFC/NFD, and invisible
-character variants collide. This gate records declared independence and catches
-accidental or trivial reuse; it does NOT cryptographically prove independent
-identity or defeat all Unicode homoglyphs (e.g., Cyrillic `і` U+0456).
+(`Cc`/`Cf`) and known invisible filler/blank code points (`U+034F`, `U+115F`,
+`U+1160`, `U+17B4`, `U+17B5`, `U+180E`, `U+2800`, `U+3164`, `U+FFA0`), trim
+surrounding whitespace, and apply Unicode case-folding (`.strip().casefold()`),
+so case, whitespace, width, NFC/NFD, and invisible character variants collide.
+This gate records declared independence and catches accidental or trivial reuse;
+it does NOT cryptographically prove independent identity or defeat all Unicode
+homoglyphs (e.g., Cyrillic `і` U+0456).
 """
 from __future__ import annotations
 
 import argparse
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import sys
 from typing import Any
 
@@ -29,15 +31,21 @@ from check_work_order_locks import (
     FOUNDER_ONLY_PATHS,  # noqa: F401 - re-exported shared constant
     ROOT,
     STATION_RANK,
+    _inspect_diff_path_security,
     _norm,
     _norm_repo,  # noqa: F401 - re-exported shared helper
     _norm_session,
+    check_base_work_order_protection,
     check_founder_only_diff,
+    check_symlink_escape,
     find_covering_work_orders,
-    get_changed_file_statuses_from_git,
+    get_changed_file_statuses_raw_from_git,
+    get_changed_file_statuses_from_git,  # noqa: F401 - re-exported shared helper
     get_changed_files_from_git,  # noqa: F401 - re-exported shared helper
+    is_invalid_repo_path,
     is_work_order_yaml_path,
     load_work_orders,
+    load_work_orders_from_git_ref,
     matched_founder_only_paths,
     validate_new_work_order_self_cover,
 )
@@ -47,8 +55,13 @@ INDEPENDENT_TIERS = {"Standard", "Constitutional"}
 DIFF_COVERING_STATIONS = ACTIVE_LOCK_STATIONS
 
 
-def validate_single_work_order(path: Path, wo: dict[str, Any]) -> list[str]:
-    """Validate station independence rules for a single Work Order mapping."""
+def validate_single_work_order(
+    path: Path,
+    wo: dict[str, Any],
+    *,
+    repo_root: Path | None = None,
+) -> list[str]:
+    """Validate station independence and path-boundary rules for a single Work Order mapping."""
     errors: list[str] = []
     name = path.name
     station = str(wo.get("station", "")).strip()
@@ -63,15 +76,27 @@ def validate_single_work_order(path: Path, wo: dict[str, Any]) -> list[str]:
     verifier = _norm_session(verifier_raw)
 
     owned = wo.get("owned_paths")
-    if tier != "Constitutional" and isinstance(owned, list):
-        for op in owned:
-            if isinstance(op, str):
-                fo_hits = matched_founder_only_paths(op)
-                if fo_hits:
-                    errors.append(
-                        f"{name}: FOUNDER-ONLY PATH REFUSED: '{op}' touches or encloses protected path(s) "
-                        f"{fo_hits}; requires authority_tier: Constitutional"
-                    )
+    if isinstance(owned, list):
+        bad_paths = [op for op in owned if isinstance(op, str) and is_invalid_repo_path(op)]
+        if bad_paths:
+            errors.append(
+                f"{name}: {station or '<unknown>'} Work Order has invalid owned_paths entries: {bad_paths!r}"
+            )
+        if repo_root is not None:
+            for op in owned:
+                if isinstance(op, str) and not is_invalid_repo_path(op):
+                    esc = check_symlink_escape(repo_root, op)
+                    if esc:
+                        errors.append(f"{name}: {esc}")
+        if tier != "Constitutional":
+            for op in owned:
+                if isinstance(op, str):
+                    fo_hits = matched_founder_only_paths(op, repo_root=repo_root)
+                    if fo_hits:
+                        errors.append(
+                            f"{name}: FOUNDER-ONLY PATH REFUSED: '{op}' touches or encloses protected path(s) "
+                            f"{fo_hits}; requires authority_tier: Constitutional"
+                        )
 
     if station == "S3" and red_team and author and red_team == author:
         errors.append(
@@ -110,7 +135,8 @@ def validate_single_work_order(path: Path, wo: dict[str, Any]) -> list[str]:
     return errors
 
 
-def validate_station_gates(wo_dir: Path) -> list[str]:
+def validate_station_gates(wo_dir: Path, *, repo_root: Path | None = None) -> list[str]:
+    effective_root = repo_root if repo_root is not None else (wo_dir.parent if wo_dir.name == "work_orders" else None)
     errors: list[str] = []
     try:
         orders = load_work_orders(wo_dir)
@@ -118,7 +144,7 @@ def validate_station_gates(wo_dir: Path) -> list[str]:
         return [f"parse error: {exc}"]
 
     for path, wo in orders:
-        errors.extend(validate_single_work_order(path, wo))
+        errors.extend(validate_single_work_order(path, wo, repo_root=effective_root))
     return errors
 
 
@@ -130,6 +156,10 @@ def validate_diff_station_gates(
     repo: str | None = None,
     min_station: str | None = None,
     added_files: set[str] | None = None,
+    repo_root: Path | None = None,
+    base_orders: dict[str, dict[str, Any]] | None = None,
+    typechanged_files: set[str] | None = None,
+    raw_paths_by_norm: dict[str, list[str]] | None = None,
 ) -> list[str]:
     """Validate that every changed file maps to valid Work Order(s) at station >= S2.
 
@@ -137,11 +167,15 @@ def validate_diff_station_gates(
     `branch` is provided, covering Work Orders must match that branch. When
     `min_station` is provided, every covering Work Order must satisfy
     STATION_RANK[station] >= STATION_RANK[min_station]. Newly added (`A`)
-    schema-valid, non-colliding `work_orders/WO-*.yaml` files are self-covering
-    when `added_files` is provided. Founder-only paths require an explicit
-    Constitutional Work Order at S5/S6/DONE with 3 distinct normalized sessions.
+    schema-valid, non-colliding regular-file `work_orders/WO-*.yaml` files are
+    self-covering when `added_files` is provided. Pre-existing active Work Orders
+    from `base_ref` (`base_orders`) cannot be modified, deleted, or evicted from
+    another branch. Founder-only paths (case-insensitive and symlink-resolved)
+    require a schema-valid Constitutional Work Order at >= max(S5, min_station)
+    with 3 distinct normalized sessions.
     """
     errors: list[str] = []
+    effective_root = repo_root if repo_root is not None else (wo_dir.parent if wo_dir.name == "work_orders" else None)
     norm_files = sorted({_norm(f) for f in changed_files if _norm(f)})
     if not norm_files:
         return errors
@@ -156,26 +190,47 @@ def validate_diff_station_gates(
 
     branch_clean = (branch.strip() or None) if branch is not None else None
     added_norm = {_norm(f) for f in added_files} if added_files is not None else set()
+    tc_norm = {_norm(f) for f in typechanged_files} if typechanged_files is not None else set()
     validated_paths: set[Path] = set()
     min_rank = STATION_RANK[min_station] if min_station is not None else STATION_RANK["S2"]
     now = datetime.now(timezone.utc)
 
     for rel in norm_files:
-        if matched_founder_only_paths(rel):
+        raw_candidates = raw_paths_by_norm.get(rel, [rel]) if raw_paths_by_norm else [rel]
+        sec_errs, fo_hits = _inspect_diff_path_security(effective_root, rel, raw_candidates, tc_norm)
+        if sec_errs:
+            errors.extend(sec_errs)
+            continue
+
+        if fo_hits:
             errors.extend(
-                check_founder_only_diff(orders, rel, branch_clean=branch_clean, repo=repo)
+                check_founder_only_diff(
+                    orders,
+                    rel,
+                    branch_clean=branch_clean,
+                    repo=repo,
+                    min_station=min_station,
+                    required_paths=fo_hits,
+                )
             )
+            continue
+
+        base_errs = check_base_work_order_protection(
+            base_orders, rel, branch_clean=branch_clean, repo=repo, now=now
+        )
+        if base_errs:
+            errors.extend(base_errs)
             continue
 
         if rel in added_norm and is_work_order_yaml_path(rel):
             sc_errs, _, match = validate_new_work_order_self_cover(
-                wo_dir, orders, rel, branch_clean=branch_clean, repo=repo, now=now
+                wo_dir, orders, rel, branch_clean=branch_clean, repo=repo, now=now, repo_root=effective_root
             )
             errors.extend(sc_errs)
             if match is not None:
                 m_path, m_wo = match
                 if m_path not in validated_paths:
-                    errors.extend(validate_single_work_order(m_path, m_wo))
+                    errors.extend(validate_single_work_order(m_path, m_wo, repo_root=effective_root))
                     validated_paths.add(m_path)
                 m_station = str(m_wo.get("station") or "").strip()
                 if m_station in ACTIVE_LOCK_STATIONS and STATION_RANK.get(m_station, 0) < min_rank:
@@ -201,7 +256,7 @@ def validate_diff_station_gates(
 
         for path, wo in covering:
             if path not in validated_paths:
-                errors.extend(validate_single_work_order(path, wo))
+                errors.extend(validate_single_work_order(path, wo, repo_root=effective_root))
                 validated_paths.add(path)
             wid = str(wo.get("id") or path.name)
             station = str(wo.get("station") or "").strip()
@@ -219,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dir", type=Path, default=ROOT / "work_orders")
     parser.add_argument("--repo-root", type=Path, default=ROOT)
     parser.add_argument("--verify-all", action="store_true")
-    parser.add_argument("--base-ref", default=None, help="Compare git diff --name-only <REF>...HEAD against Work Orders")
+    parser.add_argument("--base-ref", default=None, help="Compare git diff --name-status --no-renames -z <REF>...HEAD against Work Orders")
     parser.add_argument(
         "--changed-files",
         nargs="*",
@@ -245,29 +300,48 @@ def main(argv: list[str] | None = None) -> int:
     errors: list[str] = []
 
     if run_verify_all:
-        errors.extend(validate_station_gates(args.dir))
+        errors.extend(validate_station_gates(args.dir, repo_root=args.repo_root))
 
     changed_count: int | None = None
     if diff_mode:
         added_files: set[str] | None = None
+        typechanged_files: set[str] = set()
+        raw_paths_by_norm: dict[str, list[str]] = {}
+        base_orders: dict[str, dict[str, Any]] | None = None
+        if args.base_ref is not None:
+            try:
+                base_orders = load_work_orders_from_git_ref(args.repo_root, args.base_ref)
+            except RuntimeError as exc:
+                print(f"ERROR: {exc}")
+                return 1
         if args.changed_files is not None:
-            bad_changed = [
-                f for f in args.changed_files
-                if not _norm(f) or ".." in PurePosixPath(_norm(f)).parts
-            ]
+            bad_changed = [f for f in args.changed_files if is_invalid_repo_path(f)]
             if bad_changed:
                 for f in bad_changed:
                     print(f"ERROR: invalid --changed-files entry: {f!r}")
                 return 1
             changed = [_norm(f) for f in args.changed_files]
+            for f in args.changed_files:
+                raw_paths_by_norm.setdefault(_norm(f), []).append(f)
         else:
             try:
-                statuses = get_changed_file_statuses_from_git(args.repo_root, args.base_ref)
+                raw_statuses = get_changed_file_statuses_raw_from_git(args.repo_root, args.base_ref)
             except RuntimeError as exc:
                 print(f"ERROR: {exc}")
                 return 1
-            changed = [path for _, path in statuses]
-            added_files = {path for st, path in statuses if st == "A"}
+            changed = []
+            added_files = set()
+            for st, raw_path in raw_statuses:
+                norm_path = _norm(raw_path)
+                if not norm_path:
+                    print(f"ERROR: invalid git diff path: {raw_path!r}")
+                    return 1
+                changed.append(norm_path)
+                raw_paths_by_norm.setdefault(norm_path, []).append(raw_path)
+                if st == "A":
+                    added_files.add(norm_path)
+                elif st == "T":
+                    typechanged_files.add(norm_path)
         changed_count = len(changed)
         if not changed:
             print("NOTE: empty diff (0 changed files); diff station gate check satisfied")
@@ -280,13 +354,21 @@ def main(argv: list[str] | None = None) -> int:
                     repo=args.repo,
                     min_station=args.min_station,
                     added_files=added_files,
+                    repo_root=args.repo_root,
+                    base_orders=base_orders,
+                    typechanged_files=typechanged_files,
+                    raw_paths_by_norm=raw_paths_by_norm,
                 )
             )
 
     for e in errors:
         print(f"ERROR: {e}")
     if not errors:
-        orders = load_work_orders(args.dir)
+        try:
+            orders = load_work_orders(args.dir)
+        except Exception as exc:
+            print(f"ERROR: parse error: {exc}")
+            return 1
         parts = []
         if run_verify_all:
             parts.append(f"{len(orders)} work orders pass station independence gates")

@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 import sys
 
-from check_work_order_locks import get_changed_files_from_git
+from check_work_order_locks import get_changed_file_statuses_raw_from_git
 
 ROOT = Path(__file__).resolve().parents[2]
 DENYLIST_ENV_VAR = "UNIIMENTE_PRIVATE_DENYLIST_FILE"
@@ -80,22 +80,33 @@ def scan_paths(
     *,
     check_private_terms: bool = True,
     denylist_patterns: list[tuple[str, re.Pattern[str]]] | None = None,
+    fail_on_missing: set[str] | None = None,
 ) -> list[str]:
     """Scan target files/directories for secret patterns and optional external denylist matches.
 
     Matched private terms are never echoed verbatim; findings report only path,
     line number, and rule label (e.g. external_denylist_term[1]).
+    Uses `os.walk(..., onerror=..., followlinks=False)` so unreadable directories
+    fail closed and escaping symlinks inside scanned directories are reported
+    instead of silently traversed outside `root`.
     """
     findings: list[str] = []
     files: list[Path] = []
     seen_files: set[str] = set()
     root_abs = Path(os.path.abspath(root))
+    root_real = Path(os.path.realpath(root_abs))
 
     def _add_file(cand: Path) -> None:
         key = os.path.abspath(cand)
         if key not in seen_files:
             seen_files.add(key)
             files.append(cand)
+
+    def _format_rel(cand: Path | str, fallback: str) -> str:
+        try:
+            return Path(os.path.abspath(cand)).relative_to(root_abs).as_posix()
+        except ValueError:
+            return str(cand) if cand else fallback
 
     for t in targets:
         p_abs = Path(os.path.abspath(root_abs / t))
@@ -116,28 +127,66 @@ def scan_paths(
             findings.append(f"{rel_t}: ERROR: broken symlink")
             continue
         if not exists:
+            if fail_on_missing is not None and t in fail_on_missing:
+                findings.append(f"{rel_t}: ERROR: missing changed file (expected from --base-ref)")
             continue
 
         try:
             if p_abs.is_file():
                 _add_file(p_abs)
             elif p_abs.is_dir():
-                for x in sorted(p_abs.rglob("*")):
-                    if "__pycache__" in x.parts:
-                        continue
+                if is_link:
                     try:
-                        x_abs = Path(os.path.abspath(x))
-                        rel_x = x_abs.relative_to(root_abs).as_posix()
+                        Path(os.path.realpath(p_abs)).relative_to(root_real)
                     except ValueError:
-                        findings.append(f"{x}: ERROR: path escapes repository root")
+                        findings.append(f"{rel_t}: ERROR: path escapes repository root")
                         continue
-                    try:
-                        if x_abs.is_symlink() and not x_abs.exists():
-                            findings.append(f"{rel_x}: ERROR: broken symlink")
-                        elif x_abs.is_file():
-                            _add_file(x_abs)
-                    except OSError as exc:
-                        findings.append(f"{rel_x}: ERROR: unreadable path ({type(exc).__name__})")
+
+                def _on_walk_error(exc: OSError, _fallback: str = rel_t) -> None:
+                    bad = exc.filename
+                    bad_rel = _format_rel(bad, _fallback) if bad is not None else _fallback
+                    findings.append(f"{bad_rel}: ERROR: unreadable path ({type(exc).__name__})")
+
+                for dirpath, dirnames, filenames in os.walk(
+                    p_abs,
+                    topdown=True,
+                    onerror=_on_walk_error,
+                    followlinks=False,
+                ):
+                    dirnames[:] = sorted(d for d in dirnames if d != "__pycache__")
+                    dp = Path(dirpath)
+                    for d in dirnames:
+                        d_path = dp / d
+                        rel_d = _format_rel(d_path, rel_t)
+                        try:
+                            if d_path.is_symlink():
+                                if not d_path.exists():
+                                    findings.append(f"{rel_d}: ERROR: broken symlink")
+                                else:
+                                    try:
+                                        Path(os.path.realpath(d_path)).relative_to(root_real)
+                                    except ValueError:
+                                        findings.append(f"{rel_d}: ERROR: path escapes repository root")
+                        except OSError as exc:
+                            findings.append(f"{rel_d}: ERROR: unreadable path ({type(exc).__name__})")
+
+                    for fn in sorted(filenames):
+                        x = dp / fn
+                        rel_x = _format_rel(x, rel_t)
+                        try:
+                            if x.is_symlink():
+                                if not x.exists():
+                                    findings.append(f"{rel_x}: ERROR: broken symlink")
+                                    continue
+                                try:
+                                    Path(os.path.realpath(x)).relative_to(root_real)
+                                except ValueError:
+                                    findings.append(f"{rel_x}: ERROR: path escapes repository root")
+                                    continue
+                            if x.is_file():
+                                _add_file(x)
+                        except OSError as exc:
+                            findings.append(f"{rel_x}: ERROR: unreadable path ({type(exc).__name__})")
         except OSError as exc:
             findings.append(f"{rel_t}: ERROR: unreadable path ({type(exc).__name__})")
 
@@ -173,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--base-ref",
         default=None,
-        help="Also scan every changed/added/renamed file in `git diff --name-only --no-renames -z <REF>...HEAD`",
+        help="Also scan every non-deleted file in `git -c core.quotepath=false diff --name-status --no-renames -z <REF>...HEAD`",
     )
     parser.add_argument(
         "--denylist-file",
@@ -199,19 +248,28 @@ def main(argv: list[str] | None = None) -> int:
         print(f"note: {DENYLIST_ENV_VAR} unset; secret patterns scanned, 0 external denylist terms loaded")
 
     targets = list(args.paths)
+    fail_on_missing: set[str] = set()
     if args.base_ref is not None:
         try:
-            changed = get_changed_files_from_git(args.root, args.base_ref)
+            statuses = get_changed_file_statuses_raw_from_git(args.root, args.base_ref)
         except RuntimeError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 1
         seen_targets = set(targets)
-        for rel in changed:
-            if rel not in seen_targets:
-                seen_targets.add(rel)
-                targets.append(rel)
+        for st, raw_rel in statuses:
+            if st == "D":
+                continue
+            fail_on_missing.add(raw_rel)
+            if raw_rel not in seen_targets:
+                seen_targets.add(raw_rel)
+                targets.append(raw_rel)
 
-    findings = scan_paths(args.root, targets, denylist_patterns=denylist_patterns)
+    findings = scan_paths(
+        args.root,
+        targets,
+        denylist_patterns=denylist_patterns,
+        fail_on_missing=fail_on_missing,
+    )
     for item in findings:
         print(f"ERROR: {item}")
     if findings:

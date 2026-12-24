@@ -92,12 +92,13 @@ def test_greg_reaches_it_only_after_an_attach_and_it_creates_no_authority(solved
     assert ITEM.score(data, truth, receipt["output"])["category"] == "correct"
 
 
-def test_the_compiler_finds_it_from_the_inputs_alone(solved, tmp_path, monkeypatch):
+def test_the_compiler_finds_it_from_the_inputs_alone(tmp_path, monkeypatch):
+    data, _ = ITEM.instance(7)          # solved in under a second: this is about being found, not about the time limit
     from greg.cognition import compiler
     from greg.cognition.cortex import reason, registry_view
     monkeypatch.setattr(compiler, "EVIDENCE_INDEX", tmp_path / "index.json")
     registry = registry_view()
     registry.set_state(CAPABILITY, "ATTACHED")
     receipt = reason({"problem_id": "soup-compile", "compile": {"geometry": {"geometry": "prediction"},
-                                                                "data": solved[0]}}, registry=registry)
+                                                                "data": data}}, registry=registry)
     assert receipt["state"] == "ANSWERED" and receipt["method_or_composition_selected"] == CAPABILITY

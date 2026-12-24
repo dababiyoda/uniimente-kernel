@@ -3,7 +3,7 @@
 Enforces strict loopback-only URL validation (``127.0.0.1``, ``localhost``,
 ``[::1]``), zero paid realtime / OpenAI opt-in (blocks ``realtime=True``,
 ``LLM_PROVIDER=openai``, ``OPENAI_API_KEY``), blocked mutating/credential/cost
-routes, strict GET allowlist of 20 verified public-data endpoints, redirect
+routes, strict GET allowlist of verified public-data endpoints, redirect
 refusal, and truthful Node runtime checking against
 ``>=24.14.0 <25 || >=26 <27`` (reports ``runtime_mismatch`` on Node ``v22.23.5``).
 
@@ -24,6 +24,7 @@ from typing import Any
 from urllib.parse import unquote, urlencode, urlsplit
 
 from greg.tools.contracts import (
+    FUEL_NOTE,
     SECRET_ENV_NAMES,
     BaseToolAdapter,
     GateApproval,
@@ -32,6 +33,7 @@ from greg.tools.contracts import (
     collect_secrets,
     parse_node_version,
     probe_node_version,
+    refuse_if_stopped,
     reject_encoded_traversal,
     require_bool_strict,
     validate_action_and_params,
@@ -74,25 +76,30 @@ ALLOWED_ENDPOINTS = frozenset(
     {
         "/api/adsblol/mil",
         "/api/adsblol/trace",
-        "/api/adsbdb",
         "/api/opensky",
         "/api/opensky-track",
-        "/api/celestrak",
         "/api/launches",
         "/api/firms",
-        "/api/gbfs",
-        "/api/overpass",
         "/api/military-installations",
         "/api/regional-brief",
         "/api/geocode",
         "/api/weather-effects",
-        "/api/cctv",
-        "/api/radio",
         "/api/terrain/heights",
-        "/api/tomtom",
         "/api/ais-live",
         "/api/route",
+        "/api/cctv/sources",
+        "/api/cctv/health",
+        "/api/radio/stations",
+        "/api/tomtom/status",
     }
+)
+# Routes whose last segment is a value, each with the pattern its upstream handler applies (server/providers/space/
+# celestrak.js, aircraft/enrichment.js). The bare prefixes answer 400 or 404, so they are not offered. Neither are
+# /api/overpass (POST only) nor /api/gbfs (its path is a full upstream URL, so allowing it would proxy the web).
+ALLOWED_ENDPOINT_PATTERNS = (
+    r"/api/celestrak/[A-Za-z0-9-]{1,64}",
+    r"/api/adsbdb/type/[0-9A-Fa-f]{6}",
+    r"/api/adsbdb/route/[A-Za-z0-9]{2,8}",
 )
 
 _IPV4_OR_LOCALHOST_RE = re.compile(r"^(127\.0\.0\.1|localhost)(?::([1-9][0-9]{0,4}))?$")
@@ -188,7 +195,9 @@ def validate_endpoint(endpoint: Any) -> str:
                 f"endpoint {prefix} is blocked (mutating/credential/cost-bearing)",
                 error_code="BLOCKED_ENDPOINT",
             )
-    if endpoint not in ALLOWED_ENDPOINTS:
+    if endpoint not in ALLOWED_ENDPOINTS and not any(
+        re.fullmatch(pattern, endpoint, re.ASCII) for pattern in ALLOWED_ENDPOINT_PATTERNS
+    ):
         raise ToolAdapterError(
             f"endpoint {endpoint!r} is not in the read-only public-data allowlist",
             error_code="ENDPOINT_NOT_ALLOWED",
@@ -372,6 +381,7 @@ class GodsEyeViewAdapter(BaseToolAdapter):
             "base_url": normalized_url,
             "transport_configured": self._http_get is not None,
             "allowed_endpoints_count": len(ALLOWED_ENDPOINTS),
+            "allowed_endpoint_patterns": list(ALLOWED_ENDPOINT_PATTERNS),
             "runtime_note": self._manifest["runtime_note"],
         }
         if error_msg is not None:
@@ -460,6 +470,7 @@ class GodsEyeViewAdapter(BaseToolAdapter):
                             "realtime": False,
                             "timeout_s": effective_timeout,
                             "fuel_limit": effective_fuel,
+                            "fuel": FUEL_NOTE,
                         },
                         secrets=secrets,
                         confinement=confinement_info,
@@ -489,6 +500,7 @@ class GodsEyeViewAdapter(BaseToolAdapter):
                         confinement=confinement_info,
                     )
 
+                refuse_if_stopped(context)
                 raw_resp = self._http_get(
                     target_url,
                     headers={"Accept": "application/json"},

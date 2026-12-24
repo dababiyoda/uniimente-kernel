@@ -1,0 +1,508 @@
+{
+ "purpose": "Every authority act in the repository's own code, read by scripts/ci/check_authority_singleton.py. Listing an act authorizes nothing: this is a review-time inventory. An unlisted act, a stale entry, a wrong count or a second canonical owner fails CI job 3.",
+ "roles": {
+  "canonical": "the one place that performs this act for GREG",
+  "canonical_part": "inside that path, or a check it makes; it decides nothing on its own",
+  "separate_history": "an older or sandboxed runtime with its own ledger; no GREG Body calls it",
+  "exercise": "a self-check or demonstration on a throwaway ledger",
+  "not_authority": "named like a grant, but it creates none"
+ },
+ "acts": [
+  {
+   "module": "autonomy/levels.py",
+   "function": "AutonomyAuthority.issue",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "separate_history",
+   "why": "Issues an autonomy licence only on a founder-signed authorization; no Body path calls it"
+  },
+  {
+   "module": "closure/commercial_registry.py",
+   "function": "_business_stack",
+   "act": "builds:ConsequenceGate",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "closure/commercial_registry.py",
+   "function": "_business_stack",
+   "act": "builds:WitnessSigner",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "closure/commercial_registry.py",
+   "function": "_foundry_stack",
+   "act": "builds:ConsequenceGate",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "closure/commercial_registry.py",
+   "function": "_foundry_stack",
+   "act": "builds:WitnessSigner",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "closure/gravity_registry.py",
+   "function": "greg_goal_gravity_closures.authority",
+   "act": "names:GrantIssuer",
+   "count": 1,
+   "role": "not_authority",
+   "why": "A string the closure check searches for, to show Goal Gravity builds no issuer"
+  },
+  {
+   "module": "closure/kernel_registry.py",
+   "function": "build_registry._aut",
+   "act": "builds:FounderVerifier",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "closure/kernel_registry.py",
+   "function": "build_registry._embassy_stack",
+   "act": "builds:ConsequenceGate",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "closure/kernel_registry.py",
+   "function": "build_registry._embassy_stack",
+   "act": "builds:WitnessSigner",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "closure/kernel_registry.py",
+   "function": "build_registry._gate_stack",
+   "act": "builds:ConsequenceGate",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "closure/kernel_registry.py",
+   "function": "build_registry._gate_stack",
+   "act": "builds:WitnessSigner",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "closure/kernel_registry.py",
+   "function": "build_registry._issue",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "closure/kernel_registry.py",
+   "function": "build_registry.ledger_regenerative",
+   "act": "records:outcome",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "closure/kernel_registry.py",
+   "function": "build_registry.memory_evidence",
+   "act": "records:outcome",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "closure/kernel_registry.py",
+   "function": "build_registry.memory_evidence",
+   "act": "records:receipt",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "closure/kernel_registry.py",
+   "function": "build_registry.memory_evidence",
+   "act": "records:witness",
+   "count": 1,
+   "role": "exercise",
+   "why": "A closure self-check on a throwaway in-memory ledger"
+  },
+  {
+   "module": "egregore/goal_chase_sandbox.py",
+   "function": "open_sandbox",
+   "act": "builds:ConsequenceGate",
+   "count": 1,
+   "role": "separate_history",
+   "why": "The Goal Chase sandbox, on its own ledger with a public fixture key; greg/ does not import it"
+  },
+  {
+   "module": "egregore/goal_chase_sandbox.py",
+   "function": "open_sandbox",
+   "act": "builds:WitnessSigner",
+   "count": 1,
+   "role": "separate_history",
+   "why": "The Goal Chase sandbox, on its own ledger with a public fixture key; greg/ does not import it"
+  },
+  {
+   "module": "egregore/goals.py",
+   "function": "GoalRegistry._write_state",
+   "act": "records:unread",
+   "count": 1,
+   "role": "not_authority",
+   "why": "Writes one of the registry's own goal-state records; the callers pass its constants"
+  },
+  {
+   "module": "egregore/goals.py",
+   "function": "GoalRegistry.authorize",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "canonical_part",
+   "why": "Records a goal the founder signed; it is persisted dormant and permits no effect"
+  },
+  {
+   "module": "egregore/local_mission.py",
+   "function": "run_once",
+   "act": "builds:ConsequenceGate",
+   "count": 1,
+   "role": "separate_history",
+   "why": "The bounded local mission of September 2026, on its own ledger; greg/ does not import it"
+  },
+  {
+   "module": "events/engine.py",
+   "function": "GuardedLedger.append",
+   "act": "records:unread",
+   "count": 2,
+   "role": "not_authority",
+   "why": "Passes the caller's record through, refusing a malformed workflow checkpoint; it adds no record of its own"
+  },
+  {
+   "module": "foundry/systems/agent_commerce.py",
+   "function": "exercise.grant_for",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "exercise",
+   "why": "Asks the Gate it is given for a single-use grant in an exercise; the Gate issues it"
+  },
+  {
+   "module": "foundry/systems/commons.py",
+   "function": "Community.grant_tier",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "not_authority",
+   "why": "Gives a paying member a community tier"
+  },
+  {
+   "module": "foundry/systems/kernel_stack.py",
+   "function": "gate_stack",
+   "act": "builds:ConsequenceGate",
+   "count": 1,
+   "role": "exercise",
+   "why": "The development Gate the Foundry exercises run on; a Body's rail uses the Body's Gate"
+  },
+  {
+   "module": "foundry/systems/kernel_stack.py",
+   "function": "gate_stack",
+   "act": "builds:WitnessSigner",
+   "count": 1,
+   "role": "exercise",
+   "why": "The development Gate the Foundry exercises run on; a Body's rail uses the Body's Gate"
+  },
+  {
+   "module": "foundry/systems/kernel_stack.py",
+   "function": "grant_problems",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "canonical_part",
+   "why": "Says why the Gate would not honour a grant; it issues none"
+  },
+  {
+   "module": "foundry/systems/payments.py",
+   "function": "_grant_for",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "exercise",
+   "why": "Asks the Gate it is given for a single-use grant in an exercise; the Gate issues it"
+  },
+  {
+   "module": "foundry/systems/payments.py",
+   "function": "exercise._grant_for",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "exercise",
+   "why": "Asks the Gate it is given for a single-use grant in an exercise; the Gate issues it"
+  },
+  {
+   "module": "foundry/systems/pki.py",
+   "function": "exercise",
+   "act": "builds:FounderVerifier",
+   "count": 2,
+   "role": "exercise",
+   "why": "Checks a founder-signed envelope in an exercise's own state"
+  },
+  {
+   "module": "foundry/systems/promotion.py",
+   "function": "_stage_ratification",
+   "act": "builds:FounderVerifier",
+   "count": 1,
+   "role": "exercise",
+   "why": "Checks a founder-signed envelope in an exercise's own state"
+  },
+  {
+   "module": "foundry/systems/shell.py",
+   "function": "Shell._authorize",
+   "act": "builds:FounderVerifier",
+   "count": 1,
+   "role": "exercise",
+   "why": "Checks a founder-signed envelope in an exercise's own state"
+  },
+  {
+   "module": "foundry/systems/shell.py",
+   "function": "Shell._authorize",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "exercise",
+   "why": "Foundry shell: accepts only a founder-signed envelope for one exact proposal, in its own state"
+  },
+  {
+   "module": "foundry/systems/shell.py",
+   "function": "Shell._promote",
+   "act": "builds:FounderVerifier",
+   "count": 1,
+   "role": "exercise",
+   "why": "Checks a founder-signed envelope in an exercise's own state"
+  },
+  {
+   "module": "foundry/systems/webserver.py",
+   "function": "Site.issue_token",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "not_authority",
+   "why": "A customer's read token for their own portal path"
+  },
+  {
+   "module": "governance/integrity/__main__.py",
+   "function": "_authorize",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "canonical_part",
+   "why": "The founder's own command: signs an artifact change with their enrolled key"
+  },
+  {
+   "module": "greg/authority.py",
+   "function": "AuthorityOffice",
+   "act": "defines:AuthorityOffice",
+   "count": 1,
+   "role": "canonical",
+   "why": "The definition: GREG's one route to the Gate"
+  },
+  {
+   "module": "greg/authority.py",
+   "function": "AuthorityOffice.__init__",
+   "act": "builds:ConsequenceGate",
+   "count": 1,
+   "role": "canonical",
+   "why": "The one Gate a Body has"
+  },
+  {
+   "module": "greg/authority.py",
+   "function": "AuthorityOffice.__init__",
+   "act": "builds:GrantIssuer",
+   "count": 1,
+   "role": "canonical",
+   "why": "The one grant issuer a Body has, handed to its Gate"
+  },
+  {
+   "module": "greg/body.py",
+   "function": "Body.open",
+   "act": "builds:AuthorityOffice",
+   "count": 1,
+   "role": "canonical",
+   "why": "A Body opens one office over its one ledger"
+  },
+  {
+   "module": "greg/body.py",
+   "function": "Body.open",
+   "act": "builds:WitnessSigner",
+   "count": 1,
+   "role": "canonical",
+   "why": "The Body's one witness signer, handed to its office"
+  },
+  {
+   "module": "greg/body.py",
+   "function": "Body.verifier",
+   "act": "builds:FounderVerifier",
+   "count": 1,
+   "role": "canonical",
+   "why": "The one check a founder command passes"
+  },
+  {
+   "module": "greg/cli.py",
+   "function": "_grant",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "not_authority",
+   "why": "Builds the text of a grant for the founder to sign; it counts only once their signature verifies"
+  },
+  {
+   "module": "greg/cli.py",
+   "function": "_grant_suggest",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "not_authority",
+   "why": "A read-only preview of what a grant could name; it records nothing"
+  },
+  {
+   "module": "greg/founder.py",
+   "function": "FounderVerifier",
+   "act": "defines:FounderVerifier",
+   "count": 1,
+   "role": "canonical",
+   "why": "The definition"
+  },
+  {
+   "module": "greg/organs.py",
+   "function": "seam_executor.execute",
+   "act": "builds:CommitWitness",
+   "count": 1,
+   "role": "canonical_part",
+   "why": "Rebuilds the Gate's retained witness from the ledger to verify its signature; it issues none"
+  },
+  {
+   "module": "greg/remote.py",
+   "function": "_Reader.__enter__",
+   "act": "builds:FounderVerifier",
+   "count": 1,
+   "role": "canonical_part",
+   "why": "Checks who may read the phone page; it accepts no command"
+  },
+  {
+   "module": "greg/revocation.py",
+   "function": "build_review.grant_of",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "not_authority",
+   "why": "Reads which grant a past record used"
+  },
+  {
+   "module": "identity/machine_passport.py",
+   "function": "PassportRegistry.issue",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "canonical_part",
+   "why": "Issues an identity with a capability ceiling; the Gate still needs a grant"
+  },
+  {
+   "module": "policy/consequence_gate.py",
+   "function": "BudgetOffice",
+   "act": "defines:BudgetOffice",
+   "count": 1,
+   "role": "canonical",
+   "why": "The definition"
+  },
+  {
+   "module": "policy/consequence_gate.py",
+   "function": "ConsequenceGate",
+   "act": "defines:ConsequenceGate",
+   "count": 1,
+   "role": "canonical",
+   "why": "The definition"
+  },
+  {
+   "module": "policy/consequence_gate.py",
+   "function": "ConsequenceGate.__init__",
+   "act": "builds:BudgetOffice",
+   "count": 1,
+   "role": "canonical_part",
+   "why": "The Gate's own default when no office is handed to it; GREG hands it one"
+  },
+  {
+   "module": "policy/consequence_gate.py",
+   "function": "ConsequenceGate.__init__",
+   "act": "builds:GrantIssuer",
+   "count": 1,
+   "role": "canonical_part",
+   "why": "The Gate's own default when no office is handed to it; GREG hands it one"
+  },
+  {
+   "module": "policy/consequence_gate.py",
+   "function": "ConsequenceGate.run",
+   "act": "records:grant_dispatch",
+   "count": 1,
+   "role": "canonical",
+   "why": "The Gate writes the grant's dispatch, the witness, the receipt and the outcome of the one effect it admitted"
+  },
+  {
+   "module": "policy/consequence_gate.py",
+   "function": "ConsequenceGate.run",
+   "act": "records:outcome",
+   "count": 1,
+   "role": "canonical",
+   "why": "The Gate writes the grant's dispatch, the witness, the receipt and the outcome of the one effect it admitted"
+  },
+  {
+   "module": "policy/consequence_gate.py",
+   "function": "ConsequenceGate.run",
+   "act": "records:receipt",
+   "count": 1,
+   "role": "canonical",
+   "why": "The Gate writes the grant's dispatch, the witness, the receipt and the outcome of the one effect it admitted"
+  },
+  {
+   "module": "policy/consequence_gate.py",
+   "function": "ConsequenceGate.run",
+   "act": "records:witness",
+   "count": 1,
+   "role": "canonical",
+   "why": "The Gate writes the grant's dispatch, the witness, the receipt and the outcome of the one effect it admitted"
+  },
+  {
+   "module": "policy/consequence_gate.py",
+   "function": "GrantIssuer",
+   "act": "defines:GrantIssuer",
+   "count": 1,
+   "role": "canonical",
+   "why": "The definition"
+  },
+  {
+   "module": "policy/consequence_gate.py",
+   "function": "GrantIssuer.issue_single_action",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "canonical_part",
+   "why": "Issues a single-use grant into the Gate's own registry; the Gate re-checks it at commit"
+  },
+  {
+   "module": "provenance/commit_witness.py",
+   "function": "CommitWitness",
+   "act": "defines:CommitWitness",
+   "count": 1,
+   "role": "canonical",
+   "why": "The definition"
+  },
+  {
+   "module": "provenance/commit_witness.py",
+   "function": "WitnessSigner",
+   "act": "defines:WitnessSigner",
+   "count": 1,
+   "role": "canonical",
+   "why": "The definition"
+  },
+  {
+   "module": "provenance/commit_witness.py",
+   "function": "new_witness",
+   "act": "builds:CommitWitness",
+   "count": 1,
+   "role": "canonical",
+   "why": "The signed witness is built here for the Gate"
+  }
+ ]
+}

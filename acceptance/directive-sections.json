@@ -5199,9 +5199,15 @@
      "ask": "Architecture that creates a second authority plane is detected",
      "excerpt": "* creates a second authority plane;",
      "owner_paths": [
-      "scripts/ci/check_authority_singleton.py"
+      "scripts/ci/check_authority_singleton.py",
+      "tests/security/authority-acts.json"
      ],
      "evidence": [
+      "tests/unit/test_authority_plane_detection.py::test_this_repository_has_one_plane_and_no_unlisted_act",
+      "tests/unit/test_authority_plane_detection.py::test_each_way_of_becoming_a_second_plane_is_an_act",
+      "tests/unit/test_authority_plane_detection.py::test_a_register_that_does_not_hold_is_refused",
+      "tests/unit/test_authority_plane_detection.py::test_a_second_canonical_owner_is_refused_even_when_listed",
+      "tests/unit/test_authority_plane_detection.py::test_law_and_registries_are_known_by_content_under_any_name",
       "tests/unit/test_greg_platform.py::test_body_refuses_second_writer_and_constitution_drift",
       "mission:E.R5"
      ],
@@ -5210,7 +5216,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Detection is by filename and top-level greg modules only",
+      "reason": "In this repository CI job 3 now finds a second plane by what code and files do, under any file name (building, rebinding or subclassing an authority class, writing an authority record, a function named as granting, law or a registry elsewhere); a plane written with its own class, record and function names is not recognised. The organ repositories are not read: DALEOBANKS and WealthMachine keep local governance beside the Kernel's (E.R5)",
       "unit": "S3-A"
      }
     },

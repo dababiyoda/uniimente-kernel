@@ -456,6 +456,21 @@ def test_a_lower_stage_needs_no_proof_but_a_higher_one_still_does(tmp_path):
         assert stage(body) == "RECOMMENDER"
 
 
+@pytest.mark.parametrize("held, signed_for, ends_after", [("365 days", "1 day", 1), ("2 days", "365 days", 2)])
+def test_a_lowered_stage_ends_with_the_shorter_signed_duration(tmp_path, held, signed_for, ends_after):
+    world = World(tmp_path)
+    with Body(world.home, clock=world.clock) as body:
+        world.graduate(body, **A8, duration=held)
+        world.graduate(body, target_stage="SUPERVISED_CANARY", target_a_level=5, duration=signed_for)
+        assert stage(body) == "SUPERVISED_CANARY"
+        world.clock.advance(ends_after * 86400 - 3600)
+        autonomy.lower_unearned(body.journal, world.clock(), body.engine.book)
+        assert stage(body) == "SUPERVISED_CANARY"
+        world.clock.advance(7200)
+        autonomy.lower_unearned(body.journal, world.clock(), body.engine.book)
+        assert stage(body) == "SHADOW"
+
+
 def test_taking_one_organs_stage_away_leaves_the_others(tmp_path):
     world = World(tmp_path)
     with Body(world.home, clock=world.clock) as body:

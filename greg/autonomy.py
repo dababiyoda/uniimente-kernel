@@ -734,7 +734,9 @@ def narrowing(journal, body) -> dict | None:
 
     A0 always is; so is any level below the one the named organ holds. The founder needs no evidence for it: only
     ``tuple`` and ``target_stage`` are read (``subject`` limits it to one organ; without it, or when that organ holds
-    no stage here, A0 covers every organ on the tuple). The other graduation fields are ignored, whatever they say."""
+    no stage here, A0 covers every organ on the tuple). A valid ``duration`` on a level above A0 is kept too, and the
+    lowered stage ends with it or with the one it had, whichever comes first. The other graduation fields are ignored,
+    whatever they say."""
     if not isinstance(body, dict) or set(body) - _GRAD_ALLOWED or body.get("target_stage") not in LEVELS:
         return None
     stage = body["target_stage"]
@@ -754,7 +756,9 @@ def narrowing(journal, body) -> dict | None:
     if level > 0 and (own is None or own["a_level"] <= level):
         return None
     return {"tuple": t, "target_stage": stage, "target_a_level": level,
-            "subject": subject.strip() if own is not None and subject else None}
+            "subject": subject.strip() if own is not None and subject else None,
+            "duration": body["duration"].strip() if level > 0 and isinstance(body.get("duration"), str)
+            and _duration(body["duration"]) is not None else None}
 
 
 def _journal_evidence(journal, validated: dict) -> dict:
@@ -924,7 +928,7 @@ def apply_graduation(journal, body: dict, command_digest: str, *, envelope: dict
             journal, narrowed["tuple"], reason="taken away by the founder" + (f": {said.strip()}" if said.strip() else ""),
             evidence={"command_digest": command_digest, "founder_key_id": founder_key_id.strip(), "nonce": nonce},
             now=now, book=book, target_stage=narrowed["target_stage"], target_a_level=narrowed["target_a_level"],
-            subject=narrowed.get("subject"), key=key)
+            subject=narrowed.get("subject"), key=key, duration=narrowed.get("duration"))
 
     validated = validate_graduation(body, journal=journal)
     record = {
@@ -1054,6 +1058,7 @@ def organ_stages(journal) -> dict[tuple[str, tuple[str, ...]], dict]:
                     "status": "regressed",
                     "demoted_reason": p.get("why"),
                     "at": p.get("at"),
+                    **_sooner_end(prev, p),
                 }
         elif ev_kind == "grading.drift_detected":
             for k in [k for k in active if k[1] == tkey]:
@@ -1071,10 +1076,11 @@ def organ_stages(journal) -> dict[tuple[str, tuple[str, ...]], dict]:
 
 def demote_tuple(journal, tuple_: dict, *, reason: str, evidence: dict, now,
                  book=None, target_stage: str = "SHADOW", key=None, target_a_level: int | None = None,
-                 subject: str | None = None, withdraws_approvals: bool = True) -> dict:
+                 subject: str | None = None, withdraws_approvals: bool = True, duration: str | None = None) -> dict:
     """Immediately record a tuple demotion and withdraw matching standing unpaid approvals when book is passed.
 
-    ``subject`` limits it to one organ's stage; without it every organ on the tuple is demoted."""
+    ``subject`` limits it to one organ's stage; without it every organ on the tuple is demoted.
+    ``duration`` ends the lowered stage sooner than the graduation would; it never extends one."""
     t = canonical_tuple(tuple_)
     tkey = tuple_key(t)
     if not isinstance(target_stage, str) or target_stage not in STAGE_A_LEVEL_RANGE:
@@ -1093,6 +1099,7 @@ def demote_tuple(journal, tuple_: dict, *, reason: str, evidence: dict, now,
         "target_stage": target_stage,
         "target_a_level": target_a_level,
         **({"subject": subject} if subject else {}),
+        **({"duration": duration} if duration else {}),
         **({} if withdraws_approvals else {"withdraws_approvals": False}),
         "evidence": evidence,
         "why": reason.strip()[:400],
@@ -1106,6 +1113,16 @@ def _duration(text) -> timedelta | None:
     """``30 days``, ``12 hours``, ``2 weeks``; None for anything else."""
     m = re.fullmatch(r"([1-9][0-9]{0,4}) ?(hour|day|week)s?", str(text or "").strip().lower())
     return timedelta(**{m[2] + "s": int(m[1])}) if m else None
+
+
+def _sooner_end(entry: dict, demotion: dict) -> dict:
+    """The duration a demotion signs for the stage it leaves, when that ends before the stage would have anyway."""
+    lasts, held = _duration(demotion.get("duration")), _duration(entry.get("duration"))
+    if lasts is None or not entry.get("granted_at"):
+        return {}
+    if held is not None and instant(entry["granted_at"]) + held <= instant(demotion["at"]) + lasts:
+        return {}
+    return {"duration": demotion["duration"], "granted_at": demotion["at"]}
 
 
 def lower_unearned(journal, now, book=None) -> None:

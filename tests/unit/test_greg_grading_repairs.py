@@ -136,7 +136,8 @@ def test_a_reject_killed_at_any_step_is_finished_when_its_file_is_read_again(tmp
     world = _killed_mid_reject(tmp_path, step)
     world.clock.advance(5)
     with Body(world.home, clock=world.clock) as body:
-        assert [r["status"] for r in body.ingest_inbox()] == ["APPLIED"]
+        expected = ["ALREADY_APPLIED"] if step == "decision.withdrawn" else ["APPLIED"]
+        assert [r["status"] for r in body.ingest_inbox()] == expected
         assert stage(body) == "SHADOW" and not stands(body)
         assert len(body.journal.replay("grading.graded")) == 1
 

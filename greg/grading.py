@@ -108,13 +108,19 @@ def _validate_grader_for_item(journal: Journal, item_payload: dict, actor) -> st
     return grader
 
 
+MIN_QUALITY_FLOOR = 0.50
+
+
 def _validate_score(name: str, value) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name} must be a finite number in [0.0, 1.0]")
-    fval = float(value)
-    if not math.isfinite(fval) or not 0.0 <= fval <= 1.0:
-        raise ValueError(f"{name} must be a finite number in [0.0, 1.0]")
-    return fval
+    from greg import autonomy as _mod
+    return _mod._unit_float(name, value)
+
+
+def _validate_quality_floor(value) -> float:
+    floor = _validate_score("quality_floor", value)
+    if floor < MIN_QUALITY_FLOOR:
+        raise ValueError(f"quality_floor must be in [{MIN_QUALITY_FLOOR:.2f}, 1.0]")
+    return floor
 
 
 def _validate_digest(value) -> str:
@@ -321,7 +327,7 @@ def record_grade(
     item_event = _find_item_event(journal, item_id)
     if item_event is None:
         raise ValueError(f"unknown grading item {item_id!r}")
-    floor = _validate_score("quality_floor", quality_floor)
+    floor = _validate_quality_floor(quality_floor)
     if retained_by_cmd is not None:
         check_drift(
             journal,
@@ -347,7 +353,7 @@ def record_grade(
         grader = actor      # a name match here would let a producer called "founder-outreach" refuse the founder
     else:
         grader = _validate_grader_for_item(journal, item_event.payload, actor)
-    floor = _validate_score("quality_floor", quality_floor)
+    floor = _validate_quality_floor(quality_floor)
 
     quality_score = VERDICT_SCORES[verdict]
     grade_id = "gde-" + sha256_json({
@@ -606,7 +612,7 @@ def critic_agreement(
     first_grade_pos: dict[str, int] = {}
     first_grades: dict[str, dict] = {}
     for _, event in sorted(
-        ((pos.get(e.event_id, -1), e) for e in journal.replay(GRADED_EVENT)),
+        ((pos.get(e.event_id, -1), e) for e in _mod._verified_founder_grades(journal)),
         key=lambda pair: pair[0],
     ):
         p = event.payload
@@ -740,7 +746,7 @@ def check_drift(
     every organ on the tuple (autonomy.organ_stages says why)."""
     from greg import autonomy as _mod
 
-    q_floor = _validate_score("quality_floor", quality_floor)
+    q_floor = _validate_quality_floor(quality_floor)
     a_floor = _validate_score("agreement_floor", agreement_floor)
     if not isinstance(min_held_out, int) or isinstance(min_held_out, bool) or min_held_out < 1:
         raise ValueError("min_held_out must be an integer >= 1")
@@ -764,6 +770,7 @@ def check_drift(
         tuples_seen.setdefault((tk, own), (t, p.get("organ", "")))
 
     verified_cmds = _mod._accepted_graduation_commands(journal)
+    verified_grades = _mod._verified_founder_grades(journal)
     alerts = []
     for tk, own in sorted(tuples_seen):
         t, organ_name = tuples_seen[tk, own]
@@ -792,7 +799,7 @@ def check_drift(
         reset_pos = max(reset_candidates, default=-1)
         post_reset_raw = [
             e for _, e in sorted(
-                ((pos.get(e.event_id, -1), e) for e in journal.replay(GRADED_EVENT)
+                ((pos.get(e.event_id, -1), e) for e in verified_grades
                  if _mod._event_tuple_key(e.payload) == tk
                  and _mod.organ_name(e.payload.get("organ")) == own
                  and pos.get(e.event_id, -1) > reset_pos),
@@ -802,7 +809,7 @@ def check_drift(
         if not post_reset_raw:
             continue
         unique_grades = _mod.distinct_item_grades(journal, post_reset_raw)
-        founder_grades = [e for e in unique_grades if e.payload.get("actor") == "founder"]
+        founder_grades = list(unique_grades)
         recent = founder_grades[-window:]
         rolling_quality = (
             sum(VERDICT_SCORES.get(e.payload.get("verdict"), float(e.payload.get("quality_score", 0.0))) for e in recent) / len(recent)

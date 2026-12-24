@@ -61,6 +61,27 @@ def valid_graduation(**overrides) -> dict:
     return payload
 
 
+def _signed_grade(body: Body, key, body_id: str, clock: Clock, item_id: str, verdict: str,
+                  *, reason: str = "ok", edits=None) -> dict:
+    item_ev = next(e for e in body.journal.replay("grading.item") if e.payload["item_id"] == item_id)
+    if verdict == "approve":
+        crit_verdict, text = "accept", reason
+    elif verdict == "reject":
+        crit_verdict, text = "reject", reason
+    elif verdict == "approve_with_edits":
+        crit_verdict = "note"
+        import json as _json
+        text = grading.APPROVE_WITH_EDITS_PREFIX + _json.dumps({"reason": reason, "edits": edits})
+    else:
+        raise AssertionError(f"unexpected verdict {verdict!r}")
+    return body.apply(sign_command(key, "CRITIQUE", {
+        "target_event_id": item_ev.event_id,
+        "verdict": crit_verdict,
+        "evidence_type": "founder_judgment",
+        "text": text,
+    }, body_id=body_id, now=clock()))
+
+
 def _enroll_device(home: Path, founder_key, body_id: str, clock: Clock, kinds=("DECISION", "CRITIQUE")):
     dev_key = Ed25519PrivateKey.generate()
     pub_hex = dev_key.public_key().public_bytes(
@@ -321,9 +342,9 @@ def test_spoofed_quality_score_and_active_drift_block_graduation(tmp_path):
             held_out=True,
             now=clock(),
         )
-        grading.record_grade(
-            body.journal, item["item_id"], "approve_with_edits",
-            reason="minor tone edit", edits="tighten headline", actor="founder", now=clock(),
+        _signed_grade(
+            body, key, body_id, clock, item["item_id"], "approve_with_edits",
+            reason="minor tone edit", edits="tighten headline",
         )
         assert len(body.journal.replay("grading.drift_detected")) == 1
         # Attesting 0.95 above actual held-out 0.70 (and below floor 0.85) is refused
@@ -350,9 +371,9 @@ def test_spoofed_quality_score_and_active_drift_block_graduation(tmp_path):
             held_out=True,
             now=clock(),
         )
-        grading.record_grade(
-            body.journal, item2["item_id"], "reject",
-            reason="violates tone floor", actor="founder", now=clock(), book=body.engine.book,
+        _signed_grade(
+            body, key, body_id, clock, item2["item_id"], "reject",
+            reason="violates tone floor",
         )
         assert len(body.journal.replay("grading.drift_detected")) == 2
         with pytest.raises(ValueError, match="active grading drift"):
@@ -373,9 +394,9 @@ def test_spoofed_quality_score_and_active_drift_block_graduation(tmp_path):
                 held_out=True,
                 now=clock(),
             )
-            grading.record_grade(
-                body.journal, clean["item_id"], "approve",
-                reason="solid", actor="founder", now=clock(),
+            _signed_grade(
+                body, key, body_id, clock, clean["item_id"], "approve",
+                reason="solid",
             )
         # Still cannot spoof > measured 1.0 or proceed with 0.90 <= 1.0 passes!
         validated = autonomy.validate_graduation(
@@ -497,7 +518,7 @@ def test_forged_autonomy_graduated_events_ignored_and_key_rotation_honored(tmp_p
             summary="drift trigger", artifact_sha256="sha256:" + "d" * 64,
             producer_actor="organ:daleobanks", held_out=True, now=clock(),
         )
-        grading.record_grade(body.journal, bad["item_id"], "reject", reason="regressed", actor="founder", now=clock())
+        _signed_grade(body, new_key, body_id, clock, bad["item_id"], "reject", reason="regressed")
         assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "SHADOW"
         fake_digest = "sha256:" + "f" * 64
         body.journal.record("autonomy.graduated", {
@@ -544,7 +565,7 @@ def test_demote_tuple_and_regressed_strictly_monotonic_downward(tmp_path):
                 summary=f"ok-{idx}", artifact_sha256=f"sha256:{idx}" + "9" * 63,
                 producer_actor="organ:daleobanks", held_out=True, now=clock(),
             )
-            grading.record_grade(body.journal, it["item_id"], "approve", reason="clean", actor="founder", now=clock())
+            _signed_grade(body, key, body_id, clock, it["item_id"], "approve", reason="clean")
         clock.advance(1.0)
         body.apply(sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(target_a_level=6), body_id=body_id, now=clock()))
         assert autonomy.effective_graduations(body.journal)[tk]["a_level"] == 6
@@ -581,7 +602,7 @@ def test_pre_demotion_signed_envelope_rejected_post_demotion(tmp_path):
                 summary=f"remed-{idx}", artifact_sha256=f"sha256:{idx}" + "8" * 63,
                 producer_actor="organ:daleobanks", held_out=True, now=clock(),
             )
-            grading.record_grade(body.journal, it["item_id"], "approve", reason="clean", actor="founder", now=clock())
+            _signed_grade(body, key, body_id, clock, it["item_id"], "approve", reason="clean")
         clock.advance(1.0)
         with pytest.raises(ValueError, match="predates latest demotion"):
             body.apply(stale_env)
@@ -590,10 +611,10 @@ def test_pre_demotion_signed_envelope_rejected_post_demotion(tmp_path):
 
 
 def test_remediation_blocks_duplicates_device_masking_direct_demote_and_tampered_score(tmp_path):
-    # 1) 1 held-out item graded 5x directly on journal does NOT clear drift
+    # 1) 1 held-out item graded 5x directly on journal (unsigned) does NOT clear drift
     d1 = tmp_path / "dup"
     d1.mkdir()
-    h1, _, _, _ = make_body(d1)
+    h1, k1, bid1, _ = make_body(d1)
     c1 = Clock()
     with Body(h1, clock=c1) as b1:
         bad = grading.submit_item(
@@ -601,7 +622,7 @@ def test_remediation_blocks_duplicates_device_masking_direct_demote_and_tampered
             summary="bad", artifact_sha256="sha256:" + "a" * 64,
             producer_actor="organ:daleobanks", held_out=True, now=c1(),
         )
-        grading.record_grade(b1.journal, bad["item_id"], "reject", reason="bad", actor="founder", now=c1())
+        _signed_grade(b1, k1, bid1, c1, bad["item_id"], "reject", reason="bad")
         for i in range(5):
             c1.advance(1.0)
             b1.journal.record("grading.graded", {
@@ -610,13 +631,14 @@ def test_remediation_blocks_duplicates_device_masking_direct_demote_and_tampered
                 "actor": "founder", "held_out": True, "quality_score": 1.0,
                 "at": c1().isoformat().replace("+00:00", "Z"),
             }, key=f"same-item-{i}")
-        with pytest.raises(ValueError, match="has 1"):
+        with pytest.raises(ValueError, match="has 0"):
             autonomy.validate_graduation(valid_graduation(), journal=b1.journal)
 
-    # 2) 5 device:phone-1 approves cannot clear drift; device reject blocks graduation
+    # 2) 5 device:phone-1 approves cannot clear drift; unsigned device reject is ignored;
+    #    signed founder reject still blocks graduation.
     d2 = tmp_path / "dev"
     d2.mkdir()
-    h2, _, _, _ = make_body(d2)
+    h2, k2, bid2, _ = make_body(d2)
     c2 = Clock()
     with Body(h2, clock=c2) as b2:
         bad = grading.submit_item(
@@ -624,7 +646,7 @@ def test_remediation_blocks_duplicates_device_masking_direct_demote_and_tampered
             summary="bad", artifact_sha256="sha256:" + "b" * 64,
             producer_actor="organ:daleobanks", held_out=True, now=c2(),
         )
-        grading.record_grade(b2.journal, bad["item_id"], "reject", reason="bad", actor="founder", now=c2())
+        _signed_grade(b2, k2, bid2, c2, bad["item_id"], "reject", reason="bad")
         for i in range(5):
             c2.advance(1.0)
             it = grading.submit_item(
@@ -635,7 +657,7 @@ def test_remediation_blocks_duplicates_device_masking_direct_demote_and_tampered
             grading.record_grade(b2.journal, it["item_id"], "approve", reason="ok", actor="device:phone-1", now=c2())
         with pytest.raises(ValueError, match="has 0"):
             autonomy.validate_graduation(valid_graduation(), journal=b2.journal)
-        # Even after 5 clean founder held-out items, a device reject blocks graduation
+        # After 5 signed founder held-out items, an unsigned device reject cannot block graduation
         for i in range(5):
             c2.advance(1.0)
             it = grading.submit_item(
@@ -643,7 +665,7 @@ def test_remediation_blocks_duplicates_device_masking_direct_demote_and_tampered
                 summary=f"fnd-{i}", artifact_sha256=f"sha256:f{i}" + "0" * 62,
                 producer_actor="organ:daleobanks", held_out=True, now=c2(),
             )
-            grading.record_grade(b2.journal, it["item_id"], "approve", reason="ok", actor="founder", now=c2())
+            _signed_grade(b2, k2, bid2, c2, it["item_id"], "approve", reason="ok")
         c2.advance(1.0)
         drej = grading.submit_item(
             b2.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
@@ -651,54 +673,51 @@ def test_remediation_blocks_duplicates_device_masking_direct_demote_and_tampered
             producer_actor="organ:daleobanks", held_out=True, now=c2(),
         )
         grading.record_grade(b2.journal, drej["item_id"], "reject", reason="unsafe", actor="device:phone-1", now=c2())
-        with pytest.raises(ValueError, match="has 0"):
-            autonomy.validate_graduation(valid_graduation(), journal=b2.journal)
-        # Direct journal device reject (without auto-drift advancing remediation_pos) also blocks graduation
-        for i in range(5):
-            c2.advance(1.0)
-            it = grading.submit_item(
-                b2.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
-                summary=f"fnd2-{i}", artifact_sha256=f"sha256:g{i}" + "0" * 62,
-                producer_actor="organ:daleobanks", held_out=True, now=c2(),
-            )
-            grading.record_grade(b2.journal, it["item_id"], "approve", reason="ok", actor="founder", now=c2())
-        c2.advance(1.0)
         b2.journal.record("grading.graded", {
             "grade_id": "raw-dev-rej", "item_id": "raw-dev-rej-item", "tuple": dict(BASE_TUPLE),
             "organ": "DALEOBANKS", "verdict": "reject", "reason": "unsafe", "edits": None,
             "actor": "device:phone-1", "held_out": True, "quality_score": 0.0,
             "at": c2().isoformat().replace("+00:00", "Z"),
         }, key="raw-dev-rej")
-        with pytest.raises(ValueError, match="reject"):
+        assert autonomy.validate_graduation(valid_graduation(), journal=b2.journal)["target_stage"] == "BOUNDED_AUTONOMY"
+        # A real founder-signed reject DOES block graduation
+        c2.advance(1.0)
+        frej = grading.submit_item(
+            b2.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="fnd-rej", artifact_sha256="sha256:fr" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=c2(),
+        )
+        _signed_grade(b2, k2, bid2, c2, frej["item_id"], "reject", reason="unsafe")
+        with pytest.raises(ValueError, match="has 0"):
             autonomy.validate_graduation(valid_graduation(), journal=b2.journal)
 
-    # 3) 1 held-out approve cannot mask 9 non-held-out approve_with_edits, and tampered quality_score is ignored
+    # 3) Signed held-out approves cannot mask non-held-out approve_with_edits; attesting > measured fails
     d3 = tmp_path / "mask"
     d3.mkdir()
-    h3, _, _, _ = make_body(d3)
+    h3, k3, bid3, _ = make_body(d3)
     c3 = Clock()
     with Body(h3, clock=c3) as b3:
         # 2 approve + 1 approve_with_edits = 0.90 >= 0.85 -> attesting 0.95 triggers exceeds journal-measured
         for idx, verd in enumerate(("approve", "approve", "approve_with_edits")):
             c3.advance(1.0)
-            b3.journal.record("grading.graded", {
-                "grade_id": f"m-{idx}", "item_id": f"ho-{idx}", "tuple": dict(BASE_TUPLE),
-                "organ": "DALEOBANKS", "verdict": verd, "reason": "ok", "edits": None,
-                "actor": "founder", "held_out": True, "quality_score": 1.0,  # tampered!
-                "at": c3().isoformat().replace("+00:00", "Z"),
-            }, key=f"ho-{idx}")
+            it = grading.submit_item(
+                b3.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"ho-{idx}", artifact_sha256=f"sha256:ho{idx}" + "0" * 61,
+                producer_actor="organ:daleobanks", held_out=True, now=c3(),
+            )
+            _signed_grade(b3, k3, bid3, c3, it["item_id"], verd, reason="ok")
         with pytest.raises(ValueError, match="exceeds journal-measured"):
             autonomy.validate_graduation(valid_graduation(held_out_quality_score=0.95), journal=b3.journal)
         # Now add 9 non-held-out approve_with_edits (0.70) — overall rolling mean drops to 0.73 < 0.85
         for idx in range(9):
             c3.advance(1.0)
-            b3.journal.record("grading.graded", {
-                "grade_id": f"nh-{idx}", "item_id": f"nho-{idx}", "tuple": dict(BASE_TUPLE),
-                "organ": "DALEOBANKS", "verdict": "approve_with_edits", "reason": "edit", "edits": None,
-                "actor": "founder", "held_out": False, "quality_score": 1.0,  # tampered!
-                "at": c3().isoformat().replace("+00:00", "Z"),
-            }, key=f"nho-{idx}")
-        with pytest.raises(ValueError, match="journal rolling quality"):
+            it = grading.submit_item(
+                b3.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"nho-{idx}", artifact_sha256=f"sha256:nh{idx}" + "0" * 61,
+                producer_actor="organ:daleobanks", held_out=False, now=c3(),
+            )
+            _signed_grade(b3, k3, bid3, c3, it["item_id"], "approve_with_edits", reason="edit")
+        with pytest.raises(ValueError, match="active grading drift|journal rolling quality"):
             autonomy.validate_graduation(valid_graduation(held_out_quality_score=0.85), journal=b3.journal)
 
     # 4) Direct demote_tuple() requires 5 clean founder held-out items before re-graduation
@@ -732,3 +751,163 @@ def test_round2_identity_tuple_and_floor_hardening(mutator):
     mutator(payload)
     with pytest.raises(ValueError):
         autonomy.validate_graduation(payload)
+
+
+def test_unsigned_founder_grades_ignored_and_send_signed_critiques_honored(tmp_path):
+    from greg.body import send_signed
+
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+    with Body(home, clock=clock) as body:
+        # Graduate cleanly first.
+        body.apply(sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock()))
+        assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "BOUNDED_AUTONOMY"
+
+        # 1) Unsigned actor="founder" reject (both record_grade and raw journal.record) MUST be ignored.
+        clock.advance(1.0)
+        rej_item = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="unsigned reject", artifact_sha256="sha256:ur" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        grading.record_grade(body.journal, rej_item["item_id"], "reject", reason="spoofed", actor="founder", now=clock())
+        body.journal.record("grading.graded", {
+            "grade_id": "raw-founder-rej", "item_id": "raw-item", "tuple": dict(BASE_TUPLE),
+            "organ": "DALEOBANKS", "verdict": "reject", "reason": "spoofed", "edits": None,
+            "actor": "founder", "held_out": True, "quality_score": 0.0,
+            "at": clock().isoformat().replace("+00:00", "Z"),
+        }, key="raw-founder-rej")
+        assert grading.check_drift(body.journal, now=clock(), tuple_=BASE_TUPLE) == []
+        assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "BOUNDED_AUTONOMY"
+        assert autonomy._journal_graduation_blockers(body.journal, valid_graduation()) == []
+        assert autonomy._journal_evidence(body.journal, valid_graduation())["held_out_items"] == 0
+
+        # 2) Real send_signed founder reject IS honored and demotes to SHADOW.
+        clock.advance(1.0)
+        real_rej = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="real reject", artifact_sha256="sha256:rr" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        real_rej_eid = next(
+            e.event_id for e in body.journal.replay("grading.item") if e.payload["item_id"] == real_rej["item_id"]
+        )
+        send_signed(home, key, "CRITIQUE", {
+            "target_event_id": real_rej_eid,
+            "verdict": "reject",
+            "evidence_type": "founder_judgment",
+            "text": "verified failure",
+        })
+        assert [r["status"] for r in body.ingest_inbox()] == ["APPLIED"]
+        assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "SHADOW"
+
+        # 3) 5 unsigned actor="founder" approvals CANNOT remediate the demotion or raise evidence count.
+        for idx in range(5):
+            clock.advance(1.0)
+            it = grading.submit_item(
+                body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"unsigned ok {idx}", artifact_sha256=f"sha256:ua{idx}" + "0" * 61,
+                producer_actor="organ:daleobanks", held_out=True, now=clock(),
+            )
+            grading.record_grade(body.journal, it["item_id"], "approve", reason="spoofed", actor="founder", now=clock())
+        blockers = autonomy._journal_graduation_blockers(body.journal, valid_graduation())
+        assert any("has 0" in b for b in blockers), blockers
+        # Only the 1 real send_signed reject from step 2 counts; all 5 unsigned approvals are ignored.
+        assert autonomy._journal_evidence(body.journal, valid_graduation())["held_out_items"] == 1
+
+        # 4) Forged grading.graded reusing a real command_digest under a different event key/item is ignored.
+        clock.advance(1.0)
+        ok_item = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="signed ok 0", artifact_sha256="sha256:sa0" + "0" * 61,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        res = _signed_grade(body, key, body_id, clock, ok_item["item_id"], "approve", reason="verified")
+        real_digest = res["digest"]
+        body.journal.record("grading.graded", {
+            "grade_id": "forged-reuse", "item_id": "other-item", "tuple": dict(BASE_TUPLE),
+            "organ": "DALEOBANKS", "verdict": "approve", "reason": "forged", "edits": None,
+            "actor": "founder", "held_out": True, "quality_score": 1.0,
+            "command_digest": real_digest,
+            "at": clock().isoformat().replace("+00:00", "Z"),
+        }, key="forged-reuse-key")
+        assert autonomy._journal_evidence(body.journal, valid_graduation())["held_out_items"] == 2
+
+        # 5) Remaining 4 real send_signed approvals complete remediation and re-graduation succeeds.
+        for idx in range(1, 5):
+            clock.advance(1.0)
+            it = grading.submit_item(
+                body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"signed ok {idx}", artifact_sha256=f"sha256:sa{idx}" + "0" * 61,
+                producer_actor="organ:daleobanks", held_out=True, now=clock(),
+            )
+            ev_id = next(e.event_id for e in body.journal.replay("grading.item") if e.payload["item_id"] == it["item_id"])
+            send_signed(home, key, "CRITIQUE", {
+                "target_event_id": ev_id,
+                "verdict": "accept",
+                "evidence_type": "founder_judgment",
+                "text": "verified",
+            })
+        assert all(r["status"] == "APPLIED" for r in body.ingest_inbox())
+        assert autonomy._journal_evidence(body.journal, valid_graduation())["held_out_items"] == 6
+        assert autonomy._journal_graduation_blockers(body.journal, valid_graduation()) == []
+        clock.advance(1.0)
+        body.apply(sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock()))
+        assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "BOUNDED_AUTONOMY"
+
+
+def test_verified_founder_grades_accepts_graded_before_command_accepted(tmp_path):
+    """Ensure _verified_founder_grades matches the full accepted map when grading.graded precedes command.accepted."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        it = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="ordering test", artifact_sha256="sha256:ord" + "0" * 61,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        ev_id = next(e.event_id for e in body.journal.replay("grading.item") if e.payload["item_id"] == it["item_id"])
+        env = sign_command(key, "CRITIQUE", {
+            "target_event_id": ev_id,
+            "verdict": "accept",
+            "evidence_type": "founder_judgment",
+            "text": "clean",
+        }, body_id=body_id, now=clock())
+        digest = autonomy.sha256_json(env)
+        # Write grading.graded BEFORE command.accepted in the ledger
+        body.journal.record("grading.graded", {
+            "grade_id": "gde-order", "item_id": it["item_id"], "tuple": dict(BASE_TUPLE),
+            "organ": "DALEOBANKS", "verdict": "approve", "reason": "clean", "edits": None,
+            "actor": "founder", "held_out": True, "quality_score": 1.0,
+            "command_digest": digest, "at": clock().isoformat().replace("+00:00", "Z"),
+        }, key=digest)
+        assert autonomy._verified_founder_grades(body.journal) == []
+        body.journal.record("command.accepted", {
+            "kind": "CRITIQUE", "digest": digest, "nonce": env["nonce"],
+            "founder_key_id": env["founder_key_id"], "signer": "founder",
+            "issued_at": env["issued_at"], "accepted_at": clock().isoformat().replace("+00:00", "Z"),
+            "envelope": env, "channel": "direct", "result": {},
+        }, key=digest)
+        verified = autonomy._verified_founder_grades(body.journal)
+        assert len(verified) == 1 and verified[0].payload["item_id"] == it["item_id"]
+
+
+def test_grading_quality_floor_rejects_below_minimum(tmp_path):
+    home, _, _, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        it = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="floor check", artifact_sha256="sha256:flr" + "0" * 61,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        for bad_floor in (0.0, 0.49, -0.1, 1.01):
+            with pytest.raises(ValueError, match="quality_floor"):
+                grading.record_grade(
+                    body.journal, it["item_id"], "approve", reason="ok",
+                    actor="founder", now=clock(), quality_floor=bad_floor,
+                )
+            with pytest.raises(ValueError, match="quality_floor"):
+                grading.check_drift(body.journal, now=clock(), quality_floor=bad_floor)
+

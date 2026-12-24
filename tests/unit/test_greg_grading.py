@@ -59,6 +59,26 @@ def _grad_payload(**overrides) -> dict:
     return payload
 
 
+def _signed_grade(body: Body, key, body_id: str, clock: Clock, item_id: str, verdict: str,
+                  *, reason: str = "ok", edits=None) -> dict:
+    item_ev = next(e for e in body.journal.replay("grading.item") if e.payload["item_id"] == item_id)
+    if verdict == "approve":
+        crit_verdict, text = "accept", reason
+    elif verdict == "reject":
+        crit_verdict, text = "reject", reason
+    elif verdict == "approve_with_edits":
+        crit_verdict = "note"
+        text = grading.APPROVE_WITH_EDITS_PREFIX + json.dumps({"reason": reason, "edits": edits})
+    else:
+        raise AssertionError(f"unexpected verdict {verdict!r}")
+    return body.apply(sign_command(key, "CRITIQUE", {
+        "target_event_id": item_ev.event_id,
+        "verdict": crit_verdict,
+        "evidence_type": "founder_judgment",
+        "text": text,
+    }, body_id=body_id, now=clock()))
+
+
 def _start_console(home: Path, key):
     console = Console(home, key=key)
     server = serve(console, port=0)
@@ -197,7 +217,7 @@ def test_anti_self_grading_blocks_producer_critic_uniimente_homoglyph_and_uri(tm
 
 
 def test_critic_agreement_held_out_only_and_monotonic_calibration(tmp_path):
-    home, _, _, _ = make_body(tmp_path)
+    home, key, body_id, _ = make_body(tmp_path)
     clock = Clock()
     with Body(home, clock=clock) as body:
         # 3 non-held-out items where critic agrees perfectly (excluded by default!)
@@ -208,7 +228,7 @@ def test_critic_agreement_held_out_only_and_monotonic_calibration(tmp_path):
                 producer_actor="organ:railscout", held_out=False,
                 critic_score=0.95, critic_verdict="approve", critic_actor="Quality Critic", now=clock(),
             )
-            grading.record_grade(body.journal, it["item_id"], "approve", actor="founder", now=clock())
+            _signed_grade(body, key, body_id, clock, it["item_id"], "approve")
 
         assert grading.critic_agreement(body.journal, organ="RAILSCOUT")["paired"] == 0
         assert grading.critic_agreement(body.journal, organ="RAILSCOUT", held_out_only=False)["paired"] == 3
@@ -221,16 +241,14 @@ def test_critic_agreement_held_out_only_and_monotonic_calibration(tmp_path):
                 producer_actor="organ:railscout", held_out=True,
                 critic_score=0.9, critic_verdict="approve", critic_actor="Quality Critic", now=clock(),
             )
-            grading.record_grade(body.journal, it["item_id"], "approve", actor="founder", now=clock())
+            _signed_grade(body, key, body_id, clock, it["item_id"], "approve")
         bad = grading.submit_item(
             body.journal, organ="RAILSCOUT", tuple_=BASE_TUPLE,
             summary="ho-bad", artifact_sha256="sha256:hb" + "0" * 60,
             producer_actor="organ:railscout", held_out=True,
             critic_score=0.99, critic_verdict="approve", critic_actor="Quality Critic", now=clock(),
         )
-        grading.record_grade(
-            body.journal, bad["item_id"], "reject", reason="hallucinated metric", actor="founder", now=clock(),
-        )
+        _signed_grade(body, key, body_id, clock, bad["item_id"], "reject", reason="hallucinated metric")
 
         agree = grading.critic_agreement(body.journal, organ="RAILSCOUT", held_out_only=True)
         assert agree["paired"] == 5
@@ -283,10 +301,7 @@ def test_drift_demotes_instantly_and_withdraws_standing_approval(tmp_path):
             producer_actor="organ:daleobanks", held_out=True,
             critic_score=0.95, critic_verdict="approve", critic_actor="Quality Critic", now=clock(),
         )
-        grading.record_grade(
-            body.journal, it["item_id"], "reject", reason="bad output",
-            actor="founder", now=clock(), book=body.engine.book,
-        )
+        _signed_grade(body, key, body_id, clock, it["item_id"], "reject", reason="bad output")
         assert len(body.journal.replay("grading.drift_detected")) == 1
         eff = autonomy.effective_graduations(body.journal)[tk]
         assert eff["stage"] == "SHADOW" and eff["a_level"] == 0
@@ -295,17 +310,17 @@ def test_drift_demotes_instantly_and_withdraws_standing_approval(tmp_path):
 
 
 def test_drift_triggers_on_rolling_quality_and_critic_disagreement(tmp_path):
-    home, _, _, _ = make_body(tmp_path)
+    home, key, body_id, _ = make_body(tmp_path)
     clock = Clock()
     with Body(home, clock=clock) as body:
-        # Case 1: approve_with_edits (0.70 < 0.85) auto-triggers drift immediately in record_grade (B3)
+        # Case 1: approve_with_edits (0.70 < 0.85) auto-triggers drift immediately via signed CRITIQUE
         it = grading.submit_item(
             body.journal, organ="PUMPSTATION", tuple_=BASE_TUPLE,
             summary="edit 0", artifact_sha256="sha256:e0" + "0" * 62,
             producer_actor="organ:pumpstation", held_out=True,
             critic_score=0.7, critic_verdict="approve_with_edits", critic_actor="Critic", now=clock(),
         )
-        grading.record_grade(body.journal, it["item_id"], "approve_with_edits", actor="founder", now=clock())
+        _signed_grade(body, key, body_id, clock, it["item_id"], "approve_with_edits")
         auto_alerts = [e.payload for e in body.journal.replay("grading.drift_detected")]
         assert len(auto_alerts) == 1
         assert "rolling quality" in auto_alerts[0]["reason"]
@@ -315,7 +330,7 @@ def test_drift_triggers_on_rolling_quality_and_critic_disagreement(tmp_path):
     # Case 2: rolling quality is 1.0 (all founder approves), but critic predicted reject on all 5 held-out items
     disagree_dir = tmp_path / "disagree"
     disagree_dir.mkdir()
-    home2, _, _, _ = make_body(disagree_dir)
+    home2, key2, body_id2, _ = make_body(disagree_dir)
     clock2 = Clock()
     with Body(home2, clock=clock2) as body2:
         for idx in range(5):
@@ -325,7 +340,7 @@ def test_drift_triggers_on_rolling_quality_and_critic_disagreement(tmp_path):
                 producer_actor="organ:researchin", held_out=True,
                 critic_score=0.1, critic_verdict="reject", critic_actor="Critic", now=clock2(),
             )
-            grading.record_grade(body2.journal, it["item_id"], "approve", actor="founder", now=clock2())
+            _signed_grade(body2, key2, body_id2, clock2, it["item_id"], "approve")
         auto_alerts2 = [e.payload for e in body2.journal.replay("grading.drift_detected")]
         assert len(auto_alerts2) == 1
         assert "critic agreement" in auto_alerts2[0]["reason"]
@@ -555,7 +570,7 @@ def test_immutable_first_grade_and_command_digest_crash_recovery(tmp_path):
 
 
 def test_retroactive_critic_score_refused_and_post_grade_ignored(tmp_path):
-    home, _, _, _ = make_body(tmp_path)
+    home, key, body_id, _ = make_body(tmp_path)
     clock = Clock()
     with Body(home, clock=clock) as body:
         it = grading.submit_item(
@@ -564,9 +579,7 @@ def test_retroactive_critic_score_refused_and_post_grade_ignored(tmp_path):
             producer_actor="organ:wmi", held_out=True,
             critic_score=0.99, critic_verdict="approve", critic_actor="Critic", now=clock(),
         )
-        grading.record_grade(
-            body.journal, it["item_id"], "reject", reason="wrong", actor="founder", now=clock(),
-        )
+        _signed_grade(body, key, body_id, clock, it["item_id"], "reject", reason="wrong")
         assert grading.critic_agreement(body.journal, organ="WMI")["false_approves"] == 1
         with pytest.raises(ValueError, match="after item .* is graded"):
             grading.record_critic_score(
@@ -598,7 +611,7 @@ def test_recovery_after_false_approve_remediation_and_regraduation(tmp_path):
             producer_actor="organ:daleobanks", held_out=True,
             critic_score=0.95, critic_verdict="approve", critic_actor="Critic", now=clock(),
         )
-        grading.record_grade(body.journal, bad["item_id"], "reject", reason="bad", actor="founder", now=clock())
+        _signed_grade(body, key, body_id, clock, bad["item_id"], "reject", reason="bad")
         assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "SHADOW"
 
         # 5 clean founder held-out remediations (critic agrees)
@@ -610,7 +623,7 @@ def test_recovery_after_false_approve_remediation_and_regraduation(tmp_path):
                 producer_actor="organ:daleobanks", held_out=True,
                 critic_score=0.95, critic_verdict="approve", critic_actor="Critic", now=clock(),
             )
-            grading.record_grade(body.journal, it["item_id"], "approve", reason="good", actor="founder", now=clock())
+            _signed_grade(body, key, body_id, clock, it["item_id"], "approve", reason="good")
         clock.advance(1.0)
         body.apply(sign_command(key, "AUTONOMY_GRADUATE", _grad_payload(), body_id=body_id, now=clock()))
         assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "BOUNDED_AUTONOMY"
@@ -623,7 +636,7 @@ def test_recovery_after_false_approve_remediation_and_regraduation(tmp_path):
             producer_actor="organ:daleobanks", held_out=True,
             critic_score=0.95, critic_verdict="approve", critic_actor="Critic", now=clock(),
         )
-        grading.record_grade(body.journal, nxt["item_id"], "approve", reason="great", actor="founder", now=clock())
+        _signed_grade(body, key, body_id, clock, nxt["item_id"], "approve", reason="great")
         assert grading.check_drift(body.journal, now=clock(), tuple_=BASE_TUPLE) == []
         assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "BOUNDED_AUTONOMY"
 
@@ -717,7 +730,7 @@ def test_device_grades_excluded_from_positive_metrics_and_reject_still_drifts(tm
             grading.record_grade(body.journal, it["item_id"], "approve", actor="device:phone-1", now=clock())
         assert grading.critic_agreement(body.journal, organ="DALEOBANKS")["paired"] == 0
         assert grading.calibrate_floor(body.journal, "DALEOBANKS")["held_out_samples"] == 0
-        # Device reject still auto-triggers drift and demotes to SHADOW
+        # Unsigned device reject is ignored (cannot spoof drift or demote a founder graduation)
         clock.advance(1.0)
         rej = grading.submit_item(
             body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
@@ -725,6 +738,16 @@ def test_device_grades_excluded_from_positive_metrics_and_reject_still_drifts(tm
             producer_actor="organ:daleobanks", held_out=True, now=clock(),
         )
         grading.record_grade(body.journal, rej["item_id"], "reject", reason="unsafe", actor="device:phone-1", now=clock())
+        assert body.journal.replay("grading.drift_detected") == []
+        assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "BOUNDED_AUTONOMY"
+        # A real founder-signed reject triggers drift and demotes immediately to SHADOW
+        clock.advance(1.0)
+        frej = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="fnd-rej", artifact_sha256="sha256:frj" + "0" * 61,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        _signed_grade(body, key, body_id, clock, frej["item_id"], "reject", reason="unsafe")
         assert len(body.journal.replay("grading.drift_detected")) == 1
         assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "SHADOW"
 

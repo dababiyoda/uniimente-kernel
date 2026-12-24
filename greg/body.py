@@ -788,6 +788,23 @@ class Body:
                     # nonce is spent there, so re-applying cannot help; say so instead of dropping it silently
                     raise MissionError("this signed decision is already recorded as accepted, but no answer counts "
                                        "for it; sign your answer again")
+            elif envelope.get("kind") == "CRITIQUE" and isinstance(envelope.get("body"), dict):
+                from greg import grading
+                if grading.is_grading_item(self.journal, envelope["body"].get("target_event_id")):
+                    head_before = self.journal.ledger.head
+                    if self.journal.retained("critique.recorded", "crit-" + digest[7:31]) is None:
+                        record = tribunal.critique(
+                            self.journal, self.engine, envelope["body"], digest,
+                            signer=prior[0].get("signer") or "founder",
+                        )
+                        grading.apply_signed_critique(
+                            self.journal, record, now=self.clock(),
+                            principal=prior[0].get("signer") or "founder", book=self.engine.book,
+                        )
+                    else:
+                        grading.settle(self.journal, now=self.clock(), book=self.engine.book)
+                    if self.journal.ledger.head != head_before:
+                        return {"status": "APPLIED", "digest": digest}
             return {"status": "ALREADY_APPLIED", "digest": digest}
         now = self.clock()
         verifier = self.verifier()
@@ -801,16 +818,17 @@ class Body:
         if kind != "BODY_STOP":
             self.engine.book.rebuild()
         try:
-            result = self._dispatch(kind, body, digest, principal=principal, envelope=env, now=now)
+            result = self._dispatch(kind, body, digest, principal=principal, envelope=env, now=now, channel=channel)
         except (MissionError, ValueError, KeyError, TypeError) as exc:
             if kind in NONCE_CONSUMED_ON_REJECT:   # verified, then refused: the nonce is spent (ingest_inbox records it)
                 exc.consumed = {"kind": kind, "digest": digest, "nonce": env["nonce"], "signer": principal}
             raise
-        self.journal.record("command.accepted", {"kind": kind, "digest": digest, "nonce": env["nonce"],
-                                                  "founder_key_id": env["founder_key_id"], "signer": principal,
-                                                  "issued_at": env["issued_at"], "accepted_at": iso(now),
-                                                  "envelope": env, "channel": channel,   # body: env["body"]
-                                                  "result": result}, key=digest)
+        if self.journal.retained("command.accepted", digest) is None:
+            self.journal.record("command.accepted", {"kind": kind, "digest": digest, "nonce": env["nonce"],
+                                                      "founder_key_id": env["founder_key_id"], "signer": principal,
+                                                      "issued_at": env["issued_at"], "accepted_at": iso(now),
+                                                      "envelope": env, "channel": channel,   # body: env["body"]
+                                                      "result": result}, key=digest)
         if kind == "DECISION":   # the answer counts from its acceptance (MissionBook): Goal Gravity reads it this tick
             self.engine.book.rebuild()
         return {"status": "APPLIED", "digest": digest, "result": result}
@@ -834,7 +852,7 @@ class Body:
         return bool(state) and state[-1].type == "greg.body.paused" and "restore_id" in state[-1].payload
 
     def _dispatch(self, kind: str, body: dict, digest: str, *, principal: str = "founder",
-                  envelope: dict | None = None, now: datetime | None = None):
+                  envelope: dict | None = None, now: datetime | None = None, channel: str = "direct"):
         if kind == "MISSION":
             return {"mission_id": self.engine.register(body, digest)}
         if kind == "DECISION":
@@ -870,6 +888,7 @@ class Body:
                     **({"compile_receipt": payload["compile_receipt"]} if "compile_receipt" in payload else {}),
                     **({"met": payload["met"]} if "met" in payload else {})}
         if kind == "CRITIQUE":
+            grading_target = False
             if isinstance(body, dict):
                 from greg import grading
                 if grading.is_grading_item(self.journal, body.get("target_event_id")):
@@ -882,6 +901,24 @@ class Body:
                         principal=principal,
                         command_digest=digest,
                     )
+                    required = {"target_event_id", "verdict", "evidence_type", "text"}
+                    grading_target = (
+                        required <= set(body)
+                        and not (set(body) - required - {"regression"})
+                        and body.get("verdict") in tribunal.VERDICTS
+                        and body.get("evidence_type") in tribunal.EVIDENCE_TYPES
+                    )
+            if grading_target and envelope is not None and self.journal.retained("command.accepted", digest) is None:
+                # Commit the verified envelope before critique.recorded/grading.graded so drift
+                # verification and post-crash settle() always see the signed founder command.
+                self.journal.record("command.accepted", {
+                    "kind": kind, "digest": digest, "nonce": envelope["nonce"],
+                    "founder_key_id": envelope["founder_key_id"], "signer": principal,
+                    "issued_at": envelope["issued_at"], "accepted_at": iso(now if now is not None else self.clock()),
+                    "envelope": envelope, "channel": channel,
+                    "result": {"target_event_id": body["target_event_id"], "target_type": "greg.grading.item",
+                               "verdict": body["verdict"]},
+                }, key=digest)
             record = tribunal.critique(self.journal, self.engine, body, digest, signer=principal)
             if record.get("epistemic"):   # founder evidence advances the held-out learning loop now
                 improvement.learn(self.journal, self.ledger, self.clock())

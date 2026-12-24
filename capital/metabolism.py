@@ -22,8 +22,7 @@ import re
 import stat
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass, field, fields, replace
 from decimal import (
     ROUND_DOWN,
     Decimal,
@@ -108,10 +107,6 @@ def _snapshot_mapping(value: Any, *, field_name: str) -> dict[Any, Any]:
     if not isinstance(value, Mapping):
         raise MetabolismError(f"{field_name} must be a mapping")
     return dict(value.items())
-
-
-def _utc_now_iso() -> str:
-    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _canonical_json(obj: Any) -> str:
@@ -456,7 +451,9 @@ class OrganMetrics:
     burn_usd: Decimal | int | str | float
     budget_cap_usd: Decimal | int | str | float
     runway_months: Decimal | int | str | float
-    current_state: MetabolicState | str = MetabolicState.THRIVING
+    # None means the state the ledger last recorded, or CONSERVING when it recorded none:
+    # an organ that does not say how it is doing is not assumed to be thriving.
+    current_state: MetabolicState | str | None = None
     consecutive_healthy_cycles: int = 0
     consecutive_deficit_cycles: int = 0
     consecutive_redesign_failures: int = 0
@@ -493,7 +490,9 @@ class MetabolicDecision:
     ledger_events_recorded: tuple[dict[str, Any], ...] = ()
     recommend_archive_and_harvest: bool = False
     recommended_models: tuple[str, ...] = ()
-    approved_external_spend_usd: Decimal = ZERO
+    # An upper bound for planning, never an authorisation: only the Consequence Gate
+    # may authorise an external spend, and it decides each one separately.
+    external_spend_ceiling_usd: Decimal = ZERO
     external_spend_denied: bool = False
 
     def to_dict(self) -> dict[str, Any]:
@@ -515,14 +514,21 @@ class MetabolicDecision:
             "next_counters": dict(self.next_counters),
             "recommend_archive_and_harvest": self.recommend_archive_and_harvest,
             "recommended_models": list(self.recommended_models),
-            "approved_external_spend_usd": _fmt_dec(self.approved_external_spend_usd),
+            "external_spend_ceiling_usd": _fmt_dec(self.external_spend_ceiling_usd),
             "external_spend_denied": self.external_spend_denied,
         }
 
 
+ARCHIVE_PROPOSED = "APOPTOSIS_PROPOSED"
+
+
 @dataclass(frozen=True)
 class HarvestManifest:
-    """Zero-deletion archive and mechanism harvest manifest for an APOPTOSIS organ."""
+    """Zero-deletion archive and mechanism harvest manifest proposed for an organ.
+
+    ``final_state`` APOPTOSIS_PROPOSED means nothing was sealed or ended. ``pending`` says what
+    is missing and ``approval_request_id`` names this exact archive for the founder to decide on.
+    """
 
     manifest_id: str
     organ_id: str
@@ -539,9 +545,12 @@ class HarvestManifest:
     manifest_sha256: str
     negative_evidence_preserved: bool = False
     zero_deletion_attested: bool = False
-    final_state: str = MetabolicState.APOPTOSIS.value
+    final_state: str = ARCHIVE_PROPOSED
+    approval_request_id: str | None = None
+    pending: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "pending", tuple(self.pending))
         object.__setattr__(self, "open_obligations", tuple(copy.deepcopy(self.open_obligations)))
         object.__setattr__(self, "harvest_mechanisms", tuple(copy.deepcopy(self.harvest_mechanisms)))
         object.__setattr__(self, "surviving_mechanisms", tuple(copy.deepcopy(self.surviving_mechanisms)))
@@ -566,6 +575,8 @@ class HarvestManifest:
             "negative_evidence_preserved": self.negative_evidence_preserved,
             "zero_deletion_attested": self.zero_deletion_attested,
             "final_state": self.final_state,
+            "approval_request_id": self.approval_request_id,
+            "pending": list(self.pending),
         }
 
 
@@ -843,8 +854,26 @@ class _StoreAdapter:
                 event_key = _sha256_json({"kind": kind, "payload": clean_payload, "occurrence": occurrence})
             self._store.record(kind, clean_payload, key=event_key)
         else:
-            self._store.append("event", {"type": kind, **clean_payload})
+            event = {"type": kind, **clean_payload}
+            if idempotent and any(_canonical_json(seen) == _canonical_json(event) for seen in self.events(type=kind)):
+                return event
+            self._store.append("event", event)
         return {"type": kind, **clean_payload}
+
+    def events(self, **where: Any) -> list[dict[str, Any]]:
+        """Recorded events whose fields equal ``where``, oldest first, each as {"type": kind, **payload}.
+
+        A write-only sink has nothing to read back, so it gives an empty list.
+        """
+        if self._mode == "journal":
+            rows = [{**ev.payload, "type": ev.type.removeprefix("greg.")} for ev in self._store.replay("metabolism.")]
+        elif callable(getattr(self._store, "select", None)):
+            return [dict(rec.payload) for rec in self._store.select("event", **where)]
+        elif callable(getattr(self._store, "by_type", None)):
+            rows = [dict(rec.payload) for rec in self._store.by_type("event")]
+        else:
+            return []
+        return [row for row in rows if all(k in row and row[k] == v for k, v in where.items())]
 
     def verify_chain(self) -> tuple[bool, str] | None:
         raw = self._raw_ledger()
@@ -864,15 +893,6 @@ class _StoreAdapter:
             return True, disk_status[1]
         return None
 
-    def seal(self, *, sealed_by: str, reason: str) -> tuple[str | None, str | None]:
-        raw = self._raw_ledger()
-        if raw is not None and callable(getattr(raw, "seal", None)):
-            rec = raw.seal(sealed_by=sealed_by, reason=reason)
-            payload = getattr(rec, "payload", {}) or {}
-            head = payload.get("head") if isinstance(payload, Mapping) else None
-            return getattr(rec, "hash", None), str(head) if head is not None else None
-        return None, None
-
 
 def _emit_if_store(
     store: Any,
@@ -884,6 +904,42 @@ def _emit_if_store(
     if store is None:
         return None
     return _StoreAdapter(store).emit(kind, payload, idempotent=idempotent)
+
+
+def _recorded_cycle(
+    adapter: _StoreAdapter,
+    organ_id: str,
+    *,
+    before_evaluated_at: str | None = None,
+) -> tuple[MetabolicState | None, dict[str, int]]:
+    """The state and counters the ledger last recorded for this organ, or (None, {}).
+
+    A sealed organ is always APOPTOSIS. ``before_evaluated_at`` leaves out that cycle and everything
+    after it, so a cycle that is retried starts from where it started the first time. An event written
+    late for a cycle that another cycle has already followed never becomes the current state.
+    """
+    state: MetabolicState | None = None
+    counters: dict[str, int] = {}
+    reached_cycle = False
+    seen: set[str] = set()
+    latest: str | None = None
+    for event in adapter.events(organ_id=organ_id):
+        if event["type"] == "metabolism.apoptosis_sealed":
+            return MetabolicState.APOPTOSIS, {}
+        if event["type"] not in ("metabolism.state_changed", "metabolism.evaluated"):
+            continue
+        cycle = event.get("evaluated_at")
+        if before_evaluated_at is not None and cycle == before_evaluated_at:
+            reached_cycle = True
+        if cycle in seen and cycle != latest:
+            continue
+        latest = cycle
+        if cycle is not None:
+            seen.add(cycle)
+        if not reached_cycle:
+            state = _parse_state(event.get("state"))
+            counters = dict(event.get("next_counters") or {})
+    return state, counters
 
 
 # ---------------------------------------------------------------------------
@@ -1246,6 +1302,25 @@ def _resolve_policy(policy: MetabolicPolicy | None, policy_path: str) -> Metabol
     return load_metabolic_policy(policy_path)
 
 
+_STATE_ORDER = tuple(MetabolicState)  # best first
+_DERIVED_METRICS = frozenset({
+    "current_state", "consecutive_healthy_cycles", "consecutive_deficit_cycles",
+    "consecutive_redesign_failures", "open_debts", "founder_stop_active",
+})
+
+
+def _decision_from_record(event: Mapping[str, Any]) -> MetabolicDecision:
+    """The decision a recorded metabolism.evaluated event was written for."""
+    body = dict(event["decision"])
+    for name in ("previous_state", "state"):
+        body[name] = _parse_state(body[name])
+    for name in ("spend_cap_usd", "external_spend_ceiling_usd"):
+        body[name] = _parse_decimal(body[name], field_name=name)
+    for name in ("emitted_events", "recommended_models"):
+        body[name] = tuple(body[name])
+    return MetabolicDecision(**body)
+
+
 def evaluate_organ(
     metrics: OrganMetrics,
     *,
@@ -1254,7 +1329,120 @@ def evaluate_organ(
     policy_path: str = POLICY_FILE,
     evaluated_at: str | None = None,
 ) -> MetabolicDecision:
-    """Evaluate one organ cycle and return its metabolic decision and updated counters."""
+    """Evaluate one organ cycle and return its metabolic decision and updated counters.
+
+    Without a ledger the claimed state and counters are all there is. With one, what the ledger
+    recorded for the organ wins over any better claim; a worse claim is accepted. A claim counts in
+    full only for an organ the ledger has never recorded.
+    """
+    return _evaluate_recorded(
+        metrics, ledger=ledger, policy=policy, policy_path=policy_path, evaluated_at=evaluated_at,
+    )
+
+
+def _evaluate_recorded(
+    metrics: OrganMetrics,
+    *,
+    ledger: Any,
+    policy: MetabolicPolicy | None = None,
+    policy_path: str = POLICY_FILE,
+    evaluated_at: str | None = None,
+    treasury_debts: int | None = None,
+) -> MetabolicDecision:
+    """Evaluate a cycle from the recorded state and record it once.
+
+    ``treasury_debts`` is given by the treasury only. There a claimed state is ignored once a state
+    is recorded, and a new organ cannot claim to be thriving or recovering.
+    """
+    def _evaluate(m: OrganMetrics) -> MetabolicDecision:
+        return _evaluate_cycle(
+            m, ledger=ledger, policy=policy, policy_path=policy_path, evaluated_at=evaluated_at,
+        )
+
+    if (ledger is None or not isinstance(metrics, OrganMetrics) or type(metrics.organ_id) is not str
+            or metrics.bypass_gate or metrics.ignore_stop or metrics.override_refusal):
+        return _evaluate(metrics)  # nothing recorded to go by, or refused there and the refusal recorded
+
+    by_treasury = treasury_debts is not None
+    organ_id = metrics.organ_id.strip()
+    cycle = (evaluated_at.strip() or None) if type(evaluated_at) is str else None
+    adapter = _StoreAdapter(ledger)
+    inputs = _sha256_json({f.name: _safe_str(getattr(metrics, f.name))
+                           for f in fields(metrics) if f.name not in _DERIVED_METRICS})
+    done = [e for e in adapter.events(organ_id=organ_id, evaluated_at=cycle)
+            if e["type"] == "metabolism.evaluated"] if cycle is not None else []
+    if any(e["inputs_sha256"] != inputs for e in done):
+        raise MetabolismError(
+            f"cycle {cycle!r} of {organ_id!r} was already evaluated with other figures; "
+            "a new cycle needs its own evaluated_at"
+        )
+    if done and not metrics.founder_stop_active:
+        # A cycle is decided once. Deciding it again under today's debts would rewrite the past. Only
+        # an organ that has ended since gets no old decision back.
+        decision = _decision_from_record(done[0])
+        if (decision.state == MetabolicState.APOPTOSIS
+                or _recorded_cycle(adapter, organ_id)[0] != MetabolicState.APOPTOSIS):
+            return decision
+
+    claimed = _parse_state(metrics.current_state) if metrics.current_state is not None else None
+    state, counters = _recorded_cycle(adapter, organ_id, before_evaluated_at=cycle)
+    healthy = metrics.consecutive_healthy_cycles
+    updates: dict[str, Any] = {}
+    unproven_start = False
+    if state is not None:
+        better_healthy = counters.get("consecutive_healthy_cycles", 0)
+        if not by_treasury and claimed is not None and _STATE_ORDER.index(claimed) > _STATE_ORDER.index(state):
+            state, better_healthy = claimed, 0
+        if type(healthy) is int and healthy >= 0:
+            updates["consecutive_healthy_cycles"] = better_healthy
+        for name in ("consecutive_deficit_cycles", "consecutive_redesign_failures"):
+            stated = getattr(metrics, name)
+            if by_treasury and name == "consecutive_deficit_cycles":
+                updates[name] = counters.get(name, 0)
+            elif type(stated) is int and stated >= 0:
+                updates[name] = max(stated, counters.get(name, 0))
+    elif by_treasury:
+        # Never seen here: a claim to be thriving or recovering has no record behind it.
+        state = MetabolicState.CONSERVING if claimed in (None, MetabolicState.THRIVING) else claimed
+        if type(healthy) is int:
+            updates["consecutive_healthy_cycles"] = min(0, healthy)
+    else:
+        state = claimed or MetabolicState.CONSERVING
+        unproven_start = state == MetabolicState.THRIVING or any((
+            healthy, metrics.consecutive_deficit_cycles, metrics.consecutive_redesign_failures))
+    updates["current_state"] = state
+    if by_treasury and type(metrics.open_debts) is int:
+        updates["open_debts"] = max(metrics.open_debts, treasury_debts)
+
+    decision = _evaluate(replace(metrics, **updates))
+    if metrics.founder_stop_active or decision.previous_state == MetabolicState.APOPTOSIS:
+        return decision  # a stopped or ended organ did not live through a cycle
+    if unproven_start:
+        return decision  # a cycle that began from an unsupported claim is not recorded as evaluated
+    event = {
+        "organ_id": organ_id,
+        "previous_state": decision.previous_state.value,
+        "state": decision.state.value,
+        "reason": decision.reason,
+        "next_counters": decision.next_counters,
+        "inputs_sha256": inputs,
+        "decision": decision.to_dict(),
+    }
+    if cycle is not None:
+        event["evaluated_at"] = cycle
+    adapter.emit("metabolism.evaluated", event, idempotent=cycle is not None)
+    return decision
+
+
+def _evaluate_cycle(
+    metrics: OrganMetrics,
+    *,
+    ledger: Any,
+    policy: MetabolicPolicy | None,
+    policy_path: str,
+    evaluated_at: str | None,
+) -> MetabolicDecision:
+    """The state machine: one cycle from exactly the state and counters in ``metrics``."""
     if not isinstance(metrics, OrganMetrics):
         raise MetabolismError(f"metrics must be OrganMetrics, got {type(metrics).__name__}")
 
@@ -1277,7 +1465,13 @@ def evaluate_organ(
 
     with _decimal_ctx():
         organ_id = _require_non_blank_str(metrics.organ_id, field_name="organ_id")
-        current_state = _parse_state(metrics.current_state)
+        recorded_state = _recorded_cycle(_StoreAdapter(ledger), organ_id)[0] if ledger is not None else None
+        if recorded_state == MetabolicState.APOPTOSIS:
+            current_state = MetabolicState.APOPTOSIS  # terminal, whatever the caller claims
+        elif metrics.current_state is None:
+            current_state = recorded_state or MetabolicState.CONSERVING
+        else:
+            current_state = _parse_state(metrics.current_state)
         eval_ts = _require_non_blank_str(evaluated_at, field_name="evaluated_at") if evaluated_at is not None else None
 
         pol = _resolve_policy(policy, policy_path)
@@ -1356,7 +1550,7 @@ def evaluate_organ(
                 ledger_events_recorded=tuple(recorded),
                 recommend_archive_and_harvest=(current_state == MetabolicState.APOPTOSIS),
                 recommended_models=(),
-                approved_external_spend_usd=ZERO,
+                external_spend_ceiling_usd=ZERO,
                 external_spend_denied=ext_spend_req > ZERO,
             )
 
@@ -1380,7 +1574,7 @@ def evaluate_organ(
                 ledger_events_recorded=(),
                 recommend_archive_and_harvest=True,
                 recommended_models=(),
-                approved_external_spend_usd=ZERO,
+                external_spend_ceiling_usd=ZERO,
                 external_spend_denied=ext_spend_req > ZERO,
             )
 
@@ -1408,7 +1602,7 @@ def evaluate_organ(
                 and cap_ok_for_healthy
             )
             # Separate soft budget-cap utilization from true economic/runway deficit
-            # so profitable organs operating at 85%-100% of approved budget never hibernate.
+            # so profitable organs operating at 85%-100% of their budget cap never hibernate.
             deficit_pressure = (
                 settled_revenue < burn
                 or settled_revenue <= ZERO
@@ -1476,7 +1670,10 @@ def evaluate_organ(
                 reason = f"recovered_to_thriving:{healthy_count + 1}/{pol.recovery_hysteresis_cycles}"
             else:
                 next_healthy = (healthy_count + 1) if healthy else 0
-                next_deficit = (deficit_count + 1) if deficit_pressure else 0
+                # One cycle without a deficit works off one deficit, not all of them: resetting to
+                # zero let an organ lose money forever by breaking even every third cycle.
+                # Still open: a deficit every other cycle never fills the window, however large the loss.
+                next_deficit = (deficit_count + 1) if deficit_pressure else max(0, deficit_count - 1)
                 if cap_exceeded and not deficit_pressure:
                     reason = "budget_cap_exceeded"
                 elif marginal_band and not deficit_pressure:
@@ -1485,16 +1682,17 @@ def evaluate_organ(
                     reason = "conserving_local_only"
 
         elif current_state == MetabolicState.HIBERNATING:
-            if redesign_failures >= pol.apoptosis_redesign_window_cycles:
-                next_state = MetabolicState.APOPTOSIS
-                recommend_harvest = True
-                reason = f"apoptosis_redesign_window_exhausted:{redesign_failures}/{pol.apoptosis_redesign_window_cycles}"
-            elif healthy and (healthy_count + 1) >= pol.recovery_hysteresis_cycles:
+            # Recovery first: an organ that has just recovered is not ended by old redesign failures.
+            if healthy and (healthy_count + 1) >= pol.recovery_hysteresis_cycles:
                 next_state = MetabolicState.CONSERVING
                 next_healthy = 0
                 next_deficit = 0
                 next_redesign = 0
                 reason = f"recovered_one_step_to_conserving:{healthy_count + 1}/{pol.recovery_hysteresis_cycles}"
+            elif redesign_failures >= pol.apoptosis_redesign_window_cycles:
+                next_state = MetabolicState.APOPTOSIS
+                recommend_harvest = True
+                reason = f"apoptosis_redesign_window_exhausted:{redesign_failures}/{pol.apoptosis_redesign_window_cycles}"
             else:
                 next_healthy = (healthy_count + 1) if healthy else 0
                 next_deficit = (deficit_count + 1) if deficit_pressure else 0
@@ -1553,11 +1751,12 @@ def evaluate_organ(
             requires_redesign = False
             recommend_harvest = True
 
-        if discretionary_frozen or next_state in (MetabolicState.HIBERNATING, MetabolicState.APOPTOSIS):
-            approved_ext = ZERO
+        if discretionary_frozen or (idle_zero_burn and not payment_proven):
+            ext_ceiling = ZERO
         else:
-            approved_ext = min(ext_spend_req, spend_cap)
-        ext_denied = ext_spend_req > approved_ext
+            # The cap covers the whole cycle, so what is already burned is no longer available.
+            ext_ceiling = min(ext_spend_req, max(ZERO, spend_cap - burn))
+        ext_denied = ext_spend_req > ext_ceiling
 
         if next_state != current_state:
             _record(
@@ -1616,7 +1815,7 @@ def evaluate_organ(
             ledger_events_recorded=tuple(recorded),
             recommend_archive_and_harvest=recommend_harvest,
             recommended_models=recommended_models,
-            approved_external_spend_usd=approved_ext,
+            external_spend_ceiling_usd=ext_ceiling,
             external_spend_denied=ext_denied,
         )
 
@@ -1661,8 +1860,15 @@ def archive_and_harvest(
     bypass_gate: bool = False,
     ignore_stop: bool = False,
     override_refusal: bool = False,
+    founder_stop_active: bool = False,
 ) -> HarvestManifest:
-    """Seal the ledger head and emit a zero-deletion APOPTOSIS harvest manifest."""
+    """Propose ending an organ, with a zero-deletion harvest manifest.
+
+    Only a ``metabolism.archive_proposed`` event is recorded. Ending an organ is the founder's
+    decision, and the kernel's verifier of his signed decisions lives in ``greg``, which this package
+    may not import; so nothing here can check an approval, and nothing here seals. The same proposal
+    is recorded once. ``sealed_by`` names who proposes.
+    """
     adapter = _StoreAdapter(ledger) if ledger is not None else None
 
     # Check sovereign invariant BEFORE checking ledger is None or pre-validating inputs
@@ -1685,8 +1891,7 @@ def archive_and_harvest(
     clean_organ = _require_non_blank_str(organ_id, field_name="organ_id")
     clean_reason = _require_non_blank_str(reason, field_name="reason")
     clean_sealed_by = _require_non_blank_str(sealed_by, field_name="sealed_by")
-    archived_explicit = archived_at is not None
-    sealed_at_utc = _require_non_blank_str(archived_at, field_name="archived_at") if archived_explicit else _utc_now_iso()
+    clean_archived_at = _require_non_blank_str(archived_at, field_name="archived_at") if archived_at is not None else None
 
     obligations_list = _normalize_items(open_obligations, field_name="open_obligations")
     harvest_list = _normalize_items(harvest_mechanisms, field_name="harvest_mechanisms")
@@ -1707,49 +1912,50 @@ def archive_and_harvest(
             )
         chain_verified = True
 
-    seal_hash, head_before_seal = adapter.seal(
-        sealed_by=clean_sealed_by,
-        reason=f"apoptosis:{clean_organ}:{clean_reason}",
-    )
+    if _require_bool(founder_stop_active, field_name="founder_stop_active"):
+        stop_payload = {"organ_id": clean_organ, "action": "archive_and_harvest"}
+        if clean_archived_at is not None:
+            stop_payload["evaluated_at"] = clean_archived_at
+        adapter.emit("metabolism.stop_honored", stop_payload, idempotent=clean_archived_at is not None)
+        raise MetabolismError(f"cannot archive organ {clean_organ!r}: a founder STOP is active")
 
-    attested = chain_verified is True and seal_hash is not None
-    unsigned_body = {
+    # The request names this content and no other: change one obligation and it is a new request.
+    scope = {
         "organ_id": clean_organ,
-        "sealed_at_utc": sealed_at_utc,
         "reason": clean_reason,
-        "ledger_seal_hash": seal_hash,
-        "ledger_head_before_seal": head_before_seal,
-        "chain_verified": chain_verified,
-        "open_obligations": copy.deepcopy(obligations_list),
-        "harvest_mechanisms": copy.deepcopy(merged_mechanisms),
-        "surviving_mechanisms": copy.deepcopy(merged_mechanisms),
-        "negative_results": copy.deepcopy(negative_list),
-        "source_commits": copy.deepcopy(commits_list),
-        "negative_evidence_preserved": attested,
-        "zero_deletion_attested": attested,
-        "final_state": MetabolicState.APOPTOSIS.value,
+        "open_obligations": obligations_list,
+        "harvest_mechanisms": merged_mechanisms,
+        "negative_results": negative_list,
+        "source_commits": commits_list,
     }
-    manifest_sha256 = _sha256_json(unsigned_body)
-    manifest_id = f"harvest-{manifest_sha256[:16]}"
+    request_id = f"organ-archive-{_sha256_json(scope)}"
+    pending = ["founder_approval_missing"]
+    if _recorded_cycle(adapter, clean_organ)[0] != MetabolicState.APOPTOSIS:
+        pending.insert(0, "ledger_does_not_show_apoptosis")
+
+    body = {
+        "organ_id": clean_organ,
+        "sealed_at_utc": "",  # nothing is sealed, so nothing below is attested
+        "reason": clean_reason,
+        "ledger_seal_hash": None,
+        "ledger_head_before_seal": None,
+        "chain_verified": chain_verified,
+        "open_obligations": obligations_list,
+        "harvest_mechanisms": merged_mechanisms,
+        "surviving_mechanisms": copy.deepcopy(merged_mechanisms),
+        "negative_results": negative_list,
+        "source_commits": commits_list,
+        "negative_evidence_preserved": False,
+        "zero_deletion_attested": False,
+        "final_state": ARCHIVE_PROPOSED,
+        "approval_request_id": request_id,
+        "pending": pending,
+    }
+    manifest_sha256 = _sha256_json(body)
     manifest = HarvestManifest(
-        manifest_id=manifest_id,
-        organ_id=clean_organ,
-        sealed_at_utc=sealed_at_utc,
-        reason=clean_reason,
-        ledger_seal_hash=seal_hash,
-        ledger_head_before_seal=head_before_seal,
-        chain_verified=chain_verified,
-        open_obligations=tuple(copy.deepcopy(obligations_list)),
-        harvest_mechanisms=tuple(copy.deepcopy(merged_mechanisms)),
-        surviving_mechanisms=tuple(copy.deepcopy(merged_mechanisms)),
-        negative_results=tuple(copy.deepcopy(negative_list)),
-        source_commits=tuple(copy.deepcopy(commits_list)),
-        manifest_sha256=manifest_sha256,
-        negative_evidence_preserved=attested,
-        zero_deletion_attested=attested,
-        final_state=MetabolicState.APOPTOSIS.value,
+        manifest_id=f"proposal-{manifest_sha256[:16]}", manifest_sha256=manifest_sha256, **body,
     )
-    adapter.emit("metabolism.apoptosis_sealed", manifest.to_dict(), idempotent=archived_explicit)
+    adapter.emit("metabolism.archive_proposed", {**manifest.to_dict(), "proposed_by": clean_sealed_by}, idempotent=True)
     return manifest
 
 
@@ -1821,11 +2027,12 @@ def _emit_allocation_events(
     policy_version: str,
     founder_stop_active: bool,
     evaluated_at: str | None = None,
+    surplus_id: str | None = None,
 ) -> None:
     """Emit durable stop/shortfall/allocation events for a single computed result."""
     if ledger is None:
         return
-    idempotent = evaluated_at is not None
+    idempotent = evaluated_at is not None or surplus_id is not None
     if founder_stop_active:
         stop_payload: dict[str, Any] = {
             "organ_id": "treasury",
@@ -1836,6 +2043,8 @@ def _emit_allocation_events(
         }
         if evaluated_at is not None:
             stop_payload["evaluated_at"] = evaluated_at
+        if surplus_id is not None:
+            stop_payload["surplus_id"] = surplus_id
         _emit_if_store(ledger, "metabolism.stop_honored", stop_payload, idempotent=idempotent)
         return
 
@@ -1848,6 +2057,8 @@ def _emit_allocation_events(
         }
         if evaluated_at is not None:
             stopped_payload["evaluated_at"] = evaluated_at
+        if surplus_id is not None:
+            stopped_payload["surplus_id"] = surplus_id
         _emit_if_store(ledger, "metabolism.waterfall_stopped", stopped_payload, idempotent=idempotent)
 
     alloc_payload: dict[str, Any] = {
@@ -1861,6 +2072,8 @@ def _emit_allocation_events(
     }
     if evaluated_at is not None:
         alloc_payload["evaluated_at"] = evaluated_at
+    if surplus_id is not None:
+        alloc_payload["surplus_id"] = surplus_id
     _emit_if_store(ledger, "metabolism.waterfall_allocated", alloc_payload, idempotent=idempotent)
 
 
@@ -1998,6 +2211,9 @@ def allocate_regenerative(
                 return "open_regenerative_debt"
             if not paid_proven and tier.requires_payment_proof:
                 return "payment_proof_missing"
+            # An unmeasured reserve is not a full one: tiers behind the reserve floor wait for a number.
+            if reserves is None and tier.halted_below_reserve_floor:
+                return "reserve_months_unknown"
             return None
 
         for idx, tier in enumerate(pol.tiers):

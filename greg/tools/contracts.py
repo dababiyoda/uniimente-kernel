@@ -25,7 +25,7 @@ import re
 import stat
 import tempfile
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1164,9 +1164,18 @@ class BaseToolAdapter:
     """Base helper providing manifest cloning and uniform scrubbed failure envelopes."""
 
     manifest_name: str
+    _node_version_probe: Callable[[], str | None] | None = None
+    _node_path: str | None = None
 
     def __init__(self) -> None:
         self._manifest = load_manifest(self.manifest_name)
+
+    def _probe_node(self) -> str | None:
+        if self._node_version_probe is not None:
+            return self._node_version_probe()
+        if self._node_path is not None:
+            return probe_node_version(self._node_path)
+        return probe_node_version(None)
 
     @property
     def tool_id(self) -> str:

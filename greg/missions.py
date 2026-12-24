@@ -41,7 +41,7 @@ from greg.authority import RECEIPT_LIST_LIMIT, ActionOutcome, AuthorityOffice, t
 from greg.background import BACKGROUND_CAPABILITIES, BuildHandedOff
 from greg.capabilities import CapabilityError, InvocationContext, ROUTES
 from greg.genesis import is_capability_fault
-from greg import asks, improvement, retry, routing
+from greg import approval_limits, asks, improvement, retry, routing
 from greg.founder import instant
 from greg.journal import Journal, fact_id, iso
 from greg.lightcone import LightCone
@@ -1284,8 +1284,8 @@ def unused_authority(request: dict, answer: dict, *, consumed: bool, reconciled:
     revoked device's unused authority authorizes no new effect; ``MissionBook`` voids exactly these).
 
     - ``approval``: an approve of an ask whose scope the Gate honours (``GATE_SCOPE_ASKS``). An unpaid exact scope
-      stands for the mission's lifetime, so it is never used up; a paid one funds one run and is used once that run
-      happened (``consumed``).
+      stands until it reaches its limit (greg/approval_limits.py, whose withdrawal uses it up); a paid one funds one
+      run and is used once that run happened (``consumed``).
     - ``reconciliation``: a reconcile_* answer the engine has not recorded yet (``reconciled``). It would book or
       release an interrupted dispatch, and "not executed" lets the action be dispatched again.
 
@@ -1800,6 +1800,15 @@ class MissionBook:
             return instant(cmd["envelope"]["issued_at"]) < instant(self._restore.get("restored_at"))
         except (KeyError, TypeError, ValueError):
             return True
+
+    def approved_at(self, rid: str):
+        """(event id where the counted answer to ``rid`` took effect, the instant the founder signed it). Read from
+        the verified DECISION; a replay-only stand-in, which verifies nothing, has neither and reads (None, None)."""
+        digest = (self.answers.get(rid) or {}).get("command_digest")
+        cmd = self._signed.get(digest) if self.verify_answers else None
+        if cmd is None:
+            return None, None
+        return self._signed_at.get(digest), instant(cmd["envelope"]["issued_at"])
 
     def _refusal(self, data: dict, request: dict | None, cmd: dict) -> str | None:
         """Why a row citing a signed DECISION does not count at its acceptance (None: it counts)."""
@@ -2503,6 +2512,10 @@ class MissionEngine:
                 message["bound_params"] = params_view(params)
             if compensation:
                 message["compensation"] = True
+        if kind in GATE_SCOPE_ASKS:         # how long an approve lasts, in the ask itself, so every surface shows it
+            message["authority_requested"] = {**requested, "approval_lasts": approval_limits.ONE_RUN if compensation
+                                              else approval_limits.lasts(self.registry.manifests.get(
+                                                  requested.get("capability")), requested.get("cost_usd", 0.0))}
         if evidence is not None:
             message["evidence"] = evidence
         if resource is not None:
@@ -2766,6 +2779,9 @@ class MissionEngine:
         if resumed is not None:
             return resumed
         m = self._withdraw_spent_paid_asks(m, now)   # a paid ask the mission's spend has made unfundable
+        if approval_limits.end_used(self.journal, self.book, self.registry, m.mission_id, now):
+            self.book.rebuild()                      # an approval that reached its limit no longer stands
+            m = self.book.missions[m.mission_id]
         # A shared body-level ask is not this mission's to finish: when it lapses, _shared_ask_lapsed asks about the
         # rest of the need with every candidate kept (#184).
         if m.blocker and m.blocker.get("request_id") in self.book.withdrawn and not m.blocker.get("shared_ask"):
@@ -3366,6 +3382,8 @@ class MissionEngine:
                 data["failure_class"] = failure_class
             if declined is not None:
                 data["declined"] = declined
+            if outcome.scope_digest in m.approved_scopes:    # a run of that approval (greg/approval_limits.py)
+                data.update(approved_scope=outcome.scope_digest, sensor_status=outcome.status)
             self.journal.record("mission.observed", data, key=[m.mission_id, check["check_id"], outcome.proposal_id])
             if outcome.receipt_hash:
                 evidence.append(outcome.receipt_hash)

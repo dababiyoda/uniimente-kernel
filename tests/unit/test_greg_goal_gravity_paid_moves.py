@@ -62,7 +62,8 @@ def test_a_paid_goal_approval_says_what_the_engine_does_one_run_then_one_new_ask
     with world.body() as b:
         shown = {a["request_id"]: a["approve_means"] for a in gg.evidence(b.journal, gid)["asks"]}
     assert shown[ask["request_id"]] == gg.APPROVE_MEANS_PAID
-    assert world.projection()["approve_means"] == {"free": gg.APPROVE_MEANS, "paid": gg.APPROVE_MEANS_PAID}
+    assert world.projection()["approve_means"] == {"free": gg.APPROVE_MEANS, "once": gg.APPROVE_MEANS_ONCE,
+                                                   "paid": gg.APPROVE_MEANS_PAID}
 
 
 def _open_w2(world):

@@ -49,6 +49,7 @@ from egregore.retained_procedures import ProceduralRetention, RetainedAsset, att
 from events.spine import EventError
 from greg import asks, dataplane, path as devpath
 from greg.genesis import is_formed as genesis_formed
+from greg.approval_limits import MAX_AGE, MAX_RUNS, REPEATS, repeats
 from greg.authority import PRINCIPAL, AuthorityOffice
 from greg.capabilities import BUILTINS, CapabilityError, CapabilityManifest
 from greg.founder import CLOCK_SKEW, MAX_TTL, instant, key_id, signed_before_delegation, signing_bytes, spent_nonce
@@ -83,10 +84,17 @@ ADMISSION_ACTOR = "greg goal-gravity admission check"
 PULL_MIN_INTERVAL = timedelta(seconds=60)   # a goal pulls one mission's observation at most once a minute
 PATH_EVENTS = ("greg.mission.achieved", "greg.mission.appraised", "greg.deficit.resolved")
 # What an approve of a goal's ask means (the mission engine's own APPROVAL semantics, unchanged by the binding).
-APPROVE_MEANS = ("standing approval of this exact scope for the mission's lifetime: the mission runs it whenever "
-                 "its own loop selects it again (for example after the check regresses), with no new ask, until the "
-                 "mission closes or its signed horizon passes; to end it sooner, exclude the strategy with a signed "
-                 "critique or pause or abandon the mission. It is not a one-time execution")
+# An unpaid approve covers repeats only for read-only or reversible local work, within limits (greg/approval_limits.py,
+# INTENT-20261223-REPEAT-APPROVAL-LIMITS); any other unpaid action gets one run.
+APPROVE_MEANS = ("standing approval of this exact scope, within limits: the mission runs it whenever its own loop "
+                 "selects it again (for example after the check regresses), with no new ask, until "
+                 f"{MAX_AGE.days} days after you sign, {MAX_RUNS} runs or the first failed run, whichever comes first, "
+                 "and never after the mission closes or its signed horizon passes; to end it sooner, exclude the "
+                 "strategy with a signed critique or pause or abandon the mission. It is not a one-time execution")
+APPROVE_MEANS_ONCE = ("approval of one run: the mission runs it once, when its own loop selects it, and asks you again "
+                      "before any later run, because this action is not read-only or reversible work inside the body. "
+                      "To end it before it runs, exclude the strategy with a signed critique, or pause or abandon the "
+                      "mission; a reject after an approve is refused")
 # A paid scope includes the mission's spend state (AuthorityOffice.scope_digest, #157): one paid approval funds one run.
 APPROVE_MEANS_PAID = ("approval of one paid run at the spend this ask shows: the mission runs it once, when its own loop "
                       "selects it, and asks you again before any later run (for example after the check regresses). If "
@@ -95,17 +103,24 @@ APPROVE_MEANS_PAID = ("approval of one paid run at the spend this ask shows: the
                       "mission; a reject after an approve is refused")
 
 
-def approve_means(cost_usd, budget_usd) -> str:
-    """What an approve of a move costing ``cost_usd`` in a mission with budget ``budget_usd`` means: standing for an
-    unpaid scope, one run for a paid one (the engine binds a paid scope to the spend state whenever there is a budget)."""
-    return APPROVE_MEANS_PAID if float(cost_usd or 0.0) > 0 and budget_usd is not None else APPROVE_MEANS
+def approve_means(cost_usd, budget_usd, repeats: bool = True) -> str:
+    """What an approve of a move costing ``cost_usd`` in a mission with budget ``budget_usd`` means: one run for a paid
+    scope (the engine binds it to the spend state whenever there is a budget); for an unpaid one, limited repeats when
+    the action ``repeats`` (greg/approval_limits.py), else one run."""
+    if float(cost_usd or 0.0) > 0 and budget_usd is not None:
+        return APPROVE_MEANS_PAID
+    return APPROVE_MEANS if repeats else APPROVE_MEANS_ONCE
 
 
 def _approve_means_of(r: dict) -> str:
     """``approve_means`` for one recorded APPROVAL, from the cost and budget the ask itself shows."""
     evidence = r.get("evidence") if isinstance(r.get("evidence"), dict) else {}
     budget = evidence.get("budget") if isinstance(evidence.get("budget"), dict) else {}
-    return approve_means((r.get("authority_requested") or {}).get("cost_usd", 0.0), budget.get("budget_usd"))
+    asked = r.get("authority_requested") or {}
+    lasts = asked.get("approval_lasts")       # recorded with the ask; an older ask is read from its built-in manifest
+    builtin = BUILTINS.get(asked.get("capability"))
+    return approve_means(asked.get("cost_usd", 0.0), budget.get("budget_usd"), lasts == REPEATS if lasts else
+                         builtin is not None and repeats(builtin[0], asked.get("cost_usd", 0.0)))
 
 
 def asks_for_move(r: dict, scope: dict) -> bool:
@@ -848,12 +863,14 @@ class BodyAttentionStore:
                 move = next(m for m in _moves(spec) if m.route_hash == item.route_hash)
                 ref = move.payload
                 budget = self.body.engine.book.missions[ref["mission_id"]].cone.budget_usd
+                asked_for = self.body.engine.strategy_scope(ref["mission_id"], ref["action_id"], now=self.body.clock())
+                again = repeats(self.body.registry.manifests.get(asked_for["capability"]), asked_for["cost_usd"])
                 rid = self.body.engine.request_decision(
                     ref["mission_id"], ref["action_id"], why=item.question, recommendation=item.recommendation,
                     now=datetime.fromisoformat(str(payload.get("routed_at", iso(self.body.clock()))).replace("Z", "+00:00")),
                     evidence={"goal_id": item.goal_id, "goal_item_id": item.item_id, "lane": lane,
                               "evidence_refs": list(item.evidence_refs),
-                              "approve_means": approve_means(move.estimated_cost_usd, budget)},
+                              "approve_means": approve_means(move.estimated_cost_usd, budget, again)},
                     quoted=tuple(asks.founder_text([spec.founder_intent, spec.desired_state, move.description,
                                                     move.intervention_id, move.expected_outcome,
                                                     [n.gate for n in spec.plan], [n.outcome for n in spec.plan]])))
@@ -1836,7 +1853,7 @@ def projection(journal, *, closure: bool = True) -> dict:
         "how_it_acts": "an awake goal pulls its signed missions' next observation forward (a mission waiting on "
                        "your decision then re-observes and repairs its other checks inside its cone); the missions "
                        "do all execution through the AuthorityOffice and the Consequence Gate",
-        "approve_means": {"free": APPROVE_MEANS, "paid": APPROVE_MEANS_PAID},
+        "approve_means": {"free": APPROVE_MEANS, "once": APPROVE_MEANS_ONCE, "paid": APPROVE_MEANS_PAID},
         "completion_tier": "observation: attributed ledger observations recomputed from Gate receipts and "
                            "separate-process appraisals; not external verification",
     }

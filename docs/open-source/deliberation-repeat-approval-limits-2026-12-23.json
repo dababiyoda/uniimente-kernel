@@ -1,0 +1,317 @@
+{
+ "decision_id": "DELIB-20261223-REPEAT-APPROVAL-LIMITS",
+ "title": "One approval covers repeats only for read-only or reversible local work, and ends after 7 days, 20 runs or the first failed run",
+ "problem": "An unpaid approval of an exact scope stood for the mission's lifetime whatever the action was, external contact included. The founder answered on 2026-12-23 that it may cover repeats only for read-only or reversible local work, within limits, and that the change comes back with its tests before it takes effect.",
+ "founder_intent_refs": [
+  "INTENT-20261223-REPEAT-APPROVAL-LIMITS (draft #515)",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION",
+  "INTENT-0030"
+ ],
+ "baseline": "#196 at a219c612: approved_scopes loses an unpaid scope only on a restore, a device revocation, or failure evidence greg/autonomy.py reads.",
+ "alternatives": [
+  {
+   "name": "Proposed: end approvals at the start of each mission step",
+   "description": "greg/approval_limits.py counts the runs of each standing approval from the ledger and withdraws the ones that ended, with the withdrawal record recovery and autonomy already use. The ask says how long an approve lasts.",
+   "advantages": [
+    "Narrows only: it never adds a scope",
+    "No new record type and no change to the mission fold or the Gate",
+    "Applies to approvals already on a ledger"
+   ],
+   "disadvantages": [
+    "A ledger read per step while an approval stands",
+    "More questions for the founder on long-lived missions",
+    "The list of reversible local writes is kept by hand"
+   ],
+   "revival_evidence": "n/a (selected)"
+  },
+  {
+   "name": "Simplest viable: every approval covers one run",
+   "description": "Treat unpaid approvals as paid ones already are",
+   "advantages": [
+    "One rule, no list, no clock"
+   ],
+   "disadvantages": [
+    "Refuses the repeats the founder agreed to; a file kept correct would ask on every repair"
+   ],
+   "revival_evidence": "The founder finds repeats not worth having"
+  },
+  {
+   "name": "Strongest competitor: a signed grant with its own limits",
+   "description": "The founder signs count, window and targets per approval (the shape of #501's method grant)",
+   "advantages": [
+    "Exact, per case"
+   ],
+   "disadvantages": [
+    "A second way to authorize the same act; more to read and sign each time"
+   ],
+   "revival_evidence": "The founder wants different limits for different actions"
+  },
+  {
+   "name": "Do nothing",
+   "description": "Keep the lifetime approval",
+   "advantages": [
+    "No work"
+   ],
+   "disadvantages": [
+    "One yes to an outside contact allows it again for as long as the mission lives"
+   ],
+   "revival_evidence": "The founder withdraws the answer"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "An approved outside contact can be repeated unasked whenever its check regresses",
+  "advantages": [
+   "No extra questions"
+  ],
+  "disadvantages": [
+   "Contradicts the founder's answer"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "Each number and each excluded kind in the answer has a test. The change waits for the founder to see them.",
+   "material_concerns": [
+    "The answer reached this session through another session's record in draft #515"
+   ],
+   "evidence_refs": [
+    "greg/approval_limits.py",
+    "tests/unit/test_greg_approval_limits.py"
+   ],
+   "recommendation": "NEEDS_FOUNDER_DECISION"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "The engine asks one module at the start of each live step and reuses the existing withdrawal. A step dispatches one action at most, so nothing runs past its limit.",
+   "material_concerns": [
+    "#498 and #536 change dispatch in the same file"
+   ],
+   "evidence_refs": [
+    "greg/approval_limits.py",
+    "tests/unit/test_greg_approval_limits.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Tried: a late-read approval, a run left from an earlier approval, a refusal before the Gate, an unknown outcome, an outage retried by the engine itself, a local write that holds a credential or a network. Each has a test.",
+   "material_concerns": [
+    "A wall clock set back delays the seven-day limit until it catches up",
+    "Self-review only; nobody outside this session has read it"
+   ],
+   "evidence_refs": [
+    "greg/approval_limits.py",
+    "tests/unit/test_greg_approval_limits.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "A mission whose approved check looks every minute asks again after twenty looks. That is the literal rule; the founder should see it before it applies.",
+   "material_concerns": [
+    "Question load on standing missions"
+   ],
+   "evidence_refs": [
+    "greg/approval_limits.py",
+    "tests/unit/test_greg_approval_limits.py"
+   ],
+   "recommendation": "NEEDS_FOUNDER_DECISION"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "People outside are contacted once per yes. The ask now says how long a yes lasts before it is given.",
+   "material_concerns": [
+    "Tests use a test key and a file writer declared as each excluded kind; no outside service was contacted"
+   ],
+   "evidence_refs": [
+    "greg/approval_limits.py",
+    "tests/unit/test_greg_approval_limits.py"
+   ],
+   "recommendation": "RETAIN"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Each limit and each excluded kind holds through the real engine and Gate",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_approval_limits.py",
+   "finding": "17 cases pass, with a test founder key"
+  },
+  {
+   "claim": "The tests depend on the change",
+   "tier": "sandbox_execution",
+   "reference": "scripts/ci/check_approval_limits_mutants.py",
+   "finding": "27 mutants: 26 caught in one run, the last after its stale pattern was corrected; the first removes the change from the engine"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Never credentials",
+   "tier": "primary_source",
+   "reference": "greg/briefs.py; tests/unit/test_greg_briefs.py::test_daily_mission_asks_once_then_delivers_every_morning",
+   "finding": "The daily brief reads GitHub with a stored token and is approved once today. Read strictly the answer makes it ask every morning. brief.engineering and github.pulls are exempted by name and put to the founder"
+  },
+  {
+   "claim": "The first version ended an approval as soon as a run was interrupted",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_composed_machine_acceptance.py; tests/unit/test_greg_standing_approval_regression.py",
+   "finding": "The wide run failed. An interrupted run now counts as what the founder says it was"
+  },
+  {
+   "claim": "Overwriting a workspace file is reversible",
+   "tier": "primary_source",
+   "reference": "greg/capabilities.py fs_write",
+   "finding": "The earlier content is not kept. The workspace belongs to the mission and the content is signed, so the action is treated as reversible local work; the founder may disagree"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "One yes never allows an open-ended series of acts, and never a second act outside the body.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Unknown capabilities get one run",
+    "amplified_value": "A capability formed or installed later starts at the narrow side without anyone remembering to list it"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "A list of reversible writes can go stale",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "It fails to one run, and a test pins that every listed entry exists and every other repeating capability is a free read without credentials"
+   },
+   {
+    "id": "D2",
+    "statement": "More questions for the founder",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "The limits are the founder's own; the observation case is shown to them before the change applies"
+   },
+   {
+    "id": "D3",
+    "statement": "A ledger read per step",
+    "severity": "low",
+    "response_type": "modularity",
+    "redesigned_response": "It returns at once when no approval stands"
+   }
+  ],
+  "comparisons": {
+   "baseline": "Lifetime approval",
+   "do_nothing": "The conflict with the founder's answer stays",
+   "simplest_viable_alternative": "One run always; refuses agreed repeats",
+   "strongest_competing_architecture": "A signed grant per action; a second authority path for the same act",
+   "reversible_experiment": "This draft; removing one call restores the old behaviour"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "One run always",
+    "rejection_reason": "The founder agreed to limited repeats",
+    "revival_evidence": "Repeats turn out not to be worth having"
+   },
+   {
+    "name": "Signed grant per action",
+    "rejection_reason": "More to sign for the same effect",
+    "revival_evidence": "Different limits are wanted per action"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attacked as if deployed: time, counting, crash points, misclassification and wording.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "The engine retries a transient outage by itself, which would repeat an outside act after a failed run",
+    "strengthening_response": "Any run the Gate receipted that is not DONE ends the approval, outages included"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "An approval signed long ago and delivered late would start a fresh week",
+    "strengthening_response": "The week runs from the signed issued_at"
+   },
+   {
+    "id": "W3",
+    "category": "comprehensibility",
+    "statement": "The founder could not see how long a yes lasts",
+    "strengthening_response": "The ask carries approval_lasts, and a goal's ask has a third text for one-run actions"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "resolved",
+    "rationale": "Fails to the narrow side and is pinned by a test",
+    "owner": "greg/approval_limits.py maintainer",
+    "review_trigger": "A capability is proposed for the list"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "rationale": "It is what the founder answered",
+    "owner": "Alfonso Lopez",
+    "review_trigger": "The founder reviews the tests"
+   },
+   {
+    "disadvantage_id": "D3",
+    "outcome": "resolved",
+    "rationale": "No history is read without a standing approval",
+    "owner": "greg/approval_limits.py maintainer",
+    "review_trigger": "A long ledger slows the step"
+   }
+  ],
+  "final_design": "approval_limits.end_used at the start of each live mission step; approval_lasts on each ask; APPROVE_MEANS and APPROVE_MEANS_ONCE for goals.",
+  "residual_risks": [
+   {
+    "risk": "A clock set back delays the age limit",
+    "mitigation": "The run and failure limits do not use the clock",
+    "owner": "greg/approval_limits.py maintainer",
+    "review_trigger": "A body reports a clock step"
+   },
+   {
+    "risk": "Steps pre-approved inside a signed mission are outside this rule",
+    "mitigation": "They are part of the signed mission and named as such in the module",
+    "owner": "Alfonso Lopez",
+    "review_trigger": "The founder wants them limited too"
+   }
+  ],
+  "recommendation": "NEEDS_FOUNDER_DECISION"
+ },
+ "dissent": {
+  "present": true,
+  "handling": "Recorded; the draft waits for the founder either way.",
+  "entries": [
+   {
+    "role": "Operator and Maintainer",
+    "position": "Looking is not acting: an approved read-only observation should not end after 20 looks",
+    "rationale": "A check every minute reaches 20 in 20 minutes, and the question that follows protects nobody",
+    "evidence_threshold": "The founder says the limits are for actions, not for looks",
+    "owner": "Alfonso Lopez",
+    "review_trigger": "The founder reviews the tests"
+   }
+  ]
+ },
+ "authority_impact": {
+  "level": "constitutional",
+  "changes_authority": true,
+  "requires_authorized_human": true,
+  "approval_status": "pending",
+  "approver": "Alfonso Lopez"
+ },
+ "migration_plan": "None. Approvals already on a ledger are judged by the same rule at the next step; no record is rewritten.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Remove the approval_limits.end_used call in MissionEngine._step, or revert the commits"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "Any path here adds a scope or answers a request",
+  "An excluded kind runs twice under one approval"
+ ],
+ "decision": "NEEDS_FOUNDER_DECISION",
+ "decision_owner": "Alfonso Lopez",
+ "review_trigger": "The founder has seen the tests, or #498 or #536 lands"
+}

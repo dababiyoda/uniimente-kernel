@@ -273,16 +273,19 @@ another wake; it is released unserved (`greg.mission.pull_released`) as soon as 
 binds the mission (you revoked, superseded or stopped it) or a goal turn faults, and your signed pause of the mission
 (LIFECYCLE PAUSED) ends it too. A mission no goal is bound to waits exactly as before.
 
-**An approve of an unpaid move is standing; an approve of a paid move funds one run.** Approving an ask approves
-that exact scope (the mission engine's semantics, unchanged by goals). For an unpaid move the scope is the same for
-the mission's lifetime: the mission runs it whenever its own loop selects it again, for example after the check
-regresses, with no new ask, until the mission closes or its signed horizon passes. A paid move's scope also names the
+**An approve of an unpaid move is standing within limits; an approve of a paid move funds one run.** Approving an ask
+approves that exact scope (the mission engine's semantics, unchanged by goals). An unpaid move that is read-only or
+reversible work inside the body may repeat: the mission runs it whenever its own loop selects it again, for example
+after the check regresses, with no new ask, until 7 days after you sign, 20 runs or the first failed run, whichever
+comes first, and never after the mission closes or its signed horizon passes. Any other unpaid move (publishing, a
+message, a credential, anything outside the body or irreversible) gets one run per approval
+(`greg/approval_limits.py`). A paid move's scope also names the
 mission's spend at the time of the ask (#157: one paid approval cannot fund a second attempt), so the approve funds
 one run, even a run that books $0, and the mission asks again before any later run. If the mission spends while a paid
 ask is open (for example during permitted preparation), the ask is withdrawn and asked again at the new spend, so an
 approve always funds what it shows. To end either before it runs, exclude the strategy with a signed critique, or pause
 or abandon the mission (a reject after an approve is refused). The goal's ask and each ask in `greg gravity evidence`
-state which applies (`approve_means`); `greg gravity goals` shows both texts.
+state which applies (`approve_means`); `greg gravity goals` shows all three texts.
 A goal links its move to the engine's asks by the move itself (`move_digest`, without the spend), so its open ask, a
 signed reject of it and its evidence stay attached when the mission spends in between.
 

@@ -207,6 +207,8 @@ jobs:
           fi
       - name: Standing-approval regression mutations (a failed run under a standing approval withdraws it)
         run: python scripts/ci/check_standing_approval_regression_mutants.py
+      - name: Approval-limit mutations (one approval, one run, except limited repeats of read-only or reversible local work)
+        run: python scripts/ci/check_approval_limits_mutants.py
       - name: Continue-while-asking mutations (an open APPROVAL never idles the checks the awaited move does not advance)
         run: python scripts/ci/check_continue_while_asking_mutants.py
       - name: Capability disposition mutations (RETAIN, REPAIR, REGRESS or REMOVE proposed after outcomes, never applied)

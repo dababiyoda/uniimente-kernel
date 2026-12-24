@@ -1370,6 +1370,17 @@
    ],
    "justification": "does not spawn any process; passes subprocess.Popen to _install_class_wrapper to track patched classes in _PATCHED_POPEN_WRAPPERS and wrap __init__ with an immutable closure observer in a thread-safe WeakSet so OwnedProcessRegistry records launch-time (pid, start_time, thread_id, label) for STOP enforcement",
    "pin": "8b3bc6c546d152de77350b67d10c418a2f2e5ceed9b041b2cd7b11473926375f"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "create_app_server",
+   "callee": "http.server.ThreadingHTTPServer",
+   "count": 1,
+   "serves": [
+    "operator:python -m greg.app"
+   ],
+   "justification": "Localhost-default turnkey dry-run app (LIVE=false) with per-process CSRF and same-origin POST checks; started explicitly by the operator via python -m greg.app",
+   "pin": "0e25f72e16dc311f05acfcb0afeca751724cb7940d7e6764138d268ba35f57fa"
   }
  ],
  "known_unmediated": [

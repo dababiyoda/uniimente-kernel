@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>UNIIMENTE / GREG — Turnkey App (DRY-RUN)</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #131a22;
+      --border: #243040;
+      --text: #e6edf3;
+      --muted: #93a4b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+    .banner { background: #1e293b; border-bottom: 1px solid var(--warn); color: #fde68a; padding: 10px 20px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+    header { padding: 18px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    header h1 { margin: 0; font-size: 20px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    nav { display: flex; gap: 8px; padding: 12px 24px; border-bottom: 1px solid var(--border); background: #0f151d; }
+    nav button { background: transparent; color: var(--muted); border: 1px solid var(--border); padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    nav button.active { color: var(--text); border-color: var(--accent); background: #162434; }
+    main { max-width: 1120px; margin: 0 auto; padding: 20px 24px 60px; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .stat-val { font-size: 26px; font-weight: 700; margin-top: 6px; }
+    .btn { padding: 10px 16px; border-radius: 6px; border: 1px solid transparent; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: var(--ok); color: #052e16; }
+    .btn-accent { background: var(--accent); color: #082f49; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-ghost { background: transparent; border-color: var(--border); color: var(--text); }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    input, select, textarea { background: #0b1118; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--border); }
+    .pill-ok { color: #86efac; border-color: #166534; background: #052e16; }
+    .pill-warn { color: #fde68a; border-color: #854d0e; background: #422006; }
+    pre { background: #090d12; border: 1px solid var(--border); padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; max-height: 360px; }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <span><strong>SAFETY LOCK: DRY-RUN (LIVE=false)</strong> — Zero external publishing, zero real spend, zero constitutional mutations.</span>
+    <span id="status-badge" class="pill pill-warn">Loading...</span>
+  </div>
+  <header>
+    <div>
+      <h1>UNIIMENTE / GREG Turnkey App</h1>
+      <div class="muted" id="header-sub">Download → Onboard → Press Turn On (5 Enterprise Organs Only)</div>
+    </div>
+    <div class="controls">
+      <button class="btn btn-primary" onclick="turnOn()">Turn On (Dry-Run)</button>
+      <button class="btn btn-danger" onclick="masterStop()">Master STOP</button>
+    </div>
+  </header>
+  <nav>
+    <button class="active" data-tab="onboard" onclick="switchTab('onboard', this)">Onboarding &amp; Turn On</button>
+    <button data-tab="grading" onclick="switchTab('grading', this)">Grading Desk</button>
+    <button data-tab="metabolism" onclick="switchTab('metabolism', this)">Metabolic Treasury</button>
+    <button data-tab="tools" onclick="switchTab('tools', this)">Tools &amp; Morphogenesis</button>
+  </nav>
+  <main>
+    <section id="tab-onboard" class="tab active">
+      <div class="grid">
+        <div class="card"><div class="muted">Body State</div><div class="stat-val" id="stat-state">—</div></div>
+        <div class="card"><div class="muted">Founder Quality Floor</div><div class="stat-val" id="stat-floor">—</div></div>
+        <div class="card"><div class="muted">Pending Grades</div><div class="stat-val" id="stat-pending">—</div></div>
+        <div class="card"><div class="muted">Last Whole-Organism Dry-Run</div><div class="stat-val" id="stat-dryrun">—</div></div>
+      </div>
+      <div class="card">
+        <h3>Environment &amp; Quality Floor Setup</h3>
+        <div class="controls">
+          <label class="muted">Quality Floor (0.00–1.00): <input id="floor-input" type="number" step="0.01" min="0" max="1" value="0.85" /></label>
+          <button class="btn btn-primary" onclick="turnOn()">Save &amp; Turn On</button>
+          <button class="btn btn-accent" onclick="runDryRun()">Run Whole-Organism Dry-Run</button>
+        </div>
+        <p class="muted" id="onboard-msg">Waiting for action...</p>
+      </div>
+      <div class="card">
+        <h3>Latest Receipt / Enforcement Record</h3>
+        <pre id="onboard-json">Press "Run Whole-Organism Dry-Run" or "Master STOP" to inspect live verifiable receipts.</pre>
+      </div>
+    </section>
+
+    <section id="tab-grading" class="tab">
+      <div class="card">
+        <div class="controls" style="justify-content:space-between">
+          <h3>Founder Grading Desk</h3>
+          <button class="btn btn-ghost" onclick="loadGrading()">Refresh</button>
+        </div>
+        <p class="muted">Approve, request edits, or reject dry-run outputs. Stages remain strictly at SHADOW until signed founder graduation envelopes exist.</p>
+        <table>
+          <thead><tr><th>Item</th><th>Organ &amp; Tuple</th><th>Summary</th><th>Verdict</th></tr></thead>
+          <tbody id="grading-rows"><tr><td colspan="4" class="muted">Loading...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Effective Organ Autonomy Stages</h3>
+        <pre id="stages-json">[]</pre>
+      </div>
+    </section>
+
+    <section id="tab-metabolism" class="tab">
+      <div class="card">
+        <div class="controls" style="justify-content:space-between">
+          <h3>Per-Organ Metabolic Homeostasis</h3>
+          <button class="btn btn-ghost" onclick="loadMetabolism()">Refresh</button>
+        </div>
+        <table>
+          <thead><tr><th>Organ</th><th>Next State</th><th>Healthy</th><th>External Spend</th><th>Reason</th></tr></thead>
+          <tbody id="metabolism-rows"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Shared Regenerative Waterfall (payment_proven=false)</h3>
+        <pre id="waterfall-json">{}</pre>
+      </div>
+    </section>
+
+    <section id="tab-tools" class="tab">
+      <div class="card">
+        <div class="controls" style="justify-content:space-between">
+          <h3>Governed Capability Tool Adapters</h3>
+          <button class="btn btn-ghost" onclick="loadTools()">Refresh</button>
+        </div>
+        <table>
+          <thead><tr><th>Tool ID</th><th>Health</th><th>Mode</th><th>License</th></tr></thead>
+          <tbody id="tools-rows"><tr><td colspan="4" class="muted">Loading...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Sleep-Time Compute &amp; Functional Morphogenesis</h3>
+        <div class="controls" style="margin-bottom:10px">
+          <input id="sleep-query" value="autonomy metabolism bridge stop" style="min-width:260px" />
+          <button class="btn btn-accent" onclick="runSleep()">Run Sleep-Time Compute</button>
+        </div>
+        <div class="controls">
+          <input id="cell-title" placeholder="Digital funnel title" value="Audience digest funnel cell" style="min-width:240px" />
+          <select id="cell-organ">
+            <option value="DALEOBANKS">DALEOBANKS</option>
+            <option value="WealthMachineIntelligence">WealthMachineIntelligence</option>
+            <option value="RAILSCOUT">RAILSCOUT</option>
+            <option value="PumpStation">PumpStation</option>
+            <option value="RESEARCH-IN">RESEARCH-IN</option>
+          </select>
+          <button class="btn btn-primary" onclick="proposeCell()">Propose Venture Cell (Dry-Run)</button>
+        </div>
+        <pre id="tools-json">Trigger Sleep-Time Compute or propose a bounded digital venture cell to inspect output.</pre>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let CSRF = "";
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+    async function apiGet(path) {
+      const r = await fetch(path, { cache: "no-store" });
+      return r.json();
+    }
+    async function apiPost(path, body = {}) {
+      const r = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-GREG-CSRF": CSRF },
+        body: JSON.stringify(body),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || r.statusText);
+      return data;
+    }
+    function switchTab(id, btn) {
+      document.querySelectorAll(".tab").forEach(el => el.classList.remove("active"));
+      document.querySelectorAll("nav button").forEach(el => el.classList.remove("active"));
+      document.getElementById("tab-" + id).classList.add("active");
+      btn.classList.add("active");
+      if (id === "grading") loadGrading();
+      if (id === "metabolism") loadMetabolism();
+      if (id === "tools") loadTools();
+    }
+    async function refreshStatus() {
+      const s = await apiGet("/api/status");
+      CSRF = s.csrf_token;
+      document.getElementById("status-badge").textContent = s.stopped ? "STOPPED" : (s.running ? "RUNNING (DRY-RUN)" : "READY");
+      document.getElementById("status-badge").className = "pill " + (s.running ? "pill-ok" : "pill-warn");
+      document.getElementById("stat-state").textContent = s.stopped ? "STOPPED" : (s.running ? "ON" : "STANDBY");
+      document.getElementById("stat-floor").textContent = Number(s.quality_floor).toFixed(2);
+      document.getElementById("stat-pending").textContent = String(s.grading_summary.pending);
+      document.getElementById("stat-dryrun").textContent = s.last_dry_run_ok === true ? "PASS" : (s.last_dry_run_ok === false ? "FAIL" : "—");
+      document.getElementById("header-sub").textContent = "Body " + s.body_id + " · State: " + s.state_dir;
+    }
+    async function turnOn() {
+      const floor = Number(document.getElementById("floor-input").value || 0.85);
+      const res = await apiPost("/api/turn-on", { quality_floor: floor });
+      document.getElementById("onboard-msg").textContent = "Turned on in DRY-RUN mode (LIVE=false), floor=" + res.quality_floor;
+      await refreshStatus();
+    }
+    async function masterStop() {
+      const res = await apiPost("/api/stop", {});
+      document.getElementById("onboard-msg").textContent = "Master STOP executed. Confirmed: " + res.enforcement.confirmed;
+      document.getElementById("onboard-json").textContent = JSON.stringify(res, null, 2);
+      await refreshStatus();
+    }
+    async function runDryRun() {
+      document.getElementById("onboard-msg").textContent = "Running whole-organism dry-run...";
+      const res = await apiPost("/api/dry-run", {});
+      document.getElementById("onboard-msg").textContent = "Dry-Run " + (res.ok ? "PASS" : "FAIL") + " (" + res.steps.length + " steps)";
+      document.getElementById("onboard-json").textContent = JSON.stringify(res, null, 2);
+      await refreshStatus();
+    }
+    async function loadGrading() {
+      const snap = await apiGet("/api/grading/queue");
+      const tbody = document.getElementById("grading-rows");
+      if (!snap.pending.length) {
+        tbody.innerHTML = "<tr><td colspan='4' class='muted'>No pending briefs. Run Dry-Run or Sleep-Time Compute to populate.</td></tr>";
+      } else {
+        tbody.innerHTML = snap.pending.map(it => (
+          "<tr><td><code>" + esc(it.item_id) + "</code></td>" +
+          "<td><strong>" + esc(it.organ) + "</strong><br><span class='muted'>" + esc(JSON.stringify(it.tuple)) + "</span></td>" +
+          "<td>" + esc(it.summary) + "</td>" +
+          "<td class='controls'>" +
+          "<button class='btn btn-primary' onclick=\"grade('" + esc(it.item_id) + "','approve','Approved in Turnkey App')\">Approve</button>" +
+          "<button class='btn btn-danger' onclick=\"grade('" + esc(it.item_id) + "','reject','Rejected in Turnkey App')\">Reject</button>" +
+          "</td></tr>"
+        )).join("");
+      }
+      document.getElementById("stages-json").textContent = JSON.stringify(snap.graduations || [], null, 2);
+    }
+    async function grade(item_id, verdict, reason) {
+      await apiPost("/api/grading/verdict", { item_id, verdict, reason });
+      await loadGrading();
+      await refreshStatus();
+    }
+    async function loadMetabolism() {
+      const m = await apiGet("/api/metabolism");
+      document.getElementById("metabolism-rows").innerHTML = m.organs.map(o => (
+        "<tr><td><strong>" + esc(o.organ_id) + "</strong></td>" +
+        "<td><span class='pill " + (o.next_state === "THRIVING" ? "pill-ok" : "pill-warn") + "'>" + esc(o.next_state) + "</span></td>" +
+        "<td>" + esc(o.healthy) + "</td>" +
+        "<td>" + esc(o.external_spend_allowed ? "ALLOWED" : "HELD") + "</td>" +
+        "<td class='muted'>" + esc(o.reason) + "</td></tr>"
+      )).join("");
+      document.getElementById("waterfall-json").textContent = JSON.stringify(m.waterfall, null, 2);
+    }
+    async function loadTools() {
+      const t = await apiGet("/api/tools");
+      document.getElementById("tools-rows").innerHTML = t.adapters.map(a => (
+        "<tr><td><code>" + esc(a.tool_id) + "</code></td>" +
+        "<td>" + esc(a.ok ? "OK" : "UNAVAILABLE") + "</td>" +
+        "<td>" + esc(a.mode) + "</td>" +
+        "<td class='muted'>" + esc(a.license || "—") + "</td></tr>"
+      )).join("");
+    }
+    async function runSleep() {
+      const q = document.getElementById("sleep-query").value;
+      const res = await apiPost("/api/sleep-cycle", { query: q });
+      document.getElementById("tools-json").textContent = JSON.stringify(res, null, 2);
+      await refreshStatus();
+    }
+    async function proposeCell() {
+      const title = document.getElementById("cell-title").value;
+      const organ = document.getElementById("cell-organ").value;
+      const res = await apiPost("/api/morphogenesis/propose", {
+        signal_id: "sig-" + Date.now(),
+        organ_id: organ,
+        title,
+        digital_channel: "newsletter_funnel",
+        audience_size: 1000,
+        conversion_estimate: 0.03,
+        estimated_monthly_revenue_usd: "250.00",
+        estimated_monthly_cost_usd: "40.00",
+        evidence_summary: "Dry-run proposal created from Turnkey App UI.",
+      });
+      document.getElementById("tools-json").textContent = JSON.stringify(res, null, 2);
+      await refreshStatus();
+    }
+    refreshStatus();
+  </script>
+</body>
+</html>

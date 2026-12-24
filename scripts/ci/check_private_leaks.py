@@ -14,6 +14,7 @@ import hashlib
 import os
 from pathlib import Path, PurePosixPath
 import re
+import subprocess
 import sys
 
 from check_work_order_locks import get_changed_file_statuses_raw_from_git
@@ -437,6 +438,44 @@ def scan_paths(
     return findings
 
 
+def scan_commit_history(
+    root: Path,
+    base_ref: str,
+    *,
+    denylist_patterns: list[tuple[str, re.Pattern[str]]] | None = None,
+) -> list[str]:
+    """Scan every line added by any commit in base_ref..HEAD.
+
+    A secret added and removed again inside one PR is absent from the net diff but is still
+    published and merged with the history. --text stops a .gitattributes `-diff` hiding a file.
+    """
+    proc = subprocess.run(
+        ["git", "-c", "core.quotepath=false", "-C", str(root), "log", "-p", "-c", "-U0", "--text", "--no-color",
+         "--no-ext-diff", "--no-textconv", "--no-renames", "--no-show-signature", "--format=commit %H",
+         f"{base_ref}..HEAD"],
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"git log {base_ref}..HEAD failed: {proc.stderr.decode('utf-8', errors='replace').strip()}")
+    active = denylist_patterns or []
+    findings: list[str] = []
+    commit = path = ""
+    for line in proc.stdout.decode("utf-8", errors="replace").split("\n"):
+        if line.startswith("commit "):
+            commit = line[7:19]
+            continue
+        if line.startswith("+++ "):
+            path = line[4:].removeprefix("b/")
+        # Merge commits (-c) use one marker column per parent.
+        if not line.startswith(("+", " +")):
+            continue
+        for label, rx in (*SECRET_PATTERNS, *active):
+            if rx.search(line):
+                findings.append(f"commit {commit} {_display_path(path, active)}: matched '{label}' in an added line")
+    return list(dict.fromkeys(findings))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
@@ -444,7 +483,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--base-ref",
         default=None,
-        help="Also scan every non-deleted file in `git -c core.quotepath=false diff --name-status --no-renames -z <REF>...HEAD`",
+        help="Also scan every line added by a commit in <REF>..HEAD and every non-deleted file in `git -c core.quotepath=false diff --name-status --no-renames -z <REF>...HEAD`",
     )
     parser.add_argument(
         "--denylist-file",
@@ -492,6 +531,12 @@ def main(argv: list[str] | None = None) -> int:
         denylist_patterns=denylist_patterns,
         fail_on_missing=fail_on_missing,
     )
+    if args.base_ref is not None:
+        try:
+            findings.extend(scan_commit_history(args.root, args.base_ref, denylist_patterns=denylist_patterns))
+        except RuntimeError as exc:
+            print(f"ERROR: {_safe_ascii(str(exc))}", file=sys.stderr)
+            return 1
     for item in findings:
         print(f"ERROR: {_safe_ascii(item)}")
     if findings:

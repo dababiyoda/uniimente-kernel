@@ -1363,25 +1363,13 @@
    "module": "greg/stopping.py",
    "qualname": "_attach_watch",
    "callee": "subprocess.Popen",
-   "count": 2,
+   "count": 1,
    "serves": [
     "founder-command:BODY_STOP (K.G3 stop enforcement)",
     "operator:greg run"
    ],
-   "justification": "does not spawn any process; caches the patched subprocess.Popen class in _PATCHED_POPEN_CLS and wraps subprocess.Popen.__init__ with an immutable closure observer in a thread-safe WeakSet so OwnedProcessRegistry records launch-time (pid, start_time, thread_id, label) for STOP enforcement",
-   "pin": "7ce7def9c2b87c8bd2a122caa4963784f1180fde91c152d4cbb96ad548a572b4"
-  },
-  {
-   "module": "greg/stopping.py",
-   "qualname": "_maybe_restore_globals",
-   "callee": "subprocess.Popen",
-   "count": 2,
-   "serves": [
-    "founder-command:BODY_STOP (K.G3 stop enforcement)",
-    "operator:greg run"
-   ],
-   "justification": "does not spawn any process; restores the saved __init__ onto _PATCHED_POPEN_CLS only when no live StopWatch remains (materializing WeakSet against GC LIFO ordering) and clears globals only if the wrapper is still installed",
-   "pin": "9818eea3a8b89ade82853b7a0a6f395baec15be30eec87f4842c2a14ec349dc8"
+   "justification": "does not spawn any process; passes subprocess.Popen to _install_class_wrapper to track patched classes in _PATCHED_POPEN_WRAPPERS and wrap __init__ with an immutable closure observer in a thread-safe WeakSet so OwnedProcessRegistry records launch-time (pid, start_time, thread_id, label) for STOP enforcement",
+   "pin": "8b3bc6c546d152de77350b67d10c418a2f2e5ceed9b041b2cd7b11473926375f"
   }
  ],
  "known_unmediated": [

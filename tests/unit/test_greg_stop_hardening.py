@@ -487,11 +487,8 @@ w1.close()
 assert subprocess.run([sys.executable, "-c", "pass"], timeout=5).returncode == 0
 assert calls == [1]
 
-# Restore real init cleanly for Scenario 2
+# Restore real init cleanly for Scenario 2 (no manual internal global resets needed)
 subprocess.Popen.__init__ = orig_init
-stopping._ORIG_POPEN_INIT = None
-stopping._WRAPPED_POPEN_INIT = None
-stopping._PATCHED_POPEN_CLS = None
 
 # Scenario 2: subprocess.Popen class monkeypatched while watch is active
 w2 = stopping.StopWatch(body)
@@ -711,10 +708,16 @@ def test_founder_merge_queue_normalized_guard_matrix(tmp_path):
         {"LIVE": "1"},
         {"TARGET_PR": " 196 "},
         {"TARGET_PR": "#196"},
+        {"TARGET_PR": "##196"},
         {"TARGET_PR": "0196"},
+        {"TARGET_PR": "578"},
+        {"TARGET_PR": "#578"},
         {"TARGET_PR": " 182 "},
         {"TARGET_PR": "#0549"},
         {"TARGET_BRANCH": "refs/heads/main"},
+        {"TARGET_BRANCH": "refs/heads/main/"},
+        {"TARGET_BRANCH": "refs/heads/ main"},
+        {"TARGET_BRANCH": "origin/main"},
         {"TARGET_BRANCH": " MAIN "},
         {"TARGET_BRANCH": "refs/heads/MAIN"},
     ]
@@ -728,3 +731,354 @@ def test_founder_merge_queue_normalized_guard_matrix(tmp_path):
                              capture_output=True, text=True, check=False)
         assert res.returncode == 0 and "mode=dry-run" in res.stdout, (args, res.returncode, res.stdout)
     assert not gh_log.exists(), f"dry-run unexpectedly called gh: {gh_log.read_text()}"
+
+
+# -- Round 3 regressions ---------------------------------------------------------------------------
+@linux
+def test_finish_confirmation_rescan_catches_listdir_toctou_escape(held, children, tmp_path):
+    body, watch, *_ = held
+    gfile, rfile = tmp_path / "r3_gpid.txt", tmp_path / "r3_ready.txt"
+    code = f"""
+import os, signal, time
+def on_term(sig, frame):
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    time.sleep(0.06)
+    if os.fork() == 0:
+        os.setsid()
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        open({str(gfile)!r}, "w").write(str(os.getpid()))
+        time.sleep(60)
+        os._exit(0)
+    os._exit(0)
+signal.signal(signal.SIGTERM, on_term)
+open({str(rfile)!r}, "w").write("1")
+time.sleep(60)
+"""
+    proc = children([sys.executable, "-c", code])
+    deadline = time.monotonic() + 5
+    while not rfile.exists():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    orig_listdir, calls = os.listdir, [0]
+
+    def hook(path="."):
+        names = orig_listdir(path)
+        if str(path) == "/proc":
+            calls[0] += 1
+            if calls[0] == 3:
+                wait_until = time.monotonic() + 5
+                while not (gfile.exists() and (stopping._process_stat(proc.pid) or ("Z",))[0] == "Z"):
+                    assert time.monotonic() < wait_until
+                    time.sleep(0.005)
+        return names
+
+    try:
+        os.listdir = hook
+        watch.notice()
+        watch.loop_ended()
+        rec = watch.finish()
+    finally:
+        os.listdir = orig_listdir
+
+    assert gfile.exists() and gfile.read_text().strip().isdigit()
+    gpid = int(gfile.read_text().strip())
+    st = stopping._process_stat(gpid)
+    try:
+        assert st is None or st[0] == "Z", f"escaped grandchild {gpid} survived with stat={st} rec={rec}"
+        assert rec["confirmed"] is True and not rec["not_confirmed"]
+    finally:
+        if st is not None and st[0] != "Z":
+            try:
+                os.kill(gpid, signal.SIGKILL)
+            except OSError:
+                pass
+
+
+@linux
+@pytest.mark.parametrize("run_index", range(5))
+def test_stop_killed_fast_reparented_orphan_zombies_are_reaped(held, children, tmp_path, run_index):
+    body, watch, *_ = held
+    gfile, rfile = tmp_path / f"reap_g-{run_index}.pid", tmp_path / f"reap_r-{run_index}.ok"
+    code = f"""
+import os, signal, time
+def on_term(sig, frame):
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    if os.fork() == 0:
+        os.setsid()
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        open({str(gfile)!r}, "w").write(str(os.getpid()))
+        time.sleep(60)
+        os._exit(0)
+    os._exit(0)
+signal.signal(signal.SIGTERM, on_term)
+open({str(rfile)!r}, "w").write("1")
+time.sleep(60)
+"""
+    children([sys.executable, "-c", code])
+    deadline = time.monotonic() + 5
+    while not rfile.exists():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    body.stop_requested = True
+    body._stop_flag()
+    watch.loop_ended()
+    rec = watch.finish()
+    assert gfile.exists() and gfile.read_text().strip().isdigit()
+    gpid = int(gfile.read_text().strip())
+    st = stopping._process_stat(gpid)
+    try:
+        assert rec["confirmed"] is True and not rec["not_confirmed"]
+        assert st is None, f"orphan zombie left unreaped: gpid={gpid} stat={st}"
+        assert not watch._signalled_orphans
+    finally:
+        if st is not None and st[0] != "Z":
+            try:
+                os.kill(gpid, signal.SIGKILL)
+            except OSError:
+                pass
+
+
+@linux
+def test_stop_killed_triple_3gen_orphan_zombies_are_reaped(held, children, tmp_path):
+    body, watch, *_ = held
+    gfile, rfile = tmp_path / "gen_pids.txt", tmp_path / "gen_ready.txt"
+    code = f"""
+import os, signal, time
+def arm(gen):
+    def on_term(sig, frame):
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        if gen < 2 and os.fork() == 0:
+            os.setsid()
+            arm(gen + 1)
+            with open({str(gfile)!r}, "a") as fh:
+                fh.write(f"{{os.getpid()}}\\n")
+            time.sleep(60)
+            os._exit(0)
+        os._exit(0)
+    signal.signal(signal.SIGTERM, on_term)
+arm(0)
+open({str(rfile)!r}, "w").write("1")
+time.sleep(60)
+"""
+    children([sys.executable, "-c", code])
+    deadline = time.monotonic() + 5
+    while not rfile.exists():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    watch.notice()
+    watch.loop_ended()
+    rec = watch.finish()
+    gpids = [int(line) for line in gfile.read_text().splitlines() if line.strip().isdigit()]
+    assert len(gpids) == 2, f"expected 2 escaped generations, got {gpids}"
+    leftovers = {pid: stopping._process_stat(pid) for pid in gpids if stopping._process_stat(pid) is not None}
+    try:
+        assert rec["confirmed"] is True and not rec["not_confirmed"]
+        assert not leftovers, f"triple_3gen orphan zombies left unreaped: {leftovers}"
+    finally:
+        for pid, st in leftovers.items():
+            if st[0] != "Z":
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+
+
+@linux
+def test_double_start_sibling_thread_in_guard_does_not_poison_sibling(embedded_held, children):
+    body, watch, *_ = embedded_held
+    sib_box, sib_ready, sib_done = [], threading.Event(), threading.Event()
+    sib_t = threading.Thread(target=lambda: (sib_box.append(children()), sib_ready.set(), sib_done.wait(timeout=10)))
+    sib_t.start()
+    assert sib_ready.wait(timeout=5)
+    raised = []
+
+    def adapter(_p, _c):
+        try:
+            sib_t.start()
+        except RuntimeError as exc:
+            raised.append(exc)
+        time.sleep(0.05)
+
+    try:
+        watch.guard(adapter, repeatable=False, boundary="cap.oops")({}, None)
+        body.stop_requested = True
+        body._stop_flag()
+        watch.loop_ended()
+        watch.finish()
+        assert len(raised) == 1 and "only be started once" in str(raised[0])
+        assert sib_box[0].poll() is None, "unrelated sibling subprocess was poisoned and killed"
+    finally:
+        sib_done.set()
+        sib_t.join(timeout=5)
+
+
+@linux
+def test_chained_wrapper_then_popen_class_swap_still_registers_in_new_watch(tmp_path):
+    code = f"""
+import pathlib, subprocess, sys
+from types import SimpleNamespace
+from greg import stopping
+
+real_popen = subprocess.Popen
+orig_init = real_popen.__init__
+body = SimpleNamespace(owns_process=False, layout=SimpleNamespace(stop_file=pathlib.Path({str(tmp_path / 'STOP')!r})))
+
+w1 = stopping.StopWatch(body)
+prev = subprocess.Popen.__init__
+def outer(self, *args, **kwargs):
+    return prev(self, *args, **kwargs)
+subprocess.Popen.__init__ = outer
+w1.close()
+
+class BrandNewPopen:
+    def __init__(self, args, **kwargs):
+        self._p = object.__new__(real_popen)
+        orig_init(self._p, args, **kwargs)
+        self.pid = self._p.pid
+    def wait(self, timeout=None):
+        return self._p.wait(timeout=timeout)
+
+bn_orig_init = BrandNewPopen.__init__
+subprocess.Popen = BrandNewPopen
+w2 = stopping.StopWatch(body)
+try:
+    assert BrandNewPopen.__init__ is not bn_orig_init, "BrandNewPopen.__init__ was not wrapped by w2"
+    proc = BrandNewPopen([sys.executable, "-c", "import time; time.sleep(5)"])
+    try:
+        assert len(w2._registry) >= 1, "BrandNewPopen was not registered in w2._registry"
+    finally:
+        proc._p.kill()
+        proc.wait(timeout=5)
+finally:
+    w2.close()
+    subprocess.Popen = real_popen
+    real_popen.__init__ = orig_init
+assert BrandNewPopen.__init__ is bn_orig_init
+"""
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    res = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=False)
+    assert res.returncode == 0, res.stderr
+
+
+@linux
+def test_external_wrap_close_unwrap_reinstalls_wrappers_for_next_watch(tmp_path):
+    code = f"""
+import pathlib, subprocess, sys, threading
+from types import SimpleNamespace
+from greg import stopping
+
+orig_popen = subprocess.Popen.__init__
+orig_thread = threading.Thread.start
+body = SimpleNamespace(owns_process=False, layout=SimpleNamespace(stop_file=pathlib.Path({str(tmp_path / 'STOP')!r})))
+
+w1 = stopping.StopWatch(body)
+prev_popen = subprocess.Popen.__init__
+prev_thread = threading.Thread.start
+subprocess.Popen.__init__ = lambda self, *a, **k: prev_popen(self, *a, **k)
+threading.Thread.start = lambda self, *a, **k: prev_thread(self, *a, **k)
+w1.close()
+
+# External wrapper unwraps back to original methods.
+subprocess.Popen.__init__ = orig_popen
+threading.Thread.start = orig_thread
+
+w2 = stopping.StopWatch(body)
+try:
+    assert subprocess.Popen.__init__ is not orig_popen, "Popen.__init__ was not reinstalled for w2"
+    assert threading.Thread.start is not orig_thread, "Thread.start was not reinstalled for w2"
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"])
+    try:
+        assert len(w2._registry) >= 1
+    finally:
+        proc.kill()
+        proc.wait(timeout=5)
+finally:
+    w2.close()
+assert subprocess.Popen.__init__ is orig_popen
+assert threading.Thread.start is orig_thread
+"""
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    res = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=False)
+    assert res.returncode == 0, res.stderr
+
+
+@linux
+def test_team_prefix_thread_inside_guard_inherits_guard_label_and_interrupts(embedded_held, children):
+    body, watch, *_ = embedded_held
+    child_box, ready, release = [], threading.Event(), threading.Event()
+
+    def adapter(_p, _c):
+        def worker():
+            child_box.append(children())
+            ready.set()
+            release.wait(timeout=10)
+        t = threading.Thread(target=worker, name="team-helper")
+        t.start()
+        assert ready.wait(timeout=5)
+        t.join(timeout=10)
+
+    exc_box = []
+
+    def run_guard():
+        try:
+            watch.guard(adapter, repeatable=False, boundary="cap.custom")({}, None)
+        except Exception as exc:
+            exc_box.append(exc)
+
+    d = threading.Thread(target=run_guard, name="greg-dispatch d#team")
+    d.start()
+    assert ready.wait(timeout=5)
+    body.stop_requested = True
+    body._stop_flag()
+    watch.loop_ended()
+    rec = watch.finish()
+    release.set()
+    d.join(timeout=10)
+    assert child_box[0].wait(timeout=10) < 0
+    assert rec["confirmed"] is True
+    [row] = [r for r in rec["boundaries"] if r.get("pid") == child_box[0].pid]
+    assert row["boundary"] == "cap.custom"
+    assert len(exc_box) == 1 and isinstance(exc_box[0], stopping.StopInterrupted), exc_box
+
+
+@linux
+def test_uninitialized_thread_subclass_preserves_runtime_error(embedded_held):
+    class UninitThread(threading.Thread):
+        def __init__(self):
+            pass
+
+    t = UninitThread()
+    with pytest.raises(RuntimeError, match=r"thread\.__init__\(\) not called"):
+        t.start()
+
+
+@linux
+def test_session_leader_pid_reuse_does_not_poison_row_processes(embedded_held, monkeypatch):
+    _, watch, *_ = embedded_held
+    row = {"label": {"boundary": "body child"}, "program": "orig", "at_stop": True,
+           "processes": {(55555, "t1"): {"since": 0.0, "ended": None, "how": None, "term": None}}}
+    watch._rows[(55555, "t1")] = row
+    fake_table = {
+        55555: (1, 55555, "t2", "unrelated"),
+        55556: (55555, 55555, "t2", "unrelated-child"),
+    }
+    monkeypatch.setattr(stopping, "process_table", lambda: fake_table)
+    monkeypatch.setattr(stopping, "_starters", lambda: {})
+    watch._observe()
+    assert list(row["processes"]) == [(55555, "t1")]
+    assert row["processes"][(55555, "t1")]["ended"] is not None
+
+
+@linux
+def test_process_table_oserror_returns_none(tmp_path, monkeypatch):
+    def fail_listdir(path="."):
+        raise OSError("proc unavailable")
+
+    monkeypatch.setattr(os, "listdir", fail_listdir)
+    assert stopping.process_table() is None
+    body = type("B", (), {"owns_process": False, "layout": type("L", (), {"stop_file": tmp_path / "STOP"})()})()
+    watch = StopWatch(body)
+    try:
+        assert watch._before == set()
+    finally:
+        watch.close()

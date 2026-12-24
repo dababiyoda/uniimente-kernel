@@ -3,7 +3,7 @@
 #
 # Default mode is --dry-run (prints exact status/plan without mutating GitHub).
 # Optional --execute mode ONLY runs read-only verification calls and explicitly
-# refuses LIVE=true and any held/forbidden PR (#182, #196, #549, #551, #577).
+# refuses LIVE=true and any held/forbidden PR (#182, #196, #549, #551, #577, #578).
 set -euo pipefail
 
 REPO="dababiyoda/uniimente-kernel"
@@ -13,7 +13,7 @@ WO0004_BRANCH="fix/wo0004-owned-process-registry"
 RULESET_MAIN_ID="21875390"
 RULESET_TAGS_ID="30362853"
 FORBIDDEN_PR="182"
-HELD_PRS=("182" "196" "549" "551" "577")
+HELD_PRS=("182" "196" "549" "551" "577" "578")
 
 trim_ws() {
   local s="$1"
@@ -56,8 +56,10 @@ if [[ "$LIVE_NORM" != "" && "$LIVE_NORM" != "false" && "$LIVE_NORM" != "0" ]]; t
 fi
 
 PR_NORM="$(trim_ws "${TARGET_PR:-}")"
-PR_NORM="${PR_NORM#\#}"
-PR_NORM="$(trim_ws "$PR_NORM")"
+while [[ "$PR_NORM" == \#* ]]; do
+  PR_NORM="${PR_NORM#\#}"
+  PR_NORM="$(trim_ws "$PR_NORM")"
+done
 if [[ "$PR_NORM" =~ ^0+([0-9]+)$ ]]; then
   PR_NORM="${BASH_REMATCH[1]}"
 fi
@@ -69,10 +71,12 @@ for held in "${HELD_PRS[@]}"; do
 done
 
 BRANCH_NORM="$(lower "$(trim_ws "${TARGET_BRANCH:-}")")"
-while [[ "$BRANCH_NORM" == refs/heads/* ]]; do
+while [[ "$BRANCH_NORM" == refs/heads/* || "$BRANCH_NORM" == */ ]]; do
   BRANCH_NORM="${BRANCH_NORM#refs/heads/}"
+  BRANCH_NORM="${BRANCH_NORM%/}"
+  BRANCH_NORM="$(trim_ws "$BRANCH_NORM")"
 done
-if [[ "$BRANCH_NORM" == "$MAIN_BRANCH" ]]; then
+if [[ "$BRANCH_NORM" == "$MAIN_BRANCH" || "$BRANCH_NORM" == "origin/$MAIN_BRANCH" ]]; then
   echo "REFUSED: Direct promotion/merge to $MAIN_BRANCH is HELD BY FOUNDER (KEEP #196 OUT OF main)." >&2
   exit 1
 fi
@@ -120,8 +124,8 @@ echo "    - Browser URL: https://github.com/$REPO/settings/rules/$RULESET_TAGS_I
 echo "    - Read-only check: gh api repos/$REPO/rulesets/$RULESET_TAGS_ID"
 echo ""
 
-echo "[4] M2 Draft PR Review / Hold Status ($WO0004_BRANCH, #549, #551, #577)"
-echo "    - Do NOT merge #549, #551, or #577, and do NOT close #549/#551 before M3b integration,"
+echo "[4] M2 Draft PR Review / Hold Status ($WO0004_BRANCH, #549, #551, #577, #578)"
+echo "    - Do NOT merge #549, #551, #577, or #578, and do NOT close #549/#551 before M3b integration,"
 echo "      ancestry proof (git merge-base --is-ancestor), immutable archive/lineage/* tag push,"
 echo "      and docs/alchemy/MECHANISM_ALCHEMY_CATALOG.json backfill."
 echo "    - Post claims/updates on issue #96 before starting each new piece of work."

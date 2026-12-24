@@ -36,7 +36,7 @@ import threading
 import time
 from urllib.parse import parse_qs, quote, urlsplit
 
-from greg import asks, metrics, planner
+from greg import asks, metrics, planner, wordgate, wordings
 from greg.body import Layout, morning_projection, observe, send_signed, status
 
 MAX_BODY = 16 * 1024
@@ -129,17 +129,19 @@ class Console:
         if self.planner_context is not None:
             return self.planner_context
         config = self.layout.read_config()
+        procedures, taught = self._learned()
         return planner.PlannerContext(read_roots=tuple(Path(r) for r in config["read_roots"]),
                                       capabilities=status(self.home)["capabilities"],
                                       workspace=self.layout.workspace, hosted=self._hosted(),
-                                      procedures=self._procedures())
+                                      procedures=procedures, wordings=taught)
 
-    def _procedures(self) -> dict:
-        """The procedures the founder ratified whose evidence still stands (greg/sop.py runnable): the founder's
-        words that fit one are drafted from it, with no model call. Read only; a ratification grants nothing."""
+    def _learned(self) -> tuple[dict, list]:
+        """What the founder's own signatures taught GREG about his words: the procedures he ratified whose evidence still
+        stands (greg/sop.py runnable), drafted with no model call, and wording of his own (greg/wordings.py). Read only;
+        neither grants anything."""
         from greg import sop
         with observe(self.home, actor="spiffe://uniimente.internal/greg/console-sop-reader") as journal:
-            return {pid: r["record"] for pid, r in sop.runnable(journal).items() if r["withheld"] is None}
+            return {pid: r["record"] for pid, r in sop.runnable(journal).items() if r["withheld"] is None}, wordings.taught(journal)
 
     def _hosted(self) -> dict:
         """The hosted MCP servers GREG holds a login or token for, as the founder's words may name them: public
@@ -209,11 +211,13 @@ class Console:
             return transport, []
         return None, [name for name in transport.health]
 
-    def ask(self, text: str) -> str:
+    def ask(self, text: str, instead_of: str = "") -> str:
+        """``instead_of``: the proposal of the request he now says another way (greg/wordings.py)."""
         self._refresh_transport()
         revision = self._route_revision
         transport, refused = self._unrefused()
-        proposal = planner.propose(text, self.context(), transport=transport)
+        context = self.context()
+        proposal = planner.propose(text, context, transport=transport)
         if refused and proposal.get("status") == "NO_ROUTE":
             proposal["why"] = ("the vendor refused the stored key for " + ", ".join(refused) + "; store a new one "
                                "(greg secret set <handle>; Mission Control's Authority view names the handle)")
@@ -222,7 +226,8 @@ class Console:
             proposal = {"status": "FAILED", "why": "model route changed during drafting; ask again"}
         pid = secrets.token_urlsafe(9)
         with self.lock:
-            self.proposals[pid] = {"text": text, "proposal": proposal, "at": time.time()}
+            self.proposals[pid] = {"text": text, "proposal": proposal, "at": time.time(),
+                                   "first": _first(self.proposals.get(instead_of), text, proposal, context)}
             for old in sorted(self.proposals, key=lambda k: self.proposals[k]["at"])[:-20]:
                 self.proposals.pop(old)
         return pid
@@ -269,16 +274,48 @@ class Console:
             raise ValueError("that capability is not a verified candidate of an open capability ask")
         return self.sign("CAPABILITY_ATTACH", {"capability_id": capability_id})
 
-    def sign_proposal(self, pid: str) -> Path:
+    def sign_proposal(self, pid: str, *, remember: bool = False) -> Path:
+        """``remember``: he signs with it that his first wording means the same (greg/wordings.py)."""
         self._refresh_transport()
         with self.lock:
             entry = self.proposals.get(pid)
         if entry is None or entry["proposal"].get("status") != "PROPOSED":
             raise ValueError("unknown or unsignable proposal")
-        path = self.sign("MISSION", entry["proposal"]["spec"])
+        spec = entry["proposal"]["spec"]
+        if remember:
+            if not (entry.get("first") or {}).get("teachable"):
+                raise ValueError("there is no first wording GREG can remember")
+            spec = {**spec, "provenance": {**spec["provenance"], "wording": _wording(entry)}}
+        path = self.sign("MISSION", spec)
         with self.lock:
             self.proposals.pop(pid, None)
         return path
+
+    def forget_wording(self, event_id: str) -> Path:
+        """He signs that a wording he taught no longer holds. Nothing is said against the mission that taught it."""
+        wording = next((w for w in self._learned()[1] if w["event_id"] == event_id), None)
+        if wording is None:
+            raise ValueError("that is not a wording you taught GREG")
+        return self.sign("CRITIQUE", {"target_event_id": event_id, "verdict": "note", "evidence_type": "founder_judgment", "text": wordings.ENDS + wording["said"]})
+
+
+def _first(before: dict | None, text: str, proposal: dict, context) -> dict | None:
+    """How he first said what he now says another way, while GREG has not started it; and, once GREG understands him, whether those words can be
+    remembered as meaning this. GREG's own reading sent back teaches nothing: GREG would offer it again."""
+    if before is None or before["proposal"].get("status") not in ("NEEDS_INPUT", "NO_ROUTE"):
+        return None
+    asked = before["proposal"]
+    first = before.get("first") or {"text": before["text"], "question": "; ".join(asked.get("questions", [])), "reading": asked.get("reading")}
+    if proposal["status"] != "PROPOSED":
+        return first
+    if text == first["reading"]:
+        return None
+    # only a sentence GREG's own fixed routes read by themselves can stand for another
+    return {**first, "teachable": proposal["origin"].startswith("template:") and "wording" not in proposal and wordings.teachable(first["text"], text, context.repos())}
+
+
+def _wording(entry: dict) -> dict:
+    return {"said": " ".join(entry["first"]["text"].split()), "means": " ".join(entry["text"].split())}
 
 
 def _summary(event) -> str:
@@ -796,6 +833,11 @@ def render_first_mission(console: Console, name: str) -> bytes:
     return _page(name, f"<p><a href=/>Mission Control</a></p><section><pre>{_e(path.read_text(errors='replace'))}</pre></section>")
 
 
+# One sentence GREG's own routes know for each kind of job, shown when it did not understand him (tests/unit/test_greg_wordings.py proposes each)
+EXAMPLES = ("Is ~/essay.txt at most 900 words?", 'Confirm ~/lease.txt never mentions "no pets".', "Verify ~/app.zip against SHA-256 (the 64 characters).",
+            "Give me an engineering brief on (a repository).", "Change (a repository) code: make the button green", 'Make a note that says "call the bank".')
+
+
 def render_proposal(console: Console, pid: str) -> bytes:
     entry = console.proposals.get(pid)
     if entry is None:
@@ -808,12 +850,15 @@ def render_proposal(console: Console, pid: str) -> bytes:
         detail = "; ".join(p.get("questions", [])) or p.get("why", "")          # what GREG asks him comes before why no route took it
         problems = "".join(f"<li>{_e(x)}</li>" for x in p.get("problems", []))
         out.append(f"<section><p>{_e(detail)}</p><ul>{problems}</ul><a href=/>Back</a></section>")
-        if p.get("reading") or p["status"] == "NEEDS_INPUT":      # one tap to accept GREG's reading, or his own words to correct; either comes back as his own request
-            asked = "Is this what you mean?" if p.get("reading") else "Say it again"
-            out.append(f"<section><h2>{asked}</h2><form method=post action=/ask><input type=hidden name=csrf "
-                       f"value='{_e(console.csrf)}'><textarea name=text rows=4 maxlength=4000>{_e(p.get('reading') or entry['text'])}</textarea>"
+        # one tap to accept GREG's reading, or his own words to say another way; either comes back as his own request
+        if p["status"] in ("NEEDS_INPUT", "NO_ROUTE"):
+            asked = "Is this what you mean?" if p.get("reading") else "Say it again, another way"
+            out.append(f"<section><h2>{asked}</h2><form method=post action=/ask><input type=hidden name=csrf value='{_e(console.csrf)}'>"
+                       f"<input type=hidden name=instead_of value='{_e(pid)}'><textarea name=text rows=4 maxlength=4000>{_e(p.get('reading') or entry['text'])}</textarea>"
+                       + ("" if p["status"] == "NEEDS_INPUT" else "<p class=muted>For example: " + " · ".join(f"<code>{_e(x)}</code>" for x in EXAMPLES) + "</p>") +
                        "<p class=muted>Change it if it is wrong. You still review and sign before anything runs.</p>"
                        f"<button class=primary>{'Yes, use this' if p.get('reading') else 'Ask again'}</button></form></section>")
+        if p["status"] == "NEEDS_INPUT":
             return _page("GREG proposal", "".join(out))
         from greg.discover import discover
         found = discover(entry["text"], limit=6)
@@ -849,6 +894,23 @@ def render_proposal(console: Console, pid: str) -> bytes:
     out.append("<section>" + _form(console, "/sign", {"proposal": pid}, "Sign and send to GREG",
                                    disabled=console.key is None) + " " +
                _form(console, "/discard", {"proposal": pid}, "Discard", cls="secondary") + "</section>")
+    if (first := entry.get("first")) and first["teachable"]:
+        again = ("GREG asked about words in it that it can do nothing about. It will ask that again, with what you just wrote ready to send."
+                 if first["question"].startswith(wordgate.STOPPED) else "GREG will then read those words this way by itself.")
+        out.append(f"<section><h2>Remember how you first said it?</h2><p>You first wrote: <b>{_e(first['text'])}</b></p>"
+                   f"<p>Do those words always mean what you are signing here? {again} It works with other files, numbers, repositories or text in "
+                   "the same sentence. GREG shows you what it read, and you still sign every mission.</p>"
+                   f"<p class=muted>This adds to the mission you sign: <code>\"wording\": {_e(json.dumps(_wording(entry)))}</code></p>"
+                   + _form(console, "/sign", {"proposal": pid, "remember": "yes"}, "Sign, and remember my first wording", cls="secondary",
+                           disabled=console.key is None) + "</section>")
+    elif first:
+        out.append(f"<p class=muted>GREG will not remember that \"{_e(first['text'][:200])}\" means this: a word in it can turn a request round, or it says "
+                   "too little to be told from other requests.</p>")
+    if wording := p.get("wording"):
+        out.append("<section><h2>Your own wording</h2><p>GREG read this because you taught it these words on "
+                   f"{_e(wording['on'])}: <b>{_e(wording['said'])}</b> means <b>{_e(wording['means'])}</b></p>"
+                   + _form(console, "/forget-wording", {"event_id": wording["event_id"], "proposal": pid}, "Stop reading these words this way",
+                           cls="secondary", disabled=console.key is None) + "</section>")
     return _page("GREG proposal", "".join(out))
 
 
@@ -1018,7 +1080,7 @@ def make_handler(console: Console):
             path = "/" + parsed.path[len(console.owner_path):]
             try:
                 if path == "/ask":
-                    return self._send(303, b"", location="/proposal/" + console.ask(form.get("text", "")[:4000]),
+                    return self._send(303, b"", location="/proposal/" + console.ask(form.get("text", "")[:4000], form.get("instead_of", "")),
                                       owner=True)
                 if path == "/venture-rehearsal":
                     try:
@@ -1029,8 +1091,12 @@ def make_handler(console: Console):
                     return self._send(303, b"", location="/proposal/" + console.first_mission(form.get("effort_budget", "8")),
                                       owner=True)
                 if path == "/sign":
-                    target = console.sign_proposal(form.get("proposal", ""))
+                    target = console.sign_proposal(form.get("proposal", ""), remember=form.get("remember") == "yes")
                     console.flash.append(f"Signed and sent: {target.name}. You can close this window.")
+                elif path == "/forget-wording":
+                    target = console.forget_wording(form["event_id"])
+                    console.proposals.pop(form.get("proposal", ""), None)
+                    console.flash.append(f"Signed: GREG will ask about those words again once it has read {target.name}.")
                 elif path == "/discard":
                     console.proposals.pop(form.get("proposal", ""), None)
                 elif path == "/decide":

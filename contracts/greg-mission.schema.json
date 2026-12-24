@@ -548,6 +548,33 @@
             ]
           }
         },
+        "wording": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "said",
+            "means"
+          ],
+          "description": "The founder states with this mission that his first wording means the same as the one it was read from (greg/wordings.py). It is about his words only and grants nothing.",
+          "properties": {
+            "said": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            },
+            "means": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            }
+          }
+        },
+        "wording_taught_in": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The mission with which the founder taught the wording this request was read by."
+        },
         "rounds": {
           "type": "integer",
           "minimum": 1,

@@ -31,7 +31,7 @@ import stat
 import subprocess
 import time
 
-from greg import models, plainwords, templates, wordgate
+from greg import models, plainwords, templates, wordgate, wordings
 from greg.missions import MissionError, validate_mission
 from greg.textquery import CHUNK_BYTES, MAX_BYTES, MAX_SECONDS, PDF_HEAD, PdfEvidence
 
@@ -108,6 +108,7 @@ class PlannerContext:
     repositories: dict | None = None               # name -> {"path", "github"}; discovered when None
     hosted: dict | None = None                     # name -> public record of a hosted MCP login or registered token
     procedures: dict | None = None                 # procedure_id -> ratified record the founder's words may run (sop.runnable)
+    wordings: list | None = None                   # wording he taught GREG in missions he signed (greg/wordings.py taught)
 
     def repos(self) -> dict:
         if self.repositories is None:
@@ -1129,6 +1130,32 @@ def _read_as(text: str, plain: str, plainly: bool, proposal: dict) -> dict:
     return proposal
 
 
+def _ordinary(text: str, ctx: PlannerContext) -> dict | None:
+    """GREG's own fixed routes: the exact wordings, then more of the ordinary ones, every word of his accounted for."""
+    proposal = _routed(text, ctx)
+    if (proposal is None or proposal["origin"] == "template:workspace-note" and "reading" not in proposal and proposal["status"] == "NEEDS_INPUT") and (
+            plain := plainwords.restated(text, ctx.repos())) and (again := _routed(plain[0], ctx)):
+        proposal = _read_as(text, *plain, again)
+    if proposal is None and (proposal := _plain_route(text, ctx)):
+        proposal = wordgate.second_look(text, proposal, plainly=True)
+    return proposal
+
+
+def _taught_route(text: str, ctx: PlannerContext, asked: dict | None) -> dict | None:
+    """Words GREG's own routes do not take, in a wording he taught (greg/wordings.py): the plain sentence they stand for, through those same routes."""
+    found = wordings.recalled(text, ctx.wordings, ctx.repos()) if ctx.wordings else None
+    again = _ordinary(found[0], ctx) if found else None
+    if again is None or again["status"] != "PROPOSED":
+        return None
+    plain, wording = found
+    if asked and (asked.get("questions") or [""])[0].startswith(wordgate.STOPPED):          # words of his would be left out: asked as before, his own answer ready to send
+        return {**asked, "reading": plain, "questions": [*asked["questions"], f"On {wording['on']} you told GREG that this means: {plain}"]}
+    again = _read_as(text, plain, True, again)
+    again["notes"].insert(1, f"you taught GREG this wording on {wording['on']}, in mission {wording['mission_id']}")
+    again["spec"]["provenance"]["wording_taught_in"], again["wording"] = wording["mission_id"], wording
+    return again
+
+
 def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
     """Cheapest sufficient route first. Returns a proposal; never signs or submits."""
     text = " ".join(str(text).replace("\x00", " ").split())
@@ -1140,12 +1167,9 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
         if proposal.get("spec"):             # measured, not asserted: the model calls made while drafting this run
             proposal["spec"]["provenance"]["model_calls"] = counted.calls if counted else 0
         return proposal
-    proposal = _routed(text, ctx)
-    if (proposal is None or proposal["origin"] == "template:workspace-note" and "reading" not in proposal and proposal["status"] == "NEEDS_INPUT") and (
-            plain := plainwords.restated(text, ctx.repos())) and (again := _routed(plain[0], ctx)):
-        proposal = _read_as(text, *plain, again)
-    if proposal is None and (proposal := _plain_route(text, ctx)):
-        proposal = wordgate.second_look(text, proposal, plainly=True)
+    proposal = _ordinary(text, ctx)
+    if (proposal is None or proposal["status"] != "PROPOSED") and (taught := _taught_route(text, ctx, proposal)):
+        return taught
     if proposal is not None:
         return proposal
     if transport is None:

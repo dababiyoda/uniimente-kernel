@@ -381,6 +381,9 @@ def _listed(text: str, marked: str, left: list, most: int = 6) -> str:
     return ", ".join(dict.fromkeys(shown[:most])) + (f" and {len(shown) - most} more" if len(shown) > most else "")
 
 
+STOPPED = "GREG stopped before making this a mission: "          # how every question begins that words of his raised (greg/planner.py keeps it when he taught the wording)
+
+
 def second_look(text: str, proposal: dict, visible: dict | None = None, *, plainly: bool = False) -> dict:
     """A keyword route's mission, let through or turned into a question; ``visible`` are the repositories GREG can see, with their GitHub names.
     ``plainly``: the route knew it only by ordinary words (plainwords), so a reading that leaves something out is shown and never one tap away."""
@@ -412,7 +415,7 @@ def second_look(text: str, proposal: dict, visible: dict | None = None, *, plain
         notes = ["repeats every day until you end it or its mandate expires"] if spec["closure"]["kind"] != "bounded" else []
         notes += ["not part of this mission, from your words: " + ", ".join(f'"{x[:160]}"' for x in story[:8])] if story else []
         return {**proposal, "notes": [*proposal.get("notes", []), *notes]} if notes else proposal
-    asked = {"status": "NEEDS_INPUT", "origin": proposal["origin"], "questions": [f"GREG stopped before making this a mission: {doubt}" + ("" if doubt[-1] in ".?" else ".") + (
+    asked = {"status": "NEEDS_INPUT", "origin": proposal["origin"], "questions": [f"{STOPPED}{doubt}" + ("" if doubt[-1] in ".?" else ".") + (
         f" GREG's reading: {reading} What is not in it will not be done. If it is what you mean, send it as it stands; if not, correct it and send that." if reading else
         "" if "send: " in doubt or doubt.endswith("to cover") else " Say it in other words.")]}
     return {**asked, "reading": reading} if reading and not beside else asked
@@ -598,5 +601,5 @@ def _called(text: str, proposal: dict) -> dict:
     listed = ", ".join(f'"{w}"' for w in dict.fromkeys(left[:8])) + (f" and {len(left) - 8} more" if len(left) > 8 else "")
     if OTHERS[origin] or REFUSES.search(said):
         what = "start the first mission" if origin == "template:first-mission" else f"call {params.get('server')}'s {params.get('tool')}" + (f" with {params['arguments']}" if params.get("arguments") else "")
-        return {"status": "NEEDS_INPUT", "origin": origin, "questions": [f"GREG stopped before making this a mission: it would {what}, and nothing it does accounts for {listed}. Say only what it should do."]}
+        return {"status": "NEEDS_INPUT", "origin": origin, "questions": [f"{STOPPED}it would {what}, and nothing it does accounts for {listed}. Say only what it should do."]}
     return {**proposal, "notes": [*proposal.get("notes", []), f"not used, from your words: {listed}"]}

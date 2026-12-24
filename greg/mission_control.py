@@ -193,7 +193,7 @@ def projection(console) -> dict:
     """Everything Mission Control shows, from retained state only."""
     from greg.body import morning_projection, observe, status
     from greg.missions import MissionBook
-    from greg import templates
+    from greg import templates, wordings
     st = status(console.home)
     providers = _providers()
     caps = []
@@ -260,6 +260,7 @@ def projection(console) -> dict:
         hold = crash_loop_hold(journal)
         from greg.capabilities import readiness_evidence
         ladder_evidence = readiness_evidence(journal)      # MU-B: the readiness ladder's retained evidence
+        taught = wordings.taught(journal)
     morning = morning_projection(console.home)
     dossiers = []
     folder = console.deliver_root() / "first-mission"
@@ -296,7 +297,7 @@ def projection(console) -> dict:
         "rehearsals": [b for b in (_books(console.home, m["mission_id"]) for m in missions
                                    if m["mission_id"].startswith("m:venture-rehearsal-")) if b],
         "foundry": _foundry(), "mind": _mind(), "read_roots": st.get("permissions", {}).get("read_roots", []),
-        "tool_servers": _tool_servers(console.home), "tool_answers": tool_answers,
+        "tool_servers": _tool_servers(console.home), "tool_answers": tool_answers, "wordings": taught,
         "resilience": _resilience(console), "credentials": _credentials(console.home, st.get("secret_handles", [])),
         "refused_keys": st.get("refused_model_keys", []),
         "traces": traces, "sandbox_integration": sandbox,
@@ -466,11 +467,19 @@ def _command(console, p, form) -> str:
             "<textarea name=text rows=4 maxlength=4000 placeholder='GREG, inspect the project sources and capabilities I have authorized. "
             "Understand my current objectives. Identify the highest-value unfinished opportunity...'></textarea>"
             "<p><button>Propose a mission</button> <span class=muted>Plain words become a contract you review; nothing runs before you sign.</span></p></form></section>"
+            + _wordings_section(console, p["wordings"]) +
             "<section><h2>Founder's First Mission</h2>" + _first_mission_form(console, form) + "</section>"
             f"<section><h2>Mission templates GREG can draft without a model</h2><p>{', '.join(f'<code>{_e(t)}</code>' for t in p['templates'])}</p></section>"
             + _tool_servers_section(console, p, form) +
             "<section><h2>Capability map</h2><p class=reality>Derived from each installed capability's attachment state and health on this body; "
             "worker providers checked live.</p>" + _table(["Capability", "Class", "Consequence", "Why"], rows) + "</section>")
+
+
+def _wordings_section(console, taught: list) -> str:
+    """What the founder taught GREG to read his way (greg/wordings.py), each with the button that ends it."""
+    rows = [[_e(w["said"]), _e(w["means"]), _e(w["on"]), _button(console, "/forget-wording", {"event_id": w["event_id"]}, "Stop reading it this way")]
+            for w in reversed(taught)]
+    return ("<section><h2>Wording you taught GREG</h2>" + _table(["When you say", "GREG reads", "Taught", ""], rows) + "</section>") if rows else ""
 
 
 def _tool_servers_section(console, p, form) -> str:

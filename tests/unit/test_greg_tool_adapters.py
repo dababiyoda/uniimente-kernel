@@ -4,7 +4,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import signal
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -1413,3 +1415,186 @@ def test_rea_doctor_command_docker_transport_required_and_live_node_check(tmp_pa
     res_doc_live = bwrap_live.invoke("doctor", {}, dry_run=False, context=ctx)
     _assert_envelope(res_doc_live, ok=True, dry_run=False)
     assert captured[-1]["command"] == [str(node_bin.resolve()), "scripts/rea.mjs", "mcp", "doctor"]
+
+
+def test_contracts_round3_encoded_scrub_no_amplification_repr_and_cap(tmp_path):
+    # W2-BUG-1: lowercase RFC 3986 %xx, double URL-encoding (%252F / %252f), quote_plus double encoding
+    url_sec = "my/secret+tok=99 end"
+    q_upper = quote(url_sec, safe="")
+    q_lower = re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), q_upper)
+    qp_upper = quote_plus(url_sec)
+    qp_lower = re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), qp_upper)
+    q_double_upper = quote(q_upper, safe="")
+    q_double_lower = re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), q_double_upper)
+    qp_double_upper = quote(qp_upper, safe="")
+    qp_double_lower = re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), qp_double_upper)
+
+    env_url = build_envelope(
+        ok=False,
+        dry_run=True,
+        payload={
+            "raw": url_sec,
+            "q_upper": q_upper,
+            "q_lower": q_lower,
+            "qp_upper": qp_upper,
+            "qp_lower": qp_lower,
+            "q_double_upper": q_double_upper,
+            "q_double_lower": q_double_lower,
+            "qp_double_upper": qp_double_upper,
+            "qp_double_lower": qp_double_lower,
+        },
+        error=(
+            f"u={q_upper} l={q_lower} p={qp_upper} pl={qp_lower} "
+            f"d={q_double_upper} dl={q_double_lower} pd={qp_double_upper} pdl={qp_double_lower}"
+        ),
+        tool_id="rea",
+        action="list_tools",
+        secrets=(url_sec,),
+    )
+    assert all(val == "[credential]" for val in env_url["payload"].values())
+    for needle in (
+        url_sec, q_upper, q_lower, qp_upper, qp_lower,
+        q_double_upper, q_double_lower, qp_double_upper, qp_double_lower,
+    ):
+        assert needle not in env_url["error"]
+
+    # W2-BUG-1: Go HTML-safe JSON escapes (\u003c/\u003e/\u0026/\u0027 + uppercase) & PHP/JS solidus \/
+    sec_html = "a<b>c&d'e/f"
+    env_html = build_envelope(
+        ok=False,
+        dry_run=True,
+        payload={
+            "raw": sec_html,
+            "go_slash": r"a\u003cb\u003ec\u0026d'e\/f",
+            "go_sq_slash": r"a\u003cb\u003ec\u0026d\u0027e\/f",
+            "go_upper_no_slash": r"a\u003Cb\u003Ec\u0026d'e/f",
+            "slash_only": r"a<b>c&d'e\/f",
+        },
+        error=r"e1=a\u003cb\u003ec\u0026d'e\/f e2=a\u003Cb\u003Ec\u0026d\u0027e\/f e3=a<b>c&d'e\/f",
+        tool_id="rea",
+        action="list_tools",
+        secrets=(sec_html,),
+    )
+    assert all(val == "[credential]" for val in env_html["payload"].values())
+    assert "a\\u003c" not in env_html["error"]
+    assert "a\\u003C" not in env_html["error"]
+    assert "a<b>" not in env_html["error"]
+
+    # W2-BUG-1: combined bytes / bytearray / memoryview / repr scrubbing in payload, dict keys, and error
+    b_sec = b'sec"val\\end\nline99'
+    mixed_sec = b"a'b\"c\\d\ne9"
+    env_bytes = build_envelope(
+        ok=False,
+        dry_run=True,
+        payload={
+            "b": b_sec,
+            "ba": bytearray(b_sec),
+            "mv": memoryview(b_sec),
+            "repr": str(b_sec),
+            "mixed_repr": str(mixed_sec),
+            b_sec: "secret_key_val",
+        },
+        error=f"err={b_sec!s} mix={mixed_sec!s}",
+        tool_id="rea",
+        action="list_tools",
+        secrets=(b_sec.decode(), mixed_sec.decode()),
+    )
+    for k in ("b", "ba", "mv"):
+        assert env_bytes["payload"][k] == "[credential]"
+    assert env_bytes["payload"]["[credential]"] == "secret_key_val"
+    assert 'sec"val' not in canonical_json(env_bytes)
+    assert "a'b" not in canonical_json(env_bytes)
+
+    # W2-BUG-2: zero [credential] self-amplification for single "cred", 9 len-4 subs, and all 45 subs
+    cred_tok = "[credential]"
+    subs_len4 = [cred_tok[i : i + 4] for i in range(len(cred_tok) - 3)]
+    subs_all45 = [cred_tok[i:j] for i in range(len(cred_tok)) for j in range(i + 4, len(cred_tok) + 1)]
+    assert len(subs_len4) == 9
+    assert len(subs_all45) == 45
+
+    out_cred = scrub_text("cred " * 5000, ("cred",))
+    assert out_cred == "[credential] " * 5000
+    assert len(out_cred) == 65_000
+    assert "[[credential]" not in out_cred
+
+    out_len4 = scrub_text("ZZZZ " * 100, subs_len4 + ["ZZZZ"])
+    assert out_len4 == "[credential] " * 100
+    assert len(out_len4) == 1_300
+
+    assert scrub_text("ZZZZ", subs_all45 + ["ZZZZ"]) == "[credential]"
+    t0 = time.monotonic()
+    out_25k = scrub_text("ZZZZ " * 5000, subs_all45 + ["ZZZZ"])
+    elapsed = time.monotonic() - t0
+    assert elapsed < 1.0, f"scrub_text took {elapsed:.4f}s (expected < 1.0s)"
+    assert out_25k == "[credential] " * 5000
+    assert len(out_25k) == 65_000
+
+    val_amp = scrub_value(
+        {"txt": "ZZZZ " * 100, "lst": ["cred", "ZZZZ"], "exc": RuntimeError("ZZZZ")},
+        subs_all45 + ["ZZZZ"],
+    )
+    assert val_amp["txt"] == "[credential] " * 100
+    assert val_amp["lst"] == ["[credential]", "[credential]"]
+    assert val_amp["exc"] == "RuntimeError: [credential]"
+
+    # Staggered long prefixes must compile iteratively without RecursionError
+    staggered = tuple("a" * n for n in range(4, 1204))
+    assert scrub_text("a" * 1203, staggered) == "[credential]"
+
+    # Hardening 1: pathological action.__repr__() raising an exception returns <unrepresentable>
+    leak_marker = "boom_secret_repr_K9xPqR7vTz"
+
+    class _BoomRepr:
+        def __repr__(self) -> str:
+            raise RuntimeError(f"boom {leak_marker}")
+
+    for adp in (
+        ReaAdapter(target_root=tmp_path),
+        VoiceStudioAdapter(base_path=tmp_path),
+        HyperframesAdapter(workspace_scratch_root=tmp_path),
+        GodsEyeViewAdapter(),
+    ):
+        env_direct = adp._error_envelope(
+            action=_BoomRepr(),
+            dry_run=True,
+            error="bad action",
+            error_code="INVALID_ACTION",
+        )
+        assert env_direct["ok"] is False
+        assert env_direct["action"] == "<unrepresentable>"
+        assert leak_marker not in canonical_json(env_direct)
+
+        env_boom = adp.invoke(
+            _BoomRepr(),  # type: ignore[arg-type]
+            {},
+            dry_run=True,
+            context={"secrets": [leak_marker]},
+        )
+        assert env_boom["ok"] is False
+        assert env_boom["action"] == "<unrepresentable>"
+        assert leak_marker not in canonical_json(env_boom)
+
+    # Hardening 2: final MAX_RESULT_BYTES bound holds even with near-max payload + wrapper/escaped action
+    cap2 = build_envelope(
+        ok=True,
+        dry_run=True,
+        payload={"d": "x" * (MAX_RESULT_BYTES - 100)},
+        confinement={"c": "y" * 80},
+        tool_id="rea",
+        action="a" * 512,
+    )
+    assert len(canonical_json(cap2).encode("utf-8")) <= MAX_RESULT_BYTES
+    assert cap2["ok"] is False and cap2["error_code"] == "RESULT_TOO_LARGE"
+    assert cap2["result_sha256"] == "sha256:" + hashlib.sha256(canonical_json(cap2["payload"]).encode("utf-8")).hexdigest()
+
+    cap5 = build_envelope(
+        ok=False,
+        dry_run=True,
+        payload={"d": "x" * (MAX_RESULT_BYTES - 100)},
+        error="short",
+        tool_id="rea",
+        action="\x01" * 512,
+    )
+    assert len(canonical_json(cap5).encode("utf-8")) <= MAX_RESULT_BYTES
+    assert cap5["ok"] is False and cap5["error_code"] == "RESULT_TOO_LARGE"
+    assert cap5["result_sha256"] == "sha256:" + hashlib.sha256(canonical_json(cap5["payload"]).encode("utf-8")).hexdigest()

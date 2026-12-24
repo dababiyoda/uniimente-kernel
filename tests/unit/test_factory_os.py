@@ -2164,7 +2164,8 @@ def test_duplicate_yaml_mapping_keys_rejected(tmp_path: Path):
 
     # All real committed Work Orders load cleanly with duplicate-key rejection enabled.
     real_orders = check_work_order_locks.load_work_orders(ROOT / "work_orders", repo_root=ROOT)
-    assert len(real_orders) == 12
+    # New orders are how work starts, so only the first twelve are pinned, never the total.
+    assert {f"WO-{n:04d}" for n in range(1, 13)} <= {wo["id"] for _, wo in real_orders}
 
 
 def test_check_private_leaks_redaction_boundaries_lexical_bom_surrogate_and_targets(tmp_path: Path, capsys):

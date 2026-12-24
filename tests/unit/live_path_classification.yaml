@@ -232,7 +232,7 @@ rows:
 
   - id: capital
     class: CANONICAL
-    modules: [capital, capital.treasury]
+    modules: [capital, capital.treasury, capital.metabolism]
     record: foundry/completion.yaml
     quote: "- capital/treasury.py"
     overrides: >-

@@ -273,6 +273,11 @@ another wake; it is released unserved (`greg.mission.pull_released`) as soon as 
 binds the mission (you revoked, superseded or stopped it) or a goal turn faults, and your signed pause of the mission
 (LIFECYCLE PAUSED) ends it too. A mission no goal is bound to waits exactly as before.
 
+**At most one pull a minute, and none lost.** A goal pulls one mission at most once a minute. When outside evidence
+wakes it sooner, the pull is owed (`greg.mission.pull_deferred`, with its due time) and made when the minute is up,
+after a restart too. One pull is owed at a time, and a mission's own readings of its checks owe none. Your pause of
+the mission, or closing or stopping every goal that binds it, ends an owed pull like any other.
+
 **An approve of an unpaid move is standing within limits; an approve of a paid move funds one run.** Approving an ask
 approves that exact scope (the mission engine's semantics, unchanged by goals). An unpaid move that is read-only or
 reversible work inside the body may repeat: the mission runs it whenever its own loop selects it again, for example

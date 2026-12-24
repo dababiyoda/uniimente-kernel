@@ -15,6 +15,8 @@ boundary) does not move routing, and neither does a check the appraiser left ope
 because it ran no sensor for it or read the world too late (``not_established`` on
 the appraisal: nothing was measured against the capability). Appraiser-VERIFIED
 actions are counted apart.
+Failures a capability demonstrably learned from (greg.resilience ANTIFRAGILE_EVIDENCE: measurably better after them
+AND an attributable learning artifact) stop counting against it (antifragile_credit); nothing else does.
 Each dispatched attempt is one outcome: a founder reconciliation of an UNCERTAIN
 dispatch replaces that attempt's outcome and, having no receipt, is counted apart
 (founder_reconciled) and never moves reliability.
@@ -106,7 +108,31 @@ def track_record(journal: Journal) -> dict[str, dict]:
     for event in current_outcomes(journal):
         if event.payload["verdict"] == "ineffective":
             record[event.payload.get("capability") or "?"]["ineffective"] += 1
+    for capability, learned in antifragile_credit(journal).items():
+        if capability in record and record[capability]["failed"]:
+            record[capability]["learned_from"] = min(learned, record[capability]["failed"])
     return dict(record)
+
+
+def antifragile_credit(journal) -> dict[str, int]:
+    """Evidence-gated antifragility (directive 2026-10-07, section 21): capability -> the failures GREG measurably
+    learned from, which routing then stops holding against it.
+
+    Only a capability whose greg.resilience verdict is ANTIFRAGILE_EVIDENCE earns credit: at least MIN_FAILURES
+    failures, completion after them materially above completion before, AND a learning artifact attributable to that
+    capability recorded after its first failure (a strategy excluded by the founder's signed critique of one of its
+    failed actions, or an evaluated improvement or closed regression naming it). That artifact is evidence
+    independent of the capability's own receipts. Improvement without it
+    (IMPROVED_AFTER_FAILURE_WITHOUT_LEARNING_RECORD), redundancy, or a mere proposal earns nothing. The credit covers
+    the failures up to the artifact; later failures count in full. A ledger the resilience projection cannot read
+    (times without a timezone) earns nothing: the gate fails closed."""
+    from greg import resilience
+    try:
+        verdicts = resilience.after_failure(journal)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return {}
+    return {cap: v["failures_before_learning"] for cap, v in verdicts.items()
+            if v["verdict"] == "ANTIFRAGILE_EVIDENCE" and v.get("failures_before_learning")}
 
 
 def material(outcome: dict) -> tuple:
@@ -155,7 +181,7 @@ def reliability(record: dict | None) -> float:
         return 0.5
     penalties = record.get("ineffective", 0) + record.get("refuted", 0)
     good = record["done"] - penalties
-    bad = record["failed"] + penalties
+    bad = record["failed"] - record.get("learned_from", 0) + penalties     # antifragile_credit: evidence-gated
     return (max(good, 0) + 1) / (max(good, 0) + bad + 2)
 
 

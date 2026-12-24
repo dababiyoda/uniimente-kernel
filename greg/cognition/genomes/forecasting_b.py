@@ -133,7 +133,9 @@ def _fit_alpha(x, y):
     return a
 
 
-def pool_solve(data, budget):
+def pool_solve_v100(data, budget):
+    """forecast_judgment_pool 1.0.0's solve (the log-odds pool on every panel), kept as the regression reference of
+    1.1.0 and measured EXPERIMENTAL in admission v8 (14-16 against the mean)."""
     hist, outcomes, new, n = _panel(data)
     if len(hist) < 10:
         return answer(None, {"history": len(hist)}, status="ABSTAIN",
@@ -154,7 +156,156 @@ def pool_solve(data, budget):
                                      "own record and is only as good as that record"})
 
 
+def _pool_fit(hist, outcomes, n):
+    """(weights, alpha) of the 1.0.0 log-odds pool on a record, or None when the record has one outcome only."""
+    if len(set(outcomes)) < 2:
+        return None
+    w = _weights(hist, outcomes, n)[0]
+    alpha = _fit_alpha([sum(w[i] * _logit(r[i]) for i in range(n)) for r in hist], outcomes)
+    return w, alpha
+
+
+def _loo_briers(hist, outcomes, n):
+    """Leave-one-out Brier scores on the resolved record: the log-odds pool refitted without each event (None when a
+    fold leaves one outcome only) and the linear mean (no fitted parameters)."""
+    t = len(hist)
+    pool_sq, mean_sq = 0.0, 0.0
+    for e in range(t):
+        rest, ys = hist[:e] + hist[e + 1:], outcomes[:e] + outcomes[e + 1:]
+        fit = _pool_fit(rest, ys, n)
+        if fit is None:
+            pool_sq = None
+        elif pool_sq is not None:
+            w, alpha = fit
+            q = _sigmoid(alpha * sum(w[i] * _logit(hist[e][i]) for i in range(n)))
+            pool_sq += (q - outcomes[e]) ** 2
+        mean_sq += (sum(hist[e]) / n - outcomes[e]) ** 2
+    return (None if pool_sq is None else pool_sq / t), mean_sq / t
+
+
+def pool_solve(data, budget):
+    """1.1.0: leave-one-out cross-validation on the resolved record chooses between the 1.0.0 log-odds pool (skill
+    weights and extremization refitted without each held-out event) and the simple linear mean (no fitted
+    parameters); the lower LOO Brier is applied to the new events, a tie going to the mean. The full-record weights
+    and extremization are always reported (they define the log-odds pool); ``pool`` names the one applied."""
+    hist, outcomes, new, n = _panel(data)
+    if len(hist) < 10:
+        return answer(None, {"history": len(hist)}, status="ABSTAIN",
+                      missing=["at least 10 resolved events are needed to estimate skill and extremization"])
+    if len(set(outcomes)) < 2:
+        return answer(None, {"history": len(hist)}, status="ABSTAIN",
+                      missing=["the resolved history has one outcome only: skill and extremization are unidentified"])
+    w, brier, skill, lam = _weights(hist, outcomes, n)
+    alpha = _pool_fit(hist, outcomes, n)[1]
+    loo_pool, loo_mean = _loo_briers(hist, outcomes, n)
+    chosen = "log_odds" if loo_pool is not None and loo_pool < loo_mean else "linear_mean"
+    if chosen == "log_odds":
+        probs = [_sigmoid(alpha * sum(w[i] * _logit(r[i]) for i in range(n))) for r in new]
+    else:
+        probs = [sum(r) / n for r in new]
+    return answer({"probabilities": probs, "weights": w, "extremization": alpha, "pool": chosen},
+                  {"method": "leave-one-out choice between the skill-weighted, extremized log-odds pool and the "
+                             "linear mean, applied to the new events",
+                   "loo_brier_log_odds": loo_pool, "loo_brier_linear_mean": loo_mean,
+                   "history_brier": brier, "skill_vs_climatology": skill, "shrinkage_lambda": lam,
+                   "shrinkage_t0": JP_SHRINK_T0, "alpha_bounds": list(JP_ALPHA_BOUNDS), "clip": JP_CLIP,
+                   "history_events": len(hist), "forecasters": n,
+                   "regime_warning": "extremization over-counts shared information; the leave-one-out choice falls "
+                                     "back to the mean when the record does not support the fitted pool"})
+
+
+def _alpha_by_bisection(xs, ys):
+    """Verifier side: the history-likelihood maximiser in the alpha bounds by bisection on its (decreasing) score
+    function - a different method from the solver's Newton iteration."""
+    lo_a, hi_a = JP_ALPHA_BOUNDS
+
+    def grad(a):
+        return math.fsum(x * (y - 1 / (1 + math.exp(-a * x))) for x, y in zip(xs, ys))
+    if grad(lo_a) <= 0:
+        return lo_a
+    if grad(hi_a) >= 0:
+        return hi_a
+    for _ in range(80):
+        mid = (lo_a + hi_a) / 2
+        if grad(mid) > 0:
+            lo_a = mid
+        else:
+            hi_a = mid
+    return (lo_a + hi_a) / 2
+
+
+def _verify_loo(hist, outcomes, n):
+    """Verifier side: the two leave-one-out Brier scores recomputed by direct formulas on each reduced record."""
+    def lo(p):
+        q = min(max(p, JP_CLIP), 1 - JP_CLIP)
+        return math.log(q) - math.log1p(-q)
+    t = len(hist)
+    pool_terms, mean_terms = [], []
+    for e in range(t):
+        rest = [r for k, r in enumerate(hist) if k != e]
+        ys = [y for k, y in enumerate(outcomes) if k != e]
+        mean_terms.append((math.fsum(hist[e]) / n - outcomes[e]) ** 2)
+        if pool_terms is None:
+            continue
+        ybar = math.fsum(ys) / len(ys)
+        if not 0 < ybar < 1:
+            pool_terms = None
+            continue
+        cols = list(zip(*rest))
+        pos = [max(0.0, 1 - (math.fsum((p - y) ** 2 for p, y in zip(col, ys)) / len(ys)) / (ybar - ybar * ybar))
+               for col in cols]
+        mass = math.fsum(pos)
+        lam = len(ys) / (len(ys) + JP_SHRINK_T0) if mass > 0 else 0.0
+        w = [(1 - lam) / n + (lam * v / mass if mass > 0 else 0.0) for v in pos]
+        xs = [math.fsum(wi * lo(p) for wi, p in zip(w, r)) for r in rest]
+        a = _alpha_by_bisection(xs, ys)
+        q = 1 / (1 + math.exp(-a * math.fsum(wi * lo(p) for wi, p in zip(w, hist[e]))))
+        pool_terms.append((q - outcomes[e]) ** 2)
+    return (None if pool_terms is None else math.fsum(pool_terms) / t), math.fsum(mean_terms) / t
+
+
 def pool_verify(data, output, certificate):
+    """1.1.0: 1.0.0's checks on the reported full-record weights and extremization (``pool_verify_v100``), the two
+    leave-one-out Brier scores recomputed independently (direct formulas on each reduced record, alpha by bisection),
+    the choice checked against them, and every probability recomputed by the chosen pool."""
+    hist, outcomes, new, n = _panel(data)
+    if not isinstance(output, dict) or set(output) != {"probabilities", "weights", "extremization", "pool"}:
+        return {"output_shape": False}
+    chosen = output["pool"]
+    if chosen not in ("log_odds", "linear_mean"):
+        return {"output_shape": False}
+    core = {k: output[k] for k in ("probabilities", "weights", "extremization")}
+    if chosen == "linear_mean" and isinstance(core["probabilities"], list):
+        # 1.0.0's checks run on the log-odds probabilities the reported weights and alpha imply
+        w, a = core["weights"], core["extremization"]
+        if (isinstance(w, list) and len(w) == n and all(type(v) in (int, float) for v in w)
+                and type(a) in (int, float)):
+            core["probabilities"] = [_sigmoid(a * sum(w[i] * _logit(r[i]) for i in range(n))) for r in new]
+    checks = pool_verify_v100(data, core, certificate)
+    if not checks.get("output_shape"):
+        return checks
+    loo_pool, loo_mean = _verify_loo(hist, outcomes, n)
+    cert = certificate if isinstance(certificate, dict) else {}
+    stated_pool, stated_mean = cert.get("loo_brier_log_odds"), cert.get("loo_brier_linear_mean")
+
+    def close(u, v):
+        return (u is None and v is None) or (type(u) in (int, float) and v is not None and abs(u - v) <= 1e-9)
+    checks["loo_briers_recomputed"] = close(stated_pool, loo_pool) and close(stated_mean, loo_mean)
+    if loo_pool is None:
+        checks["pool_choice_follows_the_loo_briers"] = chosen == "linear_mean"
+    elif abs(loo_pool - loo_mean) <= 1e-9:
+        checks["pool_choice_follows_the_loo_briers"] = True          # numerically tied: either choice is faithful
+    else:
+        checks["pool_choice_follows_the_loo_briers"] = chosen == ("log_odds" if loo_pool < loo_mean
+                                                                  else "linear_mean")
+    if chosen == "linear_mean":
+        probs = output["probabilities"]
+        checks["probabilities_recomputed"] = (isinstance(probs, list) and len(probs) == len(new) and all(
+            type(p) in (int, float) and abs(p - math.fsum(r) / n) <= 1e-9 for p, r in zip(probs, new)))
+    return checks
+
+
+def pool_verify_v100(data, output, certificate):
     """Independent recomputation: Brier by the p^2 - 2py + y expansion, weights from it, log-odds as
     log p - log(1 - p), each pooled probability as 1 / (1 + exp(-alpha x)), and alpha checked against the score
     equation of the history log-likelihood (zero gradient inside the bounds, outward gradient at a bound)."""
@@ -1109,27 +1260,51 @@ def recal_platt(data):
     return {"probabilities": [_sigmoid(a * lo(p) + b) for p in new]}
 
 
+JP_V110_DECLARATION = (
+    "written before 1.1.0 was implemented or run on any seed. Frozen result (admission v8, seeds 1700-1729): "
+    "EXPERIMENTAL, 14-16 against the mean (mean Brier 0.1798 against 0.1828: better on average) and 16-14 against "
+    "the median. Per row: five large wins (+0.016 to +0.034), all low_agreement_long_record; the losses are small "
+    "(-0.002 to -0.008) and concentrate on high-agreement and short-record panels (high agreement 4-6, short record "
+    "4-7). Diagnosed cause: the pool applies in-sample skill weights and an extremization factor on every panel, "
+    "whether or not the record supports them; on shared-information or short-record panels the fitted parameters "
+    "add estimation noise that costs a little Brier each time. One change: leave-one-out cross-validation on the "
+    "resolved record chooses between the 1.0.0 log-odds pool (refitted without each held-out event) and the linear "
+    "mean (no fitted parameters), the lower applied, ties to the mean. Predicted effect: where the record does not "
+    "support the pool the answer equals the mean (ties instead of small losses); the large wins on low-agreement "
+    "long-record panels are kept; fewer losses and similar wins against both the mean and the median; significance "
+    "on 10 development seeds uncertain. Development seeds 0-9 are run once after this declaration; the design is not "
+    "changed after seeing them")
+
+
 # =================================================================== genomes
 _DEV = "seeds 0-9 dev, held-out seeds fixed by the admission freeze"
 
 INTELLIGENCES = [
     Executable(
         genome=IntelligenceGenome(
-            intelligence_id="meta.forecast.judgment_logodds_pool", version="1.0.0", family="forecast_judgment_pool",
+            intelligence_id="meta.forecast.judgment_logodds_pool", version="1.1.0", family="forecast_judgment_pool",
             layer=5, operation="pool_judgmental_forecasts", epistemic_class="prediction",
             subgeometry="probability forecasts for binary events from a panel of judges of unequal skill and "
                         "calibration, with a shared resolved record; information may be shared or diverse",
             source_provenance="Genest and Zidek (1986) logarithmic opinion pools; Satopaa et al. (2014) extremized "
                               "log-odds aggregation; Baron et al. (2014) and Ungar et al. (2012, Good Judgment "
-                              "Project) on extremization; Brier (1950) score",
+                              "Project) on extremization; Brier (1950) score; Clemen (1989) and Genre et al. "
+                              "(2013) on when estimated combination weights beat equal weights; Stone (1974) "
+                              "cross-validatory choice",
             buildability="BUILDABLE_NOW",
             native_representation="history_forecasts [T][N], history_outcomes [T] in {0,1}, forecasts [M][N]",
             required_inputs=("history_forecasts", "history_outcomes", "forecasts"),
             output_contract={"probabilities": "[M] pooled probability per new event",
-                             "weights": "[N] forecaster weights", "extremization": "alpha"},
-            algorithm_or_runtime="Brier skill vs in-sample climatology -> shrunk skill weights -> weighted mean "
-                                 "log-odds -> extremization alpha by 1-D Newton maximum likelihood on the history",
-            parameters={"shrinkage": "lam = T / (T + 30)", "alpha_bounds": list(JP_ALPHA_BOUNDS), "clip": JP_CLIP},
+                             "weights": "[N] forecaster weights of the log-odds pool (full record)",
+                             "extremization": "alpha of the log-odds pool (full record)",
+                             "pool": "log_odds or linear_mean: the pool applied to the new events"},
+            algorithm_or_runtime="log-odds pool: Brier skill vs in-sample climatology -> shrunk skill weights -> "
+                                 "weighted mean log-odds -> extremization alpha by 1-D Newton maximum likelihood on "
+                                 "the history; 1.1.0: leave-one-out Brier on the record (pool refitted per fold) "
+                                 "against the linear mean's, the lower applied, ties to the mean. 1.0.0 (the pool on "
+                                 "every panel) is kept as pool_solve_v100",
+            parameters={"shrinkage": "lam = T / (T + 30)", "alpha_bounds": list(JP_ALPHA_BOUNDS), "clip": JP_CLIP,
+                        "selection": "leave-one-out Brier, log-odds pool vs linear mean, ties to the mean"},
             memory_model="stateless (refits on every call)",
             learning_rule="weights and alpha re-estimated from the supplied resolved record each call",
             composition_inputs=("forecasts from judges, models or crowds", "their resolved record"),
@@ -1137,10 +1312,13 @@ INTELLIGENCES = [
             evidence_type="forecast_distribution",
             verification_method="independent recomputation of Brier scores (expanded form), weights, log-odds and "
                                 "every pooled probability; alpha checked against the score equation of the history "
-                                "log-likelihood",
+                                "log-likelihood; both leave-one-out Brier scores recomputed by direct formulas on "
+                                "each reduced record with alpha found by bisection, and the choice checked against "
+                                "them",
             confidence_semantics="pooled probabilities; their calibration is measured by Brier score on resolved "
                                  "events, never asserted",
-            resource_profile="O((T + M) N) arithmetic; pure Python", latency_profile="milliseconds",
+            resource_profile="O(T^2 N + M N) arithmetic (T leave-one-out refits); pure Python",
+            latency_profile="tens of milliseconds at T = 120",
             known_strengths=("diverse-information panels: extremization recovers the evidence the mean averages away",
                              "down-weights forecasters whose record is worse than climatology",
                              "fully recomputable from the record"),
@@ -1148,7 +1326,9 @@ INTELLIGENCES = [
                 "shared information: when forecasters hold the same evidence, extremization over-counts it and makes "
                 "the pool overconfident; the history fit guards against this only if the record is long enough and "
                 "from the same regime",
-                "a short record makes skill weights and alpha noisy (shrinkage to equal weights is the only guard)",
+                "a short record makes skill weights and alpha noisy (shrinkage to equal weights and, in 1.1.0, "
+                "the leave-one-out fallback to the mean are the guards; leave-one-out on a short record is itself "
+                "noisy)",
                 "one extremization factor for every event; no per-event or per-cluster correction for correlated "
                 "forecasters", "assumes the record's forecasters are the new events' forecasters (complete panel)"),
             counterindications=("panels known to copy one another or one source", "fewer than about 30 resolved "
@@ -1160,14 +1340,18 @@ INTELLIGENCES = [
                             "(correlated groups); quality minus mean Brier on the new events; " + _DEV,
             baseline="simple mean of the probabilities",
             competitor="the per-event median probability",
-            lineage=LINEAGE),
+            lineage=LINEAGE + ("forecast_judgment_pool 1.0.0 (pool_solve_v100, the log-odds pool on every panel): "
+                               "EXPERIMENTAL in admission v8, 14-16 against the mean, 16-14 against the median",
+                               "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json"
+                               "#genomes.forecast_judgment_pool")),
         solve=pool_solve, verify=pool_verify, instance=pool_instance, score=pool_score,
         baseline=pool_mean, competitor=pool_median, subregion=pool_subregion, tolerance=1e-9,
         notes={"alternative_competitor": "pool_best_single (the forecaster with the lowest Brier score on the "
                                          "resolved record), the brief's second competitor; weaker than the median "
                                          "on development seeds; reported, not used by the rule",
                "score": "-mean Brier against the simulated outcomes; true probabilities are in the truth for "
-                        "diagnostics only"}),
+                        "diagnostics only",
+               "version_1_1_0_declaration": JP_V110_DECLARATION}),
     Executable(
         genome=IntelligenceGenome(
             intelligence_id="solver.forecast.scenario_reduction_fan", version="1.0.0", family="forecast_scenarios",

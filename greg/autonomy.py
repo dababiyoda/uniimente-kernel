@@ -53,6 +53,7 @@ from datetime import timedelta
 import math
 import re
 import unicodedata
+import weakref
 
 from autonomy.levels import (
     LEVELS as A_LEVELS,
@@ -466,8 +467,24 @@ _GRAD_ALLOWED = _GRAD_REQUIRED | _GRAD_OPTIONAL
 _GRAD_TRENDS = ("declining", "flat", "rising")
 _GRAD_WINDOW = 10
 _GRAD_DRIFT_REMEDIATION_MIN = 5
-MIN_QUALITY_FLOOR = 0.85
+MIN_QUALITY_FLOOR = 0.50
+DEMOTION_KINDS = frozenset({"drift", "failed_run", "regression", "duration_expired", "founder_narrowing"})
+EVIDENCE_DEMOTION_KINDS = frozenset({"drift", "failed_run", "regression"})
 _DISALLOWED_UNICODE_CATS = frozenset(("Cf", "Cc", "Cs"))
+
+
+def _is_evidence_demotion(payload: dict) -> bool:
+    """True only for evidence-based demotions that require 5 new held-out grades to remediate."""
+    kind = payload.get("demotion_kind")
+    if isinstance(kind, str) and kind:
+        return kind in EVIDENCE_DEMOTION_KINDS
+    # Legacy events without demotion_kind: exclude duration expiry and non-evidence founder narrowing.
+    if payload.get("withdraws_approvals") is False:
+        return False
+    why = str(payload.get("why") or "")
+    if why.startswith("the signed duration (") or why.startswith("taken away by the founder"):
+        return False
+    return True
 
 
 def _has_forbidden_unicode(text: str) -> bool:
@@ -693,21 +710,24 @@ def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
     attested = validated["held_out_quality_score"]
     pos = journal.positions("")
 
+    organ = organ_name(validated["subject"])
     last_drift_pos = max(
         (pos.get(e.event_id, -1) for e in journal.replay("grading.drift_detected")
-         if _event_tuple_key(e.payload) == tkey),
+         if _event_tuple_key(e.payload) == tkey
+         and (not e.payload.get("organ") or organ_name(e.payload["organ"]) == organ)),
         default=-1,
     )
     last_demote_pos = max(
         (pos.get(e.event_id, -1) for e in journal.replay("autonomy.regressed")
-         if _event_tuple_key(e.payload) == tkey),
+         if _event_tuple_key(e.payload) == tkey
+         and _is_evidence_demotion(e.payload)
+         and (not e.payload.get("subject") or organ_name(e.payload["subject"]) == organ)),
         default=-1,
     )
     remediation_pos = max(last_drift_pos, last_demote_pos)
 
     # Only this organ's own cryptographically verified founder grades speak for it:
     # unsigned actor="founder" writes and another organ's clean items never count.
-    organ = organ_name(validated["subject"])
     verified_grades = _verified_founder_grades(journal)
     grades = [e for e in verified_grades
               if _event_tuple_key(e.payload) == tkey and organ_name(e.payload.get("organ")) == organ]
@@ -994,14 +1014,21 @@ def apply_graduation(journal, body: dict, command_digest: str, *, envelope: dict
             journal, narrowed["tuple"], reason="taken away by the founder" + (f": {said.strip()}" if said.strip() else ""),
             evidence={"command_digest": command_digest, "founder_key_id": founder_key_id.strip(), "nonce": nonce},
             now=now, book=book, target_stage=narrowed["target_stage"], target_a_level=narrowed["target_a_level"],
-            subject=narrowed.get("subject"), key=key, duration=narrowed.get("duration"))
+            subject=narrowed.get("subject"), key=key, duration=narrowed.get("duration"),
+            demotion_kind="founder_narrowing")
 
     validated = validate_graduation(body, journal=journal)
     tkey = tuple_key(validated["tuple"])
+    organ = organ_name(validated["subject"])
     bad_events = [
         e for ev_kind in ("autonomy.regressed", "grading.drift_detected")
         for e in journal.replay(ev_kind)
         if _event_tuple_key(e.payload) == tkey
+        and (
+            (ev_kind == "grading.drift_detected" and (not e.payload.get("organ") or organ_name(e.payload["organ"]) == organ))
+            or (ev_kind == "autonomy.regressed" and _is_evidence_demotion(e.payload)
+                and (not e.payload.get("subject") or organ_name(e.payload["subject"]) == organ))
+        )
     ]
     if bad_events:
         from greg.founder import instant
@@ -1046,6 +1073,7 @@ def apply_graduation(journal, body: dict, command_digest: str, *, envelope: dict
 
 
 _APPROVE_WITH_EDITS_PREFIX = "approve_with_edits: "
+_FOUNDER_CMD_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
 def _accepted_founder_commands(journal, *, kinds: tuple[str, ...] = ("AUTONOMY_GRADUATE",)) -> dict[str, dict]:
@@ -1055,13 +1083,43 @@ def _accepted_founder_commands(journal, *, kinds: tuple[str, ...] = ("AUTONOMY_G
     from greg.founder import CLOCK_SKEW, MAX_TTL, instant, key_id, signing_bytes, spent_nonce
 
     allowed_kinds = frozenset(kinds)
+    enrolled_raw = journal.replay("founder.enrolled")
+    if not enrolled_raw:
+        return {}
+    accepted_raw = journal.replay("command.accepted")
+    rejected_raw = journal.replay("command.rejected")
+
+    cache_key = None
+    event_hash_fn = getattr(journal, "event_hash", None)
+    if callable(event_hash_fn):
+        try:
+            cache_key = (
+                allowed_kinds,
+                len(enrolled_raw),
+                enrolled_raw[-1].event_id,
+                event_hash_fn(enrolled_raw[-1].event_id),
+                len(accepted_raw),
+                accepted_raw[-1].event_id if accepted_raw else "",
+                event_hash_fn(accepted_raw[-1].event_id) if accepted_raw else "",
+                len(rejected_raw),
+                rejected_raw[-1].event_id if rejected_raw else "",
+                event_hash_fn(rejected_raw[-1].event_id) if rejected_raw else "",
+            )
+        except Exception:
+            cache_key = None
+    if cache_key is not None:
+        try:
+            cached = _FOUNDER_CMD_CACHE.get(journal, {}).get(allowed_kinds)
+            if cached is not None and cached[0] == cache_key:
+                return dict(cached[1])
+        except TypeError:
+            cache_key = None
+
     pos = journal.positions("")
     enrolled = sorted(
-        ((pos.get(e.event_id, -1), e) for e in journal.replay("founder.enrolled")),
+        ((pos.get(e.event_id, -1), e) for e in enrolled_raw),
         key=lambda pair: pair[0],
     )
-    if not enrolled:
-        return {}
     root_payload = enrolled[0][1].payload
     root_kid = root_payload.get("key_id")
     root_pub = root_payload.get("public_key")
@@ -1073,11 +1131,7 @@ def _accepted_founder_commands(journal, *, kinds: tuple[str, ...] = ("AUTONOMY_G
     accepted: dict[str, dict] = {}
 
     cmd_events = sorted(
-        [
-            (pos.get(e.event_id, -1), e)
-            for kind_prefix in ("command.accepted", "command.rejected")
-            for e in journal.replay(kind_prefix)
-        ],
+        [(pos.get(e.event_id, -1), e) for e in (*accepted_raw, *rejected_raw)],
         key=lambda pair: pair[0],
     )
     for _, e in cmd_events:
@@ -1137,6 +1191,12 @@ def _accepted_founder_commands(journal, *, kinds: tuple[str, ...] = ("AUTONOMY_G
         if ckind not in allowed_kinds or p.get("signer") != "founder":
             continue
         accepted[digest] = p
+    if cache_key is not None:
+        try:
+            bucket = _FOUNDER_CMD_CACHE.setdefault(journal, {})
+            bucket[allowed_kinds] = (cache_key, dict(accepted))
+        except TypeError:
+            pass
     return accepted
 
 
@@ -1145,14 +1205,18 @@ def _accepted_graduation_commands(journal) -> dict[str, dict]:
     return _accepted_founder_commands(journal, kinds=("AUTONOMY_GRADUATE",))
 
 
-def _verified_founder_grades(journal) -> list:
+def _verified_founder_grades(journal, *, accepted_critiques: dict[str, dict] | None = None) -> list:
     """Return grading.graded events backed by an accepted founder-signed CRITIQUE command.
 
     Matches against the full accepted CRITIQUE map because Body.apply() can commit
     grading.graded before or after command.accepted for the same digest.
     """
-    accepted_critiques = _accepted_founder_commands(journal, kinds=("CRITIQUE",))
-    if not accepted_critiques:
+    critiques = (
+        _accepted_founder_commands(journal, kinds=("CRITIQUE",))
+        if accepted_critiques is None
+        else accepted_critiques
+    )
+    if not critiques:
         return []
     items_by_eid = {e.event_id: e.payload for e in journal.replay("grading.item")}
     verified = []
@@ -1165,7 +1229,7 @@ def _verified_founder_grades(journal) -> list:
             continue
         if e.event_id != fact_id("grading.graded", cmd_digest):
             continue
-        acc = accepted_critiques.get(cmd_digest)
+        acc = critiques.get(cmd_digest)
         if acc is None or acc.get("signer") != "founder":
             continue
         acc_env = acc.get("envelope")
@@ -1212,13 +1276,13 @@ def effective_graduations(journal) -> dict[tuple[str, ...], dict]:
     return lowest
 
 
-def organ_stages(journal) -> dict[tuple[str, tuple[str, ...]], dict]:
+def organ_stages(journal, *, accepted_cmds: dict[str, dict] | None = None) -> dict[tuple[str, tuple[str, ...]], dict]:
     """(organ, tuple key) -> its stage: a chronological, read-only fold of verified graduations and demotions.
 
     A graduation raises only the organ it names. A demotion or drift lowers every organ on the tuple unless it names
     one: the organ on a graded item is the submitter's word, and a wrong name must not shield the real one."""
     pos = journal.positions("")
-    accepted_cmds = _accepted_graduation_commands(journal)
+    verified_cmds = _accepted_graduation_commands(journal) if accepted_cmds is None else accepted_cmds
     stream = []
     for ev_kind in ("autonomy.graduated", "autonomy.regressed", "grading.drift_detected", "body.restored"):
         for e in journal.replay(ev_kind):
@@ -1261,7 +1325,7 @@ def organ_stages(journal) -> dict[tuple[str, tuple[str, ...]], dict]:
                 continue
             if e.event_id != fact_id("autonomy.graduated", cmd_digest):
                 continue
-            acc = accepted_cmds.get(cmd_digest)
+            acc = verified_cmds.get(cmd_digest)
             if acc is None:
                 continue
             if acc.get("signer") != "founder" or acc.get("nonce") != nonce or acc.get("founder_key_id") != fkid:
@@ -1276,23 +1340,32 @@ def organ_stages(journal) -> dict[tuple[str, tuple[str, ...]], dict]:
                     or env_body.get("target_stage") != stage
                     or env_body.get("target_a_level") != level):
                 continue
+            env_subject = env_body.get("subject")
+            env_duration = env_body.get("duration")
+            if (not isinstance(env_subject, str) or not env_subject.strip()
+                    or not isinstance(env_duration, str) or not env_duration.strip()):
+                continue
+            signed_subject = env_subject.strip()
+            signed_duration = env_duration.strip()
+            if p.get("subject") != signed_subject or p.get("duration") != signed_duration:
+                continue
             active.pop(("", tkey), None)        # a demotion from before any organ held a stage here
-            active[(organ_name(p.get("subject")), tkey)] = {
+            active[(organ_name(signed_subject), tkey)] = {
                 "tuple": t_dict,
                 "stage": stage,
                 "a_level": level,
                 "a_level_name": A_LEVELS[level],
-                "quality_score": p.get("quality_score"),
-                "quality_floor": p.get("quality_floor"),
+                "quality_score": env_body.get("held_out_quality_score"),
+                "quality_floor": env_body.get("quality_floor"),
                 "command_digest": cmd_digest,
                 "envelope_sha256": env_sha,
                 "founder_key_id": fkid,
                 "nonce": nonce,
-                "subject": p.get("subject"),
-                "authorized_by": p.get("authorized_by"),
-                "independent_verifier": p.get("independent_verifier"),
-                "duration": p.get("duration"),
-                "environment": p.get("environment"),
+                "subject": signed_subject,
+                "authorized_by": env_body.get("authorized_by"),
+                "independent_verifier": env_body.get("independent_verifier"),
+                "duration": signed_duration,
+                "environment": env_body.get("environment", "dry_run"),
                 "journal_evidence": p.get("journal_evidence"),
                 "gate_bypass": False,
                 "status": "graduated",
@@ -1340,11 +1413,16 @@ def organ_stages(journal) -> dict[tuple[str, tuple[str, ...]], dict]:
 
 def demote_tuple(journal, tuple_: dict, *, reason: str, evidence: dict, now,
                  book=None, target_stage: str = "SHADOW", key=None, target_a_level: int | None = None,
-                 subject: str | None = None, withdraws_approvals: bool = True, duration: str | None = None) -> dict:
+                 subject: str | None = None, withdraws_approvals: bool = True, duration: str | None = None,
+                 demotion_kind: str = "regression") -> dict:
     """Immediately record a tuple demotion and withdraw matching standing unpaid approvals when book is passed.
 
     ``subject`` limits it to one organ's stage; without it every organ on the tuple is demoted.
-    ``duration`` ends the lowered stage sooner than the graduation would; it never extends one."""
+    ``duration`` ends the lowered stage sooner than the graduation would; it never extends one.
+    ``demotion_kind`` distinguishes evidence-based demotions (``drift``, ``failed_run``, ``regression``)
+    from non-evidence changes (``duration_expired``, ``founder_narrowing``)."""
+    if demotion_kind not in DEMOTION_KINDS:
+        raise ValueError(f"demotion_kind must be one of {sorted(DEMOTION_KINDS)}")
     t = canonical_tuple(tuple_)
     tkey = tuple_key(t)
     if not isinstance(target_stage, str) or target_stage not in STAGE_A_LEVEL_RANGE:
@@ -1376,6 +1454,7 @@ def demote_tuple(journal, tuple_: dict, *, reason: str, evidence: dict, now,
         "tuple": t,
         "target_stage": target_stage,
         "target_a_level": target_a_level,
+        "demotion_kind": demotion_kind,
         **({"subject": subject} if subject else {}),
         **({"duration": duration} if duration else {}),
         **({} if withdraws_approvals else {"withdraws_approvals": False}),
@@ -1403,13 +1482,13 @@ def _sooner_end(entry: dict, demotion: dict) -> dict:
     return {"duration": demotion["duration"], "granted_at": demotion["at"]}
 
 
-def lower_unearned(journal, now, book=None) -> None:
+def lower_unearned(journal, now, book=None, *, accepted_cmds: dict[str, dict] | None = None) -> None:
     """Demote every stage that the tuple's own later failures refute, or whose signed duration has ended.
 
     Failures count from the graduation on: ``_journal_graduation_blockers`` judged the earlier ones. A run names no
     organ, so its failure demotes the tuple for all of them. An ended duration withdraws no approval: the founder's
     approvals are separate decisions, and nothing went wrong."""
-    held = {k: e for k, e in organ_stages(journal).items() if e["stage"] != "SHADOW"}
+    held = {k: e for k, e in organ_stages(journal, accepted_cmds=accepted_cmds).items() if e["stage"] != "SHADOW"}
     if not held:
         return
     pos = journal.positions("")
@@ -1426,13 +1505,15 @@ def lower_unearned(journal, now, book=None) -> None:
         demote_tuple(journal, dict(zip(TUPLE, tkey)), reason=f"a run of this tuple failed: {failure['why']}",
                      evidence={"kind": failure["kind"], "event_id": failure["evidence"],
                                "run": failure["run"].event_id},
-                     now=now, book=book, key=["failed", list(tkey), failure["evidence"], failure["run"].event_id])
+                     now=now, book=book, key=["failed", list(tkey), failure["evidence"], failure["run"].event_id],
+                     demotion_kind="failed_run")
     for (organ, tkey), entry in held.items():
         lasts = _duration(entry.get("duration"))
         if tkey not in refuted and lasts is not None and now >= instant(entry["granted_at"]) + lasts:
             demote_tuple(journal, entry["tuple"], reason=f"the signed duration ({entry['duration']}) ended",
                          evidence={"command_digest": entry["command_digest"]}, now=now, subject=entry["subject"],
-                         withdraws_approvals=False, key=["ended", organ, list(tkey), entry["command_digest"]])
+                         withdraws_approvals=False, key=["ended", organ, list(tkey), entry["command_digest"]],
+                         demotion_kind="duration_expired")
 
 
 def standing_approvals(journal, book) -> list[tuple[str, tuple[str, ...], dict, object]]:

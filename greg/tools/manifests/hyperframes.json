@@ -1,0 +1,278 @@
+{
+  "tool_id": "hyperframes",
+  "version": "0.8.143",
+  "license_boundary": "Apache-2.0",
+  "source_repo": "dababiyoda/hyperframes",
+  "source_commit": "46f6cb356785bed79e1ce7b79d7e7accc697786a",
+  "consequence_class": "internal_write",
+  "allowed_hosts": [],
+  "read_roots": ["$WORKSPACE_SCRATCH_ROOT"],
+  "write_roots": ["$WORKSPACE_SCRATCH_ROOT"],
+  "dry_run_default": true,
+  "fuel_limit": 50000,
+  "timeout_s": 300,
+  "required_host_runtime": "node >=22",
+  "runtime_note": "wasmtime 49.0.0 runs core WebAssembly modules only (foundry/systems/wasm.py lacks Wasm Component Model / WIT compilation); these are declarative WIT-shaped JSON interface manifests enforced at the Python Gate/adapter boundary, NOT native Wasm Component Model artifacts.",
+  "security_notice": "Local offline CLI wrapper only (isolate_network=true via greg.capabilities.run_isolated). Always forces HYPERFRAMES_NO_TELEMETRY=1, DO_NOT_TRACK=1, HYPERFRAMES_NO_UPDATE_CHECK=1 and empty scratch CWD to prevent .env auto-loading. Hard-denies publish, cloud, lambda, cloudrun, auth and non-allowlisted commands.",
+  "metadata": {
+    "cli_entrypoint": "packages/cli/bin/hyperframes.mjs",
+    "command_loaders_count": 48,
+    "extended_denied_note": "packages/cli/src/cli.ts:122-173 has 48 commandLoaders (21 allowed + 5 hard-denied + 22 extended-denied); batchrender is not in upstream commandLoaders and is kept denied as defense-in-depth.",
+    "read_only_commands": [
+      "lint",
+      "check",
+      "validate",
+      "doctor",
+      "inspect",
+      "keyframes",
+      "layout",
+      "info",
+      "compositions",
+      "timeline",
+      "history"
+    ],
+    "internal_write_commands": [
+      "benchmark",
+      "snapshot",
+      "grade-compare",
+      "compare",
+      "render",
+      "beats",
+      "normalize-audio",
+      "capture",
+      "init",
+      "media-treatment"
+    ],
+    "hard_denied_commands": [
+      "publish",
+      "cloud",
+      "lambda",
+      "cloudrun",
+      "auth"
+    ],
+    "extended_denied_commands": [
+      "upgrade",
+      "feedback",
+      "telemetry",
+      "events",
+      "figma",
+      "tts",
+      "add",
+      "skills",
+      "browser",
+      "open",
+      "play",
+      "present",
+      "preview",
+      "catch-up",
+      "clean",
+      "catalog",
+      "media-use",
+      "models",
+      "transcribe",
+      "remove-background",
+      "usage",
+      "docs",
+      "batchrender"
+    ],
+    "forced_env": {
+      "HYPERFRAMES_NO_TELEMETRY": "1",
+      "DO_NOT_TRACK": "1",
+      "HYPERFRAMES_NO_UPDATE_CHECK": "1"
+    }
+  },
+  "inputs_schema": {
+    "type": "object",
+    "required": ["action"],
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "lint",
+          "check",
+          "validate",
+          "doctor",
+          "inspect",
+          "keyframes",
+          "layout",
+          "info",
+          "compositions",
+          "timeline",
+          "history",
+          "benchmark",
+          "snapshot",
+          "grade-compare",
+          "compare",
+          "render",
+          "beats",
+          "normalize-audio",
+          "capture",
+          "init",
+          "media-treatment"
+        ]
+      },
+      "params": {"type": "object"}
+    },
+    "additionalProperties": false
+  },
+  "outputs_schema": {
+    "type": "object",
+    "required": ["ok", "dry_run", "trust", "result_sha256", "payload"],
+    "properties": {
+      "ok": {"type": "boolean"},
+      "dry_run": {"type": "boolean"},
+      "trust": {"const": "untrusted-external-data"},
+      "result_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+      "payload": {}
+    }
+  },
+  "actions": {
+    "lint": {
+      "description": "Run local read-only hyperframes lint.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "check": {
+      "description": "Run local read-only hyperframes check.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "validate": {
+      "description": "Run local read-only hyperframes validate.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "doctor": {
+      "description": "Run local read-only hyperframes doctor.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "inspect": {
+      "description": "Run local read-only hyperframes inspect.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "keyframes": {
+      "description": "Run local read-only hyperframes keyframes.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "layout": {
+      "description": "Run local read-only hyperframes layout.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "info": {
+      "description": "Run local read-only hyperframes info.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "compositions": {
+      "description": "Run local read-only hyperframes compositions.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "timeline": {
+      "description": "Run local read-only hyperframes timeline.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "history": {
+      "description": "Run local read-only hyperframes history.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "benchmark": {
+      "description": "Run local hyperframes benchmark, which writes its output inside the workspace scratch root.",
+      "consequence_class": "internal_write",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "snapshot": {
+      "description": "Run local hyperframes snapshot, which writes its output inside the workspace scratch root.",
+      "consequence_class": "internal_write",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "grade-compare": {
+      "description": "Run local hyperframes grade-compare, which writes its output inside the workspace scratch root.",
+      "consequence_class": "internal_write",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "compare": {
+      "description": "Run local hyperframes compare, which writes its output inside the workspace scratch root.",
+      "consequence_class": "internal_write",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "render": {
+      "description": "Render hyperframes artifacts inside confined workspace scratch root.",
+      "consequence_class": "internal_write",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "beats": {
+      "description": "Extract beats locally inside confined workspace scratch root.",
+      "consequence_class": "internal_write",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "normalize-audio": {
+      "description": "Normalize audio locally inside confined workspace scratch root.",
+      "consequence_class": "internal_write",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "capture": {
+      "description": "Capture local frames inside confined workspace scratch root.",
+      "consequence_class": "internal_write",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "init": {
+      "description": "Initialize local project inside confined workspace scratch root.",
+      "consequence_class": "internal_write",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    },
+    "media-treatment": {
+      "description": "Apply local media treatment inside confined workspace scratch root.",
+      "consequence_class": "internal_write",
+      "requires_consent": false,
+      "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+      "outputs_schema": {"type": "object"}
+    }
+  }
+}

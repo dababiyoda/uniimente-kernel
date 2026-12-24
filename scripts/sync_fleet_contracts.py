@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import stat
 import sys
+import tempfile
 import unicodedata
 
 FLEET_ROLES: dict[str, tuple[str, str]] = {
@@ -117,8 +118,8 @@ def _validate_target_path(repo_dir: Path, repo_root_real: str, fn: str) -> Path:
         raise ValueError(f"invalid target filename: {fn!r}")
     if fn != fn.strip() or "\\" in fn or fn.startswith("/") or re.match(r"^[A-Za-z]:", fn):
         raise ValueError(f"{fn!r}: unsafe target filename refused")
-    if any(ord(ch) < 32 or ord(ch) == 127 or unicodedata.category(ch) == "Cc" for ch in fn):
-        raise ValueError(f"{fn!r}: control character in target filename refused")
+    if any(ord(ch) < 32 or ord(ch) == 127 or unicodedata.category(ch) in ("Cc", "Cs") for ch in fn):
+        raise ValueError(f"{fn!r}: control character or lone surrogate in target filename refused")
     parts = fn.split("/")
     if any(part in ("", ".", "..") for part in parts):
         raise ValueError(f"{fn!r}: invalid path segment in target filename refused")
@@ -151,6 +152,8 @@ def _validate_target_path(repo_dir: Path, repo_root_real: str, fn: str) -> Path:
             raise ValueError(f"{fn}: symlink target refused")
         if not stat.S_ISREG(st.st_mode):
             raise ValueError(f"{fn}: target exists and is not a regular file")
+        if st.st_nlink > 1:
+            raise ValueError(f"{fn}: hardlinked target refused (st_nlink={st.st_nlink})")
     elif p.exists() and not p.is_file():
         raise ValueError(f"{fn}: target exists and is not a regular file")
     try:
@@ -164,18 +167,51 @@ def _validate_target_path(repo_dir: Path, repo_root_real: str, fn: str) -> Path:
     return p
 
 
-def _read_regular_nofollow(p: Path) -> str:
+def _read_regular_bytes_nofollow(p: Path) -> tuple[bytes, int]:
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(p, flags)
-    with os.fdopen(fd, "r", encoding="utf-8") as fh:
-        return fh.read()
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"{p.name}: target is not a regular file")
+        if st.st_nlink > 1:
+            raise ValueError(f"{p.name}: hardlinked target refused (st_nlink={st.st_nlink})")
+        fh_fd = fd
+        fd = -1
+        with os.fdopen(fh_fd, "rb") as fh:
+            data = fh.read()
+            return data, stat.S_IMODE(st.st_mode)
+    except Exception:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        raise
 
 
-def _write_regular_nofollow(p: Path, text: str) -> None:
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(p, flags, 0o644)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(text)
+def _write_temp_file(parent_dir: Path, payload: bytes, mode: int) -> Path:
+    fd, tmp_name = tempfile.mkstemp(prefix=".sync_fleet_", dir=str(parent_dir))
+    tmp_path = Path(tmp_name)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "wb") as fh:
+            fd = -1
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        return tmp_path
+    except Exception:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            tmp_path.unlink()
+        except OSError:
+            pass
+        raise
 
 
 def sync_repo(repo_dir: Path, repo_name: str, *, filenames: tuple[str, ...] = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")) -> list[str]:
@@ -185,12 +221,31 @@ def sync_repo(repo_dir: Path, repo_name: str, *, filenames: tuple[str, ...] = ("
         raise ValueError(f"Repository directory does not exist or is not a directory: {repo_dir}")
     repo_root_real = os.path.realpath(repo_dir)
     block = f"{BANNER_START}\n{render_contract(repo_name)}\n{BANNER_END}\n\n"
-    planned: list[tuple[Path, str, str]] = []
-    # Pre-validate ALL targets before reading/writing any file so failures leave repo_dir untouched.
-    validated_targets = [(fn, _validate_target_path(repo_dir, repo_root_real, fn)) for fn in filenames]
+    unique_filenames = list(dict.fromkeys(filenames))
+    planned: list[tuple[Path, str, bool, bytes | None, int, bytes]] = []
+
+    # Pre-validate ALL targets, parent dirs, and writability before reading/staging any file.
+    validated_targets = [(fn, _validate_target_path(repo_dir, repo_root_real, fn)) for fn in unique_filenames]
+    for fn, p in validated_targets:
+        parent = p.parent
+        if not os.path.lexists(parent):
+            raise FileNotFoundError(f"{fn}: parent directory does not exist: {parent}")
+        if parent != repo_dir:
+            pst = os.lstat(parent)
+            if stat.S_ISLNK(pst.st_mode) or not stat.S_ISDIR(pst.st_mode):
+                raise ValueError(f"{fn}: parent directory must be a real non-symlink directory")
+        elif not parent.is_dir():
+            raise ValueError(f"{fn}: repository directory is not a directory: {parent}")
+        if not os.access(parent, os.W_OK | os.X_OK):
+            raise PermissionError(f"{fn}: parent directory is not writable: {parent}")
+        if os.path.lexists(p) and not os.access(p, os.W_OK):
+            raise PermissionError(f"{fn}: target file is not writable: {p}")
+
     for fn, p in validated_targets:
         if os.path.lexists(p):
-            existing = _read_regular_nofollow(p)
+            orig_bytes, orig_mode = _read_regular_bytes_nofollow(p)
+            has_bom = orig_bytes.startswith(b"\xef\xbb\xbf")
+            existing = orig_bytes.decode("utf-8")
             start_count = existing.count(BANNER_START)
             end_count = existing.count(BANNER_END)
             if start_count or end_count:
@@ -203,21 +258,61 @@ def sync_repo(repo_dir: Path, repo_name: str, *, filenames: tuple[str, ...] = ("
                 end = existing.index(BANNER_END)
                 if end < start + len(BANNER_START):
                     raise ValueError(f"{p.name}: reversed or overlapping alignment markers")
-                # Replace only the managed banner, preserving everything before and after verbatim.
+                # Replace only the managed banner, preserving everything before (incl. BOM) and after verbatim.
                 pre = existing[:start]
                 after = existing[end + len(BANNER_END):]
                 new_text = f"{pre}{block.rstrip()}{after}"
+            elif has_bom:
+                # Preserve the single UTF-8 BOM at byte offset 0 before the prepended banner.
+                new_text = f"\ufeff{block}---\n\n{existing[1:]}"
             else:
                 new_text = f"{block}---\n\n{existing}"
+            planned.append((p, fn, True, orig_bytes, orig_mode, new_text.encode("utf-8")))
         else:
             new_text = block.rstrip() + "\n"
-        planned.append((p, fn, new_text))
+            planned.append((p, fn, False, None, 0o644, new_text.encode("utf-8")))
 
+    # Stage ALL temp files first inside each target's parent directory before replacing any target.
+    staged: list[tuple[Path, Path, str, bool, bytes | None, int]] = []
+    try:
+        for p, fn, existed, orig_bytes, orig_mode, payload in planned:
+            _validate_target_path(repo_dir, repo_root_real, fn)
+            tmp_path = _write_temp_file(p.parent, payload, orig_mode)
+            staged.append((tmp_path, p, fn, existed, orig_bytes, orig_mode))
+    except Exception:
+        for tmp_path, *_ in staged:
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+        raise
+
+    # Atomically replace each target, rolling back already-replaced files on any error.
+    applied: list[tuple[Path, bool, bytes | None, int]] = []
     written: list[str] = []
-    for p, fn, new_text in planned:
-        _validate_target_path(repo_dir, repo_root_real, fn)
-        _write_regular_nofollow(p, new_text)
-        written.append(fn)
+    try:
+        for idx, (tmp_path, p, fn, existed, orig_bytes, orig_mode) in enumerate(staged):
+            _validate_target_path(repo_dir, repo_root_real, fn)
+            os.replace(tmp_path, p)
+            applied.append((p, existed, orig_bytes, orig_mode))
+            written.append(fn)
+    except Exception:
+        for p, existed, orig_bytes, orig_mode in reversed(applied):
+            try:
+                if existed and orig_bytes is not None:
+                    rb_tmp = _write_temp_file(p.parent, orig_bytes, orig_mode)
+                    os.replace(rb_tmp, p)
+                elif os.path.lexists(p):
+                    p.unlink()
+            except Exception as rb_exc:
+                print(f"WARN: rollback failed for {p}: {rb_exc}", file=sys.stderr)
+        for rem_tmp, *_ in staged[len(applied):]:
+            try:
+                if rem_tmp.exists():
+                    rem_tmp.unlink()
+            except OSError:
+                pass
+        raise
     return written
 
 

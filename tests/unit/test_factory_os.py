@@ -1825,4 +1825,509 @@ def test_expired_s2_fails_closed_for_collisions_and_diff_cover(tmp_path: Path):
     assert any("EXPIRED S2 WORK ORDER" in e for e in sc_errs)
 
 
+def test_shadow_work_orders_dir_and_symlink_dir_refused(tmp_path: Path):
+    # (a) Same-PR canonical work_orders/WO-9999.yaml + shadow WORK_ORDERS/WO-9999.yaml fails cwl & csg.
+    repo = tmp_path / "shadow_repo"
+    wo_dir = repo / "work_orders"
+    wo_dir.mkdir(parents=True)
+    _init_git_repo(repo)
+    _write_wo(wo_dir, "WO-0002", station="S2", branch="feat/base", owned_paths=["greg/base.py"])
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "base WO-0002")
+
+    _git_cmd(repo, "checkout", "-q", "-b", "feat/shadow", "main")
+    _write_wo(
+        wo_dir, "WO-9999", station="S5", branch="feat/shadow", owned_paths=["greg/ok.py"],
+        author_session="alice", red_team_session="bob", verifier_session="carol",
+    )
+    (repo / "greg/ok.py").write_text("# ok\n", encoding="utf-8")
+    shadow_dir = repo / "WORK_ORDERS"
+    shadow_dir.mkdir()
+    (shadow_dir / "WO-9999.yaml").write_text("id: WO-0002\nstation: S5\nowned_paths: [constitution]\n", encoding="utf-8")
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "add shadow WORK_ORDERS dir")
+
+    assert check_work_order_locks.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "feat/shadow", "--repo", "dababiyoda/uniimente-kernel",
+    ]) == 1
+    assert check_work_order_locks.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--verify-all", "--base-ref", "main",
+        "--branch", "feat/shadow", "--repo", "dababiyoda/uniimente-kernel",
+    ]) == 1
+    assert check_station_gate.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--base-ref", "main",
+        "--branch", "feat/shadow", "--repo", "dababiyoda/uniimente-kernel", "--min-station", "S5",
+    ]) == 1
+    assert check_station_gate.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo), "--verify-all", "--base-ref", "main",
+        "--branch", "feat/shadow", "--repo", "dababiyoda/uniimente-kernel", "--min-station", "S5",
+    ]) == 1
+
+    # Direct API refuses non-canonical parent/filename in self-cover even if shadow dir is not on disk.
+    sc_errs, _, _ = check_work_order_locks.validate_new_work_order_self_cover(
+        wo_dir, [], "Work_Orders/WO-9999.yaml",
+        branch_clean="feat/shadow", repo="dababiyoda/uniimente-kernel", now=datetime.now(timezone.utc),
+    )
+    assert any("canonical" in e for e in sc_errs)
+    for bad_rel in ("work_orders/wo-9999.yaml", "work_orders/WO-9999.yml"):
+        sc_bad, _, _ = check_work_order_locks.validate_new_work_order_self_cover(
+            wo_dir, [], bad_rel,
+            branch_clean="feat/shadow", repo="dababiyoda/uniimente-kernel", now=datetime.now(timezone.utc),
+        )
+        assert any("canonical" in e for e in sc_bad)
+
+    # (b) Shadow Work_Orders/WO-9999.yaml symlink also fails.
+    (shadow_dir / "WO-9999.yaml").unlink()
+    (shadow_dir / "WO-9999.yaml").symlink_to("../greg/old.py")
+    with pytest.raises(ValueError, match="case-colliding Work Orders directory"):
+        check_work_order_locks.load_work_orders(wo_dir, repo_root=repo)
+
+    # Clean shadow dir and test API non-canonical diff path rejection (even without shadow dir on disk).
+    (shadow_dir / "WO-9999.yaml").unlink()
+    shadow_dir.rmdir()
+    _write_wo(wo_dir, "WO-9998", station="S2", branch="feat/shadow", owned_paths=["work_orders/WO-9998.yaml"])
+    assert any(
+        "NON-CANONICAL" in e
+        for e in check_work_order_locks.validate_diff_coverage(
+            wo_dir, ["WORK_ORDERS/WO-9998.yaml"], branch="feat/shadow", repo_root=repo
+        )[0]
+    )
+    assert any(
+        "NON-CANONICAL" in e
+        for e in check_station_gate.validate_diff_station_gates(
+            wo_dir, ["WORK_ORDERS/WO-9998.yaml"], branch="feat/shadow", repo_root=repo, min_station="S2"
+        )
+    )
+    assert any(
+        "NON-CANONICAL" in e
+        for e in check_work_order_locks.validate_diff_coverage(
+            wo_dir, ["work_orders/wo-9998.yaml"], branch="feat/shadow", repo_root=repo
+        )[0]
+    )
+
+    # (c) Case-colliding non-WO sibling files inside work_orders/ refused.
+    (wo_dir / "README.md").write_text("a\n", encoding="utf-8")
+    (wo_dir / "readme.md").write_text("b\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="case-colliding"):
+        check_work_order_locks.load_work_orders(wo_dir, repo_root=repo)
+
+    # (d) Symlinked work_orders/ dir pointing outside repo refused in cwl, csg, and git base-ref loader.
+    ext_wo = tmp_path / "ext_wo"
+    ext_wo.mkdir()
+    _write_wo(
+        ext_wo, "WO-0001", station="S5", branch="wo/evil", owned_paths=["evil.py"],
+        author_session="alice", red_team_session="bob", verifier_session="carol",
+    )
+    sym_repo = tmp_path / "sym_wo_repo"
+    sym_repo.mkdir()
+    _init_git_repo(sym_repo)
+    (sym_repo / "work_orders").symlink_to(ext_wo)
+    _git_cmd(sym_repo, "add", "work_orders")
+    _git_cmd(sym_repo, "commit", "-q", "-m", "symlink work_orders dir")
+    _git_cmd(sym_repo, "checkout", "-q", "-b", "wo/evil")
+    (sym_repo / "evil.py").write_text("# evil\n", encoding="utf-8")
+    _git_cmd(sym_repo, "add", "evil.py")
+    _git_cmd(sym_repo, "commit", "-q", "-m", "edit evil")
+
+    with pytest.raises(ValueError, match="symlinked Work Order directory"):
+        check_work_order_locks.load_work_orders(sym_repo / "work_orders", repo_root=sym_repo)
+    with pytest.raises(RuntimeError, match="symlinked Work Orders directory"):
+        check_work_order_locks.load_work_orders_from_git_ref(sym_repo, "HEAD~1")
+    assert check_work_order_locks.main([
+        "--dir", str(sym_repo / "work_orders"), "--repo-root", str(sym_repo),
+        "--base-ref", "HEAD~1", "--branch", "wo/evil", "--verify-all",
+    ]) == 1
+    assert check_station_gate.main([
+        "--dir", str(sym_repo / "work_orders"), "--repo-root", str(sym_repo),
+        "--base-ref", "HEAD~1", "--branch", "wo/evil", "--min-station", "S5", "--verify-all",
+    ]) == 1
+
+    # (e) Pre-existing base_ref WORK_ORDERS/WO-0002.yaml caught by load_work_orders_from_git_ref.
+    base_up_repo = tmp_path / "base_up_repo"
+    (base_up_repo / "WORK_ORDERS").mkdir(parents=True)
+    _init_git_repo(base_up_repo)
+    _write_wo(base_up_repo / "WORK_ORDERS", "WO-0002", station="S2", branch="feat/base", owned_paths=["greg/old.py"])
+    _git_cmd(base_up_repo, "add", "-A")
+    _git_cmd(base_up_repo, "commit", "-q", "-m", "base uppercase WORK_ORDERS")
+    with pytest.raises(RuntimeError, match="case-colliding Work Orders directory"):
+        check_work_order_locks.load_work_orders_from_git_ref(base_up_repo, "HEAD")
+
+
+def test_parse_utc_strict_rfc3339(tmp_path: Path):
+    assert check_work_order_locks.parse_utc("2026-12-25T15:56:00Z") == datetime(2026, 12, 25, 15, 56, tzinfo=timezone.utc)
+    assert check_work_order_locks.parse_utc("2026-12-25T17:56:00+02:00") == datetime(2026, 12, 25, 15, 56, tzinfo=timezone.utc)
+    assert check_work_order_locks.parse_utc("2026-12-25T15:56:00.123456+00:00") is not None
+
+    bad_dates = [
+        "2099-01-01",
+        "2099-12-25T12:00:00",
+        "2099-01-01 12:00:00",
+        "2099-W01-1",
+        "20990101",
+        "2099-01-01T12:00:00+24:00",
+        "2099-01-01T12:00:00+00:60",
+        "2026-02-30T00:00:00Z",
+        "2099-01-01T00:00:00z",
+        "\u0662\u0660\u0669\u0669-01-01T00:00:00Z",
+    ]
+    for bad in bad_dates:
+        assert check_work_order_locks.parse_utc(bad) is None, f"expected None for {bad!r}"
+
+    for idx, bad_exp in enumerate(("2099-01-01", "2099-12-25T12:00:00", "2099-W01-1", "20990101")):
+        d = tmp_path / f"naive_{idx}"
+        d.mkdir()
+        _write_wo(d, "WO-9910", station="S2", branch="feat/n", owned_paths=["greg/n.py"], expires_utc=bad_exp)
+        assert check_work_order_locks.validate_work_orders(d)[0]
+        assert check_work_order_locks.validate_diff_coverage(d, ["greg/n.py"], branch="feat/n")[0]
+        assert check_station_gate.validate_station_gates(d)
+        assert check_station_gate.validate_diff_station_gates(d, ["greg/n.py"], branch="feat/n", min_station="S2")
+
+    d_const = tmp_path / "naive_const"
+    d_const.mkdir()
+    _write_wo(
+        d_const, "WO-9911", station="S5", authority_tier="Constitutional", branch="feat/c",
+        owned_paths=["constitution/a.ucl"], author_session="a", red_team_session="b", verifier_session="c",
+        updated_utc="2026-12-24", expires_utc="2099-01-01",
+    )
+    assert check_work_order_locks.validate_diff_coverage(d_const, ["constitution/a.ucl"], branch="feat/c")[0]
+
+
+def test_invisible_text_fields_and_strict_branch_allowlist(tmp_path: Path):
+    assert check_work_order_locks._is_nonempty_clean_str("Dec 24 - aligned cafe\u0301")
+    for bad_txt in ("\u200b", "\ufeff", "\u180e", "\u2800", "\u3164", "\U000e0100", "Test\u200bWO", "\u0301", "\u00a0"):
+        assert not check_work_order_locks._is_nonempty_clean_str(bad_txt), f"expected False for {bad_txt!r}"
+
+    assert check_work_order_locks.is_valid_branch_name("factory/wave1-alignment-and-ci")
+    assert check_work_order_locks.is_valid_branch_name("wo/WO-0001-fix")
+    for bad_br in (
+        "", "foo bar", "feat/wo-0002 ", "feat/\u200bx", "feat/caf\u00e9",
+        "a..b", "a@{b", "a~b", "a^b", "a:b", "a?b", "a*b", "a[b", "a\\b",
+        "/lead", "trail/", "a//b", "a/b.lock", ".hidden", "a/.b", "@",
+    ):
+        assert not check_work_order_locks.is_valid_branch_name(bad_br), f"expected invalid branch {bad_br!r}"
+
+    d = tmp_path / "inv_const"
+    d.mkdir()
+    _write_wo(
+        d, "WO-9920", station="S5", authority_tier="Constitutional", branch="feat/\u200bconst",
+        title="\u200b", milestone="\u2800", base_ref="\u3164", product_delta="\ufeff",
+        acceptance_commands=["\u180e"], alchemy_checked=["\U000e0100"],
+        owned_paths=["constitution/a.ucl"], author_session="a", red_team_session="b", verifier_session="c",
+    )
+    assert check_work_order_locks.validate_work_orders(d)[0]
+    assert check_work_order_locks.validate_diff_coverage(d, ["constitution/a.ucl"], branch="feat/\u200bconst")[0]
+    assert check_station_gate.validate_station_gates(d)
+
+    d_sp = tmp_path / "br_space"
+    d_sp.mkdir()
+    _write_wo(d_sp, "WO-9921", station="S2", branch="feat/wo-0002 ", owned_paths=["greg/s.py"])
+    assert check_work_order_locks.validate_work_orders(d_sp)[0]
+    assert check_station_gate.validate_station_gates(d_sp)
+
+
+def test_csg_standalone_and_cwl_diffonly_schema_parity(tmp_path: Path):
+    # Invalid/lowercase authority_tier at S5..DONE with zero reviewers fails standalone csg.
+    for idx, bad_tier in enumerate(("standard", "constitutional", "lightweight", "Bogus")):
+        d = tmp_path / f"tier_{idx}"
+        d.mkdir()
+        _write_wo(
+            d, "WO-9930", station="S5", authority_tier=bad_tier, branch="feat/t",
+            owned_paths=["greg/t.py"], author_session="", red_team_session="", verifier_session="",
+        )
+        assert check_station_gate.validate_station_gates(d), f"expected csg error for tier={bad_tier!r}"
+        assert check_station_gate.validate_diff_station_gates(d, ["greg/t.py"], branch="feat/t", min_station="S5")
+        assert check_work_order_locks.validate_diff_coverage(d, ["greg/t.py"], branch="feat/t")[0]
+
+    # Missing required fields fail standalone csg.
+    for key in ("id", "repo", "title", "acceptance_commands", "owned_paths"):
+        d = tmp_path / f"miss_{key}"
+        d.mkdir()
+        p = _write_wo(d, "WO-9931", station="S2", branch="feat/m", owned_paths=["greg/m.py"])
+        data = yaml.safe_load(p.read_text(encoding="utf-8"))
+        del data[key]
+        p.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+        assert check_station_gate.validate_station_gates(d), f"expected csg error for missing {key}"
+
+    # Null author_session at S2 and S3 fails standalone csg.
+    for st in ("S2", "S3"):
+        d = tmp_path / f"null_{st}"
+        d.mkdir()
+        _write_wo(d, "WO-9932", station=st, branch="feat/null", owned_paths=["greg/n.py"], author_session=None)
+        assert check_station_gate.validate_station_gates(d)
+        assert check_station_gate.validate_diff_station_gates(d, ["greg/n.py"], branch="feat/null", min_station="S2")
+
+    # cwl diff-only (without --verify-all) rejects invalid covering WO schema fields.
+    for idx, ov in enumerate(({"title": ""}, {"author_session": ""}, {"lane": "bogus"}, {"authority_tier": "bogus"})):
+        d = tmp_path / f"diffonly_{idx}"
+        d.mkdir()
+        _write_wo(d, "WO-9933", station="S2", branch="feat/d", owned_paths=["greg/d.py"], **ov)
+        assert check_work_order_locks.validate_diff_coverage(d, ["greg/d.py"], branch="feat/d")[0]
+
+    # Unhashable YAML values fail cleanly without TypeError.
+    d_unhash = tmp_path / "unhash"
+    d_unhash.mkdir()
+    _write_wo(d_unhash, "WO-9934", lane=["core"], station=["S2"], authority_tier=["Standard"])
+    assert check_work_order_locks.validate_work_orders(d_unhash)[0]
+    assert check_station_gate.validate_station_gates(d_unhash)
+
+
+def test_duplicate_yaml_mapping_keys_rejected(tmp_path: Path):
+    dup_yaml = (
+        "id: WO-9999\n"
+        "id: WO-0002\n"
+        "station: S1\n"
+        "station: S5\n"
+        "owned_paths: [constitution]\n"
+        "owned_paths: [greg/base.py]\n"
+        "authority_tier: Constitutional\n"
+        "authority_tier: Standard\n"
+    )
+    with pytest.raises(yaml.constructor.ConstructorError, match="duplicate key"):
+        check_work_order_locks.load_yaml_unique(dup_yaml)
+    with pytest.raises(yaml.constructor.ConstructorError, match="duplicate key"):
+        check_work_order_locks.load_yaml_unique("outer:\n  a: 1\n  a: 2\n")
+    with pytest.raises(yaml.constructor.ConstructorError, match="unhashable key"):
+        check_work_order_locks.load_yaml_unique("? [a, b]\n: val\n")
+
+    repo = tmp_path / "dup_key_repo"
+    wo_dir = repo / "work_orders"
+    wo_dir.mkdir(parents=True)
+    _init_git_repo(repo)
+    (wo_dir / "WO-0002.yaml").write_text(dup_yaml, encoding="utf-8")
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "dup yaml keys")
+
+    assert check_work_order_locks.main(["--dir", str(wo_dir), "--verify-all"]) == 1
+    assert check_station_gate.main(["--dir", str(wo_dir), "--verify-all"]) == 1
+    with pytest.raises(RuntimeError, match="duplicate key"):
+        check_work_order_locks.load_work_orders_from_git_ref(repo, "HEAD")
+
+    # All real committed Work Orders load cleanly with duplicate-key rejection enabled.
+    real_orders = check_work_order_locks.load_work_orders(ROOT / "work_orders", repo_root=ROOT)
+    assert len(real_orders) == 12
+
+
+def test_check_private_leaks_redaction_boundaries_lexical_bom_surrogate_and_targets(tmp_path: Path, capsys):
+    root = tmp_path / "repo"
+    (root / "docs").mkdir(parents=True)
+    (root / "secret_dir").mkdir(parents=True)
+    _init_git_repo(root)
+
+    canary = "SYNTHCANARY9472XQ"
+    dl = tmp_path / "dl.txt"
+    dl.write_text(f"^{canary}\n{canary}\n", encoding="utf-8")
+    patterns = check_private_leaks.load_denylist(dl)
+
+    # D1/B2: canary and secret in BOTH filename and body never echo verbatim on any line.
+    both_file = root / f"{canary}.md"
+    both_file.write_text(f"hello {canary}\n", encoding="utf-8")
+    findings_both = check_private_leaks.scan_paths(root, [both_file.name], denylist_patterns=patterns)
+    assert len(findings_both) >= 2
+    assert all(canary not in f for f in findings_both)
+    assert all("<redacted-path:" in f for f in findings_both)
+    both_file.unlink()
+
+    fake_pat = "ghp_" + "Zx9Q" * 7
+    pat_both = root / f"{fake_pat}.md"
+    pat_both.write_text(f"token={fake_pat}\n", encoding="utf-8")
+    findings_pat_both = check_private_leaks.scan_paths(root, [pat_both.name], denylist_patterns=patterns)
+    assert len(findings_pat_both) >= 2
+    assert all(fake_pat not in f for f in findings_pat_both)
+    assert all("<redacted-path:" in f for f in findings_pat_both)
+    pat_both.unlink()
+
+    # D1: canary in traversal, broken symlink, escaping symlink, missing changed file, unreadable file.
+    out_file = tmp_path / f"{canary}_out.txt"
+    out_file.write_text("clean\n", encoding="utf-8")
+    esc_f = root / f"esc_{canary}.md"
+    esc_f.symlink_to(out_file)
+    brk_f = root / f"brk_{canary}.md"
+    brk_f.symlink_to(tmp_path / "missing_target.txt")
+    for tgt in (f"../{canary}_out.txt", esc_f.name, brk_f.name, f"miss_{canary}.md"):
+        res = check_private_leaks.scan_paths(
+            root, [tgt], denylist_patterns=patterns, fail_on_missing={f"miss_{canary}.md"}
+        )
+        assert res and all(canary not in f for f in res), (tgt, res)
+    esc_f.unlink()
+    brk_f.unlink()
+    if hasattr(os, "geteuid") and os.geteuid() != 0:
+        unr = root / f"unr_{canary}.md"
+        unr.write_text("secret\n", encoding="utf-8")
+        unr.chmod(0o000)
+        try:
+            res_unr = check_private_leaks.scan_paths(root, [unr.name], denylist_patterns=patterns)
+            assert res_unr and all(canary not in f for f in res_unr)
+        finally:
+            unr.chmod(0o644)
+            unr.unlink()
+
+    # D5: underscore-delimited secrets caught across all 4 token patterns.
+    fake_fine = "github_pat_" + "Ab12_" * 5
+    fake_aws = "AKIA" + "1234567890ABCDEF"
+    fake_sk = "sk-ant-" + "Xy98" * 6
+    for idx, fname in enumerate((f"tok_{fake_pat}.md", f"x_{fake_fine}.png", f"x_{fake_aws}.png", f"x_{fake_sk}.png")):
+        fp = root / fname
+        fp.write_text("clean\n", encoding="utf-8")
+        res = check_private_leaks.scan_paths(root, [fname])
+        assert res and all(s not in f for f in res for s in (fake_pat, fake_fine, fake_aws, fake_sk)), (idx, res)
+        fp.unlink()
+    under_body = root / "under_body.md"
+    under_body.write_text(f"MY_TOKEN_{fake_pat}\n", encoding="utf-8")
+    assert any("github_pat" in f for f in check_private_leaks.scan_paths(root, [under_body.name]))
+    under_body.unlink()
+
+    # D6 + Primary abspath: escaping symlinked parent dir rejected for nonexistent child and `..` collapse.
+    outside_dir = tmp_path / "outside_dir"
+    outside_dir.mkdir()
+    (root / "in_repo.txt").write_text("clean\n", encoding="utf-8")
+    (root / "sub").symlink_to(outside_dir)
+    for bad_rel in ("sub/nonexist.md", "sub/../in_repo.txt"):
+        res_d6 = check_private_leaks.scan_paths(root, [bad_rel])
+        assert any("escapes repository root" in f for f in res_d6), (bad_rel, res_d6)
+    (root / "sub").unlink()
+
+    # D8: double UTF-8 BOM cannot bypass ^-anchored regex.
+    dl_anchor = tmp_path / "dl_anchor.txt"
+    dl_anchor.write_text(f"^{canary}\n", encoding="utf-8")
+    anchor_pat = check_private_leaks.load_denylist(dl_anchor)
+    dbom = root / "dbom.md"
+    dbom.write_bytes(b"\xef\xbb\xbf\xef\xbb\xbf" + f"{canary} rest\n".encode("utf-8"))
+    assert any("external_denylist_term[1]" in f for f in check_private_leaks.scan_paths(root, ["dbom.md"], denylist_patterns=anchor_pat))
+    dbom.unlink()
+
+    # D9: empty canary dir, valid in-repo symlink target string, and valid in-repo dir symlink (with loop guard).
+    empty_canary_dir = root / canary
+    empty_canary_dir.mkdir()
+    res_dir = check_private_leaks.scan_paths(root, ["."], denylist_patterns=patterns)
+    assert any("external_denylist_term[1]" in f and "(path)" in f for f in res_dir)
+    assert all(canary not in f for f in res_dir)
+    empty_canary_dir.rmdir()
+
+    in_canary_target = root / f"{canary}.md"
+    in_canary_target.write_text("clean body\n", encoding="utf-8")
+    clean_link = root / "docs/clean.md"
+    clean_link.symlink_to(f"../{canary}.md")
+    res_link = check_private_leaks.scan_paths(root, ["docs/clean.md"], denylist_patterns=patterns)
+    assert any("symlink target" in f and "external_denylist_term[1]" in f for f in res_link)
+    assert all(canary not in f for f in res_link)
+    clean_link.unlink()
+    in_canary_target.unlink()
+
+    (root / "secret_dir/hidden.md").write_text(f"{canary}\n", encoding="utf-8")
+    (root / "docs/link_dir").symlink_to("../secret_dir")
+    (root / "docs/loop_dir").symlink_to(".")
+    res_x8 = check_private_leaks.scan_paths(root, ["docs"], denylist_patterns=patterns)
+    assert any("external_denylist_term[1]" in f for f in res_x8)
+    assert all(canary not in f for f in res_x8)
+    (root / "docs/link_dir").unlink()
+    (root / "docs/loop_dir").unlink()
+    (root / "secret_dir/hidden.md").unlink()
+
+    # D7: non-UTF-8 git filename does not crash stdout with UnicodeEncodeError.
+    _git_cmd(root, "checkout", "-q", "-b", "feat/nonutf8", "main")
+    bad_bytes_name = os.fsdecode(b"bad_\xff_name.md")
+    bad_path = root / bad_bytes_name
+    bad_path.write_text(f"{canary}\n", encoding="utf-8")
+    _git_cmd(root, "add", "--", bad_bytes_name)
+    _git_cmd(root, "commit", "-q", "-m", "add non-utf8 filename")
+    rc_d7 = check_private_leaks.main(["--root", str(root), "--paths", "--base-ref", "main", "--denylist-file", str(dl)])
+    out_d7 = capsys.readouterr().out
+    assert rc_d7 == 1
+    assert "external_denylist_term[1]" in out_d7
+    assert canary not in out_d7
+
+
+def test_sync_fleet_contracts_hardlink_atomicity_surrogate_and_bom(tmp_path: Path, monkeypatch):
+    # (a) Hardlinked target refused without overwriting outside victim.
+    hl_dir = tmp_path / "hl"
+    hl_dir.mkdir()
+    victim = tmp_path / "hl_victim.md"
+    victim.write_text("VICTIM ORIGINAL\n", encoding="utf-8")
+    (hl_dir / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+    os.link(victim, hl_dir / "GEMINI.md")
+    with pytest.raises(ValueError, match="hardlink"):
+        sync_fleet_contracts.sync_repo(hl_dir, "RAILSCOUT")
+    assert victim.read_text(encoding="utf-8") == "VICTIM ORIGINAL\n"
+    assert (hl_dir / "AGENTS.md").read_text(encoding="utf-8") == "# AGENTS\n"
+    assert not (hl_dir / "CLAUDE.md").exists()
+
+    # (b) Lone surrogate filename refused.
+    with pytest.raises(ValueError, match="surrogate"):
+        sync_fleet_contracts.sync_repo(hl_dir, "RAILSCOUT", filenames=("BAD\udc80.md",))
+
+    # (c) Missing parent directory fails pre-flight before touching any file.
+    mp_dir = tmp_path / "missing_parent"
+    mp_dir.mkdir()
+    (mp_dir / "AGENTS.md").write_text("# A\n", encoding="utf-8")
+    (mp_dir / "CLAUDE.md").write_text("# C\n", encoding="utf-8")
+    with pytest.raises(FileNotFoundError):
+        sync_fleet_contracts.sync_repo(mp_dir, "RAILSCOUT", filenames=("AGENTS.md", "CLAUDE.md", "nope/GEMINI.md"))
+    assert (mp_dir / "AGENTS.md").read_text(encoding="utf-8") == "# A\n"
+    assert (mp_dir / "CLAUDE.md").read_text(encoding="utf-8") == "# C\n"
+
+    # (d) Read-only 3rd target fails pre-flight (when non-root) leaving all 3 untouched.
+    if hasattr(os, "geteuid") and os.geteuid() != 0:
+        ro_dir = tmp_path / "ro"
+        ro_dir.mkdir()
+        (ro_dir / "AGENTS.md").write_text("# A\n", encoding="utf-8")
+        (ro_dir / "CLAUDE.md").write_text("# C\n", encoding="utf-8")
+        g = ro_dir / "GEMINI.md"
+        g.write_text("# G\n", encoding="utf-8")
+        g.chmod(0o444)
+        try:
+            with pytest.raises(PermissionError):
+                sync_fleet_contracts.sync_repo(ro_dir, "RAILSCOUT")
+            assert (ro_dir / "AGENTS.md").read_text(encoding="utf-8") == "# A\n"
+            assert (ro_dir / "CLAUDE.md").read_text(encoding="utf-8") == "# C\n"
+            assert g.read_text(encoding="utf-8") == "# G\n"
+        finally:
+            g.chmod(0o644)
+
+    # (e) Simulated replace failure on 3rd target rolls back targets 1 & 2 and cleans temp files.
+    rb_dir = tmp_path / "rollback"
+    rb_dir.mkdir()
+    (rb_dir / "AGENTS.md").write_bytes(b"# A orig\n")
+    (rb_dir / "CLAUDE.md").write_bytes(b"# C orig\n")
+    real_replace = sync_fleet_contracts.os.replace
+    calls = {"n": 0}
+
+    def flaky_replace(src, dst):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise OSError("simulated replace failure")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(sync_fleet_contracts.os, "replace", flaky_replace)
+    with pytest.raises(OSError, match="simulated replace failure"):
+        sync_fleet_contracts.sync_repo(rb_dir, "RAILSCOUT")
+    monkeypatch.setattr(sync_fleet_contracts.os, "replace", real_replace)
+    assert (rb_dir / "AGENTS.md").read_bytes() == b"# A orig\n"
+    assert (rb_dir / "CLAUDE.md").read_bytes() == b"# C orig\n"
+    assert not (rb_dir / "GEMINI.md").exists()
+    assert not [p for p in rb_dir.iterdir() if p.name.startswith(".sync_fleet_")]
+
+    # (f) Valid symlinked --repo-dir continues to work cleanly.
+    real_repo = tmp_path / "real_repo"
+    real_repo.mkdir()
+    sym_repo = tmp_path / "sym_repo"
+    sym_repo.symlink_to(real_repo)
+    assert sync_fleet_contracts.sync_repo(sym_repo, "RAILSCOUT") == ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]
+
+    # (g) UTF-8 BOM without banner remains at byte offset 0 and is strictly idempotent.
+    bom_dir = tmp_path / "bom"
+    bom_dir.mkdir()
+    (bom_dir / "AGENTS.md").write_bytes(b"\xef\xbb\xbf# Existing\n")
+    sync_fleet_contracts.sync_repo(bom_dir, "RAILSCOUT", filenames=("AGENTS.md",))
+    b1 = (bom_dir / "AGENTS.md").read_bytes()
+    sync_fleet_contracts.sync_repo(bom_dir, "RAILSCOUT", filenames=("AGENTS.md",))
+    b2 = (bom_dir / "AGENTS.md").read_bytes()
+    sync_fleet_contracts.sync_repo(bom_dir, "RAILSCOUT", filenames=("AGENTS.md",))
+    b3 = (bom_dir / "AGENTS.md").read_bytes()
+    assert b1 == b2 == b3
+    assert b1.startswith(b"\xef\xbb\xbf" + sync_fleet_contracts.BANNER_START.encode("utf-8"))
+    assert b1.count(b"\xef\xbb\xbf") == 1
+
+
+
 

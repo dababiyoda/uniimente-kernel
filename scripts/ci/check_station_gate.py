@@ -40,19 +40,18 @@ from check_work_order_locks import (
     check_base_work_order_protection,
     check_duplicate_work_order_ids,
     check_founder_only_diff,
-    check_symlink_escape,
     find_covering_work_orders,
     get_changed_file_statuses_raw_from_git,
     get_changed_file_statuses_from_git,  # noqa: F401 - re-exported shared helper
     get_changed_files_from_git,  # noqa: F401 - re-exported shared helper
+    is_canonical_work_order_yaml_path,
     is_invalid_repo_path,
     is_valid_repo_slug,
-    is_valid_session_id,
     is_work_order_yaml_path,
     load_work_orders,
     load_work_orders_from_git_ref,
-    matched_founder_only_paths,
     validate_new_work_order_self_cover,
+    validate_wo_schema,
 )
 
 REVIEWED_STATIONS = {"S4", "S5", "S6", "DONE"}
@@ -66,33 +65,19 @@ def validate_single_work_order(
     *,
     repo_root: Path | None = None,
 ) -> list[str]:
-    """Validate station independence and path-boundary rules for a single Work Order mapping."""
+    """Validate schema, path-boundary rules, and station independence for a single Work Order mapping."""
     errors: list[str] = []
     name = path.name
-    station = str(wo.get("station", "")).strip()
-    tier = str(wo.get("authority_tier", "")).strip()
+    errors.extend(validate_wo_schema(name, wo, repo_root=repo_root))
 
-    if not (name.startswith("WO-") and name.endswith(".yaml")):
-        errors.append(f"{name}: Work Order filename must use canonical 'WO-*.yaml' casing")
-    if "repo" in wo and not is_valid_repo_slug(wo.get("repo")):
-        errors.append(f"{name}: invalid repo {wo.get('repo')!r} (must match printable ASCII OWNER/REPO allowlist)")
+    station_raw = wo.get("station")
+    tier_raw = wo.get("authority_tier")
+    station = station_raw if isinstance(station_raw, str) else ""
+    tier = tier_raw if isinstance(tier_raw, str) else ""
 
     author_raw = wo.get("author_session")
     red_team_raw = wo.get("red_team_session")
     verifier_raw = wo.get("verifier_session")
-    for skey, sval in (
-        ("author_session", author_raw),
-        ("red_team_session", red_team_raw),
-        ("verifier_session", verifier_raw),
-    ):
-        if sval is None:
-            continue
-        if not isinstance(sval, str):
-            errors.append(f"{name}: '{skey}' must be a string")
-        elif sval != "" and not is_valid_session_id(sval):
-            errors.append(
-                f"{name}: invalid {skey} {sval!r} (must be empty or match printable ASCII allowlist)"
-            )
 
     author_disp = (author_raw.strip() if isinstance(author_raw, str) else str(author_raw or ""))
     red_team_disp = (red_team_raw.strip() if isinstance(red_team_raw, str) else str(red_team_raw or ""))
@@ -101,29 +86,6 @@ def validate_single_work_order(
     author = _norm_session(author_raw)
     red_team = _norm_session(red_team_raw)
     verifier = _norm_session(verifier_raw)
-
-    owned = wo.get("owned_paths")
-    if isinstance(owned, list):
-        bad_paths = [op for op in owned if isinstance(op, str) and is_invalid_repo_path(op)]
-        if bad_paths:
-            errors.append(
-                f"{name}: {station or '<unknown>'} Work Order has invalid owned_paths entries: {bad_paths!r}"
-            )
-        if repo_root is not None:
-            for op in owned:
-                if isinstance(op, str) and not is_invalid_repo_path(op):
-                    esc = check_symlink_escape(repo_root, op)
-                    if esc:
-                        errors.append(f"{name}: {esc}")
-        if tier != "Constitutional":
-            for op in owned:
-                if isinstance(op, str):
-                    fo_hits = matched_founder_only_paths(op, repo_root=repo_root)
-                    if fo_hits:
-                        errors.append(
-                            f"{name}: FOUNDER-ONLY PATH REFUSED: '{op}' touches or encloses protected path(s) "
-                            f"{fo_hits}; requires authority_tier: Constitutional"
-                        )
 
     if station == "S3" and red_team and author and red_team == author:
         errors.append(
@@ -159,6 +121,11 @@ def validate_single_work_order(
             errors.append(
                 f"{name}: self-verification forbidden (author_session == verifier_session: '{author_disp}' == '{verifier_disp}')"
             )
+    elif station in REVIEWED_STATIONS:
+        # Invalid authority_tier is already reported by validate_wo_schema; never skip reviewer checks silently.
+        errors.append(
+            f"{name}: {station} cannot skip review checks due to invalid authority_tier {tier_raw!r}"
+        )
     return errors
 
 
@@ -166,7 +133,7 @@ def validate_station_gates(wo_dir: Path, *, repo_root: Path | None = None) -> li
     effective_root = repo_root if repo_root is not None else (wo_dir.parent if wo_dir.name == "work_orders" else None)
     errors: list[str] = []
     try:
-        orders = load_work_orders(wo_dir)
+        orders = load_work_orders(wo_dir, repo_root=effective_root)
     except Exception as exc:
         return [f"parse error: {exc}"]
 
@@ -212,7 +179,7 @@ def validate_diff_station_gates(
         return [f"invalid --min-station '{min_station}' (expected one of {', '.join(STATION_RANK)})"]
 
     try:
-        orders = load_work_orders(wo_dir)
+        orders = load_work_orders(wo_dir, repo_root=effective_root)
     except Exception as exc:
         return [f"parse error: {exc}"]
 
@@ -252,6 +219,13 @@ def validate_diff_station_gates(
             errors.extend(base_errs)
             continue
 
+        rel_parts = rel.split("/")
+        if rel_parts and rel_parts[0].casefold() == "work_orders" and rel_parts[0] != "work_orders":
+            errors.append(
+                f"NON-CANONICAL WORK ORDERS PATH: '{rel}' must use canonical 'work_orders/' directory casing"
+            )
+            continue
+
         if rel in added_raw and is_work_order_yaml_path(rel):
             sc_errs, _, match = validate_new_work_order_self_cover(
                 wo_dir, orders, rel, branch_clean=branch_clean, repo=repo, now=now, repo_root=effective_root
@@ -270,12 +244,18 @@ def validate_diff_station_gates(
                     )
             continue
 
+        if is_work_order_yaml_path(rel) and not is_canonical_work_order_yaml_path(rel):
+            errors.append(
+                f"NON-CANONICAL WORK ORDER PATH: '{rel}' must use canonical 'work_orders/WO-*.yaml' casing"
+            )
+            continue
+
         covering = find_covering_work_orders(
             orders, rel, allowed_stations=DIFF_COVERING_STATIONS, repo=repo
         )
         if branch_clean is not None:
             covering = [
-                (p, wo) for p, wo in covering if str(wo.get("branch") or "").strip() == branch_clean
+                (p, wo) for p, wo in covering if (wo.get("branch") if isinstance(wo.get("branch"), str) else "") == branch_clean
             ]
         if not covering:
             branch_note = f" on branch '{branch_clean}'" if branch_clean else ""
@@ -404,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: {e}")
     if not errors:
         try:
-            orders = load_work_orders(args.dir)
+            orders = load_work_orders(args.dir, repo_root=args.repo_root)
         except Exception as exc:
             print(f"ERROR: parse error: {exc}")
             return 1

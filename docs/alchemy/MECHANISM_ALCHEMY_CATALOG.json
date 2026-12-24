@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "policy": "Zero-deletion Mechanism Alchemy Catalog. Never delete branches, experiments, or negative results.",
-  "updated_utc": "2026-12-24T15:55:00Z",
+  "updated_utc": "2026-12-24T16:19:03Z",
   "entries": [
     {
       "id": "ALC-kernel-seed-stop-551",
@@ -12,7 +12,12 @@
       "archive_tag": "",
       "disposition": "MECHANISM_SUBSTRATE",
       "carried_by": "WO-0004",
-      "recombination_tags": ["stop", "process-tree", "worker-cleanup", "kg4"],
+      "recombination_tags": [
+        "stop",
+        "process-tree",
+        "worker-cleanup",
+        "kg4"
+      ],
       "archived_utc": "2026-12-24T15:55:00Z"
     },
     {
@@ -24,7 +29,12 @@
       "archive_tag": "",
       "disposition": "MECHANISM_SUBSTRATE",
       "carried_by": "WO-0001",
-      "recombination_tags": ["ci", "concurrency", "auto-cancel", "obsolete-runs"],
+      "recombination_tags": [
+        "ci",
+        "concurrency",
+        "auto-cancel",
+        "obsolete-runs"
+      ],
       "archived_utc": "2026-12-24T15:55:00Z"
     },
     {
@@ -36,7 +46,13 @@
       "archive_tag": "",
       "disposition": "MECHANISM_SUBSTRATE",
       "carried_by": "WO-0002",
-      "recombination_tags": ["alignment", "codeowners", "labels", "sop", "board"],
+      "recombination_tags": [
+        "alignment",
+        "codeowners",
+        "labels",
+        "sop",
+        "board"
+      ],
       "archived_utc": "2026-12-24T15:55:00Z"
     },
     {
@@ -48,7 +64,13 @@
       "archive_tag": "",
       "disposition": "NEGATIVE_EVIDENCE",
       "carried_by": "WO-0004",
-      "recombination_tags": ["macos", "launchd", "hg7", "supervisor", "negative-evidence"],
+      "recombination_tags": [
+        "macos",
+        "launchd",
+        "hg7",
+        "supervisor",
+        "negative-evidence"
+      ],
       "archived_utc": "2026-12-24T15:55:00Z"
     },
     {
@@ -56,12 +78,19 @@
       "repo": "dababiyoda/uniimente-kernel",
       "pr_number": 166,
       "title": "RFC 9162 consistency proofs, durable witnesses and k-of-n quorum",
-      "commit_sha": "",
-      "archive_tag": "",
+      "commit_sha": "6dd27fdaec0938207b2f0774032238d4e4f992fb",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-166-6dd27fda",
       "disposition": "MECHANISM_SUBSTRATE",
       "carried_by": "origin/claude/greg-full-machine-completion-whgiee",
-      "recombination_tags": ["witness", "quorum", "rfc9162", "sigstore", "rea", "provenance"],
-      "archived_utc": "2026-12-24T15:55:00Z"
+      "recombination_tags": [
+        "witness",
+        "quorum",
+        "rfc9162",
+        "sigstore",
+        "rea",
+        "provenance"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
     },
     {
       "id": "ALC-egregore-kimi-clarity",
@@ -72,8 +101,1036 @@
       "archive_tag": "",
       "disposition": "EXPERIMENTAL_LAB",
       "carried_by": "private-handoff-pdf",
-      "recombination_tags": ["egregore", "structural-clarity", "kimi", "org-memory"],
+      "recombination_tags": [
+        "egregore",
+        "structural-clarity",
+        "kimi",
+        "org-memory"
+      ],
       "archived_utc": "2026-12-24T15:55:00Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR101",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 101,
+      "title": "Prove one bounded local GREG mission with durable recovery and appraisal",
+      "commit_sha": "d4ee7b6cc37c16479e7122c7809a6e9f3b28cc52",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-101-d4ee7b6c",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "prove",
+        "bounded",
+        "local",
+        "greg",
+        "mission",
+        "durable",
+        "recovery",
+        "appraisal"
+      ],
+      "archived_utc": "2026-12-24T16:17:58Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR102",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 102,
+      "title": "Reconcile embodied GREG intent and retain morning evidence review",
+      "commit_sha": "57b7aa4cace86b43d21fd5cfc2a08c0d1f02a150",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-102-57b7aa4c",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "reconcile",
+        "embodied",
+        "greg",
+        "intent",
+        "retain",
+        "morning",
+        "evidence",
+        "review"
+      ],
+      "archived_utc": "2026-12-24T16:17:58Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR108",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 108,
+      "title": "Record first-body founder intent and bounded product decision",
+      "commit_sha": "7c24afaac503b321798a6a6ff36453ff39d6e87e",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-108-7c24afaa",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "record",
+        "first",
+        "body",
+        "founder",
+        "intent",
+        "bounded",
+        "product",
+        "decision"
+      ],
+      "archived_utc": "2026-12-24T16:17:58Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR109",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 109,
+      "title": "Integrate sandbox GoalChase with current Kernel recovery",
+      "commit_sha": "955f07e62bbea61ffb945667d2c7b04ebf40b7fb",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-109-955f07e6",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "integrate",
+        "sandbox",
+        "goalchase",
+        "current",
+        "kernel",
+        "recovery"
+      ],
+      "archived_utc": "2026-12-24T16:17:58Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR110",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 110,
+      "title": "Retain bounded host startup failures as explicit mission blockers",
+      "commit_sha": "27c3c2a283237764dec528938b8aaab438debc49",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-110-27c3c2a2",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "retain",
+        "bounded",
+        "host",
+        "startup",
+        "failures",
+        "explicit",
+        "mission",
+        "blockers"
+      ],
+      "archived_utc": "2026-12-24T16:17:58Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR111",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 111,
+      "title": "Build institutional leverage paths into egregore cognition",
+      "commit_sha": "527153f13d46c65b389f48f94c38a9d17649586b",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-111-527153f1",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "build",
+        "institutional",
+        "leverage",
+        "paths",
+        "egregore",
+        "cognition"
+      ],
+      "archived_utc": "2026-12-24T16:17:58Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR113",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 113,
+      "title": "GREG Body 1 + Spider-Web + phone & browser: persistent founder-sovereign operating layer (converges #101/#102/#110, #108/#109, #111; ports #112/#70 fixes)",
+      "commit_sha": "51c1374ab2b23ecf6ade765bd448e55f582d3f93",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-113-51c1374a",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "greg",
+        "body",
+        "spider",
+        "web",
+        "phone",
+        "browser",
+        "persistent",
+        "founder"
+      ],
+      "archived_utc": "2026-12-24T16:17:58Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR130",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 130,
+      "title": "Add founder-swappable local model cognition to canonical GREG router",
+      "commit_sha": "e7dac6ffebb9f0fa1162f0c4b39407c9bcd855d3",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-130-e7dac6ff",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "add",
+        "founder",
+        "swappable",
+        "local",
+        "model",
+        "cognition",
+        "canonical",
+        "greg"
+      ],
+      "archived_utc": "2026-12-24T16:17:58Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR131",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 131,
+      "title": "Keep founder-detached tools detached when GREG discovers replacements",
+      "commit_sha": "23cb3d669334519e67cd0aa4952b1e56dc46a3c7",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-131-23cb3d66",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "keep",
+        "founder",
+        "detached",
+        "tools",
+        "when",
+        "greg",
+        "discovers",
+        "replacements"
+      ],
+      "archived_utc": "2026-12-24T16:17:58Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR132",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 132,
+      "title": "Foundry: 55-system completion contract + 52/55 systems built and integrated with GREG",
+      "commit_sha": "4eff574cd1a8086da7a28ea92bae780cc209f342",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-132-4eff574c",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "foundry",
+        "system",
+        "completion",
+        "contract",
+        "systems",
+        "built",
+        "integrated",
+        "greg"
+      ],
+      "archived_utc": "2026-12-24T16:17:58Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR133",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 133,
+      "title": "Make canonical action precedents usable by signed GREG missions",
+      "commit_sha": "19d30ca888394cac484bd08d359cd6378546767e",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-133-19d30ca8",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "make",
+        "canonical",
+        "action",
+        "precedents",
+        "usable",
+        "signed",
+        "greg",
+        "missions"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR134",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 134,
+      "title": "GREG: receipt-bound content-addressed artifacts across missions",
+      "commit_sha": "1391e04feebb54e183606b6cb89382f67635d175",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-134-1391e04f",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "greg",
+        "receipt",
+        "bound",
+        "content",
+        "addressed",
+        "artifacts",
+        "across",
+        "missions"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR141",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 141,
+      "title": "Add GREG Polyintelligence Cortex seed (frozen eval INCONCLUSIVE, unpromoted)",
+      "commit_sha": "ebc21301e6af1998e1df3bc92564e89f546fd908",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-141-ebc21301",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "add",
+        "greg",
+        "polyintelligence",
+        "cortex",
+        "seed",
+        "frozen",
+        "eval",
+        "inconclusive"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR146",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 146,
+      "title": "Preserve full Body + Organs + Mind boundary across execution doctrine",
+      "commit_sha": "9d9f1f9cb2304a1a10a278e6641b0517503a4d8c",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-146-9d9f1f9c",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "preserve",
+        "full",
+        "body",
+        "organs",
+        "mind",
+        "boundary",
+        "across",
+        "execution"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR147",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 147,
+      "title": "Integrate GREG guarded execution, owned products, signed delivery and company performance",
+      "commit_sha": "32003ed00cd9eb76ed127867b1396cae3ab9ba06",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-147-32003ed0",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "integrate",
+        "greg",
+        "guarded",
+        "execution",
+        "owned",
+        "products",
+        "signed",
+        "delivery"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR148",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 148,
+      "title": "Give GREG hands: real worker delegation, live browser use, governed self-development, DALEOBANKS gate",
+      "commit_sha": "1aab4132fa4cb4064a01d5c02613b930467fbee3",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-148-1aab4132",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "give",
+        "greg",
+        "hands",
+        "real",
+        "worker",
+        "delegation",
+        "live",
+        "browser"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR155",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 155,
+      "title": "One GREG Mind: converged cognition; P6 VPL = 5 families; P4 NO_GAIN (demoted); P8 protected evolution; Layer 1/2/4 repertoire; goal-gravity asks; lawful advantage compiler",
+      "commit_sha": "ef5f078013b549a51458dc9f6b5f34b324ea70b0",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-155-ef5f0780",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "greg",
+        "mind",
+        "converged",
+        "cognition",
+        "vpl",
+        "families",
+        "gain",
+        "demoted"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR156",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 156,
+      "title": "Converge GREG Cortex and Hands with typed handoffs, native appraisal and bounded cognition",
+      "commit_sha": "62d625c4bc39e717cd8844f67641cb8b6dd59dc3",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-156-62d625c4",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "converge",
+        "greg",
+        "cortex",
+        "hands",
+        "typed",
+        "handoffs",
+        "native",
+        "appraisal"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR158",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 158,
+      "title": "Polyintelligence Mind continuation: admissions v5-v7 (50 of 68 admitted, 11 absent coverage items filled), repair hybrid, natural-ops family (exact practitioner wins), P8 under a committed freeze (cycle 6 RETAIN; successor pilots NOT_VIABLE), stress-gate audit, whole-machine trace, exposure ledger",
+      "commit_sha": "21ae7f5a37af4e7aac7a98eb13895080510ebfeb",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-158-21ae7f5a",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "polyintelligence",
+        "mind",
+        "continuation",
+        "admissions",
+        "admitted",
+        "absent",
+        "coverage",
+        "items"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR159",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 159,
+      "title": "Bind worker appraisal to commissioned acceptance and retain truthful spend evidence",
+      "commit_sha": "e125168be81890b12937a7894123f11efcd358ee",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-159-e125168b",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "bind",
+        "worker",
+        "appraisal",
+        "commissioned",
+        "acceptance",
+        "retain",
+        "truthful",
+        "spend"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR169",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 169,
+      "title": "GREG whole-machine convergence: Founder's First Mission and Mission Control",
+      "commit_sha": "ebfc5f7e89ce15fae0e44ad3448aaacd51039f74",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-169-ebfc5f7e",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "greg",
+        "whole",
+        "machine",
+        "convergence",
+        "founder",
+        "first",
+        "mission",
+        "control"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR171",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 171,
+      "title": "Make organ bridge exchanges observable by Foundry #44; fix dataplane redelivery crash",
+      "commit_sha": "98143d69dbccc1190ccdd02a54ff8a5e2406d90a",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-171-98143d69",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "make",
+        "organ",
+        "bridge",
+        "exchanges",
+        "observable",
+        "foundry",
+        "fix",
+        "dataplane"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR173",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 173,
+      "title": "GREG full-machine convergence: one canonical lineage from #158, #159, #160, #132, #141, #172 and the Goal Gravity binding",
+      "commit_sha": "4a7343d278263a4c15f0f200be42f34925ae1827",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-173-4a7343d2",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "greg",
+        "full",
+        "machine",
+        "convergence",
+        "canonical",
+        "lineage",
+        "158",
+        "159"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR174",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 174,
+      "title": "Per-organ bridge keys: isolated sender identity without breaking pinned organs",
+      "commit_sha": "e25326229e0c3871f2fe141c4c8887d0903f0187",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-174-e2532622",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "per",
+        "organ",
+        "bridge",
+        "keys",
+        "isolated",
+        "sender",
+        "identity",
+        "without"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR175",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 175,
+      "title": "Capability construction on #173, plus governed recovery (REA-harvested) and a re-escalation crash fix",
+      "commit_sha": "ddcab38e445a148dcc35e49b609f58a8a8a3db4d",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-175-ddcab38e",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "capability",
+        "construction",
+        "173",
+        "plus",
+        "governed",
+        "recovery",
+        "rea",
+        "harvested"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR178",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 178,
+      "title": "One machine: one signed mission across Mind, Genesis, organs, Hands, interruption and independent appraisal (integration trunk)",
+      "commit_sha": "e410977d94d301bdaba9dc9fe45ff7dae7bbdb16",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-178-e410977d",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "machine",
+        "signed",
+        "mission",
+        "across",
+        "mind",
+        "genesis",
+        "organs",
+        "hands"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR179",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 179,
+      "title": "Track B: converge the #155 and #158 Mind lineages into one GREG Mind",
+      "commit_sha": "235be39add3ddb04669b8954a9cd73478ef6fdf6",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-179-235be39a",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "track",
+        "converge",
+        "155",
+        "158",
+        "mind",
+        "lineages",
+        "greg"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR180",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 180,
+      "title": "Converged Mind: carry #161 and #163 onto Track B, and put the Capability Genesis route on the thinking budget (stacked on #179)",
+      "commit_sha": "3896132aaf8ca4a86a5913d7f544149f74ca18dc",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-180-3896132a",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "converged",
+        "mind",
+        "carry",
+        "161",
+        "163",
+        "onto",
+        "track",
+        "put"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR181",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 181,
+      "title": "Section 16 venture case on the converged Mind: a revenue figure may not outrun its causal support, on real organs (stacked on #180)",
+      "commit_sha": "352020ff2c1dd4be3370e834b42c0c2ecfd90765",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-181-352020ff",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "section",
+        "venture",
+        "case",
+        "converged",
+        "mind",
+        "revenue",
+        "figure",
+        "may"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR183",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 183,
+      "title": "Section 16 media case: a DALEOBANKS paraphrase may not change what its source says, checked by the Mind on the real organ (stacked on #181)",
+      "commit_sha": "eb3c57e39603d0ff30a6d97755aeffeb07c443c9",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-183-eb3c57e3",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "section",
+        "media",
+        "case",
+        "daleobanks",
+        "paraphrase",
+        "may",
+        "change",
+        "what"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR185",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 185,
+      "title": "GREG \u00a716 Task Fabric: the evaluator of a worker's document asks the Mind",
+      "commit_sha": "64fe11774ce4a8091e563fa91800bcdfb2b0460c",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-185-64fe1177",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "greg",
+        "task",
+        "fabric",
+        "evaluator",
+        "worker",
+        "document",
+        "asks",
+        "mind"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR186",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 186,
+      "title": "GREG \u00a714 restore from a tested backup: the restored body holds; stale authority cannot drive it",
+      "commit_sha": "4d5a848b50f95655b80dbd0a96df4704817e1a1a",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-186-4d5a848b",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "greg",
+        "restore",
+        "tested",
+        "backup",
+        "restored",
+        "body",
+        "holds",
+        "stale"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR187",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 187,
+      "title": "Portfolio decisions under prerequisites (selection.closure) and capability formation as Goal Gravity perception",
+      "commit_sha": "73ed34e7af25847f7a67d9b58d8aac0c0691eb31",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-187-73ed34e7",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "portfolio",
+        "decisions",
+        "under",
+        "prerequisites",
+        "selection",
+        "closure",
+        "capability",
+        "formation"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR188",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 188,
+      "title": "GREG: a goal asks Genesis to form the function its plan requires (formation only)",
+      "commit_sha": "6d3889e6a9d78bf01c3283cfa8b2fbbbe68432ba",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-188-6d3889e6",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "greg",
+        "goal",
+        "asks",
+        "genesis",
+        "form",
+        "function",
+        "plan",
+        "requires"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR189",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 189,
+      "title": "GREG \u00a711/\u00a714: the outcome plane hears verified failures; antifragility pre-registered and run twice (NO_GAIN)",
+      "commit_sha": "42dea08be284ed9c78934d3a4f03658d9343282f",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-189-42dea08b",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "greg",
+        "outcome",
+        "plane",
+        "hears",
+        "verified",
+        "failures",
+        "antifragility",
+        "pre"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR190",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 190,
+      "title": "Founder correction: turn all substrate upward into integrated capability; full vision is the acceptance floor",
+      "commit_sha": "4ff2f044a43893687fd608e241d287a373b5b796",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-190-4ff2f044",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "founder",
+        "correction",
+        "turn",
+        "all",
+        "substrate",
+        "upward",
+        "integrated",
+        "capability"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR191",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 191,
+      "title": "GREG: portfolio questions in plain words, answered by the constructed selection.closure",
+      "commit_sha": "2e958009cd852eeafe8a1e353c2aa6e5d5e739f9",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-191-2e958009",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "greg",
+        "portfolio",
+        "questions",
+        "plain",
+        "words",
+        "answered",
+        "constructed",
+        "selection"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR192",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 192,
+      "title": "Integration candidate: #178 reconciled into #184 (one machine, one spend state, both proofs on real organs)",
+      "commit_sha": "397a38e39d678adbfaac770081b3a3d3913ec18f",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-192-397a38e3",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "integration",
+        "candidate",
+        "178",
+        "reconciled",
+        "184",
+        "machine",
+        "spend",
+        "state"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR193",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 193,
+      "title": "Complete shared collaboration entry, scoped claims and tested handoffs",
+      "commit_sha": "2ccbbe2bf553df45df3dac777dc45f825760dd45",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-193-2ccbbe2b",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "complete",
+        "shared",
+        "collaboration",
+        "entry",
+        "scoped",
+        "claims",
+        "tested",
+        "handoffs"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR194",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 194,
+      "title": "Cortex 0.2.2 on GREG's path: the Seed Cortex repairs, 28 verified findings and an adversarial review of the port",
+      "commit_sha": "c0a502f2b84853aac8bfdb0249ea2661ee2bf8aa",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-194-c0a502f2",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "cortex",
+        "greg",
+        "path",
+        "seed",
+        "repairs",
+        "verified",
+        "findings",
+        "adversarial"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR195",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 195,
+      "title": "GREG: portfolio under a spending cap \u2014 selection.budgeted, a certified search over selection.closure",
+      "commit_sha": "0d5e0b123193384903860d3378a3b80a540fb4a3",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-195-0d5e0b12",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "greg",
+        "portfolio",
+        "under",
+        "spending",
+        "cap",
+        "selection",
+        "budgeted",
+        "certified"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR228",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 228,
+      "title": "Faithful text evidence: one normalization form, no lossy decode, refusal before buffering",
+      "commit_sha": "a7990bc1f14215429b4987dcd9effebb46da1dfc",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-228-a7990bc1",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "faithful",
+        "text",
+        "evidence",
+        "normalization",
+        "form",
+        "lossy",
+        "decode",
+        "refusal"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR229",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 229,
+      "title": "Bounded text query: a question about a large file, answered over all of it within stated limits",
+      "commit_sha": "5968013e7ed1542ee288da7af8b0bc8c3fb2850f",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-229-5968013e",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "bounded",
+        "text",
+        "query",
+        "question",
+        "about",
+        "large",
+        "file",
+        "answered"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR230",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 230,
+      "title": "licensing: one expression tree, model-weight licenses, verification fixes (child of #201)",
+      "commit_sha": "3358d660b76ee4955a0891a25fc474bbca280eba",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-230-3358d660",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "licensing",
+        "expression",
+        "tree",
+        "model",
+        "weight",
+        "licenses",
+        "verification",
+        "fixes"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR257",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 257,
+      "title": "S53-A: place every open PR and branch from live state with section 53's twelve dispositions",
+      "commit_sha": "90825a21fb5c4a8f9e43ec5519e39fb7b41c0d69",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-257-90825a21",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "s53",
+        "place",
+        "every",
+        "open",
+        "branch",
+        "live",
+        "state",
+        "section"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR261",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 261,
+      "title": "S53.A2: closing a PR runs section 53's nine-item check",
+      "commit_sha": "22b16c6348c385239c99cda1595eeed6b0ca02b2",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-261-22b16c63",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "s53",
+        "closing",
+        "runs",
+        "section",
+        "nine",
+        "item",
+        "check"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR278",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 278,
+      "title": "Fix round: green CI and current base for resource bounds (child of #240)",
+      "commit_sha": "a639add726df949c36a554aa87ba7c60cdabe66a",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-278-a639add7",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "fix",
+        "round",
+        "green",
+        "current",
+        "base",
+        "resource",
+        "bounds",
+        "child"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR291",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 291,
+      "title": "The authority office runs a capability's own registered adapter, or nothing (child of #290)",
+      "commit_sha": "41fcc41f04911ccb1f0f8d5dfc18158999a18def",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-291-41fcc41f",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "authority",
+        "office",
+        "runs",
+        "capability",
+        "own",
+        "registered",
+        "adapter",
+        "nothing"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
+    },
+    {
+      "id": "ALC-uniimente-kernel-PR513",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 513,
+      "title": "Bounded answer: the method decides whether an input is a whole number (stacked on #402)",
+      "commit_sha": "d5d5307f3f81382c82997d67aec6bdb66f39ae01",
+      "archive_tag": "archive/lineage/uniimente-kernel-pr-513-d5d5307f",
+      "disposition": "ALREADY_IN_INTEGRATION_LINE",
+      "carried_by": "8b465cb94be346c311d663c0dc7ebf5461a9ea81",
+      "recombination_tags": [
+        "bounded",
+        "answer",
+        "method",
+        "decides",
+        "whether",
+        "input",
+        "whole",
+        "number"
+      ],
+      "archived_utc": "2026-12-24T16:19:03Z"
     }
   ]
 }

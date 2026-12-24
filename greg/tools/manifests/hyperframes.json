@@ -29,13 +29,13 @@
       "info",
       "compositions",
       "timeline",
-      "history",
+      "history"
+    ],
+    "internal_write_commands": [
       "benchmark",
       "snapshot",
       "grade-compare",
-      "compare"
-    ],
-    "internal_write_commands": [
+      "compare",
       "render",
       "beats",
       "normalize-audio",
@@ -205,29 +205,29 @@
       "outputs_schema": {"type": "object"}
     },
     "benchmark": {
-      "description": "Run local read-only hyperframes benchmark.",
-      "consequence_class": "read_only",
+      "description": "Run local hyperframes benchmark, which writes its output inside the workspace scratch root.",
+      "consequence_class": "internal_write",
       "requires_consent": false,
       "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
       "outputs_schema": {"type": "object"}
     },
     "snapshot": {
-      "description": "Run local read-only hyperframes snapshot.",
-      "consequence_class": "read_only",
+      "description": "Run local hyperframes snapshot, which writes its output inside the workspace scratch root.",
+      "consequence_class": "internal_write",
       "requires_consent": false,
       "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
       "outputs_schema": {"type": "object"}
     },
     "grade-compare": {
-      "description": "Run local read-only hyperframes grade-compare.",
-      "consequence_class": "read_only",
+      "description": "Run local hyperframes grade-compare, which writes its output inside the workspace scratch root.",
+      "consequence_class": "internal_write",
       "requires_consent": false,
       "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
       "outputs_schema": {"type": "object"}
     },
     "compare": {
-      "description": "Run local read-only hyperframes compare.",
-      "consequence_class": "read_only",
+      "description": "Run local hyperframes compare, which writes its output inside the workspace scratch root.",
+      "consequence_class": "internal_write",
       "requires_consent": false,
       "inputs_schema": {"type": "object", "properties": {"project_dir": {"type": "string", "minLength": 1}, "output_path": {"type": "string", "minLength": 1}, "snapshot_dir": {"type": "string", "minLength": 1}, "input_path": {"type": "string", "minLength": 1}, "args": {"type": "array", "items": {"type": "string"}}, "timeout_s": {"type": "number", "exclusiveMinimum": 0}, "fuel_limit": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
       "outputs_schema": {"type": "object"}

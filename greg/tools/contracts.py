@@ -8,9 +8,9 @@ Wasm Component Model artifacts.
 
 Every adapter in ``greg.tools`` defaults to ``dry_run=True``, validates actions
 and parameters strictly with JSON Schema, confines filesystem paths against
-traversal/encoding/prefix/symlink escapes, verifies strict ``GateApproval``
-proofs without constructing the Gate directly, scrubs credentials from keys,
-values, errors, and digests, and wraps outputs under
+traversal/encoding/prefix/symlink escapes, refuses every live effect until the
+action is a registered Kernel capability (``refuse_live_effect``), scrubs
+credentials from keys, values, errors, and digests, and wraps outputs under
 ``trust: "untrusted-external-data"``.
 """
 from __future__ import annotations
@@ -198,7 +198,12 @@ class ToolAdapterError(ValueError):
 
 @dataclass(frozen=True)
 class GateApproval:
-    """Explicit structured proof of a prior Gate decision for one scoped invocation."""
+    """The shape of an approval for one scoped invocation. It is NOT an authority.
+
+    Anyone can construct one, it is not signed, it can be used many times and it may never expire. It is checked
+    only as a preview requirement (``clone_voice`` asks for attested consent even in a dry run). It never lets a
+    live effect run: see ``refuse_live_effect``.
+    """
 
     scope_digest: str
     consequence_class: str
@@ -432,6 +437,43 @@ def verify_gate_approval(
         )
 
 
+def refuse_live_effect(tool_id: str, action: str, consequence_class: str) -> None:
+    """Refuse every live action above ``read_only``, whatever approval object the caller holds.
+
+    Only the Kernel's Consequence Gate may authorise an effect: it issues a signed single-use grant with an expiry,
+    journals the dispatch and honours STOP. No action of these adapters is a registered Kernel capability yet, so
+    no such grant can reach this code, and an object the caller built itself must not stand in for one.
+    """
+    if consequence_class != "read_only":
+        raise ToolAdapterError(
+            f"live {tool_id}.{action} is {consequence_class} and is refused: it is not registered as a Kernel "
+            "capability, so no signed single-use Gate grant exists for it (a GateApproval is not an authority)",
+            error_code="KERNEL_CAPABILITY_REQUIRED",
+        )
+
+
+def stop_check_of(context: Any) -> Any:
+    """The founder's STOP check carried by an invocation context (object or dict), or ``None``."""
+    check = context.get("stop_check") if isinstance(context, dict) else getattr(context, "stop_check", None)
+    return check if callable(check) else None
+
+
+def refuse_if_stopped(context: Any) -> None:
+    """Start nothing live while STOP is in force."""
+    check = stop_check_of(context)
+    if check is not None and check():
+        raise ToolAdapterError("founder STOP is in force; nothing was started", error_code="STOPPED")
+
+
+def reported_failure(result: Any) -> str | None:
+    """The failure an MCP server reported inside an answer that arrived normally, or ``None``.
+
+    MCP marks a failed tool call with ``isError``. The caller must not report such an answer as ``ok``."""
+    if isinstance(result, dict) and (result.get("isError") is True or result.get("is_error") is True):
+        return "the tool reported a failure (isError)"
+    return None
+
+
 def require_bool_strict(val: Any, name: str = "dry_run") -> bool:
     """Require an exact ``bool`` instance (reject strings, integers, and ``None``)."""
     if type(val) is not bool:
@@ -455,6 +497,10 @@ def validate_timeout(timeout_s: Any, max_timeout_s: float) -> float:
             error_code="TIMEOUT_EXCEEDS_CAP",
         )
     return value
+
+
+# Fuel is only checked against the manifest cap and echoed. No runtime here meters it, so results say so.
+FUEL_NOTE = "validated, not metered"
 
 
 def check_fuel_limit(requested_fuel: Any, max_fuel_limit: int) -> int:

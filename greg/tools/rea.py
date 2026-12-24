@@ -7,11 +7,16 @@ parsing and analysis to the selected local provider with that user's
 permissions."
 
 This adapter strictly **hard-refuses** unconfined live execution (``dry_run=False``).
-Live execution requires either ``bwrap`` present at an absolute host path (or
-confirmed by an explicit probe) OR a strictly validated ``AirGappedDockerSandbox``
+The only live action is ``list_tools``, through ``greg.mcp_tools.server_tools``,
+which starts the server in a bubblewrap namespace with no network. ``doctor`` is
+a one-shot command-line report, not an MCP tool, and ``analyze_artifact`` cannot
+be served in that lane today (``LIVE_UNSUPPORTED``); both are refused live. An
+injected transport also requires ``bwrap`` present at an absolute host path (or
+reported by an explicit probe) OR a strictly validated ``AirGappedDockerSandbox``
 descriptor (``network="none"``, ``read_only=True``, ``target_mount_mode="ro"``,
 ``discard_scratch=True``, ``scrub_env=True``, ``mount_host_ghidra=False``,
-``privileged=False``, ``pid_namespace_isolated=True``).
+``privileged=False``, ``pid_namespace_isolated=True``), but a probe or descriptor
+is a statement by the caller, so results name no confinement as applied for it.
 
 Runtime note: ``wasmtime 49.0.0`` runs core WebAssembly modules only; this
 adapter enforces a declarative WIT-shaped JSON manifest at the Python boundary.
@@ -27,6 +32,7 @@ from typing import Any
 from greg.capabilities import CapabilityError, InvocationContext
 from greg.tools.contracts import (
     DEFAULT_BWRAP_PATHS,
+    FUEL_NOTE,
     BaseToolAdapter,
     GateApproval,
     ToolAdapterError,
@@ -36,6 +42,8 @@ from greg.tools.contracts import (
     find_executable,
     parse_node_version,
     probe_node_version,
+    refuse_if_stopped,
+    reported_failure,
     require_bool_strict,
     validate_action_and_params,
     validate_timeout,
@@ -55,6 +63,22 @@ MCP_STARTUP_POLICY = {
     "first_catalog_ms": 20_000,
     "doctor_ms": 30_000,
     "startup_timeout_s": 30,
+}
+
+
+# The upstream MCP tool behind ``analyze_artifact``, the one REA tool that takes a path instead of an open session
+# and starts no analysis provider of the host's (src/contracts/native/binaryDiagnosticsToolContracts.ts).
+UPSTREAM_ANALYZE_TOOL = "inspect_binary_layout"
+LIVE_UNSUPPORTED = {
+    "analyze_artifact": (
+        "REA's inspect_binary_layout runs only when REA_PWNTOOLS_PYTHON names a Python with pwntools, and its other "
+        "artifact tools need a session kept open across calls; GREG's confined MCP lane passes no environment and "
+        "starts a new server for each call, so this is unsupported and nothing was started"
+    ),
+    "doctor": (
+        "`rea.mjs mcp doctor` prints a report and exits; it is not an MCP tool, so the confined MCP lane cannot run "
+        "it and nothing was started"
+    ),
 }
 
 
@@ -282,11 +306,12 @@ class ReaAdapter(BaseToolAdapter):
                 resolved_target = str(resolved)
 
             sb = self._sandbox_status()
+            # Only a component that confined the call itself may say so (``applied``). A probe, a descriptor and an
+            # injected transport are the caller's statements: with one of them nothing here is known to be confined.
             confinement_info = {
-                "read_only": True,
-                "network": "none",
+                "applied": "nothing ran" if run_dry else "none",
+                "required_sandbox": "no network, read-only filesystem",
                 "sandbox_mode": sb["sandbox_mode"],
-                "sandbox_ready": sb["sandbox_ready"],
                 "bwrap_present": sb["bwrap_present"],
                 "docker_sandbox_valid": sb["docker_sandbox_valid"],
                 "security_notice": SECURITY_NOTICE,
@@ -298,6 +323,8 @@ class ReaAdapter(BaseToolAdapter):
                 if action == "doctor"
                 else ["scripts/rea.mjs", "mcp"]
             )
+            upstream_tool = UPSTREAM_ANALYZE_TOOL if action == "analyze_artifact" else None
+            upstream_arguments = {"path": resolved_target} if resolved_target is not None else {}
             if run_dry:
                 payload: dict[str, Any] = {
                     "mode": "dry_run_stub",
@@ -306,8 +333,12 @@ class ReaAdapter(BaseToolAdapter):
                     "startup_policy": dict(MCP_STARTUP_POLICY),
                     "timeout_s": effective_timeout,
                     "fuel_limit": effective_fuel,
+                    "fuel": FUEL_NOTE,
                     "sandbox_ready": sb["sandbox_ready"],
+                    "live_lane": "unsupported" if action in LIVE_UNSUPPORTED else "greg.mcp_tools.server_tools",
                 }
+                if upstream_tool is not None:
+                    payload["upstream_tool"], payload["upstream_arguments"] = upstream_tool, upstream_arguments
                 if resolved_target is not None:
                     payload["target_path"] = resolved_target
                 return self._ok_envelope(
@@ -367,20 +398,28 @@ class ReaAdapter(BaseToolAdapter):
                     confinement=confinement_info,
                 )
 
-            call_params = {
-                k: v for k, v in actual_params.items() if k not in ("timeout_s", "fuel_limit")
-            }
-            if resolved_target is not None:
-                call_params["target_path"] = resolved_target
-
+            refuse_if_stopped(context)
             if self._transport is not None:
+                confinement_info["applied"] = "none: injected transport, not verified"
                 result = self._transport(
-                    action,
-                    call_params,
+                    upstream_tool or action,
+                    upstream_arguments,
                     sandbox_mode=sb["sandbox_mode"],
                     startup_policy=dict(MCP_STARTUP_POLICY),
                     timeout_s=effective_timeout,
                 )
+                failure = reported_failure(result)
+                if failure is not None:
+                    return self._error_envelope(
+                        action=action,
+                        dry_run=False,
+                        error=failure,
+                        error_code="TOOL_REPORTED_ERROR",
+                        failure_class="transient",
+                        payload={"result": result},
+                        secrets=secrets,
+                        confinement=confinement_info,
+                    )
                 return self._ok_envelope(
                     action=action,
                     dry_run=False,
@@ -395,12 +434,20 @@ class ReaAdapter(BaseToolAdapter):
                     dry_run=False,
                     error=(
                         "air-gapped Docker sandbox descriptor is valid, but no Docker execution transport "
-                        "is configured; refusing to fall through to bwrap-only greg.mcp_tools.call"
+                        "is configured; refusing to fall through to the bwrap-only greg.mcp_tools lane"
                     ),
                     error_code="DOCKER_TRANSPORT_REQUIRED",
                     failure_class="transient",
                     secrets=secrets,
                     confinement=confinement_info,
+                )
+
+            if action in LIVE_UNSUPPORTED:
+                raise ToolAdapterError(LIVE_UNSUPPORTED[action], error_code="LIVE_LANE_UNSUPPORTED")
+            if "timeout_s" in actual_params:
+                raise ToolAdapterError(
+                    "the confined MCP lane has a fixed 30 s limit per answer and cannot apply timeout_s; omit it",
+                    error_code="TIMEOUT_NOT_ENFORCEABLE",
                 )
 
             if not isinstance(context, InvocationContext):
@@ -419,7 +466,7 @@ class ReaAdapter(BaseToolAdapter):
                     action=action,
                     dry_run=False,
                     error=(
-                        "live mcp_tools.call requires explicit node_path and server_root "
+                        "live listing requires explicit node_path and server_root "
                         "configured inside context.read_roots"
                     ),
                     error_code="MCP_LIVE_CONFIG_REQUIRED",
@@ -465,20 +512,29 @@ class ReaAdapter(BaseToolAdapter):
                     confinement=confinement_info,
                 )
 
+            # The same signed-target rule greg.mcp_tools.call applies; server_tools leaves it to its caller.
+            if context.target != "mcp:rea":
+                raise ToolAdapterError(
+                    f"the signed target {context.target!r} does not name server 'rea'", error_code="TARGET_MISMATCH"
+                )
+
             from greg import mcp_tools
 
-            mcp_params = {
-                "server": "rea",
-                "tool": action,
-                "root": str(srv_root_real),
-                "command": [str(node_real), *cmd_args],
-                "arguments": call_params,
-            }
-            result = mcp_tools.call(mcp_params, context)
+            # The server starts in a scratch directory, so its script must be named absolutely.
+            script, *script_args = cmd_args
+            tools = mcp_tools.server_tools(
+                {
+                    "root": str(srv_root_real),
+                    "command": [str(node_real), str(srv_root_real / script), *script_args],
+                    "readable": [],
+                },
+                scratch_parent=context.workspace,
+            )
+            confinement_info["applied"] = "greg.mcp_tools.server_tools: bubblewrap, no network, read-only"
             return self._ok_envelope(
                 action=action,
                 dry_run=False,
-                payload=result,
+                payload={"tools": [{"name": t["name"], "claims_read_only": t.get("claims_read_only")} for t in tools]},
                 secrets=secrets,
                 confinement=confinement_info,
             )

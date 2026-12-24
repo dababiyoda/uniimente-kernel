@@ -13,7 +13,7 @@
   "timeout_s": 30,
   "required_host_runtime": "node ^22.19.0 || ^24.11.0 || >=26.0.0 + mandatory sandbox (bwrap or air-gapped Docker container)",
   "runtime_note": "wasmtime 49.0.0 runs core WebAssembly modules only (foundry/systems/wasm.py lacks Wasm Component Model / WIT compilation); these are declarative WIT-shaped JSON interface manifests enforced at the Python Gate/adapter boundary, NOT native Wasm Component Model artifacts.",
-  "security_notice": "SECURITY.md notice: This is not a sandbox and does not protect against malicious processes already running as the same operating-system user. Opening an untrusted binary delegates parsing and analysis to the selected local provider with that user's permissions. Live execution is hard-refused without bwrap or a verified air-gapped Docker sandbox (--network=none, --read-only, read-only target mount, discarded scratch, scrubbed env, no host Ghidra mount).",
+  "security_notice": "SECURITY.md notice: This is not a sandbox and does not protect against malicious processes already running as the same operating-system user. Opening an untrusted binary delegates parsing and analysis to the selected local provider with that user's permissions. The only live action is list_tools; analyze_artifact and doctor are refused live. Live execution is hard-refused without bwrap or a verified air-gapped Docker sandbox (--network=none, --read-only, read-only target mount, discarded scratch, scrubbed env, no host Ghidra mount).",
   "metadata": {
     "mcp_entrypoint": "scripts/rea.mjs mcp",
     "mcp_startup_policy": {
@@ -60,7 +60,7 @@
   },
   "actions": {
     "analyze_artifact": {
-      "description": "Read-only static analysis of a confined artifact inside a mandatory bwrap or air-gapped Docker sandbox.",
+      "description": "Preview REA inspect_binary_layout on a confined artifact. Refused live: the tool needs REA_PWNTOOLS_PYTHON, which the confined MCP lane cannot pass.",
       "consequence_class": "read_only",
       "requires_consent": false,
       "inputs_schema": {
@@ -90,7 +90,7 @@
       "outputs_schema": {"type": "object"}
     },
     "doctor": {
-      "description": "Run REA MCP doctor check inside a mandatory bwrap or air-gapped Docker sandbox.",
+      "description": "Preview the REA MCP doctor command. Refused live: it is a one-shot report, not an MCP tool.",
       "consequence_class": "read_only",
       "requires_consent": false,
       "inputs_schema": {

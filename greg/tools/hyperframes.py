@@ -1,6 +1,6 @@
 """Governed local offline CLI adapter for ``hyperframes`` (``Apache-2.0``).
 
-Strictly allow-lists the 21 verified local commands (15 read-only + 6 local
+Strictly allow-lists the 21 verified local commands (11 read-only + 10 local
 artifact-producing) from upstream ``packages/cli/src/cli.ts:122-173``, which
 has **48** ``commandLoaders`` (21 allowed + 5 hard-denied + 22 extended-denied;
 ``batchrender`` is not in ``commandLoaders`` and is kept denied as
@@ -10,8 +10,15 @@ flags) unconditionally in this offline wrapper.
 
 Forces ``HYPERFRAMES_NO_TELEMETRY=1``, ``DO_NOT_TRACK=1``, and
 ``HYPERFRAMES_NO_UPDATE_CHECK=1`` and executes inside a fresh empty scratch CWD
-(system temp directory) via ``greg.capabilities.run_isolated(..., isolate_network=True, confine_to=...)``
+(system temp directory) via ``greg.capabilities.run_isolated(..., isolate_network=True, confine=...)``
 so ambient ``.env`` files are never auto-loaded and network egress is disabled.
+
+Live scope: only the read-only commands run, with the scratch root and the CLI
+installation readable and nothing writable but the discarded CWD. A live call
+needs a STOP check in its context. Commands that write are refused live
+(``refuse_live_effect``). Commands that open a browser (``check``, ``validate``,
+``inspect``, ``layout``) need one inside ``/usr`` or ``/opt``; upstream's own
+download cache in the user's home is not readable here.
 
 Runtime note: ``wasmtime 49.0.0`` runs core WebAssembly modules only; this
 adapter enforces a declarative WIT-shaped JSON manifest at the Python boundary.
@@ -21,9 +28,11 @@ from __future__ import annotations
 import math
 import os
 import re
+import subprocess
 import tempfile
 import unicodedata
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -31,6 +40,7 @@ from typing import Any
 from greg.capabilities import CapabilityError, run_isolated
 from greg.tools.contracts import (
     DEFAULT_NODE_PATHS,
+    FUEL_NOTE,
     BaseToolAdapter,
     GateApproval,
     ToolAdapterError,
@@ -41,11 +51,14 @@ from greg.tools.contracts import (
     find_executable,
     parse_node_version,
     probe_node_version,
+    refuse_if_stopped,
+    refuse_live_effect,
     require_bool_strict,
+    stop_check_of,
     validate_action_and_params,
     validate_timeout,
-    verify_gate_approval,
 )
+from greg.workers import WorkerInterrupted
 
 READ_ONLY_COMMANDS = frozenset(
     {
@@ -60,14 +73,15 @@ READ_ONLY_COMMANDS = frozenset(
         "compositions",
         "timeline",
         "history",
+    }
+)
+# ``benchmark``, ``snapshot``, ``compare`` and ``grade-compare`` exist to write files (renders, frames, sheets).
+INTERNAL_WRITE_COMMANDS = frozenset(
+    {
         "benchmark",
         "snapshot",
         "grade-compare",
         "compare",
-    }
-)
-INTERNAL_WRITE_COMMANDS = frozenset(
-    {
         "render",
         "beats",
         "normalize-audio",
@@ -142,31 +156,76 @@ _HARD_DENIED_STEMS = (
     "dotenv",
     "env-file",
 )
-ALLOWED_FLAG_ONLY_ARGS = frozenset(
-    {
-        "--json",
-        "--quiet",
-        "--verbose",
-        "--strict",
-        "--dry-run",
-        "--no-color",
-        "--help",
-    }
+@dataclass(frozen=True)
+class CliCommand:
+    """What this adapter may pass to one upstream command.
+
+    The upstream CLI refuses every flag a command does not declare (``assertKnownFlags``), so each command gets only
+    names from its own ``args`` block. ``tests/fixtures/greg_tools_upstream.json`` holds a snapshot of those blocks
+    and ``tests/unit/test_greg_tool_upstream_contracts.py`` checks this table against it."""
+
+    project: str | None = ""  # "" = first positional; "--flag" = that flag; None = the command takes no project
+    output: str | None = None  # the flag that names the output path, if the command declares one
+    input: str | None = None
+    flags: tuple[str, ...] = ()  # boolean flags a caller may pass in ``args``
+    valued: tuple[str, ...] = ()  # flags with one safe scalar value a caller may pass in ``args``
+    required: tuple[str, ...] = ()  # valued flags without which upstream refuses the command
+
+
+_LAYOUT = CliCommand(
+    flags=("--json", "--at-transitions", "--collapse-static", "--strict"),
+    valued=("--samples", "--at", "--max-transition-samples", "--tolerance", "--timeout", "--max-issues"),
 )
-ALLOWED_VALUED_ARGS = frozenset(
-    {
-        "--fps",
-        "--width",
-        "--height",
-        "--frame",
-        "--time",
-        "--duration",
-        "--concurrency",
-        "--quality",
-        "--format",
-        "--codec",
-    }
-)
+CLI_COMMANDS: dict[str, CliCommand] = {
+    "lint": CliCommand(flags=("--json", "--verbose")),
+    "check": CliCommand(flags=(*_LAYOUT.flags, "--contrast"), valued=_LAYOUT.valued),
+    "validate": CliCommand(flags=("--json", "--contrast"), valued=("--timeout",)),
+    "doctor": CliCommand(project=None, flags=("--json",)),
+    "inspect": _LAYOUT,
+    "layout": _LAYOUT,
+    "keyframes": CliCommand(flags=("--json",), valued=("--runtime",)),
+    "info": CliCommand(flags=("--json",)),
+    "compositions": CliCommand(flags=("--json",)),
+    "timeline": CliCommand(flags=("--json",)),
+    "history": CliCommand(project="--dir", flags=("--json",), valued=("--since", "--who", "--limit")),
+    "benchmark": CliCommand(flags=("--json",), valued=("--runs",)),
+    "snapshot": CliCommand(
+        output="--output", flags=("--end",), valued=("--frames", "--at", "--timeout", "--angle", "--zoom-scale")
+    ),
+    "grade-compare": CliCommand(
+        project="--project",
+        output="--out",
+        flags=("--json", "--baseline"),
+        valued=("--for", "--grades", "--timeout"),
+        required=("--for",),
+    ),
+    "compare": CliCommand(output="--out", flags=("--json",), valued=("--at", "--cols", "--timeout")),
+    "render": CliCommand(
+        output="--output",
+        flags=("--json", "--quiet", "--strict", "--strict-all", "--hdr", "--sdr"),
+        valued=("--fps", "--quality", "--format", "--workers", "--crf", "--resolution"),
+    ),
+    "beats": CliCommand(flags=("--json",)),
+    "normalize-audio": CliCommand(
+        flags=("--json", "--write"), valued=("--target", "--lufs", "--tolerance"), required=("--target",)
+    ),
+    "capture": CliCommand(
+        project=None,
+        output="--output",
+        flags=("--json", "--skip-assets", "--skip-vision"),
+        valued=("--max-screenshots", "--timeout", "--capture-budget"),
+    ),
+    "init": CliCommand(flags=("--non-interactive", "--tailwind"), valued=("--example", "--resolution")),
+    "media-treatment": CliCommand(
+        project="--project",
+        input="--file",
+        flags=("--json", "--capabilities", "--all", "--analyze", "--apply", "--clear", "--dry-run"),
+        valued=("--capability",),
+    ),
+}
+# ``--help`` is the one flag every upstream command accepts without declaring it.
+ALLOWED_FLAG_ONLY_ARGS = frozenset({"--help"}.union(*(c.flags for c in CLI_COMMANDS.values())))
+ALLOWED_VALUED_ARGS = frozenset().union(*(c.valued for c in CLI_COMMANDS.values()))
 FORBIDDEN_ENV_OVERRIDE_KEYS = frozenset(
     {
         "HYPERFRAMES_NO_TELEMETRY",
@@ -295,6 +354,52 @@ def _validate_extra_args(args: list[str]) -> list[str]:
     return cleaned
 
 
+def _command_argv(action: str, paths: dict[str, str], extra_args: list[str]) -> list[str]:
+    """The arguments after ``hyperframes <action>``, built only from what that upstream command declares."""
+    spec = CLI_COMMANDS[action]
+    placed = {"project_dir": spec.project, "output_path": spec.output, "input_path": spec.input}
+    if action == "snapshot":  # its --output is a directory, so either parameter names it
+        placed["snapshot_dir"] = spec.output
+        if "output_path" in paths and "snapshot_dir" in paths:
+            raise ToolAdapterError("give output_path or snapshot_dir, not both", error_code="INVALID_PARAMS")
+    argv: list[str] = []
+    for key, value in paths.items():
+        flag = placed.get(key)
+        if flag is None:
+            raise ToolAdapterError(f"hyperframes {action} takes no {key}", error_code="ARG_NOT_DECLARED")
+        argv.extend([flag, value] if flag else [value])
+    given = {token.split("=", 1)[0] for token in extra_args if token.startswith("--")}
+    undeclared = sorted(given - {"--help", *spec.flags, *spec.valued})
+    if undeclared:
+        raise ToolAdapterError(f"hyperframes {action} does not take {', '.join(undeclared)}", error_code="ARG_NOT_DECLARED")
+    missing = [flag for flag in spec.required if flag not in given]
+    if missing and "--help" not in given:
+        raise ToolAdapterError(f"hyperframes {action} needs {', '.join(missing)} in args", error_code="ARG_REQUIRED")
+    return [*argv, *extra_args]
+
+
+def _cli_install_root(cli_path: str) -> Path:
+    """What the CLI process must read to run: the ``node_modules`` it is installed in, or its package directory.
+
+    Never a directory that contains the user's home; then only the file itself is shown."""
+    cli = Path(cli_path).resolve()
+    modules = [parent for parent in cli.parents if parent.name == "node_modules"]
+    root = modules[-1] if modules else cli.parent.parent if cli.parent.name == "bin" else cli.parent
+    home = Path.home().resolve()
+    return cli if root == home or root in home.parents else root
+
+
+def _read_only_confinement(node_bin: str, cli_path: str, scratch_root: Path | None, cwd: Path) -> dict[str, list]:
+    """Landlock paths for a read-only command: writing is possible only in the discarded ``cwd``."""
+    node = Path(node_bin).resolve()
+    return {
+        "read": ["/etc", "/dev/urandom", "/proc/self", "/proc/meminfo", "/proc/cpuinfo", "/proc/stat",
+                 *([scratch_root] if scratch_root else [])],
+        "read_exec": ["/usr", "/bin", "/lib", "/lib64", "/opt", node, _cli_install_root(cli_path)],
+        "write": [cwd, "/dev/null"],
+    }
+
+
 def _reject_forbidden_env_overrides(actual_params: Any) -> None:
     if not isinstance(actual_params, dict) or "env" not in actual_params:
         return
@@ -341,7 +446,7 @@ class HyperframesAdapter(BaseToolAdapter):
         self._node_path = str(node_path) if node_path is not None else None
         self._runner = runner
         self._node_version_probe = node_version_probe
-        self._now_fn = now_fn
+        del now_fn  # accepted for existing callers; it only dated approvals, which authorise nothing
 
     def _resolve_node_bin(self) -> str | None:
         if self._node_path is not None:
@@ -410,6 +515,7 @@ class HyperframesAdapter(BaseToolAdapter):
         context: Any = None,
         gate: GateApproval | None = None,
     ) -> dict[str, Any]:
+        del gate  # not an authority (contracts.refuse_live_effect)
         secrets = collect_secrets(context)
         safe_dry_run = dry_run if type(dry_run) is bool else True
         try:
@@ -488,42 +594,31 @@ class HyperframesAdapter(BaseToolAdapter):
                 consequence_class,
                 mission_id=mission_id,
             )
-            now = self._now_fn() if self._now_fn is not None else None
-            if not run_dry and consequence_class != "read_only":
-                verify_gate_approval(
-                    gate,
-                    expected_scope=scope_digest,
-                    consequence_class=consequence_class,
-                    now=now,
-                )
+            command_argv = _command_argv(action, confined_paths, extra_args)
+            if not run_dry:
+                refuse_live_effect(self.tool_id, action, consequence_class)
+                refuse_if_stopped(context)
 
             resolved_node_bin = self._resolve_node_bin()
             node_bin = resolved_node_bin or (self._node_path if self._node_path is not None else "node")
             cli_entry = self._cli_path or "packages/cli/bin/hyperframes.mjs"
-            argv: list[str] = [node_bin, cli_entry, action]
-            if "project_dir" in confined_paths:
-                argv.extend(["--project-dir", confined_paths["project_dir"]])
-            if "input_path" in confined_paths:
-                argv.extend(["--input", confined_paths["input_path"]])
-            if "output_path" in confined_paths:
-                argv.extend(["--output", confined_paths["output_path"]])
-            if "snapshot_dir" in confined_paths:
-                argv.extend(["--snapshot-dir", confined_paths["snapshot_dir"]])
-            argv.extend(extra_args)
+            argv: list[str] = [node_bin, cli_entry, action, *command_argv]
 
-            confine_root = (
+            scratch_root = (
                 Path(self._workspace_scratch_root)
                 if self._workspace_scratch_root and Path(self._workspace_scratch_root).is_dir()
                 else None
             )
             env = dict(FORCED_ENV)
+            # What a live run asks for. ``applied`` says what was really in force, and by whom.
             confinement_info: dict[str, Any] = {
                 "network": "none",
                 "isolate_network": True,
                 "cwd_isolation": "empty-scratch-tempdir",
                 "dotenv_autoload": "blocked",
                 "workspace_scratch_root": self._workspace_scratch_root,
-                "confine_to": str(confine_root) if confine_root is not None else None,
+                "writable": "the discarded working directory only",
+                "applied": "nothing ran",
             }
 
             if run_dry:
@@ -542,6 +637,7 @@ class HyperframesAdapter(BaseToolAdapter):
                         "cwd_mode": "empty_scratch_dir",
                         "timeout_s": effective_timeout,
                         "fuel_limit": effective_fuel,
+                        "fuel": FUEL_NOTE,
                     },
                     secrets=secrets,
                     confinement=confinement_info,
@@ -573,17 +669,29 @@ class HyperframesAdapter(BaseToolAdapter):
                         confinement=confinement_info,
                     )
 
+            # Without a STOP check run_isolated neither polls STOP nor kills what the CLI started when time runs out.
+            stop_check = stop_check_of(context)
+            if stop_check is None:
+                raise ToolAdapterError(
+                    "a live call needs a context with a callable stop_check, so founder STOP and the timeout can end "
+                    "the CLI and everything it started",
+                    error_code="STOP_CHECK_REQUIRED",
+                )
+
             # Use system temp dir for empty scratch CWD so upward .env lookup cannot reach workspace_scratch_root/.env.
             with tempfile.TemporaryDirectory(prefix="hf-cwd-", dir=None) as scratch_cwd:
                 cwd_path = Path(scratch_cwd)
+                run_env = {**env, "TMPDIR": scratch_cwd}
+                confine = _read_only_confinement(node_bin, cli_entry, scratch_root, cwd_path)
                 if self._runner is not None:
                     proc = self._runner(
                         argv,
                         cwd=cwd_path,
                         isolate_network=True,
                         timeout=math.ceil(effective_timeout),
-                        extra_env=env,
-                        confine_to=confine_root,
+                        extra_env=run_env,
+                        confine=confine,
+                        stop_check=stop_check,
                     )
                 else:
                     proc = run_isolated(
@@ -591,12 +699,16 @@ class HyperframesAdapter(BaseToolAdapter):
                         cwd=cwd_path,
                         isolate_network=True,
                         timeout=math.ceil(effective_timeout),
-                        extra_env=env,
-                        confine_to=confine_root,
+                        extra_env=run_env,
+                        confine=confine,
+                        stop_check=stop_check,
                     )
-            proc_confinement = getattr(proc, "confinement", None)
-            if proc_confinement is not None:
-                confinement_info["filesystem_confinement"] = proc_confinement
+            # run_isolated refuses the command when it cannot confine it, so its return is the evidence.
+            confinement_info["applied"] = (
+                "none: injected runner, not verified"
+                if self._runner is not None
+                else "greg.capabilities.run_isolated"
+            )
 
             returncode = getattr(proc, "returncode", proc.get("returncode") if isinstance(proc, dict) else 0)
             raw_stdout = getattr(proc, "stdout", proc.get("stdout", "") if isinstance(proc, dict) else "")
@@ -630,6 +742,14 @@ class HyperframesAdapter(BaseToolAdapter):
                 failure_class=exc.failure_class,
                 secrets=secrets,
             )
+        except WorkerInterrupted:  # a CapabilityError too, so it must come first
+            return self._error_envelope(
+                action=action,
+                dry_run=safe_dry_run,
+                error="founder STOP ended the hyperframes run and everything it started",
+                error_code="STOPPED",
+                secrets=secrets,
+            )
         except CapabilityError as exc:
             return self._error_envelope(
                 action=action,
@@ -637,6 +757,15 @@ class HyperframesAdapter(BaseToolAdapter):
                 error=str(exc),
                 error_code="ISOLATION_REFUSED",
                 failure_class=exc.failure_class if exc.failure_class is not None else "policy",
+                secrets=secrets,
+            )
+        except subprocess.TimeoutExpired:
+            return self._error_envelope(
+                action=action,
+                dry_run=safe_dry_run,
+                error="hyperframes did not finish in time and was ended with everything it started",
+                error_code="TIMEOUT",
+                failure_class="transient",
                 secrets=secrets,
             )
         except Exception as exc:  # noqa: BLE001 — adapter boundary returns scrubbed error envelope

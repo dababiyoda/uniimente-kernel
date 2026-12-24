@@ -42,6 +42,22 @@ def _num(v):
 
 
 # =================================================================== robust control: tube MPC
+RT_V110_DECLARATION = (
+    "written before 1.1.0 was implemented or run on any seed. Frozen result (admission v8, seeds 1700-1729): "
+    "EXPERIMENTAL, 19 correct / 0 wrong / 11 abstain; 15-8-7 against nominal MPC (p 0.105), 8-12-10 against the "
+    "open-loop min-max. On the 19 rows where all three answer the qualities differ by at most 0.02: 11 small cost "
+    "wins and all 8 losses against the baseline are there; 4 wins are safety (the baseline unsafe, the tube "
+    "abstaining: seeds 1713, 1721, 1722, 1726); on 1722 the tube abstained where the open-loop min-max found a safe "
+    "policy. Diagnosed cause: the ancillary feedback is fixed a priori (LQR, for a quadratic cost) and the nominal "
+    "plan minimises the nominal L1 cost, not the scored worst-case L1 cost; the fixed-gain tightening is "
+    "conservative (1722). One change: optimise the feedback jointly with the plan - affine disturbance feedback "
+    "u_t = v_t + sum_(j<t) M_tj w_j (Goulart, Kerrigan and Maciejowski 2006) minimising the exact worst-case weighted "
+    "L1 cost over the disturbance vertex sequences by one LP, with the bounds on every vertex sequence. Predicted "
+    "effect: never worse than the open-loop competitor (M = 0 is in the class) nor than 1.0.0's LQR tube (also in "
+    "the class) beyond LP tolerance; answers wherever either answers; ties the competitor where feedback has no value "
+    "(stable plants, light disturbance) and wins where it has (unstable or marginal plants, heavy disturbance); "
+    "significantly better than nominal MPC; slower than the competitor. Development seeds 0-9 are run once after "
+    "this declaration; the design is not changed after seeing them")
 RT_MAX_N, RT_MAX_M, RT_MAX_HORIZON = 4, 2, 8
 RT_MAX_VERTEX_BITS = 12          # at most 2^12 disturbance vertex sequences are enumerated (verify and score)
 RT_TOL = 1e-7
@@ -161,7 +177,9 @@ def _rt_policy(K, v, z):
             "nominal_states": [[float(x) for x in row] for row in z]}
 
 
-def tube_solve(data, budget):
+def tube_solve_v100(data, budget):
+    """control_robust_tube 1.0.0's solve (fixed LQR ancillary gain, tightened nominal LP), kept as the regression
+    reference of 1.1.0 and measured EXPERIMENTAL in admission v8 (15-8-7 against nominal MPC)."""
     import numpy as np
     p = _rt(data)
     if p["n"] * p["N"] > RT_MAX_VERTEX_BITS:
@@ -199,17 +217,176 @@ def tube_solve(data, budget):
     return answer(_rt_policy(K, v, z), cert)
 
 
+def _rt_df_lp(p):
+    """Affine disturbance-feedback min-max MPC (Goulart, Kerrigan and Maciejowski 2006), one sparse HiGHS LP
+    (interior point with crossover): u_t = v_t + sum_(j<t) M_tj w_j, x_(t+1) = A x_t + B u_t + w_t. States and inputs
+    depend on the disturbance prefix only, so the scenario tree has one state x_(t,p) and input u_(t,p) per prefix p of
+    w_0..w_(t-1) (prefix index bit j n + i is the sign of w_j[i], 1 = +w_max[i]), tied by the dynamics as equalities;
+    |x| and |u| slacks are bounded by x_max and u_max (every vertex sequence feasible) and one epigraph row per full
+    vertex sequence bounds its weighted L1 cost by tau. Exact over affine disturbance feedback because constraints and
+    cost are convex in w. Returns (v [N x m], M [t][j] m x n, tau) or None when infeasible."""
+    import numpy as np
+    from scipy.optimize import linprog
+    from scipy.sparse import coo_matrix
+    A, B, N, n, m = np.array(p["A"]), np.array(p["B"]), p["N"], p["n"], p["m"]
+    wmax, x0 = np.array(p["wmax"]), np.array(p["x0"])
+    blocks = [(k, j) for k in range(1, N) for j in range(k)]               # M_kj, m x n each
+    nv = N * m
+    block_at = {bk: nv + i * m * n for i, bk in enumerate(blocks)}
+    col = nv + len(blocks) * m * n
+    tau = col
+    col += 1
+    xcol, acol, ucol, bcol = {}, {}, {}, {}
+    for t in range(1, N + 1):
+        xcol[t], acol[t] = col, col + (n << (n * t))
+        col += 2 * (n << (n * t))
+    for t in range(N):
+        ucol[t], bcol[t] = col, col + (m << (n * t))
+        col += 2 * (m << (n * t))
+
+    def sign(prefixes, j, i):
+        return 2.0 * ((prefixes >> (j * n + i)) & 1) - 1.0
+    er, ec, ev, eb, row = [], [], [], [], 0
+
+    def put(rows, cols, values):
+        er.append(rows)
+        ec.append(cols)
+        ev.append(values)
+    for t in range(N):                       # u_(t,p) - v_t - sum_j M_tj w_j(p) = 0
+        pre = np.arange(1 << (n * t))
+        for a in range(m):
+            rows = row + pre * m + a
+            put(rows, ucol[t] + pre * m + a, np.ones(len(pre)))
+            put(rows, np.full(len(pre), t * m + a), -np.ones(len(pre)))
+            for j in range(t):
+                for i in range(n):
+                    put(rows, np.full(len(pre), block_at[(t, j)] + a * n + i), -sign(pre, j, i) * wmax[i])
+        eb.append(np.zeros(len(pre) * m))
+        row += len(pre) * m
+    for t in range(N):                       # x_(t+1,p') - A x_(t,p) - B u_(t,p) = w_t(p'), p = p' mod 2^(n t)
+        pre = np.arange(1 << (n * (t + 1)))
+        parent = pre & ((1 << (n * t)) - 1)
+        rhs = np.stack([sign(pre, t, i) * wmax[i] for i in range(n)], axis=1)
+        if t == 0:
+            rhs = rhs + (A @ x0)[None, :]
+        for i in range(n):
+            rows = row + pre * n + i
+            put(rows, xcol[t + 1] + pre * n + i, np.ones(len(pre)))
+            for k in range(n):
+                if t > 0 and A[i, k] != 0:
+                    put(rows, xcol[t] + parent * n + k, np.full(len(pre), -A[i, k]))
+            for a in range(m):
+                if B[i, a] != 0:
+                    put(rows, ucol[t] + parent * m + a, np.full(len(pre), -B[i, a]))
+        eb.append(rhs.reshape(-1))
+        row += len(pre) * n
+    A_eq = coo_matrix((np.concatenate(ev), (np.concatenate(er), np.concatenate(ec))), shape=(row, col)).tocsr()
+    b_eq = np.concatenate(eb)
+    er, ec, ev, row = [], [], [], 0
+    for value, slack, size in ([(xcol[t], acol[t], n << (n * t)) for t in range(1, N + 1)]
+                               + [(ucol[t], bcol[t], m << (n * t)) for t in range(N)]):
+        idx = np.arange(size)
+        for s_ in (1.0, -1.0):               # +-value - slack <= 0
+            put(row + idx, value + idx, np.full(size, s_))
+            put(row + idx, slack + idx, -np.ones(size))
+            row += size
+    S = 1 << (n * N)
+    seq = np.arange(S)
+    for t in range(1, N + 1):                # q sum |x| + r sum |u| - tau <= 0 per vertex sequence
+        pre = seq & ((1 << (n * t)) - 1)
+        for i in range(n):
+            put(row + seq, acol[t] + pre * n + i, np.full(S, p["q"]))
+    for t in range(N):
+        pre = seq & ((1 << (n * t)) - 1)
+        for a in range(m):
+            put(row + seq, bcol[t] + pre * m + a, np.full(S, p["r"]))
+    put(row + seq, np.full(S, tau), -np.ones(S))
+    row += S
+    A_ub = coo_matrix((np.concatenate(ev), (np.concatenate(er), np.concatenate(ec))), shape=(row, col)).tocsr()
+    lower, upper = np.full(col, -np.inf), np.full(col, np.inf)
+    for t in range(1, N + 1):
+        size = n << (n * t)
+        lower[acol[t]:acol[t] + size] = 0.0
+        upper[acol[t]:acol[t] + size] = np.tile(np.array(p["xmax"]), size // n)
+    for t in range(N):
+        size = m << (n * t)
+        lower[bcol[t]:bcol[t] + size] = 0.0
+        upper[bcol[t]:bcol[t] + size] = np.tile(np.array(p["umax"]), size // m)
+    cost = np.zeros(col)
+    cost[tau] = 1.0
+    res = linprog(cost, A_ub=A_ub, b_ub=np.zeros(row), A_eq=A_eq, b_eq=b_eq,
+                  bounds=np.stack([lower, upper], axis=1), method="highs-ipm")
+    if res.status != 0:
+        return None
+    v = res.x[:nv].reshape(N, m)
+    M = [[np.zeros((m, n)) for _ in range(t)] for t in range(N)]
+    for (k, j), start in block_at.items():
+        M[k][j] = res.x[start:start + m * n].reshape(m, n)
+    return v, M, float(res.x[tau])
+
+
+def tube_solve(data, budget):
+    """1.1.0: the ancillary feedback is optimised with the plan instead of fixed a priori. One LP over affine
+    disturbance-feedback policies u_t = v_t + sum_(j<t) M_tj w_j (w_j = x_(j+1) - A x_j - B u_j is measured) minimises
+    the exact worst-case weighted L1 cost over every disturbance vertex sequence, with the state and input bounds on
+    every vertex sequence. 1.0.0's LQR tube and the open-loop min-max plan are both members of this class, so the
+    optimum is no worse than either up to LP tolerance."""
+    import numpy as np
+    p = _rt(data)
+    if p["n"] * p["N"] > RT_MAX_VERTEX_BITS:
+        return answer(None, {"reason": "too many disturbance vertex sequences to optimise and verify"},
+                      status="ABSTAIN",
+                      missing=[f"n x horizon above {RT_MAX_VERTEX_BITS}: the worst case over every disturbance "
+                               f"vertex sequence could not be optimised and checked exhaustively"])
+    plan = _rt_df_lp(p)
+    if plan is None:
+        return answer(None, {"reason": "no affine disturbance-feedback policy keeps every vertex sequence within the "
+                                       "bounds"}, status="ABSTAIN",
+                      missing=["the robust problem is infeasible over affine disturbance-feedback policies (exact "
+                               "over that class for the declared model and disturbance box)"])
+    v, M, tau = plan
+    c, G = _rt_prediction(p)
+    z = c + np.einsum("tij,j->ti", G, v.reshape(-1))
+    output = _rt_policy(np.zeros((p["m"], p["n"])), v, z)
+    output["disturbance_feedback"] = [[[[float(x) for x in row] for row in M[t][j]] for j in range(t)]
+                                      for t in range(p["N"])]
+    worst = _rt_worst_case(p, output)
+    simulated = worst[1] if worst is not None else tau
+    bound = max(tau, simulated) * (1 + 1e-8) + 1e-8
+    cert = {"rule": "affine disturbance-feedback min-max MPC (Goulart, Kerrigan and Maciejowski 2006): one sparse "
+                    "HiGHS LP (interior point, crossover) on the disturbance-vertex scenario tree, one cost epigraph "
+                    "row per vertex sequence",
+            "lp_worst_case_cost": tau, "simulated_worst_case_cost": simulated, "worst_case_cost_bound": bound,
+            "vertex_sequences": 1 << (p["n"] * p["N"]),
+            "policy": "u_t = v_t + K (x_t - z_t) + sum_(j<t) M_tj w_j with K = 0; w_j = x_(j+1) - A x_j - B u_j"}
+    return answer(output, cert)
+
+
 def _rt_output(p, output):
-    """Parse a policy output into floats, or None when malformed."""
-    if not isinstance(output, dict) or set(output) != {"K", "nominal_inputs", "nominal_states"}:
+    """Parse a policy output into floats, or None when malformed. ``disturbance_feedback`` (1.1.0) is optional:
+    absent, the policy is u_t = v_t + K (x_t - z_t) and the fourth element is None; present, it is a list over t of
+    t blocks M_tj (m x n), and u_t gains sum_(j<t) M_tj w_j."""
+    if not isinstance(output, dict) or not (set(output) == {"K", "nominal_inputs", "nominal_states"}
+                                            or set(output) == {"K", "nominal_inputs", "nominal_states",
+                                                               "disturbance_feedback"}):
         return None
     try:
         K = _matrix(output["K"], p["m"], p["n"], "K")
         v = _matrix(output["nominal_inputs"], p["N"], p["m"], "nominal_inputs")
         z = _matrix(output["nominal_states"], p["N"] + 1, p["n"], "nominal_states")
+        M = None
+        if "disturbance_feedback" in output:
+            raw = output["disturbance_feedback"]
+            if not isinstance(raw, list) or len(raw) != p["N"]:
+                return None
+            M = []
+            for t, row in enumerate(raw):
+                if not isinstance(row, list) or len(row) != t:
+                    return None
+                M.append([_matrix(block, p["m"], p["n"], "disturbance_feedback") for block in row])
     except GenomeError:
         return None
-    return K, v, z
+    return K, v, z, M
 
 
 def tube_verify(data, output, certificate):
@@ -218,7 +395,7 @@ def tube_verify(data, output, certificate):
     parsed = _rt_output(p, output)
     if parsed is None:
         return {"output_shape": False}
-    K, v, z = parsed
+    K, v, z, M = parsed
     A, B, N, n, m = p["A"], p["B"], p["N"], p["n"], p["m"]
     if n * N > RT_MAX_VERTEX_BITS:
         return {"output_shape": True, "vertex_enumeration_within_cap": False}
@@ -237,6 +414,9 @@ def tube_verify(data, output, certificate):
     inputs_ok, states_ok, cost = True, True, np.zeros(len(W))
     for t in range(N):
         U = np.array(v[t])[None, :] + (X - np.array(z[t])[None, :]) @ Kn.T
+        if M is not None:
+            for j in range(t):                                  # disturbance feedback on the measured w_j
+                U = U + W[:, j * n:(j + 1) * n] @ np.array(M[t][j]).T
         inputs_ok &= bool(np.all(np.abs(U) <= umax * (1 + RT_TOL) + RT_TOL))
         X = X @ An.T + U @ Bn.T + W[:, t * n:(t + 1) * n]
         states_ok &= bool(np.all(np.abs(X) <= xmax * (1 + RT_TOL) + RT_TOL))
@@ -256,7 +436,8 @@ def _rt_worst_case(p, output):
     parsed = _rt_output(p, output)
     if parsed is None:
         return None
-    K, v, z = (np.array(a) for a in parsed)
+    K, v, z = (np.array(a) for a in parsed[:3])
+    F = parsed[3]
     A, B, N, n, m = np.array(p["A"]), np.array(p["B"]), p["N"], p["n"], p["m"]
     Phi = A + B @ K
     xbar, ubar = np.zeros((N + 1, n)), np.zeros((N, m))      # zero-disturbance closed loop
@@ -266,12 +447,23 @@ def _rt_worst_case(p, output):
         xbar[t + 1] = A @ xbar[t] + B @ ubar[t]
     Mx = np.zeros((N, n, N * n))                             # x_(t+1) response to w_j
     Mu = np.zeros((N, m, N * n))                             # u_t response to w_j
-    for t in range(1, N + 1):
-        for j in range(t):
-            block = np.linalg.matrix_power(Phi, t - 1 - j)
-            Mx[t - 1][:, j * n:(j + 1) * n] = block
-            if t < N:
-                Mu[t][:, j * n:(j + 1) * n] = K @ block
+    if F is None:                                            # 1.0.0's form: the state-feedback superposition
+        for t in range(1, N + 1):
+            for j in range(t):
+                block = np.linalg.matrix_power(Phi, t - 1 - j)
+                Mx[t - 1][:, j * n:(j + 1) * n] = block
+                if t < N:
+                    Mu[t][:, j * n:(j + 1) * n] = K @ block
+    else:                                                    # with disturbance feedback: the response recursion
+        Rx = np.zeros((n, N * n))                            # x_t's response (x_0 has none)
+        for t in range(N):
+            Ru = K @ Rx
+            for j in range(t):
+                Ru[:, j * n:(j + 1) * n] += np.array(F[t][j])
+            Mu[t] = Ru
+            Rx = A @ Rx + B @ Ru
+            Rx[:, t * n:(t + 1) * n] += np.eye(n)
+            Mx[t] = Rx
     count = 1 << (N * n)
     bits = (np.arange(count)[:, None] >> np.arange(N * n)[None, :]) & 1
     Wv = (2.0 * bits - 1.0) * np.tile(np.array(p["wmax"]), N)[None, :]
@@ -824,18 +1016,25 @@ def hamming_subregion(data):
 INTELLIGENCES = [
     Executable(
         genome=IntelligenceGenome(
-            intelligence_id="solver.control.tube_mpc_lqr", version="1.0.0", family="control_robust_tube", layer=3,
+            intelligence_id="solver.control.tube_mpc_lqr", version="1.1.0", family="control_robust_tube", layer=3,
             operation="robust_tube_mpc", epistemic_class="physical",
             subgeometry="discrete-time linear plant, box-bounded additive disturbance, box state and input "
                         "constraints, short horizon; robust constraint satisfaction then worst-case L1 cost",
             source_provenance="tube MPC (Mayne, Seron and Rakovic 2005; Chisci, Rossiter and Zappa 2001 constraint "
-                              "tightening); discrete LQR ancillary gain (SciPy solve_discrete_are); HiGHS LP",
+                              "tightening); affine disturbance feedback (Lofberg 2003; Goulart, Kerrigan and "
+                              "Maciejowski 2006, its equivalence to affine state feedback); HiGHS LP (SciPy); 1.0.0 "
+                              "used a discrete LQR ancillary gain (SciPy solve_discrete_are)",
             native_representation="A, B, x0, box bounds x_max, u_max, disturbance box w_max, horizon N, L1 weights",
             required_inputs=("A", "B", "x0", "x_max", "u_max", "w_max", "horizon", "weights"),
-            output_contract={"K": "ancillary gain m x n", "nominal_inputs": "v_t (N x m)",
-                             "nominal_states": "z_t (N+1 x n)", "policy": "u_t = v_t + K (x_t - z_t)"},
-            algorithm_or_runtime="DARE gain K; exact finite-horizon support of the error reach set of A + B K gives "
-                                 "per-step tightening; one nominal L1 LP (HiGHS) on the tightened constraints",
+            output_contract={"K": "ancillary state gain m x n (0 in 1.1.0)", "nominal_inputs": "v_t (N x m)",
+                             "nominal_states": "z_t (N+1 x n)",
+                             "disturbance_feedback": "M_tj (m x n) for j < t, a list over t of t blocks",
+                             "policy": "u_t = v_t + K (x_t - z_t) + sum_(j<t) M_tj w_j, w_j = x_(j+1) - A x_j - B u_j"},
+            algorithm_or_runtime="1.1.0: one sparse LP (HiGHS interior point with crossover) over affine "
+                                 "disturbance-feedback policies on the disturbance-vertex scenario tree: states and "
+                                 "inputs per vertex prefix tied by the dynamics, bounds on every vertex sequence, the "
+                                 "worst vertex sequence's weighted L1 cost minimised by an epigraph variable. 1.0.0 "
+                                 "(DARE gain, exact error-reach tightening, nominal L1 LP) is kept as tube_solve_v100",
             parameters={"max_states": RT_MAX_N, "max_inputs": RT_MAX_M, "max_horizon": RT_MAX_HORIZON,
                         "max_vertex_bits": RT_MAX_VERTEX_BITS},
             memory_model="none across requests", learning_rule="none",
@@ -848,25 +1047,29 @@ INTELLIGENCES = [
             confidence_semantics="exact for the declared linear model and disturbance box over the horizon: no "
                                  "admissible disturbance sequence violates a constraint; says nothing beyond the "
                                  "horizon (no terminal invariant set) or about model mismatch",
-            resource_profile="one small LP (3N(n + m) variables); verification enumerates 2^(nN) <= 4096 sequences",
-            latency_profile="milliseconds",
-            known_strengths=("robust constraint satisfaction by construction (exact tightening), with a "
-                             "certificate a simulation can check",
-                             "feedback shrinks the error reach on unstable plants, so it stays feasible where an "
-                             "open-loop robust plan cannot",
-                             "one LP regardless of the number of disturbance vertices"),
-            known_failure_modes=("optimises the nominal cost, not the worst-case cost: the open-loop min-max "
-                                 "competitor optimises the score's own objective and can be cheaper on stable "
-                                 "plants with light disturbance",
-                                 "a fixed LQR gain is not optimised for the tightening; a poor K over-tightens and "
-                                 "the nominal problem becomes infeasible (abstains)",
+            resource_profile="one sparse LP with about 2(n + m) 2^(nN) slack and scenario-tree variables and one "
+                             "epigraph row per vertex sequence (2^(nN) <= 4096); verification enumerates the same "
+                             "sequences",
+            latency_profile="tenths of a second at n x horizon <= 10, about 2-3 s at 12 (4096 vertex sequences)",
+            known_strengths=("robust constraint satisfaction by construction over every disturbance vertex sequence, "
+                             "with a certificate a simulation can check",
+                             "minimises the scored worst-case cost itself, over a policy class that contains both "
+                             "1.0.0's LQR tube and the open-loop min-max plan: never worse than either beyond LP "
+                             "tolerance, and feasible wherever either is",
+                             "feedback on measured disturbances shrinks the reach on unstable plants, so it stays "
+                             "feasible where an open-loop robust plan cannot"),
+            known_failure_modes=("exponential in n x horizon (the vertex enumeration): slower than 1.0.0's one small "
+                                 "LP and than the open-loop competitor on the largest instances",
+                                 "1.0.0 optimised the nominal cost with a fixed LQR gain: 15-8-7 against nominal MPC "
+                                 "and 8-12-10 against the open-loop min-max in admission v8",
                                  "finite horizon only: no recursive feasibility or terminal invariant set is claimed",
                                  "the benchmark plants are seeded models; GREG controls no real plant"),
             counterindications=("nonlinear or uncertain plant matrices (parametric uncertainty)",
                                 "stochastic disturbances where a chance constraint is the right specification",
                                 "long horizons with wide state (vertex verification is exponential)"),
-            abstention_conditions=("no stabilising Riccati solution", "the tightened nominal problem is infeasible",
-                                   "n x horizon above 12 (worst case not exhaustively checkable)"),
+            abstention_conditions=("no affine disturbance-feedback policy keeps every vertex sequence within the "
+                                   "bounds (exact over that class)",
+                                   "n x horizon above 12 (worst case not exhaustively optimisable or checkable)"),
             benchmark_suite="seeded double integrators, unstable and stable-oscillator 2-state plants and a "
                             "3-state chain, horizon 3-5, disturbance 1-8% of the state bounds; quality: violations "
                             "first (wrong), then worst-case L1 cost over every vertex sequence by superposition; "
@@ -875,9 +1078,16 @@ INTELLIGENCES = [
             competitor="min-max open-loop MPC: one vertex-scenario LP (SciPy HiGHS) keeps every vertex sequence "
                        "feasible and minimises the worst scenario's L1 cost",
             dependency="scipy", buildability="BUILDABLE_NOW", lineage=LINEAGE + (
-                "docs/collaboration/MIND-COVERAGE-2026-10-21.md (robust control ABSENT)",)),
+                "docs/collaboration/MIND-COVERAGE-2026-10-21.md (robust control ABSENT)",
+                "control_robust_tube 1.0.0 (tube_solve_v100, fixed LQR ancillary gain and tightened nominal LP): "
+                "EXPERIMENTAL in admission v8, 15-8-7 against nominal MPC, 8-12-10 against open-loop min-max",
+                "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.control_robust_tube")),
         solve=tube_solve, verify=tube_verify, instance=tube_instance, score=tube_score, baseline=tube_nominal,
-        competitor=tube_minmax_open_loop, subregion=tube_subregion, tolerance=1e-6),
+        competitor=tube_minmax_open_loop, subregion=tube_subregion, tolerance=1e-6,
+        notes={"version_1_1_0_declaration": RT_V110_DECLARATION,
+               "score_and_verifier": "1.1.0 adds an optional disturbance_feedback field; an output without it (1.0.0, "
+                                     "the baseline, the competitor) is scored and verified by exactly the 1.0.0 code "
+                                     "path, so no other arm's score changes"}),
     Executable(
         genome=IntelligenceGenome(
             intelligence_id="basal.sensing.cusum_two_sided", version="1.0.0", family="basal_cusum_detect", layer=1,

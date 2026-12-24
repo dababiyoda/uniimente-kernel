@@ -57,6 +57,9 @@ Unrelated work continues.
 - Intentional competing experiments are permitted when explicitly declared, bounded and separately evaluated. They must not silently claim the same canonical implementation.
 - Keep frozen evaluations identified by source commit, original path and digest. Use unique new run paths; never overwrite another lineage's frozen evidence.
 - A useful duplicate is substrate: compare behavior, extract or recombine distinct mechanisms, preserve provenance and negative results, and integrate the justified result into one active owner. Do not delete evidence or keep a second authority plane.
+- Keep unfinished work recoverable: `python scripts/checkpoint_work.py save` before a risky step and before you stop. It stores every worktree's unfinished files in git and changes nothing. Restoring brings back files, never a grant, approval or lease.
+- Run anything that could delete, reboot or reconfigure a machine through `scripts/disposable_host.py`, never directly. If files or state vanish and you cannot say why, find the cause before you run the command again ([incident of 2026-12-23](../incidents/2026-12-23-shared-tmp-wipe.md)).
+- Record a material experiment with: hypothesis, environment, baseline, change, expected and actual result, other explanations, limits, and what would overturn the conclusion. A queued job is not a pass, and a simulated platform is not that platform.
 - Do not invent a fresh convergence trunk whenever a base moves. Use the acknowledged integration destination; unresolved ownership blocks only the affected merge.
 
 ## Integration and review

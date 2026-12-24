@@ -329,12 +329,14 @@ def _optimization_option(work: dict) -> str:
     return f"software/workload optimization (no spend); {work.get('note') or 'no workload is named'}"
 
 
-def recommend(journal: Journal) -> dict | None:
+def recommend(journal: Journal, home: Path | None = None) -> dict | None:
     """Turn a sustained bottleneck into ONE founder decision request with alternatives.
 
     One ask per resource at a time: none while one is pending. After the founder answers (or an ask is withdrawn),
     GREG asks again only when SUSTAINED_SAMPLES samples recorded after that still show the bottleneck; the new ask
-    carries the next epoch in its identity, so it is a new question, not a repeat of the answered one."""
+    carries the next epoch in its identity, so it is a new question, not a repeat of the answered one.
+
+    ``home``: where the founder's compute-prices.json is read from (greg/compute_options.py); None reads no prices."""
     found = bottleneck(journal)
     if found is None:
         return None
@@ -353,23 +355,24 @@ def recommend(journal: Journal) -> dict | None:
         return None
     samples = [e.payload for e in window]
     measured = quantify(journal, window)
+    from greg import compute_options
+    choices = compute_options.facts(journal, found["resource"], standing, home)
     message = asks.resource_request(
         request_id=request_id, kind="COMPUTE", resource="compute", scope_digest=sha256_json(found),
         why_now=found["measure"] + (f"; asked again: {epoch} earlier ask(s) were answered or withdrawn, and the "
                                     f"bottleneck held for {SUSTAINED_SAMPLES} samples measured after the last" if epoch
                                     else ""),
-        recommendation="optimize the heaviest measured workload first (named in the first option); if still "
-                       "constrained, price cloud burst versus an additional enrolled node and decide on measured ROI",
+        recommendation=compute_options.recommendation(choices),
         expected_effect="missions stop queueing behind a saturated " + found["resource"] + "; the improvement is "
                         "benchmarked on the same workload before any growth is kept (greg compute benchmark, then "
                         "greg compute verify)",
         options=[
             {"option": _optimization_option(measured["workload"]), "cost": "none in money; engineering time",
              "expected_effect": "lower load from the same missions; measured by the next telemetry window"},
-            {"option": "temporary cloud compute (metered)", "cost": "metered provider price; data leaves this body",
+            {"option": "temporary cloud compute (metered)", "cost": compute_options.cost_of("cloud", choices),
              "expected_effect": "burst capacity for the heaviest missions while it runs"},
             {"option": "additional local node (capital purchase; human installation)",
-             "cost": "hardware price and your installation time",
+             "cost": compute_options.cost_of("node", choices),
              "expected_effect": "durable capacity as a separately enrolled body with its own bounded identity"},
             {"option": "do nothing: missions wait", "cost": "none",
              "expected_effect": "missions continue at current capacity and finish later"}],
@@ -377,9 +380,11 @@ def recommend(journal: Journal) -> dict | None:
                   "samples": [{k: s.get(k) for k in ("at", "cores", "load_ratio", "disk_free_ratio",
                                                      "mem_available_ratio", "psi_memory_some_avg60",
                                                      "psi_io_some_avg60", "psi_cpu_some_avg60")} for s in samples],
-                  **measured},
-        uncertainty="prices and workload growth are not yet measured; unpriced: no ROI claim; the delay figure in "
-                    "the evidence is an estimate, not a measurement; the pressure thresholds are declared, not learned",
+                  **measured, "options": choices},
+        uncertainty=("prices are the founder's own entries and the monthly use is a projection; "
+                     if choices["comparison"]["cheaper"] else "unpriced: no ROI claim; ")
+                    + "workload growth is not measured; the delay figure in the evidence is an estimate, not a "
+                      "measurement; the pressure thresholds are declared, not learned",
         authority_requested={"spend": "none requested; any purchase is a separate founder decision"},
         consequence_of_no_response="missions continue at current capacity; nothing is bought",
         created_at=iso(utcnow()),

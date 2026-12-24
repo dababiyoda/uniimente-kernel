@@ -42,6 +42,7 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 import math
 import re
+import unicodedata
 
 from autonomy.levels import (
     LEVELS as A_LEVELS,
@@ -434,6 +435,30 @@ _GRAD_ALLOWED = _GRAD_REQUIRED | _GRAD_OPTIONAL
 _GRAD_TRENDS = ("declining", "flat", "rising")
 _GRAD_WINDOW = 10
 _GRAD_DRIFT_REMEDIATION_MIN = 5
+MIN_QUALITY_FLOOR = 0.85
+_DISALLOWED_UNICODE_CATS = frozenset(("Cf", "Cc", "Cs"))
+
+
+def _has_forbidden_unicode(text: str) -> bool:
+    return any(unicodedata.category(ch) in _DISALLOWED_UNICODE_CATS for ch in text)
+
+
+def _fold_identity(text: str) -> str:
+    """Fold text for anti-self/anti-spoofing comparison: NFKD, drop Mn/Cf/Cc/Cs, then identity.text.fold."""
+    decomposed = "".join(
+        ch for ch in unicodedata.normalize("NFKD", text)
+        if unicodedata.category(ch) not in _DISALLOWED_UNICODE_CATS and unicodedata.category(ch) != "Mn"
+    )
+    folded = fold(decomposed)
+    return "".join(
+        ch for ch in unicodedata.normalize("NFKD", folded)
+        if unicodedata.category(ch) not in _DISALLOWED_UNICODE_CATS and unicodedata.category(ch) != "Mn"
+    )
+
+
+def _is_uri(text: str) -> bool:
+    folded = _fold_identity(text)
+    return "://" in folded or "mailto:" in folded or "urn:" in folded
 
 
 def stage_for_a_level(level: int) -> str:
@@ -471,7 +496,12 @@ def canonical_tuple(tuple_: dict) -> dict:
         v = tuple_[k]
         if not isinstance(v, str) or not v.strip():
             raise ValueError(f"tuple.{k} must be a non-empty string")
-        out[k] = v.strip()
+        if _has_forbidden_unicode(v):
+            raise ValueError(f"tuple.{k} contains forbidden control, format or surrogate characters")
+        cleaned = v.strip()
+        if k in ("capability", "action_class") and ("*" in cleaned or "?" in cleaned):
+            raise ValueError(f"tuple.{k} may not contain wildcards ('*' or '?')")
+        out[k] = cleaned
     if out["budget_band"] not in _BUDGET_BAND_LABELS:
         raise ValueError(f"tuple.budget_band {out['budget_band']!r} is not in {_BUDGET_BAND_LABELS}")
     return out
@@ -508,17 +538,17 @@ def map_to_license_tuple(t: dict, *, domain: str, resource: str, environment: st
 
 
 def _folded_words(text: str) -> list[str]:
-    return re.findall(r"[^\W_]+", fold(text))
+    return re.findall(r"[^\W_]+", _fold_identity(text))
 
 
 def _verifier_refusal(subject: str, verifier) -> str | None:
-    """Same anti-self / anti-URI / anti-UNIIMENTE checks as autonomy.levels._authorizer_refusal."""
+    """Same anti-self / anti-URI / anti-UNIIMENTE checks as autonomy.levels._authorizer_refusal, plus NFKD/mailto/urn."""
     if not isinstance(verifier, str) or not _folded_words(verifier):
         return "independent_verifier must be a non-empty named verifier"
     words = _folded_words(verifier)
     if "uniimente" in "".join(words):
         return "UNIIMENTE may not act as its own independent verifier"
-    if "://" in fold(verifier):
+    if _is_uri(verifier):
         return "a workload identity (URI) is not an independent verifier"
     own = _folded_words(str(subject))
     if own and ("".join(own) == "".join(words)
@@ -581,8 +611,23 @@ def _verified_run_positions(journal, tkey: tuple[str, ...]) -> list[int]:
     return verified
 
 
+def _first_by_item(events: list) -> list:
+    """Deduplicate chronologically ordered grading.graded events, keeping the first grade per item_id."""
+    seen: set[str] = set()
+    unique = []
+    for e in events:
+        iid = e.payload.get("item_id")
+        if not isinstance(iid, str) or iid in seen:
+            continue
+        seen.add(iid)
+        unique.append(e)
+    return unique
+
+
 def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
     """Check journal-backed drift, held-out quality anti-spoofing, and unresolved failure evidence."""
+    from greg.grading import VERDICT_SCORES
+
     blockers = []
     tkey = tuple_key(validated["tuple"])
     floor = validated["quality_floor"]
@@ -599,44 +644,42 @@ def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
          if _event_tuple_key(e.payload) == tkey),
         default=-1,
     )
-    reset_pos = max(last_drift_pos, last_demote_pos)
+    remediation_pos = max(last_drift_pos, last_demote_pos)
 
-    post_reset_grades = sorted(
-        ((pos.get(e.event_id, -1), e) for e in journal.replay("grading.graded")
-         if _event_tuple_key(e.payload) == tkey and pos.get(e.event_id, -1) > reset_pos),
-        key=lambda pair: pair[0],
-    )
-    post_grades = [e for _, e in post_reset_grades]
-    post_held_out = [e for e in post_grades if e.payload.get("held_out")]
-
-    if last_drift_pos >= 0:
-        after_drift = sorted(
+    post_reset_raw = [
+        e for _, e in sorted(
             ((pos.get(e.event_id, -1), e) for e in journal.replay("grading.graded")
-             if _event_tuple_key(e.payload) == tkey and pos.get(e.event_id, -1) > last_drift_pos),
+             if _event_tuple_key(e.payload) == tkey and pos.get(e.event_id, -1) > remediation_pos),
             key=lambda pair: pair[0],
         )
-        drift_grades = [e for _, e in after_drift]
-        drift_held_out = [e for e in drift_grades if e.payload.get("held_out")]
-        if len(drift_held_out) < _GRAD_DRIFT_REMEDIATION_MIN:
+    ]
+    post_unique = _first_by_item(post_reset_raw)
+    post_founder_grades = [e for e in post_unique if e.payload.get("actor") == "founder"]
+    post_founder_held_out = [e for e in post_founder_grades if e.payload.get("held_out")]
+
+    if remediation_pos >= 0:
+        if len(post_founder_held_out) < _GRAD_DRIFT_REMEDIATION_MIN:
             blockers.append(
-                f"active grading drift detected for tuple; requires at least {_GRAD_DRIFT_REMEDIATION_MIN} "
-                f"clean held-out graded items after drift (has {len(drift_held_out)})"
+                f"active grading drift or demotion detected for tuple; requires at least {_GRAD_DRIFT_REMEDIATION_MIN} "
+                f"clean founder-graded held-out items after drift/demotion (has {len(post_founder_held_out)})"
             )
-        elif any(e.payload.get("verdict") == "reject" for e in drift_grades):
-            blockers.append("unresolved founder reject recorded after grading drift")
+        elif any(e.payload.get("verdict") == "reject" for e in post_reset_raw):
+            blockers.append("unresolved reject recorded after grading drift or demotion")
         else:
-            remed_mean = sum(float(e.payload.get("quality_score", 0.0)) for e in drift_held_out) / len(drift_held_out)
+            remed_mean = sum(
+                VERDICT_SCORES.get(e.payload.get("verdict"), 0.0) for e in post_founder_held_out
+            ) / len(post_founder_held_out)
             if remed_mean < floor:
                 blockers.append(
                     f"post-drift held-out quality {remed_mean:.4f} is below floor {floor:.4f}"
                 )
 
-    if any(e.payload.get("verdict") == "reject" for e in post_grades):
-        blockers.append("unresolved founder reject verdict exists for tuple since last reset")
+    if any(e.payload.get("verdict") == "reject" for e in post_reset_raw):
+        blockers.append("unresolved reject verdict exists for tuple since last reset")
 
-    if post_held_out:
-        recent_ho = post_held_out[-_GRAD_WINDOW:]
-        measured_ho = sum(float(e.payload.get("quality_score", 0.0)) for e in recent_ho) / len(recent_ho)
+    if post_founder_held_out:
+        recent_ho = post_founder_held_out[-_GRAD_WINDOW:]
+        measured_ho = sum(VERDICT_SCORES.get(e.payload.get("verdict"), 0.0) for e in recent_ho) / len(recent_ho)
         if measured_ho < floor:
             blockers.append(
                 f"journal held-out rolling quality {measured_ho:.4f} is below floor {floor:.4f}"
@@ -646,9 +689,9 @@ def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
                 f"attested held_out_quality_score ({attested:.4f}) exceeds journal-measured "
                 f"held-out quality ({measured_ho:.4f})"
             )
-    elif post_grades:
-        recent_all = post_grades[-_GRAD_WINDOW:]
-        measured_all = sum(float(e.payload.get("quality_score", 0.0)) for e in recent_all) / len(recent_all)
+    if post_founder_grades:
+        recent_all = post_founder_grades[-_GRAD_WINDOW:]
+        measured_all = sum(VERDICT_SCORES.get(e.payload.get("verdict"), 0.0) for e in recent_all) / len(recent_all)
         if measured_all < floor:
             blockers.append(
                 f"journal rolling quality {measured_all:.4f} is below floor {floor:.4f}"
@@ -704,14 +747,23 @@ def validate_graduation(body: dict, *, journal=None) -> dict:
     auth_err = _authorizer_refusal(subject, body["authorized_by"], target_a_level)
     if auth_err is not None:
         raise ValueError(auth_err)
+    if _is_uri(body["authorized_by"]):
+        raise ValueError("a workload identity (URI) may not authorize graduation")
+    auth_words = _folded_words(body["authorized_by"])
+    if not auth_words or "uniimente" in "".join(auth_words):
+        raise ValueError("UNIIMENTE may not authorize its own graduation")
 
     ver_err = _verifier_refusal(subject, body["independent_verifier"])
     if ver_err is not None:
         raise ValueError(ver_err)
+    if "".join(auth_words) == "".join(_folded_words(body["independent_verifier"])):
+        raise ValueError("independent_verifier must be distinct from authorized_by")
 
     t = canonical_tuple(body["tuple"])
     score = _unit_float("held_out_quality_score", body["held_out_quality_score"])
     floor = _unit_float("quality_floor", body["quality_floor"])
+    if floor < MIN_QUALITY_FLOOR:
+        raise ValueError(f"quality_floor ({floor:.4f}) must be at least {MIN_QUALITY_FLOOR:.4f}")
     if score < floor:
         raise ValueError(f"held_out_quality_score ({score:.4f}) is below quality_floor ({floor:.4f})")
 
@@ -810,6 +862,25 @@ def apply_graduation(journal, body: dict, command_digest: str, *, envelope: dict
         return retained.payload
 
     validated = validate_graduation(body, journal=journal)
+    tkey = tuple_key(validated["tuple"])
+    bad_events = [
+        e for ev_kind in ("autonomy.regressed", "grading.drift_detected")
+        for e in journal.replay(ev_kind)
+        if _event_tuple_key(e.payload) == tkey
+    ]
+    if bad_events:
+        from greg.founder import instant
+        issued_raw = envelope.get("issued_at")
+        if not isinstance(issued_raw, str) or not issued_raw.strip():
+            raise ValueError("graduation envelope must include issued_at when prior demotion or drift exists")
+        try:
+            issued_dt = instant(issued_raw)
+            latest_bad_dt = max(instant(e.payload["at"]) for e in bad_events)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"unreadable timestamp comparing graduation envelope against demotion/drift: {exc}") from exc
+        if issued_dt < latest_bad_dt:
+            raise ValueError("graduation envelope predates latest demotion or drift event")
+
     record = {
         "command_digest": command_digest,
         "envelope_sha256": sha256_json(envelope),
@@ -838,9 +909,101 @@ def apply_graduation(journal, body: dict, command_digest: str, *, envelope: dict
     return journal.record("autonomy.graduated", record, key=command_digest).payload
 
 
-def effective_graduations(journal) -> dict[tuple[str, ...], dict]:
-    """Fold autonomy.graduated, autonomy.regressed and grading.drift_detected chronologically (read-only)."""
+def _accepted_graduation_commands(journal) -> dict[str, dict]:
+    """Return digest -> verified command.accepted payload for founder AUTONOMY_GRADUATE envelopes."""
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from greg.founder import CLOCK_SKEW, MAX_TTL, instant, key_id, signing_bytes, spent_nonce
+
     pos = journal.positions("")
+    enrolled = sorted(
+        ((pos.get(e.event_id, -1), e) for e in journal.replay("founder.enrolled")),
+        key=lambda pair: pair[0],
+    )
+    if not enrolled:
+        return {}
+    root_payload = enrolled[0][1].payload
+    root_kid = root_payload.get("key_id")
+    root_pub = root_payload.get("public_key")
+    body_id = str(root_payload.get("body_id") or "")
+    if not (isinstance(root_kid, str) and root_kid and isinstance(root_pub, str) and root_pub and body_id):
+        return {}
+    founders: dict[str, str] = {root_kid: root_pub}
+    seen_nonces: set[str] = set()
+    accepted: dict[str, dict] = {}
+
+    cmd_events = sorted(
+        [
+            (pos.get(e.event_id, -1), e)
+            for kind_prefix in ("command.accepted", "command.rejected")
+            for e in journal.replay(kind_prefix)
+        ],
+        key=lambda pair: pair[0],
+    )
+    for _, e in cmd_events:
+        p = e.payload
+        if e.type == "greg.command.rejected":
+            rej_nonce = spent_nonce(e.type, p)
+            if rej_nonce is not None:
+                seen_nonces.add(rej_nonce)
+            continue
+        if e.type != "greg.command.accepted":
+            continue
+        digest = p.get("digest")
+        if not isinstance(digest, str) or not digest:
+            continue
+        if e.event_id != fact_id("command.accepted", digest):
+            continue
+        env = p.get("envelope")
+        if not isinstance(env, dict):
+            continue
+        ckind = p.get("kind")
+        if env.get("kind") != ckind or sha256_json(env) != digest:
+            continue
+        if env.get("body_id") != body_id:
+            continue
+        nonce = p.get("nonce")
+        if not isinstance(nonce, str) or len(nonce) < 16 or nonce != env.get("nonce"):
+            continue
+        kid = env.get("founder_key_id")
+        if kid != p.get("founder_key_id") or kid not in founders:
+            continue
+        try:
+            Ed25519PublicKey.from_public_bytes(bytes.fromhex(founders[kid])).verify(
+                bytes.fromhex(env["signature"]), signing_bytes(env)
+            )
+            issued = instant(env["issued_at"])
+            expires = instant(env["expires_at"])
+            accepted_at = instant(p["accepted_at"])
+        except (InvalidSignature, ValueError, KeyError, TypeError):
+            continue
+        if expires <= issued or expires - issued > MAX_TTL:
+            continue
+        if not (issued - CLOCK_SKEW <= accepted_at < expires):
+            continue
+        if nonce in seen_nonces:
+            continue
+        seen_nonces.add(nonce)
+        if ckind == "ROTATE_FOUNDER_KEY" and p.get("signer") == "founder":
+            env_body = env.get("body")
+            if isinstance(env_body, dict) and isinstance(env_body.get("new_public_key"), str):
+                try:
+                    new_pub = env_body["new_public_key"]
+                    new_kid = key_id(new_pub)
+                    founders = {new_kid: new_pub}
+                except ValueError:
+                    pass
+            continue
+        if ckind != "AUTONOMY_GRADUATE" or p.get("signer") != "founder":
+            continue
+        accepted[digest] = p
+    return accepted
+
+
+def effective_graduations(journal) -> dict[tuple[str, ...], dict]:
+    """Fold verified autonomy.graduated, autonomy.regressed and grading.drift_detected chronologically (read-only)."""
+    pos = journal.positions("")
+    accepted_cmds = _accepted_graduation_commands(journal)
     stream = []
     for ev_kind in ("autonomy.graduated", "autonomy.regressed", "grading.drift_detected"):
         for e in journal.replay(ev_kind):
@@ -855,12 +1018,15 @@ def effective_graduations(journal) -> dict[tuple[str, ...], dict]:
             continue
         t_dict = dict(zip(TUPLE, tkey))
         if ev_kind == "autonomy.graduated":
+            cmd_digest = p.get("command_digest")
             env_sha = p.get("envelope_sha256")
             fkid = p.get("founder_key_id")
             nonce = p.get("nonce")
             stage = p.get("stage")
             level = p.get("a_level")
-            if not (isinstance(env_sha, str) and env_sha and isinstance(fkid, str) and fkid
+            if not (isinstance(cmd_digest, str) and cmd_digest
+                    and isinstance(env_sha, str) and env_sha
+                    and isinstance(fkid, str) and fkid
                     and isinstance(nonce, str) and len(nonce) >= 16):
                 continue
             if not isinstance(stage, str) or stage not in STAGE_A_LEVEL_RANGE:
@@ -870,6 +1036,23 @@ def effective_graduations(journal) -> dict[tuple[str, ...], dict]:
             lo, hi = STAGE_A_LEVEL_RANGE[stage]
             if not lo <= level <= hi:
                 continue
+            if e.event_id != fact_id("autonomy.graduated", cmd_digest):
+                continue
+            acc = accepted_cmds.get(cmd_digest)
+            if acc is None:
+                continue
+            if acc.get("signer") != "founder" or acc.get("nonce") != nonce or acc.get("founder_key_id") != fkid:
+                continue
+            acc_env = acc.get("envelope")
+            if not isinstance(acc_env, dict) or sha256_json(acc_env) != env_sha:
+                continue
+            env_body = acc_env.get("body")
+            if not isinstance(env_body, dict):
+                continue
+            if (_event_tuple_key(env_body) != tkey
+                    or env_body.get("target_stage") != stage
+                    or env_body.get("target_a_level") != level):
+                continue
             active[tkey] = {
                 "tuple": t_dict,
                 "stage": stage,
@@ -877,7 +1060,7 @@ def effective_graduations(journal) -> dict[tuple[str, ...], dict]:
                 "a_level_name": A_LEVELS[level],
                 "quality_score": p.get("quality_score"),
                 "quality_floor": p.get("quality_floor"),
-                "command_digest": p.get("command_digest"),
+                "command_digest": cmd_digest,
                 "envelope_sha256": env_sha,
                 "founder_key_id": fkid,
                 "nonce": nonce,
@@ -900,7 +1083,9 @@ def effective_graduations(journal) -> dict[tuple[str, ...], dict]:
             if not isinstance(level, int) or isinstance(level, bool) or not lo <= level <= hi:
                 level = lo
             prev = active.get(tkey)
-            if prev is not None and LEVELS.index(prev["stage"]) < LEVELS.index(stage):
+            if prev is None:
+                stage, level = "SHADOW", 0
+            elif (LEVELS.index(stage), level) > (LEVELS.index(prev["stage"]), prev["a_level"]):
                 stage, level = prev["stage"], prev["a_level"]
             active[tkey] = {
                 **(prev or {"tuple": t_dict, "gate_bypass": False}),
@@ -927,24 +1112,38 @@ def effective_graduations(journal) -> dict[tuple[str, ...], dict]:
 
 
 def demote_tuple(journal, tuple_: dict, *, reason: str, evidence: dict, now,
-                 book=None, target_stage: str = "SHADOW", key=None) -> dict:
-    """Immediately record a tuple demotion and withdraw matching standing unpaid approvals when book is passed."""
+                 book=None, target_stage: str = "SHADOW", target_a_level: int | None = None, key=None) -> dict:
+    """Immediately record a monotonic downward tuple demotion and withdraw matching standing approvals."""
     t = canonical_tuple(tuple_)
     tkey = tuple_key(t)
     if not isinstance(target_stage, str) or target_stage not in STAGE_A_LEVEL_RANGE:
         raise ValueError(f"target_stage must be one of {tuple(STAGE_A_LEVEL_RANGE)}")
-    target_a_level = STAGE_A_LEVEL_RANGE[target_stage][0]
+    lo, hi = STAGE_A_LEVEL_RANGE[target_stage]
+    if target_a_level is None:
+        resolved_level = lo
+    else:
+        if not isinstance(target_a_level, int) or isinstance(target_a_level, bool) or not lo <= target_a_level <= hi:
+            raise ValueError(f"target_a_level must be an integer in A{lo}..A{hi} for stage {target_stage}")
+        resolved_level = target_a_level
+    prev = effective_graduations(journal).get(tkey)
+    if prev is None:
+        if target_stage != "SHADOW" or resolved_level > 0:
+            raise ValueError("cannot escalate an ungraduated tuple via demote_tuple")
+    elif (LEVELS.index(target_stage), resolved_level) > (LEVELS.index(prev["stage"]), prev["a_level"]):
+        raise ValueError(
+            f"cannot escalate tuple from {prev['stage']}/A{prev['a_level']} to {target_stage}/A{resolved_level}"
+        )
     if not isinstance(reason, str) or not reason.strip():
         raise ValueError("demotion reason must be a non-empty string")
     if not isinstance(evidence, dict):
         raise ValueError("demotion evidence must be a mapping")
     if book is not None:
         regress(journal, book, now)
-    reg_key = key if key is not None else ["demote", list(tkey), target_stage, sha256_json(evidence), iso(now)]
+    reg_key = key if key is not None else ["demote", list(tkey), target_stage, resolved_level, sha256_json(evidence), iso(now)]
     regression = journal.retained("autonomy.regressed", reg_key) or journal.record("autonomy.regressed", {
         "tuple": t,
         "target_stage": target_stage,
-        "target_a_level": target_a_level,
+        "target_a_level": resolved_level,
         "evidence": evidence,
         "why": reason.strip()[:400],
         "at": iso(now),

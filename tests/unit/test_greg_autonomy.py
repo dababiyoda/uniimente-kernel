@@ -310,7 +310,7 @@ def test_spoofed_quality_score_and_active_drift_block_graduation(tmp_path):
     home, key, body_id, _ = make_body(tmp_path)
     clock = Clock()
     with Body(home, clock=clock) as body:
-        # Record a held-out item graded approve_with_edits (0.70)
+        # Record a held-out item graded approve_with_edits (0.70) — auto-triggers drift immediately (B3)
         item = grading.submit_item(
             body.journal,
             organ="DALEOBANKS",
@@ -325,14 +325,15 @@ def test_spoofed_quality_score_and_active_drift_block_graduation(tmp_path):
             body.journal, item["item_id"], "approve_with_edits",
             reason="minor tone edit", edits="tighten headline", actor="founder", now=clock(),
         )
+        assert len(body.journal.replay("grading.drift_detected")) == 1
         # Attesting 0.95 above actual held-out 0.70 (and below floor 0.85) is refused
         with pytest.raises(ValueError):
             autonomy.validate_graduation(
                 valid_graduation(held_out_quality_score=0.95, quality_floor=0.85),
                 journal=body.journal,
             )
-        # Even lowering quality_floor to 0.65, spoofing 0.95 > measured 0.70 is still refused!
-        with pytest.raises(ValueError, match="exceeds journal-measured"):
+        # Lowering quality_floor below 0.85 is refused unconditionally (A5 / 5e2)
+        with pytest.raises(ValueError, match="quality_floor"):
             autonomy.validate_graduation(
                 valid_graduation(held_out_quality_score=0.95, quality_floor=0.65),
                 journal=body.journal,
@@ -353,7 +354,7 @@ def test_spoofed_quality_score_and_active_drift_block_graduation(tmp_path):
             body.journal, item2["item_id"], "reject",
             reason="violates tone floor", actor="founder", now=clock(), book=body.engine.book,
         )
-        assert len(body.journal.replay("grading.drift_detected")) == 1
+        assert len(body.journal.replay("grading.drift_detected")) == 2
         with pytest.raises(ValueError, match="active grading drift"):
             autonomy.validate_graduation(
                 valid_graduation(held_out_quality_score=0.95, quality_floor=0.85),
@@ -440,3 +441,294 @@ def test_body_still_refuses_autonomy_grant(tmp_path):
     with Body(home, clock=clock) as body:
         with pytest.raises(Exception, match="unsupported command kind AUTONOMY_GRANT"):
             body.apply(env)
+
+
+def test_forged_autonomy_graduated_events_ignored_and_key_rotation_honored(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+    with Body(home, clock=clock) as body:
+        # 1) Dummy metadata with no command.accepted (5b2)
+        body.journal.record("autonomy.graduated", {
+            "command_digest": "sha256:" + "1" * 64,
+            "envelope_sha256": "sha256:" + "2" * 64,
+            "founder_key_id": "ed25519:" + "3" * 32,
+            "nonce": "n" * 20,
+            "tuple": dict(BASE_TUPLE),
+            "stage": "MANAGE_BY_EXCEPTION",
+            "a_level": 8,
+            "gate_bypass": False,
+            "at": clock().isoformat().replace("+00:00", "Z"),
+        }, key="sha256:" + "1" * 64)
+        assert tk not in autonomy.effective_graduations(body.journal)
+
+        # 2) Reusing a real accepted BODY_PAUSE digest (C16)
+        pause_res = body.apply(sign_command(key, "BODY_PAUSE", {}, body_id=body_id, now=clock()))
+        pause_digest = pause_res["digest"]
+        body.journal.record("autonomy.graduated", {
+            "command_digest": pause_digest,
+            "envelope_sha256": "sha256:" + "4" * 64,
+            "founder_key_id": body.journal.replay("command.accepted")[0].payload["founder_key_id"],
+            "nonce": body.journal.replay("command.accepted")[0].payload["nonce"],
+            "tuple": dict(BASE_TUPLE),
+            "stage": "MANAGE_BY_EXCEPTION",
+            "a_level": 8,
+            "gate_bypass": False,
+            "at": clock().isoformat().replace("+00:00", "Z"),
+        }, key=pause_digest)
+        assert tk not in autonomy.effective_graduations(body.journal)
+
+        # 3) Rotate founder key, then verify old-key forged graduation fails while new-key succeeds
+        body.apply(sign_command(key, "BODY_RESUME", {}, body_id=body_id, now=clock()))
+        new_key = Ed25519PrivateKey.generate()
+        new_pub = new_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        ).hex()
+        body.apply(sign_command(key, "ROTATE_FOUNDER_KEY", {"new_public_key": new_pub}, body_id=body_id, now=clock()))
+        clock.advance(2.0)
+        res = body.apply(sign_command(new_key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock()))
+        assert res["status"] == "APPLIED"
+        assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "BOUNDED_AUTONOMY"
+
+        # 4) Forged post-drift autonomy.graduated cannot override drift (C13)
+        clock.advance(2.0)
+        bad = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="drift trigger", artifact_sha256="sha256:" + "d" * 64,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        grading.record_grade(body.journal, bad["item_id"], "reject", reason="regressed", actor="founder", now=clock())
+        assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "SHADOW"
+        fake_digest = "sha256:" + "f" * 64
+        body.journal.record("autonomy.graduated", {
+            "command_digest": fake_digest,
+            "envelope_sha256": "sha256:" + "e" * 64,
+            "founder_key_id": res["result"]["founder_key_id"],
+            "nonce": "z" * 20,
+            "tuple": dict(BASE_TUPLE),
+            "stage": "MANAGE_BY_EXCEPTION",
+            "a_level": 8,
+            "gate_bypass": False,
+            "at": clock().isoformat().replace("+00:00", "Z"),
+        }, key=fake_digest)
+        assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "SHADOW"
+
+
+def test_demote_tuple_and_regressed_strictly_monotonic_downward(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+    with Body(home, clock=clock) as body:
+        # Ungraduated tuple cannot be escalated via demote_tuple
+        with pytest.raises(ValueError, match="ungraduated"):
+            autonomy.demote_tuple(
+                body.journal, BASE_TUPLE, reason="bad", evidence={}, now=clock(),
+                target_stage="MANAGE_BY_EXCEPTION",
+            )
+        # Direct forged autonomy.regressed on ungraduated tuple clamps to SHADOW/A0
+        body.journal.record("autonomy.regressed", {
+            "tuple": dict(BASE_TUPLE),
+            "target_stage": "MANAGE_BY_EXCEPTION",
+            "target_a_level": 8,
+            "why": "forged",
+            "at": clock().isoformat().replace("+00:00", "Z"),
+        }, key="forge-ungrad")
+        eff = autonomy.effective_graduations(body.journal)[tk]
+        assert eff["stage"] == "SHADOW" and eff["a_level"] == 0
+
+        # Remediate the direct regression with 5 clean founder held-out items, then graduate to A6
+        for idx in range(5):
+            clock.advance(1.0)
+            it = grading.submit_item(
+                body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"ok-{idx}", artifact_sha256=f"sha256:{idx}" + "9" * 63,
+                producer_actor="organ:daleobanks", held_out=True, now=clock(),
+            )
+            grading.record_grade(body.journal, it["item_id"], "approve", reason="clean", actor="founder", now=clock())
+        clock.advance(1.0)
+        body.apply(sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(target_a_level=6), body_id=body_id, now=clock()))
+        assert autonomy.effective_graduations(body.journal)[tk]["a_level"] == 6
+
+        # Raising A6 -> A7 via demote_tuple refused
+        with pytest.raises(ValueError, match="escalate"):
+            autonomy.demote_tuple(
+                body.journal, BASE_TUPLE, reason="try raise", evidence={}, now=clock(),
+                target_stage="BOUNDED_AUTONOMY", target_a_level=7,
+            )
+        # Direct autonomy.regressed attempting A6 -> A7 clamped downward to A6
+        body.journal.record("autonomy.regressed", {
+            "tuple": dict(BASE_TUPLE),
+            "target_stage": "BOUNDED_AUTONOMY",
+            "target_a_level": 7,
+            "why": "forged bump",
+            "at": clock().isoformat().replace("+00:00", "Z"),
+        }, key="forge-a7")
+        eff = autonomy.effective_graduations(body.journal)[tk]
+        assert eff["stage"] == "BOUNDED_AUTONOMY" and eff["a_level"] == 6
+
+
+def test_pre_demotion_signed_envelope_rejected_post_demotion(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        stale_env = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+        clock.advance(10.0)
+        autonomy.demote_tuple(body.journal, BASE_TUPLE, reason="demoted", evidence={"k": 1}, now=clock())
+        for idx in range(5):
+            clock.advance(1.0)
+            it = grading.submit_item(
+                body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"remed-{idx}", artifact_sha256=f"sha256:{idx}" + "8" * 63,
+                producer_actor="organ:daleobanks", held_out=True, now=clock(),
+            )
+            grading.record_grade(body.journal, it["item_id"], "approve", reason="clean", actor="founder", now=clock())
+        clock.advance(1.0)
+        with pytest.raises(ValueError, match="predates latest demotion"):
+            body.apply(stale_env)
+        fresh_env = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+        assert body.apply(fresh_env)["status"] == "APPLIED"
+
+
+def test_remediation_blocks_duplicates_device_masking_direct_demote_and_tampered_score(tmp_path):
+    # 1) 1 held-out item graded 5x directly on journal does NOT clear drift
+    d1 = tmp_path / "dup"
+    d1.mkdir()
+    h1, _, _, _ = make_body(d1)
+    c1 = Clock()
+    with Body(h1, clock=c1) as b1:
+        bad = grading.submit_item(
+            b1.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="bad", artifact_sha256="sha256:" + "a" * 64,
+            producer_actor="organ:daleobanks", held_out=True, now=c1(),
+        )
+        grading.record_grade(b1.journal, bad["item_id"], "reject", reason="bad", actor="founder", now=c1())
+        for i in range(5):
+            c1.advance(1.0)
+            b1.journal.record("grading.graded", {
+                "grade_id": f"fake-{i}", "item_id": "same-item", "tuple": dict(BASE_TUPLE),
+                "organ": "DALEOBANKS", "verdict": "approve", "reason": "ok", "edits": None,
+                "actor": "founder", "held_out": True, "quality_score": 1.0,
+                "at": c1().isoformat().replace("+00:00", "Z"),
+            }, key=f"same-item-{i}")
+        with pytest.raises(ValueError, match="has 1"):
+            autonomy.validate_graduation(valid_graduation(), journal=b1.journal)
+
+    # 2) 5 device:phone-1 approves cannot clear drift; device reject blocks graduation
+    d2 = tmp_path / "dev"
+    d2.mkdir()
+    h2, _, _, _ = make_body(d2)
+    c2 = Clock()
+    with Body(h2, clock=c2) as b2:
+        bad = grading.submit_item(
+            b2.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="bad", artifact_sha256="sha256:" + "b" * 64,
+            producer_actor="organ:daleobanks", held_out=True, now=c2(),
+        )
+        grading.record_grade(b2.journal, bad["item_id"], "reject", reason="bad", actor="founder", now=c2())
+        for i in range(5):
+            c2.advance(1.0)
+            it = grading.submit_item(
+                b2.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"dev-{i}", artifact_sha256=f"sha256:d{i}" + "0" * 62,
+                producer_actor="organ:daleobanks", held_out=True, now=c2(),
+            )
+            grading.record_grade(b2.journal, it["item_id"], "approve", reason="ok", actor="device:phone-1", now=c2())
+        with pytest.raises(ValueError, match="has 0"):
+            autonomy.validate_graduation(valid_graduation(), journal=b2.journal)
+        # Even after 5 clean founder held-out items, a device reject blocks graduation
+        for i in range(5):
+            c2.advance(1.0)
+            it = grading.submit_item(
+                b2.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"fnd-{i}", artifact_sha256=f"sha256:f{i}" + "0" * 62,
+                producer_actor="organ:daleobanks", held_out=True, now=c2(),
+            )
+            grading.record_grade(b2.journal, it["item_id"], "approve", reason="ok", actor="founder", now=c2())
+        c2.advance(1.0)
+        drej = grading.submit_item(
+            b2.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="dev-rej", artifact_sha256="sha256:dr" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=c2(),
+        )
+        grading.record_grade(b2.journal, drej["item_id"], "reject", reason="unsafe", actor="device:phone-1", now=c2())
+        with pytest.raises(ValueError, match="has 0"):
+            autonomy.validate_graduation(valid_graduation(), journal=b2.journal)
+        # Direct journal device reject (without auto-drift advancing remediation_pos) also blocks graduation
+        for i in range(5):
+            c2.advance(1.0)
+            it = grading.submit_item(
+                b2.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"fnd2-{i}", artifact_sha256=f"sha256:g{i}" + "0" * 62,
+                producer_actor="organ:daleobanks", held_out=True, now=c2(),
+            )
+            grading.record_grade(b2.journal, it["item_id"], "approve", reason="ok", actor="founder", now=c2())
+        c2.advance(1.0)
+        b2.journal.record("grading.graded", {
+            "grade_id": "raw-dev-rej", "item_id": "raw-dev-rej-item", "tuple": dict(BASE_TUPLE),
+            "organ": "DALEOBANKS", "verdict": "reject", "reason": "unsafe", "edits": None,
+            "actor": "device:phone-1", "held_out": True, "quality_score": 0.0,
+            "at": c2().isoformat().replace("+00:00", "Z"),
+        }, key="raw-dev-rej")
+        with pytest.raises(ValueError, match="reject"):
+            autonomy.validate_graduation(valid_graduation(), journal=b2.journal)
+
+    # 3) 1 held-out approve cannot mask 9 non-held-out approve_with_edits, and tampered quality_score is ignored
+    d3 = tmp_path / "mask"
+    d3.mkdir()
+    h3, _, _, _ = make_body(d3)
+    c3 = Clock()
+    with Body(h3, clock=c3) as b3:
+        # 2 approve + 1 approve_with_edits = 0.90 >= 0.85 -> attesting 0.95 triggers exceeds journal-measured
+        for idx, verd in enumerate(("approve", "approve", "approve_with_edits")):
+            c3.advance(1.0)
+            b3.journal.record("grading.graded", {
+                "grade_id": f"m-{idx}", "item_id": f"ho-{idx}", "tuple": dict(BASE_TUPLE),
+                "organ": "DALEOBANKS", "verdict": verd, "reason": "ok", "edits": None,
+                "actor": "founder", "held_out": True, "quality_score": 1.0,  # tampered!
+                "at": c3().isoformat().replace("+00:00", "Z"),
+            }, key=f"ho-{idx}")
+        with pytest.raises(ValueError, match="exceeds journal-measured"):
+            autonomy.validate_graduation(valid_graduation(held_out_quality_score=0.95), journal=b3.journal)
+        # Now add 9 non-held-out approve_with_edits (0.70) — overall rolling mean drops to 0.73 < 0.85
+        for idx in range(9):
+            c3.advance(1.0)
+            b3.journal.record("grading.graded", {
+                "grade_id": f"nh-{idx}", "item_id": f"nho-{idx}", "tuple": dict(BASE_TUPLE),
+                "organ": "DALEOBANKS", "verdict": "approve_with_edits", "reason": "edit", "edits": None,
+                "actor": "founder", "held_out": False, "quality_score": 1.0,  # tampered!
+                "at": c3().isoformat().replace("+00:00", "Z"),
+            }, key=f"nho-{idx}")
+        with pytest.raises(ValueError, match="journal rolling quality"):
+            autonomy.validate_graduation(valid_graduation(held_out_quality_score=0.85), journal=b3.journal)
+
+    # 4) Direct demote_tuple() requires 5 clean founder held-out items before re-graduation
+    d4 = tmp_path / "dem"
+    d4.mkdir()
+    h4, _, _, _ = make_body(d4)
+    c4 = Clock()
+    with Body(h4, clock=c4) as b4:
+        autonomy.demote_tuple(b4.journal, BASE_TUPLE, reason="direct demote", evidence={}, now=c4())
+        with pytest.raises(ValueError, match="has 0"):
+            autonomy.validate_graduation(valid_graduation(), journal=b4.journal)
+
+
+@pytest.mark.parametrize("mutator", [
+    lambda p: p.__setitem__("tuple", {**BASE_TUPLE, "capability": "fs.write\u200b"}),
+    lambda p: p.__setitem__("tuple", {**BASE_TUPLE, "capability": "fs.write\n"}),
+    lambda p: p.__setitem__("tuple", {**BASE_TUPLE, "capability": "fs.*"}),
+    lambda p: p.__setitem__("tuple", {**BASE_TUPLE, "action_class": "internal_?"}),
+    lambda p: p.update(authorized_by="mailto:bot@example.com"),
+    lambda p: p.update(authorized_by="urn:workload:greg-1"),
+    lambda p: p.update(independent_verifier="mailto:bot@example.com"),
+    lambda p: p.update(independent_verifier="urn:workload:greg-1"),
+    lambda p: p.update(authorized_by="Alfonso", independent_verifier="A\u0301lfonso"),
+    lambda p: p.update(authorized_by="Founder Reviewer", independent_verifier="founder\u200breviewer"),
+    lambda p: p.update(quality_floor=0.84, held_out_quality_score=0.90),
+    lambda p: p.update(quality_floor=0.50, held_out_quality_score=0.50),
+    lambda p: p.update(quality_floor=0.0, held_out_quality_score=0.0),
+])
+def test_round2_identity_tuple_and_floor_hardening(mutator):
+    payload = valid_graduation()
+    mutator(payload)
+    with pytest.raises(ValueError):
+        autonomy.validate_graduation(payload)

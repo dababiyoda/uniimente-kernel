@@ -870,6 +870,18 @@ class Body:
                     **({"compile_receipt": payload["compile_receipt"]} if "compile_receipt" in payload else {}),
                     **({"met": payload["met"]} if "met" in payload else {})}
         if kind == "CRITIQUE":
+            if isinstance(body, dict):
+                from greg import grading
+                if grading.is_grading_item(self.journal, body.get("target_event_id")):
+                    grading.validate_signed_critique(
+                        self.journal,
+                        target_event_id=body["target_event_id"],
+                        verdict=body.get("verdict"),
+                        evidence_type=body.get("evidence_type"),
+                        text=body.get("text"),
+                        principal=principal,
+                        command_digest=digest,
+                    )
             record = tribunal.critique(self.journal, self.engine, body, digest)
             if record.get("epistemic"):   # founder evidence advances the held-out learning loop now
                 improvement.learn(self.journal, self.ledger, self.clock())

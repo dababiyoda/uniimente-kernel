@@ -22,10 +22,8 @@ from __future__ import annotations
 
 import json
 import math
-import re
 
-from greg.journal import Journal, iso
-from identity.text import fold
+from greg.journal import Journal, fact_id, iso
 from provenance.ledger import sha256_json
 
 VERDICTS = ("approve", "approve_with_edits", "reject")
@@ -40,14 +38,17 @@ GRADED_EVENT = "grading.graded"
 CRITIC_EVENT = "grading.critic_scored"
 DRIFT_EVENT = "grading.drift_detected"
 
-_EDIT_PREFIX = "approve_with_edits: "
+APPROVE_WITH_EDITS_PREFIX = "approve_with_edits: "
 _MAX_SUMMARY = 4000
 _MAX_REASON = 1000
 _MAX_EDITS = 2000
+MAX_EDIT_TEXT_LEN = _MAX_EDITS + _MAX_REASON + 200
+_EDIT_PREFIX = APPROVE_WITH_EDITS_PREFIX
 
 
 def _folded_words(text: str) -> list[str]:
-    return re.findall(r"[^\W_]+", fold(text))
+    from greg import autonomy as _mod
+    return _mod._folded_words(text)
 
 
 def _same_actor(first: str, second: str) -> bool:
@@ -63,6 +64,7 @@ def _same_actor(first: str, second: str) -> bool:
 
 
 def _validate_actor(label: str, value) -> str:
+    from greg import autonomy as _mod
     if not isinstance(value, str) or not value.strip() or len(value.strip()) > 200:
         raise ValueError(f"{label} must be a non-empty string (<= 200 chars)")
     words = _folded_words(value)
@@ -70,9 +72,37 @@ def _validate_actor(label: str, value) -> str:
         raise ValueError(f"{label} must contain letters or digits")
     if "uniimente" in "".join(words):
         raise ValueError(f"{label} may not be UNIIMENTE; self-grading is refused")
-    if "://" in fold(value):
+    if _mod._is_uri(value):
         raise ValueError(f"{label} may not be a workload URI identity")
     return value.strip()
+
+
+def _validate_edits(edits) -> None:
+    if edits is None:
+        return
+    if isinstance(edits, str):
+        if len(edits) > _MAX_EDITS:
+            raise ValueError(f"edits string exceeds {_MAX_EDITS} chars")
+    elif isinstance(edits, dict):
+        encoded = json.dumps(edits, allow_nan=False, ensure_ascii=False)
+        if len(encoded) > _MAX_EDITS:
+            raise ValueError(f"edits mapping exceeds {_MAX_EDITS} serialized chars")
+    else:
+        raise ValueError("edits must be a string, mapping or None")
+
+
+def _reject_non_finite_json(token: str):
+    raise ValueError(f"non-finite JSON constant {token!r} is not allowed")
+
+
+def _validate_grader_for_item(journal: Journal, item_payload: dict, actor) -> str:
+    grader = _validate_actor("actor", actor)
+    if _same_actor(grader, item_payload["producer_actor"]):
+        raise ValueError("producer may not grade its own artifact")
+    for c_actor in _item_critic_actors(journal, item_payload["item_id"], item_payload):
+        if _same_actor(grader, c_actor):
+            raise ValueError("critic_actor may not substitute as the founder grader")
+    return grader
 
 
 def _validate_score(name: str, value) -> float:
@@ -211,6 +241,8 @@ def record_critic_score(
     item_event = _find_item_event(journal, item_id)
     if item_event is None:
         raise ValueError(f"unknown grading item {item_id!r}")
+    if any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
+        raise ValueError(f"cannot record critic score after item {item_id!r} is graded")
     if critic_verdict not in VERDICTS:
         raise ValueError(f"critic_verdict must be one of {VERDICTS}")
     score = _validate_score("critic_score", critic_score)
@@ -254,38 +286,32 @@ def record_grade(
     book=None,
     quality_floor: float = DEFAULT_QUALITY_FLOOR,
 ) -> dict:
-    """Append a founder verdict for one queued item; immediately checks drift and demotes on reject."""
+    """Append an immutable founder verdict for one queued item and immediately run drift detection."""
+    if command_digest is not None and (not isinstance(command_digest, str) or not command_digest.strip()):
+        raise ValueError("command_digest must be a non-empty string or None")
+    if command_digest is not None:
+        retained = journal.retained(GRADED_EVENT, command_digest)
+        if retained is not None:
+            if retained.payload.get("item_id") != item_id:
+                raise ValueError(f"command_digest {command_digest!r} already recorded for a different item")
+            return retained.payload
+
     if verdict not in VERDICTS:
         raise ValueError(f"verdict must be one of {VERDICTS}")
     item_event = _find_item_event(journal, item_id)
     if item_event is None:
         raise ValueError(f"unknown grading item {item_id!r}")
+    if any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
+        raise ValueError(f"item {item_id!r} has already been graded")
     if not isinstance(reason, str) or len(reason) > _MAX_REASON:
         raise ValueError(f"reason must be a string (<= {_MAX_REASON} chars)")
     reason_clean = reason.strip()
     if verdict == "reject" and not reason_clean:
         raise ValueError("reject verdict requires a non-empty reason")
-    if edits is not None:
-        if isinstance(edits, str):
-            if len(edits) > _MAX_EDITS:
-                raise ValueError(f"edits string exceeds {_MAX_EDITS} chars")
-        elif isinstance(edits, dict):
-            encoded = json.dumps(edits, allow_nan=False, ensure_ascii=False)
-            if len(encoded) > _MAX_EDITS:
-                raise ValueError(f"edits mapping exceeds {_MAX_EDITS} serialized chars")
-        else:
-            raise ValueError("edits must be a string, mapping or None")
+    _validate_edits(edits)
 
-    grader = _validate_actor("actor", actor)
-    if _same_actor(grader, item_event.payload["producer_actor"]):
-        raise ValueError("producer may not grade its own artifact")
-    for c_actor in _item_critic_actors(journal, item_id, item_event.payload):
-        if _same_actor(grader, c_actor):
-            raise ValueError("critic_actor may not substitute as the founder grader")
+    grader = _validate_grader_for_item(journal, item_event.payload, actor)
     floor = _validate_score("quality_floor", quality_floor)
-
-    if command_digest is not None and (not isinstance(command_digest, str) or not command_digest.strip()):
-        raise ValueError("command_digest must be a non-empty string or None")
 
     quality_score = VERDICT_SCORES[verdict]
     grade_id = "gde-" + sha256_json({
@@ -313,15 +339,102 @@ def record_grade(
     }
     key = command_digest if command_digest else [item_id, grader, grade_id]
     event = journal.record(GRADED_EVENT, record, key=key)
-    if verdict == "reject":
-        check_drift(
-            journal,
-            now=now,
-            tuple_=item_event.payload["tuple"],
-            quality_floor=floor,
-            book=book,
-        )
+    check_drift(
+        journal,
+        now=now,
+        tuple_=item_event.payload["tuple"],
+        quality_floor=floor,
+        book=book,
+    )
     return event.payload
+
+
+def is_grading_item(journal: Journal, target_event_id: str | None) -> bool:
+    """Return True iff ``target_event_id`` names a retained ``greg.grading.item`` event."""
+    if not isinstance(target_event_id, str) or not target_event_id:
+        return False
+    return any(e.event_id == target_event_id for e in journal.replay(ITEM_EVENT))
+
+
+def validate_signed_critique(
+    journal: Journal,
+    *,
+    target_event_id: str,
+    verdict: str,
+    evidence_type: str,
+    text: str,
+    principal: str = "founder",
+    command_digest: str | None = None,
+) -> dict | None:
+    """Pure read-only validator for a CRITIQUE targeting a ``greg.grading.item`` event.
+
+    Returns ``None`` for a plain ``note`` without ``APPROVE_WITH_EDITS_PREFIX``.
+    """
+    if not isinstance(target_event_id, str) or not target_event_id:
+        raise ValueError("target_event_id must be a non-empty string")
+    item_event = next((e for e in journal.replay(ITEM_EVENT) if e.event_id == target_event_id), None)
+    if item_event is None:
+        raise ValueError(f"grading item event {target_event_id!r} not found")
+    if evidence_type not in ("founder_judgment", "objective_failure"):
+        raise ValueError(f"unknown evidence type {evidence_type!r}")
+    if not isinstance(text, str):
+        raise ValueError("critique text must be a string")
+
+    edits = None
+    if verdict == "accept":
+        mapped_verdict = "approve"
+        reason = text.strip()[:_MAX_REASON]
+    elif verdict == "reject":
+        mapped_verdict = "reject"
+        reason = text.strip()[:_MAX_REASON]
+        if not reason:
+            raise ValueError("reject verdict requires a non-empty reason")
+    elif verdict == "note":
+        if not text.startswith(APPROVE_WITH_EDITS_PREFIX):
+            return None
+        suffix = text[len(APPROVE_WITH_EDITS_PREFIX):]
+        if len(suffix) > MAX_EDIT_TEXT_LEN:
+            raise ValueError("approve_with_edits payload exceeds size limit")
+        try:
+            parsed = json.loads(suffix, parse_constant=_reject_non_finite_json)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"malformed approve_with_edits JSON: {exc}") from exc
+        if not isinstance(parsed, dict) or set(parsed) - {"reason", "edits"}:
+            raise ValueError("approve_with_edits JSON must be a mapping with only 'reason' and/or 'edits'")
+        raw_reason = parsed.get("reason", "")
+        if not isinstance(raw_reason, str) or len(raw_reason) > _MAX_REASON:
+            raise ValueError("approve_with_edits reason must be a string within length limit")
+        reason = raw_reason.strip()
+        edits = parsed.get("edits")
+        _validate_edits(edits)
+        mapped_verdict = "approve_with_edits"
+    else:
+        raise ValueError(f"unsupported critique verdict {verdict!r} for grading item")
+
+    item_id = item_event.payload["item_id"]
+    if command_digest is not None:
+        retained = journal.retained(GRADED_EVENT, command_digest)
+        if retained is not None:
+            if retained.payload.get("item_id") != item_id:
+                raise ValueError(f"command_digest {command_digest!r} already recorded for a different item")
+            return {
+                "item_id": item_id,
+                "verdict": mapped_verdict,
+                "reason": reason,
+                "edits": edits,
+                "actor": retained.payload.get("actor", principal),
+            }
+
+    if any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
+        raise ValueError(f"item {item_id!r} has already been graded")
+    grader = _validate_grader_for_item(journal, item_event.payload, principal)
+    return {
+        "item_id": item_id,
+        "verdict": mapped_verdict,
+        "reason": reason,
+        "edits": edits,
+        "actor": grader,
+    }
 
 
 def apply_signed_critique(
@@ -337,60 +450,40 @@ def apply_signed_critique(
         raise ValueError("critique_record must be a mapping")
     if critique_record.get("target_type") != f"greg.{ITEM_EVENT}":
         raise ValueError("critique_record does not target a grading item")
-    target_event_id = critique_record.get("target_event_id")
-    item_event = next((e for e in journal.replay(ITEM_EVENT) if e.event_id == target_event_id), None)
-    if item_event is None:
-        raise ValueError(f"grading item event {target_event_id!r} not found")
     cmd_digest = critique_record.get("command_digest")
     if not isinstance(cmd_digest, str) or not cmd_digest.strip():
         raise ValueError("critique_record must include command_digest")
 
-    raw_verdict = critique_record.get("verdict")
-    text = critique_record.get("text", "")
-    if not isinstance(text, str):
-        raise ValueError("critique_record text must be a string")
-
-    edits = None
-    if raw_verdict == "accept":
-        verdict = "approve"
-        reason = text.strip()[:_MAX_REASON]
-    elif raw_verdict == "reject":
-        verdict = "reject"
-        reason = text.strip()[:_MAX_REASON]
-    elif raw_verdict == "note":
-        if not text.startswith(_EDIT_PREFIX):
-            return None
-        suffix = text[len(_EDIT_PREFIX):]
-        if len(suffix) > _MAX_EDITS + _MAX_REASON + 200:
-            raise ValueError("approve_with_edits payload exceeds size limit")
-        try:
-            parsed = json.loads(suffix)
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"malformed approve_with_edits JSON: {exc}") from exc
-        if not isinstance(parsed, dict) or set(parsed) - {"reason", "edits"}:
-            raise ValueError("approve_with_edits JSON must be a mapping with only 'reason' and/or 'edits'")
-        reason = parsed.get("reason", "")
-        if not isinstance(reason, str) or len(reason) > _MAX_REASON:
-            raise ValueError("approve_with_edits reason must be a string within length limit")
-        edits = parsed.get("edits")
-        verdict = "approve_with_edits"
-    else:
-        raise ValueError(f"unsupported critique verdict {raw_verdict!r} for grading item")
-
+    validated = validate_signed_critique(
+        journal,
+        target_event_id=critique_record.get("target_event_id"),
+        verdict=critique_record.get("verdict"),
+        evidence_type=critique_record.get("evidence_type"),
+        text=critique_record.get("text", ""),
+        principal=principal,
+        command_digest=cmd_digest,
+    )
+    if validated is None:
+        return None
     return record_grade(
         journal,
-        item_event.payload["item_id"],
-        verdict,
-        reason=reason,
-        edits=edits,
-        actor=principal,
+        validated["item_id"],
+        validated["verdict"],
+        reason=validated["reason"],
+        edits=validated["edits"],
+        actor=validated["actor"],
         now=now,
         command_digest=cmd_digest,
         book=book,
     )
 
 
-def _latest_critic_predictions(journal: Journal, items: dict[str, dict]) -> dict[str, dict]:
+def _latest_critic_predictions(
+    journal: Journal,
+    items: dict[str, dict],
+    *,
+    before_pos_by_item: dict[str, int] | None = None,
+) -> dict[str, dict]:
     preds: dict[str, dict] = {}
     for item_id, item in items.items():
         if item.get("critic_verdict") in VERDICTS and isinstance(item.get("critic_actor"), str):
@@ -399,15 +492,20 @@ def _latest_critic_predictions(journal: Journal, items: dict[str, dict]) -> dict
                 "score": item.get("critic_score"),
                 "actor": item["critic_actor"],
             }
+    pos = journal.positions("") if before_pos_by_item is not None else {}
     for event in journal.replay(CRITIC_EVENT):
         p = event.payload
         iid = p.get("item_id")
-        if iid in items and p.get("critic_verdict") in VERDICTS and isinstance(p.get("critic_actor"), str):
-            preds[iid] = {
-                "verdict": p["critic_verdict"],
-                "score": p.get("critic_score"),
-                "actor": p["critic_actor"],
-            }
+        if iid not in items or p.get("critic_verdict") not in VERDICTS or not isinstance(p.get("critic_actor"), str):
+            continue
+        if before_pos_by_item is not None and iid in before_pos_by_item:
+            if pos.get(event.event_id, -1) >= before_pos_by_item[iid]:
+                continue
+        preds[iid] = {
+            "verdict": p["critic_verdict"],
+            "score": p.get("critic_score"),
+            "actor": p["critic_actor"],
+        }
     return preds
 
 
@@ -417,21 +515,37 @@ def critic_agreement(
     organ: str | None = None,
     tuple_: dict | None = None,
     held_out_only: bool = True,
+    after_pos: int | None = None,
 ) -> dict:
-    """Measure agreement between independent Quality Critic predictions and founder verdicts."""
+    """Measure agreement between pre-grade independent Quality Critic predictions and founder verdicts."""
     from greg import autonomy as _mod
 
     target_tkey = _mod.tuple_key(tuple_) if tuple_ is not None else None
+    pos = journal.positions("")
     items = {e.payload["item_id"]: e.payload for e in journal.replay(ITEM_EVENT)}
-    preds = _latest_critic_predictions(journal, items)
-    latest_grades = {}
-    for event in journal.replay(GRADED_EVENT):
+
+    first_grade_pos: dict[str, int] = {}
+    first_grades: dict[str, dict] = {}
+    for _, event in sorted(
+        ((pos.get(e.event_id, -1), e) for e in journal.replay(GRADED_EVENT)),
+        key=lambda pair: pair[0],
+    ):
         p = event.payload
-        if p.get("item_id") in items:
-            latest_grades[p["item_id"]] = p
+        iid = p.get("item_id")
+        if iid not in items or iid in first_grade_pos:
+            continue
+        ev_pos = pos.get(event.event_id, -1)
+        first_grade_pos[iid] = ev_pos
+        if after_pos is not None and ev_pos <= after_pos:
+            continue
+        if p.get("actor") != "founder":
+            continue
+        first_grades[iid] = p
+
+    preds = _latest_critic_predictions(journal, items, before_pos_by_item=first_grade_pos)
 
     paired = agreed = false_approves = false_rejects = 0
-    for item_id, grade in latest_grades.items():
+    for item_id, grade in first_grades.items():
         item = items[item_id]
         if organ is not None and item.get("organ") != organ:
             continue
@@ -477,7 +591,7 @@ def calibrate_floor(
     default_floor: float = DEFAULT_QUALITY_FLOOR,
     min_samples: int = DEFAULT_MIN_HELD_OUT,
 ) -> dict:
-    """Compute a monotonic per-organ quality floor from held-out grades (never lowers below default_floor)."""
+    """Compute a monotonic per-organ quality floor from founder held-out grades (never lowers below default_floor)."""
     if not isinstance(organ, str) or not organ.strip():
         raise ValueError("organ must be a non-empty string")
     organ_clean = organ.strip()
@@ -485,12 +599,18 @@ def calibrate_floor(
     if not isinstance(min_samples, int) or isinstance(min_samples, bool) or min_samples < 1:
         raise ValueError("min_samples must be an integer >= 1")
 
-    latest_held_out = {}
-    for event in journal.replay(GRADED_EVENT):
+    pos = journal.positions("")
+    first_held_out: dict[str, float] = {}
+    for _, event in sorted(
+        ((pos.get(e.event_id, -1), e) for e in journal.replay(GRADED_EVENT)),
+        key=lambda pair: pair[0],
+    ):
         p = event.payload
-        if p.get("organ") == organ_clean and p.get("held_out"):
-            latest_held_out[p["item_id"]] = float(p.get("quality_score", 0.0))
-    scores = list(latest_held_out.values())
+        iid = p.get("item_id")
+        if (p.get("organ") == organ_clean and p.get("held_out")
+                and p.get("actor") == "founder" and isinstance(iid, str) and iid not in first_held_out):
+            first_held_out[iid] = VERDICT_SCORES.get(p.get("verdict"), 0.0)
+    scores = list(first_held_out.values())
     agreement = critic_agreement(journal, organ=organ_clean, held_out_only=True)
 
     if len(scores) < min_samples:
@@ -557,35 +677,50 @@ def check_drift(
             continue
         tuples_seen.setdefault(tk, (t, p.get("organ", "")))
 
+    verified_cmds = _mod._accepted_graduation_commands(journal)
     alerts = []
     for tk in sorted(tuples_seen):
         t, organ_name = tuples_seen[tk]
-        reset_pos = max(
-            (pos.get(e.event_id, -1)
-             for kind_name in ("autonomy.graduated", "autonomy.regressed")
-             for e in journal.replay(kind_name)
-             if isinstance(e.payload.get("tuple"), dict) and _mod.tuple_key(e.payload["tuple"]) == tk),
-            default=-1,
-        )
-        post_reset = sorted(
-            ((pos.get(e.event_id, -1), e) for e in journal.replay(GRADED_EVENT)
-             if isinstance(e.payload.get("tuple"), dict)
-             and _mod.tuple_key(e.payload["tuple"]) == tk
-             and pos.get(e.event_id, -1) > reset_pos),
-            key=lambda pair: pair[0],
-        )
-        grades = [e for _, e in post_reset]
-        if not grades:
+        reset_candidates = [
+            pos.get(e.event_id, -1)
+            for kind_name in ("autonomy.regressed", DRIFT_EVENT)
+            for e in journal.replay(kind_name)
+            if isinstance(e.payload.get("tuple"), dict) and _mod.tuple_key(e.payload["tuple"]) == tk
+        ]
+        for e in journal.replay("autonomy.graduated"):
+            cmd_digest = e.payload.get("command_digest")
+            if (isinstance(e.payload.get("tuple"), dict)
+                    and _mod.tuple_key(e.payload["tuple"]) == tk
+                    and isinstance(cmd_digest, str)
+                    and cmd_digest in verified_cmds
+                    and e.event_id == fact_id("autonomy.graduated", cmd_digest)):
+                reset_candidates.append(pos.get(e.event_id, -1))
+        reset_pos = max(reset_candidates, default=-1)
+        post_reset_raw = [
+            e for _, e in sorted(
+                ((pos.get(e.event_id, -1), e) for e in journal.replay(GRADED_EVENT)
+                 if isinstance(e.payload.get("tuple"), dict)
+                 and _mod.tuple_key(e.payload["tuple"]) == tk
+                 and pos.get(e.event_id, -1) > reset_pos),
+                key=lambda pair: pair[0],
+            )
+        ]
+        if not post_reset_raw:
             continue
-        recent = grades[-window:]
-        rolling_quality = sum(float(e.payload.get("quality_score", 0.0)) for e in recent) / len(recent)
-        agree = critic_agreement(journal, tuple_=t, held_out_only=True)
-        has_post_reset_held_out = any(e.payload.get("held_out") for e in grades)
+        unique_grades = _mod._first_by_item(post_reset_raw)
+        founder_grades = [e for e in unique_grades if e.payload.get("actor") == "founder"]
+        recent = founder_grades[-window:]
+        rolling_quality = (
+            sum(VERDICT_SCORES.get(e.payload.get("verdict"), 0.0) for e in recent) / len(recent)
+            if recent else None
+        )
+        agree = critic_agreement(journal, tuple_=t, held_out_only=True, after_pos=reset_pos)
+        has_post_reset_held_out = any(e.payload.get("held_out") for e in founder_grades)
 
         reasons = []
-        if any(e.payload.get("verdict") == "reject" for e in grades):
+        if any(e.payload.get("verdict") == "reject" for e in post_reset_raw):
             reasons.append("founder reject verdict recorded")
-        if rolling_quality < q_floor:
+        if rolling_quality is not None and rolling_quality < q_floor:
             reasons.append(f"rolling quality {rolling_quality:.4f} below floor {q_floor:.4f}")
         if has_post_reset_held_out and agree["paired"] >= min_held_out:
             if agree["false_approves"] > 0:
@@ -596,13 +731,13 @@ def check_drift(
         if not reasons:
             continue
 
-        trigger_eid = grades[-1].event_id
+        trigger_eid = post_reset_raw[-1].event_id
         reason_str = "; ".join(reasons)
         evidence = {
             "reasons": reasons,
             "trigger_event_id": trigger_eid,
             "recent_count": len(recent),
-            "rolling_quality": round(rolling_quality, 4),
+            "rolling_quality": round(rolling_quality, 4) if rolling_quality is not None else None,
             "quality_floor": q_floor,
             "agreement": agree,
             "agreement_floor": a_floor,
@@ -655,7 +790,11 @@ def desk_snapshot(journal: Journal, *, organ: str | None = None) -> dict:
         if organ is None or e.payload.get("organ") == organ
     ]
     eff = _mod.effective_graduations(journal)
-    graduations = [eff[k] for k in sorted(eff)]
+    if organ is not None:
+        organ_tkeys = {_mod.tuple_key(i["tuple"]) for i in all_items}
+        graduations = [eff[k] for k in sorted(eff) if k in organ_tkeys]
+    else:
+        graduations = [eff[k] for k in sorted(eff)]
     agreement = critic_agreement(journal, organ=organ, held_out_only=True)
 
     if organ is not None:
@@ -674,7 +813,7 @@ def desk_snapshot(journal: Journal, *, organ: str | None = None) -> dict:
         "calibration": calibration,
         "summary": {
             "pending": len(pending),
-            "graded": len(graded_events),
+            "graded": len(graded_ids),
             "drift_alerts": len(drift_alerts),
             "effective_graduations": len(graduations),
         },

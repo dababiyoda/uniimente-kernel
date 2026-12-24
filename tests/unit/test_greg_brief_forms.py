@@ -119,6 +119,8 @@ def test_after_adoption_the_old_form_is_the_challenger_and_more_rejects_propose_
     worse = [row("later", NEW, OLD, "reject", "approve")] + [row("later", NEW, OLD, "approve", "approve")] * 4
     state = bf.learn(before + worse, NEW)
     assert state["proposal"]["form"] == OLD and state["proposal"]["going_back"] is True
+    assert state["says"].startswith("SUGGESTION TO GO BACK") and "PROPOSAL ONLY" not in state["says"]
+    assert "50 times in 100" in state["says"]                   # one win and four ties is weak, and it says so
 
 
 def test_changing_an_early_grade_later_does_not_swap_the_challenger_under_test():

@@ -19,6 +19,15 @@ python -m greg.cycle run --home ~/practice/body \
 `--home` must be a new, empty folder the first time. Use the same folder afterwards to continue. The signals above are
 invented test text; every brief made from them says `SYNTHETIC TEST SIGNAL`.
 
+DALEOBANKS checks every brief. Its checks do two different jobs here:
+
+- **These block a brief:** a figure that is not in the source, text that looks like prompt injection, or too much
+  length. The command prints the reason. Running it again gives the same answer; correct the signal or use a new
+  `--home`.
+- **These are only shown:** its word rules for public posts (for example "fraud", "something", or a missing call to
+  action). The command prints them under the signal, and the brief still goes to the desk. They still count in full
+  before anything is published, which this command never does.
+
 ## Grade
 
 1. Open the private link the command prints. It works once, on this computer.
@@ -29,7 +38,7 @@ New signals usually get two briefs with the same facts, laid out differently. Th
 which. A separate critic has already guessed your grade; its guess is not shown on the desk.
 
 To stop everything, press Ctrl-C, use STOP in the console, or create a file named `STOP` in the `--home` folder. An
-organ step that is already running may finish; no new step starts and nothing more reaches the desk.
+organ step that is already running may finish, and a later run starts no organ at all; no new step starts and nothing more reaches the desk.
 
 ## Read the result
 
@@ -42,9 +51,14 @@ After each grade the command says what your grades show, always with the counts.
   toss would do as well at most once in 20 tries. It is a suggestion, not proof: because the counts are looked at after
   every signal, two equal layouts still gave a false suggestion 3 to 4 times in 100 when this was simulated.
 
+- *SUGGESTION TO GO BACK*: the layout you changed to was rejected more often than the one before it, on at least 5
+  later signals. This needs much less evidence than a new layout does, and it is often just chance; the printed line
+  says how often a coin toss would do as well.
+
 **To accept a proposal**, add `--form NAME` (the command prints it) to your next run. That puts the name inside the
 mission that gets signed. **To refuse**, do nothing. After a change the old layout is tested against the new one, and the
 command suggests going back if the new one is rejected more often. `--form` with the old name also goes back at any time.
+`--form` works only on a signal that has no brief yet. If there was none, the command says that nothing changed.
 
 ## What it will not do
 

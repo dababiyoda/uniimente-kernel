@@ -68,8 +68,9 @@ def refuse_if_armed(daleobanks: Path | None = None, env=None) -> None:
                                "unset it and try again.")
 
 
-def preflight(organs: dict, python: Path) -> dict:
-    """Each checkout's commit, entry file and imports, so a missing package is named here and not mid-mission."""
+def preflight(organs: dict, python: Path, *, start: bool = True) -> dict:
+    """Each checkout's commit, entry file and imports, so a missing package is named here and not mid-mission.
+    ``start=False`` starts no interpreter: the imports are not tried."""
     entry = {"railscout": "railscout/appraise.py", "wmi": "src/services/opportunity_intake.py",
              "daleobanks": "services/ledger.py"}
     commits = {}
@@ -79,6 +80,8 @@ def preflight(organs: dict, python: Path) -> dict:
         commits[name] = _git_head(root)
         if commits[name] is None:
             raise CycleRefused(f"{root} has no git commit, so the briefs could not say which code made them")
+        if not start:
+            continue
         interpreter = python if name == "daleobanks" else Path(sys.executable)
         try:
             tried = subprocess.run([str(interpreter), "-c", _IMPORTS[name]], cwd=root, capture_output=True, text=True,
@@ -138,12 +141,13 @@ def brief_mission(signal: dict, output: dict, receipt: str, plan: dict, current:
     for slot, (form, role) in zip("ab", forms):
         path = f"brief-{slot}.txt"
         targets.append(f"workspace:{path}")
-        checks.append({"check_id": f"brief_{slot}_verified", "description": "DALEOBANKS's own checks pass on this brief",
+        checks.append({"check_id": f"brief_{slot}_verified", "description": "DALEOBANKS checked this brief: "
+                       "no unsupported figure, no prompt injection risk, within length (style findings are only shown)",
                        "sensor": {"capability": "daleobanks.verify", "target": "daleobanks:verify",
                                   "params": {"daleobanks_root": str(organs["daleobanks"]), "python": str(python),
                                              "draft": path, "source": str(signal["manifest"]),
                                              "max_chars": brief_forms.MAX_CHARS}},
-                       "predicate": {"op": "equals", "field": "verdict", "value": "VERIFIED"}})
+                       "predicate": {"op": "equals", "field": "internal_verdict", "value": "VERIFIED"}})
         strategies.append({"action_id": f"write-{slot}", "capability": "fs.write", "target": f"workspace:{path}",
                            "params": {"relative_path": path, "content": brief_forms.render(
                                form, output, synthetic=signal["synthetic"])},
@@ -187,6 +191,30 @@ def _output(journal, action, artifacts: Path) -> dict:
     result = journal.ledger.find(action.payload["receipt"]).payload["result"]
     whole = artifact_output(result, artifacts, source=action.payload["action_id"])
     return result["output"] if whole is None else whole
+
+
+def check_findings(journal, spec: dict, artifacts: Path) -> list[str]:
+    """What DALEOBANKS's latest check of each brief reported, and whether it blocks. Nothing is left out."""
+    from greg.missions import artifact_output
+    lines = []
+    for check in spec["success_checks"]:
+        seen = next((e.payload for e in reversed(journal.replay("mission.observed"))
+                     if e.payload.get("mission_id") == spec["mission_id"]
+                     and e.payload.get("check_id") == check["check_id"] and e.payload.get("receipt")), None)
+        record = journal.ledger.find(seen["receipt"]) if seen else None
+        result = record.payload.get("result", {}) if record is not None else {}
+        output = result.get("output") or {}
+        if output and (whole := artifact_output(result, artifacts, source=check["check_id"])) is not None:
+            output = whole
+        brief = check["sensor"]["params"]["draft"]
+        # A mission signed before internal_verdict existed blocks on every finding, so say so for it.
+        shown_only = output.get("style_findings", []) if check["predicate"]["field"] == "internal_verdict" else []
+        for finding in output.get("findings", []):
+            lines.append(f"  {brief}: " + ("style rule for public posts, shown only: " if finding in shown_only
+                                           else "BLOCKED by: ") + finding)
+        if not output:
+            lines.append(f"  {brief}: no answer from DALEOBANKS: {seen['detail'] if seen else 'the check did not run'}")
+    return lines
 
 
 def _role(strategy: dict):
@@ -376,22 +404,27 @@ def _create(home: Path, read_roots: list[Path]) -> None:
 
 def run(home: Path, organs: dict, python: Path, signals_dir: Path, *, form: str | None = None, say=print) -> int:
     """One cycle; 0 when every new signal's briefs are on the desk."""
-    from greg.body import Body, BodyError
+    from greg.body import Body, BodyError, Layout
     from greg.founder import load_founder_key
     refuse_if_armed(organs["daleobanks"])
     signals = read_signals(signals_dir)
-    commits = preflight(organs, python)
+    ours = (home / "body.json").is_file()
+    real, stopped = ours and not _is_rehearsal(home), ours and Layout(home).stop_file.exists()
+    if stopped and not real:
+        raise CycleStopped("STOP is in force: no organ was started, and nothing more goes to the desk")
+    commits = preflight(organs, python, start=not stopped)
     say("Organs: " + "; ".join(f"{name} {commit}" for name, commit in commits.items()))
-    if (home / "body.json").is_file() and not _is_rehearsal(home):
+    if real:
         return _print_for_founder(home, organs, python, signals, form, say)
-    roots = [*organs.values(), python.parent.parent, signals_dir]
-    if not (home / "body.json").is_file():
+    # body.json holds resolved paths, so a path through a link has to be resolved before the two are compared.
+    roots = [Path(p).resolve() for p in (*organs.values(), python.parent.parent, signals_dir)]
+    if not ours:
         _create(home, roots)
     allowed = [Path(p) for p in json.loads((home / "body.json").read_text())["read_roots"]]
     outside = [str(r) for r in roots if not any(r == p or p in r.parents for p in allowed)]
     if outside:
         raise CycleRefused(f"this rehearsal body was not made to read {', '.join(outside)}; use a new --home")
-    key, failed, finished = load_founder_key(_key_file(home), None), 0, 0
+    key, failed, finished, form_used = load_founder_key(_key_file(home), None), 0, 0, False
     try:
         with Body(home) as body:
             _go_on(body)
@@ -418,8 +451,18 @@ def run(home: Path, organs: dict, python: Path, signals_dir: Path, *, form: str 
                     if spec is None:
                         spec = brief_mission(signal, _output(body.journal, action, body.layout.artifacts), receipt, plan,
                                              current, organs, python, rehearsal=True)
-                    verdict = _run_mission(home, key, body, spec)
+                    signed_before = signal["brief_id"] in _registered(body.journal)
+                    try:
+                        verdict = _run_mission(home, key, body, spec)
+                    finally:
+                        form_used |= not signed_before and signal["brief_id"] in _registered(body.journal)
                     say(f"[{signal['name']}] briefs checked by DALEOBANKS: {verdict}")
+                    reported = check_findings(body.journal, spec, body.layout.artifacts)
+                    for line in reported:
+                        say(line)
+                    if verdict != "VERIFIED" and any("BLOCKED by: " in line for line in reported):
+                        say("  The signed text does not change, so running this again gives the same answer. To retry, "
+                            "correct the signal (a changed manifest is a new signal) or use a new --home.")
                 if verdict != "VERIFIED":
                     failed += 1
                     continue
@@ -433,6 +476,8 @@ def run(home: Path, organs: dict, python: Path, signals_dir: Path, *, form: str 
         raise CycleRefused(str(exc)) from None
     say(f"Signals finished: {finished}, failed: {failed}. Briefs waiting for your grade: {waiting}. "
         f"External effects: {len(effects)}{' ' + str(effects) if effects else ''}")
+    if form and not form_used:
+        say(f"--form {form} changed nothing: no new brief was signed in this run. Add a new signal and use it again.")
     for line in describe(learned):
         say(line)
     return 1 if failed or effects else 0

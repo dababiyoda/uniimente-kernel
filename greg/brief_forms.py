@@ -156,6 +156,13 @@ def learn(rows: list[dict], current: str) -> dict:
     if good:
         state["proposal"] = {"form": challenger, "instead_of": current, "going_back": challenger == previous,
                              "counts": tally, "items": [i for r in later if _paired(r) for i in r["items"]]}
+        if challenger == previous:
+            return {**state, "says": f"SUGGESTION TO GO BACK: {challenger}, the form used before {current}. {current} was "
+                                     f"rejected {tally['rejects_current']} times and {challenger} "
+                                     f"{tally['rejects_challenger']} times on {tally['signals']} later signals. This is "
+                                     "weaker evidence than a proposal for a new form needs: a coin toss would do as well "
+                                     f"{round(100 * tally['chance_if_no_better'])} times in 100. Nothing changes unless "
+                                     "you sign it."}
         return {**state, "says": f"PROPOSAL ONLY: {challenger} instead of {current}. Nothing changes unless you sign it."}
     if len(later) < MAX_LATER:
         state["next"] = {"phase": "later", "challenger": challenger}

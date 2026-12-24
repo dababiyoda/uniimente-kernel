@@ -119,12 +119,71 @@ MUTANTS = [
      "    @property\n    def __class__(self):", "    def _class(self):",
      "tests/unit/test_greg_evaluator_sovereignty.py::test_isinstance_of_a_held_object_never_passes_as_proof"),
     ("a new proxy per answer", "greg/acceptance_held.py",
-     "        if key not in self.proxies:\n            self.proxies[key] = Held(self, where)\n",
-     "        self.proxies[key] = Held(self, where)\n",
+     "        if key not in self.proxies:\n            self.proxies[key] = Held(self, key)\n",
+     "        self.proxies[key] = Held(self, key)\n",
      "tests/unit/test_greg_evaluator_sovereignty.py::test_identity_is_decided_by_the_object_in_the_code_under_test"),
     ("a failure that inspected held objects excused", "greg/acceptance_held.py",
      '            if "failed" not in rec["phases"].values():', "            if True:",
      "tests/unit/test_greg_evaluator_sovereignty.py::test_a_wrong_answer_still_fails_when_its_explanation_inspects_held_objects"),
+    # A list or dict the test passes is one object on both sides (I.G12).
+    *((name, "greg/acceptance_held.py", old, new, "tests/unit/test_greg_evaluator_sovereignty.py::" + test)
+      for test, group in {
+          "test_a_change_that_alters_its_arguments_is_seen_by_the_frozen_test": (
+              ("what the code did to an argument not reported", 'send({**reply, "changed": changed()})', "send(reply)"),
+              ("a change made by a call that raised is lost", 'send({**reply, "changed": changed()})',
+               'send({**reply, "changed": [] if "raised" in reply else changed()})'),
+              ("what the test did to an argument not sent", "if agreed is None or self._content(box) != agreed:",
+               "if agreed is None:"),
+              ("one list passed twice crosses as two", "        if id(box) not in self.numbers:", "        if True:")),
+          "test_a_correct_change_that_works_in_place_is_verified": (
+              ("an argument handed back as a copy", "        if t in (list, dict) and id(v) in numbers:",
+               "        if False:"),),
+          "test_an_argument_changed_to_what_cannot_cross_is_uncovered": (
+              ("an argument that cannot cross back is ignored", '                _flag("uncovered", "the code under test put '
+               'something in an argument that cannot cross to the test")\n', ""),),
+      }.items() for name, old, new in group),
+    # Questions Python never puts to the proxy (I.G11).
+    *((name, "greg/acceptance_held.py", old, new, "tests/unit/test_greg_evaluator_sovereignty.py::" + test)
+      for test, group in {
+          "test_no_question_the_proxy_would_answer_by_itself_passes_as_proof": (
+              ("type() answered by the proxy", "if len(args) == 1 and type(args[0]) is Held:", "if False:"),
+              ("aliases of type() not followed", "return _SWAP.get(id(function), function)",
+               "return function"),
+              ("type handed to a builtin", "_SWAP.update({id(f): _handing(f) for f in", "dict({id(f): 0 for f in"),
+              ("callable() answered by the proxy", "    builtins.callable = _callable\n", ""),
+              ("id() of a copy", "if type(value) is Held or id(value) in CHANNEL.copies:\n        _undecided(\"id()\")",
+               "if False:\n        pass"),
+              ("identity of a copy", "(id(x) in CHANNEL.copies or", "(False or"),
+              ("identity in a chain", "        _undecided(\"its identity in a chained comparison\")", "        pass"),
+              ("imported names not pinned", "            self._pin()\n", ""),
+              ("a rebound name resolved again", "        value = self.request(\"get\", target, name=name)\n",
+               "        value = self.request(\"get\", target, name=name)\n"
+               "        value = self.names.get((*path, name), value) if path else value\n"),
+              ("the proxy's own names", "if name in _DESCRIBING:", "if False:"),
+              ("the proxy's own methods", '_undecided(f"whether it has {name}")', "pass"),
+              ("a held module's own docstring", 'if name == "__doc__" and _asked_by_test():', "if False:"),
+              ("the proxy's own repr", "            return Held._text(self, \"repr\")\n", "            pass\n"),
+              ("the proxy's own shape", '_undecided("its shape by a match statement")', "pass"),
+              ("a caught proxy TypeError", '        node.body.insert(0, ast.copy_location(', '        ('),
+              ("a swallowed proxy TypeError", "        node.body = [ast.Try(node.body, [handler], [], [])]\n", ""),
+              ("a handed call's proxy TypeError", "*map(seen, args[first:first + 1])", "*args[first:first + 1]"),
+              ("assertIsNot over proxies", "self.assertFalse(_same(a, b), msg)", "self.assertFalse(a is b, msg)")),
+          "test_a_correct_change_is_not_failed_by_the_proxys_own_answers": (
+              ("a proxy TypeError fails the change", "                _caught(call.excinfo.value)\n",
+               "                pass\n"),
+              ("a TypeError of the change excused", "        exc.__held_remote__ = True ",
+               "        exc = type(exc)('Held')\n        exc.other = True "),
+              ("any TypeError excused", "    if re.search(r\"\\bHeld\\b\", str(exc)) or \\\n",
+               "    if True or \\\n")),
+          "test_a_question_asked_while_collecting_is_uncovered": (
+              ("a question while collecting unrecorded", "    _flag(\"uncovered\", f\"a held object was asked {question}\")",
+               "    STATE.current is not None and _flag(\"uncovered\", question)"),),
+          "test_a_test_file_whose_questions_were_not_routed_is_uncovered": (
+              ("unrouted file unnoticed", "            for path in _unrouted():", "            for path in ():"),),
+          "test_a_process_a_test_starts_loads_the_helpers_as_they_are_written": (
+              ("compiled files cached", "loader.path_stats = rewrite_asserts, source_to_code, path_stats",
+               "loader.path_stats = rewrite_asserts, source_to_code, stats"),),
+      }.items() for name, old, new in group),
     ("candidate code in the parent snapshot", "greg/acceptance_oracle.py",
      "            (snapshot / path).unlink(missing_ok=True)\n            mod = _module_of(path)\n",
      "            mod = None\n",

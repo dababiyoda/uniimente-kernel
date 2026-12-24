@@ -255,6 +255,8 @@ def prepare_worker(argv, cwd, timeout_seconds, provider, reviewed=False, config_
     process/network/filesystem isolation, and carries no provider authentication.
     ``door`` (#26, a ``foundry.systems.relay_door.Door``): the provider keeps its authentication but runs in a
     network namespace whose only way out is the body relay; callers pass the returned ``pass_fds``.
+    ``preexec_fn.parent`` is the process the worker must start under, since that one's death ends it: this process,
+    unless the caller puts another between them (``greg.workers._keep``) and names it there.
     """
     if door is not None and not network:
         raise WorkerIsolationError("a relay door is for provider networking; acceptance runs with no network at all")
@@ -355,7 +357,6 @@ def prepare_worker(argv, cwd, timeout_seconds, provider, reviewed=False, config_
         destination.chmod(0o600)
         copied.append(relative)
 
-    parent_pid = os.getpid()
     cpu_limit = max(1, math.ceil(timeout))
     uid_tasks = 0
     for status in Path("/proc").glob("[0-9]*/status"):
@@ -373,7 +374,7 @@ def prepare_worker(argv, cwd, timeout_seconds, provider, reviewed=False, config_
         libc = ctypes.CDLL(None, use_errno=True)
         if libc.prctl(1, signal.SIGKILL, 0, 0, 0) != 0:  # PR_SET_PDEATHSIG
             raise OSError(ctypes.get_errno(), "worker parent-death signal failed")
-        if os.getppid() != parent_pid:
+        if os.getppid() != preexec.parent:               # it died before the line above, so no signal will come
             os.kill(os.getpid(), signal.SIGKILL)
         if libc.prctl(38, 1, 0, 0, 0) != 0:  # PR_SET_NO_NEW_PRIVS
             raise OSError(ctypes.get_errno(), "worker no-new-privileges failed")
@@ -385,6 +386,7 @@ def prepare_worker(argv, cwd, timeout_seconds, provider, reviewed=False, config_
             resource.setrlimit(limit, (bounded, bounded))
         if backend == "landlock":
             _install_landlock(read_paths, [cwd, runtime])
+    preexec.parent = os.getpid()
 
     confined_argv = [str(executable), *argv[1:]]
     if door is not None:

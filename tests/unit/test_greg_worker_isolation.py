@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from greg import worker_isolation as isolation
+from greg import worker_isolation as isolation, workers
 
 
 def prepare(tmp_path, monkeypatch, **kwargs):
@@ -237,6 +237,21 @@ print(json.dumps({'reachable':reachable,'outside':Path(sys.argv[2]).exists(),
     observed = json.loads(result.stdout)
     assert not observed["reachable"] and not observed["outside"] and not observed["auth"]
     assert observed["pid"] < 10 and envelope["evidence"]["network_isolated"] is True
+
+
+def test_the_envelope_runs_under_gregs_own_supervision(tmp_path):
+    """``execute`` above starts the envelope directly. GREG starts it through ``supervised_run``, whose keeper is then
+    the worker's parent: until 2026-12-24 that killed every worker in the real envelope at its start."""
+    support(network=False)
+    cwd = tmp_path / "clone"
+    cwd.mkdir()
+    script = "import os; open('edit', 'w').write('made'); print(os.getpid())"
+    envelope = isolation.prepare_worker([sys.executable, "-I", "-c", script], cwd, 30, "acceptance-tests", reviewed=True,
+                                        source_env={}, network=False)
+    result = workers.supervised_run(envelope["argv"], cwd=cwd, env=envelope["env"], preexec_fn=envelope["preexec_fn"],
+                                    text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    assert (cwd / "edit").read_text() == "made" and int(result.stdout) < 10
 
 
 def test_acceptance_refuses_landlock_only_host(tmp_path, monkeypatch):

@@ -1266,8 +1266,19 @@
     "supervised-worker:greg.workers.supervised_run",
     "confinement:greg.capabilities.run_isolated"
    ],
-   "justification": "the supervised worker path itself: file-backed bounded output, STOP polled, the process group killed on stop or timeout",
-   "pin": "94d0976375f2ed72ff19b6cda9b258dcc299f8cc54a5013a2e3411e22f81f64d"
+   "justification": "the supervised worker path itself: file-backed bounded output, STOP polled, on Linux a keeper process between the body and the worker (_keep), and the worker's whole tree killed on stop, timeout or exit",
+   "pin": "8dd29164f74957b949e0a66c52fbf330384b4d1a26eeeea5ad44d24d85191727"
+  },
+  {
+   "module": "greg/workers.py",
+   "qualname": "_keep.split",
+   "callee": "os.fork",
+   "count": 1,
+   "serves": [
+    "supervised-worker:greg.workers.supervised_run"
+   ],
+   "justification": "in the child supervised_run just started, before exec: the parent half becomes the keeper, which only waits, ends what the worker leaves and exits; the other half runs the caller's preexec_fn and then the supervised argv",
+   "pin": "be770ec45d5bde0054d4fa27c9aa81811ea7a0aab86689c0db94b097101469ee"
   },
   {
    "module": "tools/offline_test.py",
@@ -1347,6 +1358,30 @@
    ],
    "justification": "runs only the argv desktop_notifier builds (notify-send or osascript, found on PATH) with the alert's title, detail and action as arguments, no shell, a 15 s timeout and check=False; output is captured and only the return code is read; a person starts it with --notify",
    "pin": "abb6b9f48a26bd65a0d7a94355c78deef1a634f655a09274396d67b94d56d110"
+  },
+  {
+   "module": "greg/stopping.py",
+   "qualname": "_attach_watch",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "founder-command:BODY_STOP (K.G3 stop enforcement)",
+    "operator:greg run"
+   ],
+   "justification": "does not spawn any process; saves and wraps subprocess.Popen.__init__ in a thread-safe WeakSet-refcounted observer so OwnedProcessRegistry records launch-time (pid, start_time, thread_id, label) for STOP enforcement",
+   "pin": "8b3bc6c546d152de77350b67d10c418a2f2e5ceed9b041b2cd7b11473926375f"
+  },
+  {
+   "module": "greg/stopping.py",
+   "qualname": "_maybe_restore_globals",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "founder-command:BODY_STOP (K.G3 stop enforcement)",
+    "operator:greg run"
+   ],
+   "justification": "does not spawn any process; checks and restores the original subprocess.Popen.__init__ when no active StopWatch remains",
+   "pin": "8b3bc6c546d152de77350b67d10c418a2f2e5ceed9b041b2cd7b11473926375f"
   }
  ],
  "known_unmediated": [

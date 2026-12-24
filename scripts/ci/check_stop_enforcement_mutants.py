@@ -9,9 +9,9 @@ TESTS = "tests/unit/test_greg_stopping.py"
 STOPPING, BODY, MISSIONS = "greg/stopping.py", "greg/body.py", "greg/missions.py"
 MUTANTS = [
     (STOPPING, "the watch does not wait for the turn to read the inbox",
-     "                    < TURN_SECONDS:\n                continue", "                    < TURN_SECONDS:\n                pass"),
+     "                        < TURN_SECONDS:\n                    continue", "                        < TURN_SECONDS:\n                    pass"),
     (STOPPING, "a STOP the turn cannot read is not heard",
-     "            if self.body._authenticate_stop(path):", "            if False:"),
+     "                if self.body._authenticate_stop(path):", "                if False:"),
     (BODY, "any BODY_STOP file is heard without its signature",
      "            except (FounderAuthError, ValueError, KeyError, TypeError):\n                return False\n        return True",
      "            except (FounderAuthError, ValueError, KeyError, TypeError):\n                return True\n        return True"),

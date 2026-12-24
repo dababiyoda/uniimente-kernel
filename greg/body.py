@@ -822,7 +822,7 @@ class Body:
         history. It records nothing and applies nothing; the turn does both before the body says it stopped."""
         try:
             envelope = json.loads(path.read_text())
-        except ValueError:
+        except (OSError, ValueError, RecursionError):
             return False
         if not isinstance(envelope, dict) or envelope.get("kind") != "BODY_STOP":
             return False

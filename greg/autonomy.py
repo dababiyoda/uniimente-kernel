@@ -1383,7 +1383,8 @@ def organ_stages(journal, *, accepted_cmds: dict[str, dict] | None = None) -> di
                 level = lo
             named = [k for k in active if k[1] == tkey
                      and (not p.get("subject") or k[0] == organ_name(p["subject"]))]
-            for k in named or [("", tkey)]:
+            fallback_org = organ_name(p["subject"]) if p.get("subject") else ""
+            for k in named or [(fallback_org, tkey)]:
                 # never up: a demotion to a stage above the one held (or above none at all) changes no stage
                 prev = active.get(k) or {"tuple": t_dict, "gate_bypass": False, "stage": "SHADOW", "a_level": 0}
                 held = (prev["stage"], prev["a_level"]) if prev["a_level"] <= level else (stage, level)
@@ -1398,7 +1399,8 @@ def organ_stages(journal, *, accepted_cmds: dict[str, dict] | None = None) -> di
                     **_sooner_end(prev, p),
                 }
         elif ev_kind == "grading.drift_detected":
-            for k in [k for k in active if k[1] == tkey]:
+            drift_org = p.get("subject") or p.get("organ")
+            for k in [k for k in active if k[1] == tkey and (not drift_org or k[0] == organ_name(drift_org))]:
                 active[k] = {
                     **active[k],
                     "stage": "SHADOW",

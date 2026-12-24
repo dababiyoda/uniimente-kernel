@@ -141,6 +141,8 @@ def _railscout_appraisal_dry_run() -> dict[str, Any]:
         "opportunity_id": candidate["opportunity_id"],
         "score": score,
         "bounded": 0.0 <= score <= 1.0,
+        "inline_contract_fixture": True,
+        "organ_runtime_invoked": False,
         "live": False,
     }
 
@@ -160,6 +162,8 @@ def _wmi_six_critic_dry_run() -> dict[str, Any]:
         "critic_count": len(critics),
         "critics": critics,
         "go_no_go": "needs_more_evidence",  # Honest cap matching WMI #48
+        "inline_contract_fixture": True,
+        "organ_runtime_invoked": False,
         "live": False,
     }
 
@@ -170,6 +174,8 @@ def _daleobanks_multimedia_draft_dry_run() -> dict[str, Any]:
         "contract": "daleobanks.multimedia_draft.v1",
         "channel": "newsletter_funnel",
         "external_publish": False,
+        "inline_contract_fixture": True,
+        "organ_runtime_invoked": False,
         "live": False,
         "title": "Weekly Quantitative Signal Digest (Dry-Run Draft)",
     }
@@ -402,6 +408,8 @@ def run_whole_organism_dry_run(
                     "railscout": railscout,
                     "wmi": wmi,
                     "daleobanks": daleobanks,
+                    "inline_contract_fixture": True,
+                    "organ_runtime_invoked": False,
                     "adapter_count": len(manifests) + 1,
                     "adapters": sorted([*manifests.keys(), "research_in"]),
                     "health": {k: {"ok": v.get("ok"), "status": v.get("status")} for k, v in all_health.items()},
@@ -740,6 +748,7 @@ def verify_receipt(receipt_path: Path) -> tuple[bool, list[str]]:
         "founder_public_key_hex",
         "founder_key_id",
         "canonical_sha256",
+        "receipt_sha256",
         "signature_ed25519_hex",
     )
     for k in required:
@@ -749,14 +758,30 @@ def verify_receipt(receipt_path: Path) -> tuple[bool, list[str]]:
         return False, errors
     if receipt.get("live") is not False:
         errors.append("receipt must declare live=false")
+    if receipt.get("ok") is not True:
+        errors.append("receipt ok must be True")
+    steps = receipt.get("steps")
+    if not isinstance(steps, list) or not steps:
+        errors.append("receipt steps must be a non-empty list")
+    else:
+        for idx, step in enumerate(steps):
+            if not isinstance(step, dict) or step.get("ok") is not True:
+                sname = step.get("step") if isinstance(step, dict) else idx
+                errors.append(f"receipt step failed or malformed: {sname!r}")
 
     unsigned = _unsigned_body_for_receipt(receipt)
     recomputed_sha = sha256_json(unsigned)
     if receipt.get("canonical_sha256") != recomputed_sha:
         errors.append("canonical_sha256 mismatch")
+    if receipt.get("receipt_sha256") != recomputed_sha:
+        errors.append("receipt_sha256 mismatch")
 
     try:
-        pub_bytes = bytes.fromhex(str(receipt["founder_public_key_hex"]))
+        pub_hex = str(receipt["founder_public_key_hex"])
+        derived_kid = key_id(pub_hex)
+        if receipt.get("founder_key_id") != derived_kid:
+            errors.append(f"founder_key_id mismatch: expected {derived_kid!r}, got {receipt.get('founder_key_id')!r}")
+        pub_bytes = bytes.fromhex(pub_hex)
         sig_bytes = bytes.fromhex(str(receipt["signature_ed25519_hex"]))
         pub = Ed25519PublicKey.from_public_bytes(pub_bytes)
         pub.verify(sig_bytes, _canonical_bytes(unsigned))
@@ -884,7 +909,14 @@ def main(argv: list[str] | None = None) -> int:
     sk.add_argument("--max-cycles", type=int, default=None, help="Optional cycle cap for accelerated CI proof")
     sk.add_argument("--max-seconds", type=float, default=None, help="Optional wall-clock cap in seconds")
     sk.add_argument("--interval-seconds", type=float, default=0.0, help="Sleep interval between cycles")
-    sk.add_argument("--out", type=Path, default=None, help="Optional output JSON report path")
+    sk_out = sk.add_mutually_exclusive_group()
+    sk_out.add_argument("--out", type=Path, default=None, help="Optional output JSON report path")
+    sk_out.add_argument(
+        "--state-dir",
+        type=Path,
+        default=None,
+        help="Alias for --out; if a directory (or non-.json path), writes soak_report.json inside it",
+    )
 
     args = parser.parse_args(argv)
     if args.command == "dry-run":
@@ -907,12 +939,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {err}")
         return 1
     if args.command == "soak":
+        out_path = args.out
+        if out_path is None and args.state_dir is not None:
+            sd = Path(args.state_dir).expanduser().resolve()
+            out_path = (sd / "soak_report.json") if (sd.exists() and sd.is_dir()) or sd.suffix != ".json" else sd
         report = run_soak(
             duration_hours=args.duration_hours,
             max_cycles=args.max_cycles,
             max_seconds=args.max_seconds,
             interval_seconds=args.interval_seconds,
-            output_path=args.out,
+            output_path=out_path,
         )
         print(json.dumps(report, indent=2, sort_keys=True))
         return 0 if report["ok"] else 1

@@ -100,10 +100,24 @@ def _parse_utc(ts: str) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+def _split_host_port(norm: str) -> tuple[str, int | None]:
+    if ":" not in norm:
+        return norm, None
+    host, port_str = norm.rsplit(":", 1)
+    try:
+        port = int(port_str)
+    except ValueError as exc:
+        raise ComputerUseRefusal("UNAUTHORIZED_HOST", f"invalid port in host: {norm!r}") from exc
+    if not 1 <= port <= 65535:
+        raise ComputerUseRefusal("UNAUTHORIZED_HOST", f"port out of range in host: {norm!r}")
+    return host, port
+
+
 def _normalize_host(host: str) -> str:
     h = str(host or "").strip().lower()
     if not h or "*" in h or "/" in h or "@" in h or not _HOST_RE.fullmatch(h):
         raise ComputerUseRefusal("UNAUTHORIZED_HOST", f"invalid or disallowed host: {host!r}")
+    _split_host_port(h)
     return h
 
 
@@ -131,8 +145,9 @@ def _validate_scope(scope: DedicatedAccountScope, target_host: str, now: datetim
     if not scope.allowed_hosts:
         raise ComputerUseRefusal("UNAUTHORIZED_HOST", "scope.allowed_hosts is empty")
     normalized_allowed = {_normalize_host(h) for h in scope.allowed_hosts}
-    target_bare = norm_target.rsplit(":", 1)[0]
-    if norm_target not in normalized_allowed and target_bare not in normalized_allowed:
+    target_pair = _split_host_port(norm_target)
+    allowed_pairs = {_split_host_port(h) for h in normalized_allowed}
+    if target_pair not in allowed_pairs:
         raise ComputerUseRefusal(
             "UNAUTHORIZED_HOST",
             f"host {norm_target!r} is not in lease allowed_hosts {sorted(normalized_allowed)}",

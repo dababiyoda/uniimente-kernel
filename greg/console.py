@@ -886,7 +886,7 @@ def _submit_grade_form(console: Console, form: dict) -> Path:
         item_ev = next((e for e in journal.replay(_desk.ITEM_EVENT) if e.payload.get("item_id") == item_id), None)
         if item_ev is None:
             raise ValueError(f"unknown grading item {item_id!r}")
-        if verdict != "reject" and any(e.payload.get("item_id") == item_id for e in journal.replay(_desk.GRADED_EVENT)):
+        if verdict != "reject" and _desk._has_verified_founder_grade(journal, item_id):
             raise ValueError(f"item {item_id!r} has already been graded")
         if verdict == "approve":
             crit_verdict = "accept"

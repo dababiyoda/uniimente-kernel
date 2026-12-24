@@ -182,7 +182,7 @@ def brief_content_hash(organ: str, note: str) -> str:
 def _cognitive_forcing_for(note: str, organ: str) -> dict[str, str]:
     clean = _normalize_brief_content(note)
     return {
-        "counter_hypothesis": f"The recommendation for {organ} ('{clean[:100]}') may be unnecessary churn or based on incomplete evidence.",
+        "counter_hypothesis": f"The recommendation for {organ} ('{clean}') may be unnecessary churn or based on incomplete evidence.",
         "falsification_test": f"Compare current {organ} journal/metrics baseline against one dry-run replay before promoting any change.",
         "what_would_change_mind": f"Signed held-out evidence showing zero defect reduction or regression against quality_floor for {organ}.",
     }
@@ -352,18 +352,24 @@ def run_sleep_cycle(
             if pending_sleep_count >= MAX_PENDING_SLEEP_BRIEFS:
                 capped_pending = True
                 break
-            cf_summary = f" | CF: {cand['counter_hypothesis'][:60]}"
-            summary = f"[Sleep-Time Compute] {cand['note']}"[: 240 - len(cf_summary)] + cf_summary
+            cf = cand["cognitive_forcing"]
+            cf_summary = (
+                f" | CF: counter_hypothesis={cf['counter_hypothesis']} | "
+                f"falsification_test={cf['falsification_test']} | "
+                f"what_would_change_mind={cf['what_would_change_mind']}"
+            )
+            summary = f"[Sleep-Time Compute] {cand['note']}{cf_summary}"[:4000]
             item = grading.submit_item(
                 journal,
                 organ=cand["organ"],
                 tuple_=_SLEEP_BRIEF_TUPLE,
-                summary=summary[:240],
+                summary=summary,
                 artifact_sha256=ch,
                 producer_actor=SLEEP_PRODUCER_ACTOR,
                 held_out=False,  # Synthetic sleep briefs MUST NEVER count as held-out evaluation!
                 now=ts,
                 dry_run=True,
+                cognitive_forcing=cf,
             )
             enriched = {
                 **item,

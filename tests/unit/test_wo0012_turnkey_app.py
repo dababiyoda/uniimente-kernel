@@ -143,6 +143,14 @@ def test_sleep_compute_30_cycles_deduplicated_capped_not_held_out_and_forcing_pr
             assert b["falsification_test"]
             assert b["what_would_change_mind"]
             assert b["held_out"] is False
+        # C1 F5: verify full CFF fields exist in the queued grading.item journal records (no truncation).
+        for item in sleep_items:
+            cf = item.get("cognitive_forcing")
+            assert isinstance(cf, dict)
+            for field in ("counter_hypothesis", "falsification_test", "what_would_change_mind"):
+                assert cf.get(field) and len(cf[field]) > 20
+                assert cf[field] in item["summary"], f"{field} missing or truncated in summary"
+            assert " | CF: " in item["summary"]
 
 
 # -- Functional Morphogenesis (Finding #10) -------------------------------------------------
@@ -180,6 +188,23 @@ def test_morphogenesis_enforces_digital_scope_bounds_dataplane_and_rejection_mem
                 now=FIXED_NOW,
                 live=False,
             )
+        # C1 F6: trivial or non-substantive revision_evidence MUST be rejected.
+        for bad_rev in (
+            "ok",
+            "yes",
+            "retry",
+            "too short here",
+            "same same same same same same word",
+            base["evidence_summary"],
+        ):
+            with pytest.raises(ValueError, match="revision_evidence"):
+                funnel_morphogenesis.propose_venture_cell(
+                    funnel_morphogenesis.build_signal_from_dict({**base, "signal_id": "sig-good-bad-rev"}),
+                    journal=body.journal,
+                    now=FIXED_NOW,
+                    revision_evidence=bad_rev,
+                    live=False,
+                )
         # With materially revised evidence it can be reconsidered as dry-run
         revised = funnel_morphogenesis.propose_venture_cell(
             funnel_morphogenesis.build_signal_from_dict({**base, "signal_id": "sig-good-3"}),
@@ -523,3 +548,247 @@ def test_docker_files_and_desktop_packaging_valid():
     assert (ROOT / "scripts" / "install_greg.sh").is_file()
     assert (ROOT / "scripts" / "launch_greg_app.py").is_file()
     assert (ROOT / "greg" / "app" / "ui" / "manifest.json").is_file()
+
+
+def test_lab_inline_fixture_labels_verify_receipt_strictness_and_soak_state_dir(tmp_path: Path):
+    """R1 #3, R1 #4, R1 #8: inline fixture labels, strict verify_receipt checks, and soak --state-dir alias."""
+    import subprocess
+    import sys
+
+    dr_dir = tmp_path / "dr_strict"
+    receipt = lab.run_whole_organism_dry_run(dr_dir, quality_floor=0.85, now=FIXED_NOW)
+    step2 = {s["step"]: s for s in receipt["steps"]}["multi_organ_pipeline_and_tool_contracts"]
+    assert step2["evidence"]["inline_contract_fixture"] is True
+    assert step2["evidence"]["organ_runtime_invoked"] is False
+    for organ_key in ("railscout", "wmi", "daleobanks"):
+        assert step2["evidence"][organ_key]["inline_contract_fixture"] is True
+        assert step2["evidence"][organ_key]["organ_runtime_invoked"] is False
+
+    # Build validly-signed receipts with ok=False or a failed step -> verify_receipt MUST reject!
+    from greg.founder import generate_founder_key, key_id, load_founder_key
+    from greg.body import Body
+
+    bad_dir = tmp_path / "bad_signed"
+    bad_dir.mkdir()
+    key_path = bad_dir / "k.pem"
+    pub_hex = generate_founder_key(key_path, passphrase=None)
+    fk = load_founder_key(key_path, passphrase=None)
+    body_dir = bad_dir / "body"
+    init_body(body_dir, read_roots=[str(body_dir)])
+    with Body(body_dir, clock=lambda: FIXED_NOW) as body:
+        body.enroll_founder(pub_hex)
+        snap = bad_dir / "ledger_snapshot.jsonl"
+        snap.write_bytes(body.layout.ledger.read_bytes())
+        head = body.ledger.head
+        const_hash = body.config["constitution_hash"]
+
+    base_unsigned = {
+        "schema": lab.RECEIPT_SCHEMA,
+        "ran_at": FIXED_NOW.isoformat().replace("+00:00", "Z"),
+        "live": False,
+        "ok": False,
+        "constitution_hash": const_hash,
+        "ledger_head": head,
+        "ledger_snapshot_file": snap.name,
+        "ledger_snapshot_sha256": lab._file_sha256(snap),
+        "founder_public_key_hex": pub_hex,
+        "founder_key_id": key_id(pub_hex),
+        "steps": [{"step": "s1", "ok": True, "evidence": {}}],
+    }
+
+    def _write_signed(name: str, payload: dict) -> Path:
+        sig = fk.sign(lab._canonical_bytes(payload)).hex()
+        sha = lab.sha256_json(payload)
+        p = bad_dir / name
+        p.write_text(
+            json.dumps({**payload, "canonical_sha256": sha, "receipt_sha256": sha, "signature_ed25519_hex": sig}),
+            encoding="utf-8",
+        )
+        return p
+
+    ok1, errs1 = lab.verify_receipt(_write_signed("ok_false.json", base_unsigned))
+    assert ok1 is False and any("ok must be True" in e for e in errs1)
+
+    step_fail = {**base_unsigned, "ok": True, "steps": [{"step": "step_x", "ok": False, "evidence": {}}]}
+    ok2, errs2 = lab.verify_receipt(_write_signed("step_false.json", step_fail))
+    assert ok2 is False and any("step failed" in e for e in errs2)
+
+    bad_kid = {**base_unsigned, "ok": True, "founder_key_id": "ed25519:" + "0" * 32}
+    ok3, errs3 = lab.verify_receipt(_write_signed("bad_kid.json", bad_kid))
+    assert ok3 is False and any("founder_key_id mismatch" in e for e in errs3)
+
+    # Mismatched receipt_sha256 (even with valid canonical_sha256 and valid signature).
+    good_p = _write_signed("good_base.json", {**base_unsigned, "ok": True})
+    bad_rsha = json.loads(good_p.read_text(encoding="utf-8"))
+    bad_rsha["receipt_sha256"] = "sha256:" + "a" * 64
+    bad_rsha_p = bad_dir / "bad_rsha.json"
+    bad_rsha_p.write_text(json.dumps(bad_rsha), encoding="utf-8")
+    ok4, errs4 = lab.verify_receipt(bad_rsha_p)
+    assert ok4 is False and any("receipt_sha256 mismatch" in e for e in errs4)
+
+    # R1 #8: python -m greg.lab soak --state-dir <dir> --max-cycles 2 succeeds and writes soak_report.json
+    soak_dir = tmp_path / "soak_state_dir"
+    proc = subprocess.run(
+        [sys.executable, "-m", "greg.lab", "soak", "--duration-hours", "72", "--max-cycles", "2", "--state-dir", str(soak_dir)],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert (soak_dir / "soak_report.json").is_file()
+    soak_rep = json.loads((soak_dir / "soak_report.json").read_text(encoding="utf-8"))
+    assert soak_rep["ok"] is True and soak_rep["cycles_completed"] == 2 and soak_rep["wall_clock_complete"] is False
+
+
+def test_turn_on_resume_security_ui_delegation_metabolism_and_morphogenesis_gate(tmp_path: Path, monkeypatch):
+    """C1 F1/F3/F5/F6, R1 #6/#10, A1 #4 regression checks on GregAppServer and UI."""
+    from greg.founder import generate_founder_key, load_founder_key
+
+    # C1 F3: index.html must not use inline onclick string interpolation for dynamic item_id.
+    ui_html = (ROOT / "greg" / "app" / "ui" / "index.html").read_text(encoding="utf-8")
+    assert 'onclick="grade(' not in ui_html
+    assert "onclick=\\\"grade(" not in ui_html
+    assert "data-item-id='" in ui_html
+    assert "data-verdict='" in ui_html
+    assert 'addEventListener("click"' in ui_html
+    # Simulated HTML escaping of hostile item_id must remain inside single-quoted attribute without inline handler.
+    evil_id = "x');alert(1)//"
+    escaped_evil = (
+        evil_id.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;")
+    )
+    btn_markup = f"<button data-item-id='{escaped_evil}' data-verdict='approve'>Approve</button>"
+    assert "onclick" not in btn_markup.lower()
+    assert "&#39;" in btn_markup
+
+    body_dir = tmp_path / "resume_body"
+    founder_key, _ = _open_body_with_key(body_dir)
+    wrong_key_path = tmp_path / "wrong.pem"
+    generate_founder_key(wrong_key_path, passphrase=None)
+    wrong_key = load_founder_key(wrong_key_path, passphrase=None)
+
+    # Seed sleep brief + rejected proposal fingerprint into the Body ledger.
+    with Body(body_dir, clock=lambda: FIXED_NOW) as body:
+        sleep_compute.run_sleep_cycle(journal=body.journal, query="witness", queue_briefs=True, max_briefs=1, now=FIXED_NOW)
+        sig = funnel_morphogenesis.build_signal_from_dict({
+            "signal_id": "sig-app-rej-1",
+            "organ_id": "DALEOBANKS",
+            "title": "Automated digest cohort funnel",
+            "digital_channel": "newsletter_funnel",
+            "audience_size": 1200,
+            "conversion_estimate": 0.04,
+            "estimated_monthly_revenue_usd": "300.00",
+            "estimated_monthly_cost_usd": "40.00",
+            "evidence_summary": "Initial digital audience benchmark evidence",
+        })
+        prop = funnel_morphogenesis.propose_venture_cell(sig, journal=body.journal, now=FIXED_NOW, live=False)
+        funnel_morphogenesis.record_rejected_proposal(body.journal, prop, reason="insufficient retention", now=FIXED_NOW)
+
+    # Stop Body in read-only mode so STOP + stop_state.json exist (no unprocessed BODY_STOP in inbox).
+    srv_ro, st_ro = create_app_server(body_dir=body_dir, host="127.0.0.1", port=0, key=None)
+    try:
+        code, rec = st_ro.master_stop()
+        assert code == 200 and rec["confirmed"] is True
+        assert (body_dir / "STOP").is_file()
+        assert st_ro._stop_state_path.is_file()
+    finally:
+        srv_ro.server_close()
+        st_ro.close()
+
+    # Restart with WRONG (unenrolled) Ed25519 key: /api/turn-on resume=true MUST return 403 and leave STOP intact!
+    srv_w, st_w = create_app_server(body_dir=body_dir, host="127.0.0.1", port=0, key=wrong_key, tick_seconds=0.5)
+    t_w = threading.Thread(target=srv_w.serve_forever, daemon=True)
+    t_w.start()
+    try:
+        port_w = srv_w.server_address[1]
+        owner_w, cookie_w, csrf_w, _ = _bootstrap_client(port_w, st_w.owner_url(port_w))
+        post_w = {"Cookie": cookie_w, "Content-Type": "application/json", "X-GREG-CSRF": csrf_w}
+
+        # R1 #10 / C1 F1: non-bool resume values MUST return HTTP 400.
+        for bad_val in ("false", "true", 1, None):
+            c, _, _ = _http_req(port_w, "POST", f"{owner_w}api/turn-on", body=json.dumps({"resume": bad_val}).encode(), headers=post_w)
+            assert c == 400, f"resume={bad_val!r} returned {c} instead of 400"
+
+        # Wrong key resume=true MUST return HTTP 403, preserve STOP & stop_state.json, and NOT spawn greg run.
+        c_res, raw_res, _ = _http_req(port_w, "POST", f"{owner_w}api/turn-on", body=b'{"resume": true}', headers=post_w)
+        assert c_res == 403, (c_res, raw_res)
+        assert (body_dir / "STOP").is_file()
+        assert st_w._stop_state_path.is_file()
+        assert st_w.is_stopped() is True
+        assert st_w._proc is None
+
+        # R1 #6: /api/metabolism organ entries MUST explicitly carry is_sample=True & DRY_RUN_SYNTHETIC_SEED.
+        c_met, raw_met, _ = _http_req(port_w, "GET", f"{owner_w}api/metabolism", headers={"Cookie": cookie_w})
+        assert c_met == 200
+        met = json.loads(raw_met)
+        assert met["is_sample"] is True and met["data_source"] == "DRY_RUN_SYNTHETIC_SEED"
+        assert met["organs"] and all(
+            o["is_sample"] is True and o["data_source"] == "DRY_RUN_SYNTHETIC_SEED" for o in met["organs"]
+        )
+
+        # C1 F5: /api/grading/queue exposes full structured cognitive_forcing on queued sleep brief.
+        c_q, raw_q, _ = _http_req(port_w, "GET", f"{owner_w}api/grading/queue", headers={"Cookie": cookie_w})
+        assert c_q == 200
+        q_data = json.loads(raw_q)
+        sleep_pending = [it for it in q_data["pending"] if it.get("producer_actor") == sleep_compute.SLEEP_PRODUCER_ACTOR]
+        assert sleep_pending
+        cf = sleep_pending[0].get("cognitive_forcing")
+        assert isinstance(cf, dict) and cf["counter_hypothesis"] and cf["falsification_test"] and cf["what_would_change_mind"]
+    finally:
+        srv_w.shutdown()
+        srv_w.server_close()
+        st_w.close()
+
+    # Restart with VALID enrolled founder key:
+    srv_ok, st_ok = create_app_server(body_dir=body_dir, host="127.0.0.1", port=0, key=founder_key, tick_seconds=0.5, start_timeout_s=15.0)
+    t_ok = threading.Thread(target=srv_ok.serve_forever, daemon=True)
+    t_ok.start()
+    try:
+        port_ok = srv_ok.server_address[1]
+        owner_ok, cookie_ok, csrf_ok, _ = _bootstrap_client(port_ok, st_ok.owner_url(port_ok))
+        post_ok = {"Cookie": cookie_ok, "Content-Type": "application/json", "X-GREG-CSRF": csrf_ok}
+
+        # A1 #4: if send_signed fails, turn_on(resume=True) MUST fail closed (500) leaving STOP & stop_state.json intact.
+        import greg.app.server as app_server_mod
+
+        real_send = app_server_mod.send_signed
+
+        def _boom(*_args, **_kwargs):
+            raise RuntimeError("simulated inbox write failure")
+
+        monkeypatch.setattr(app_server_mod, "send_signed", _boom)
+        c_fail, _, _ = _http_req(port_ok, "POST", f"{owner_ok}api/turn-on", body=b'{"resume": true}', headers=post_ok)
+        assert c_fail == 500
+        assert (body_dir / "STOP").is_file()
+        assert st_ok._stop_state_path.is_file()
+        assert st_ok._proc is None
+
+        # Restore send_signed: valid enrolled key resume=true MUST succeed and spawn greg run!
+        monkeypatch.setattr(app_server_mod, "send_signed", real_send)
+        c_go, raw_go, _ = _http_req(port_ok, "POST", f"{owner_ok}api/turn-on", body=b'{"resume": true}', headers=post_ok)
+        assert c_go == 200, (c_go, raw_go)
+        go_data = json.loads(raw_go)
+        assert go_data["running"] is True and go_data["confirmed"] is True
+        assert not (body_dir / "STOP").exists()
+        assert not st_ok._stop_state_path.exists()
+
+        # C1 F6 via HTTP: trivial revision_evidence="ok" on rejected fingerprint MUST return 400.
+        bad_prop = {
+            "signal_id": "sig-app-rej-2",
+            "organ_id": "DALEOBANKS",
+            "title": "Automated digest cohort funnel",
+            "digital_channel": "newsletter_funnel",
+            "audience_size": 1200,
+            "conversion_estimate": 0.04,
+            "estimated_monthly_revenue_usd": "300.00",
+            "estimated_monthly_cost_usd": "40.00",
+            "evidence_summary": "Initial digital audience benchmark evidence",
+            "revision_evidence": "ok",
+        }
+        c_m, raw_m, _ = _http_req(port_ok, "POST", f"{owner_ok}api/morphogenesis/propose", body=json.dumps(bad_prop).encode(), headers=post_ok)
+        assert c_m == 400, (c_m, raw_m)
+    finally:
+        st_ok.master_stop()
+        srv_ok.shutdown()
+        srv_ok.server_close()
+        st_ok.close()

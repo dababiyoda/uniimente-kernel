@@ -164,11 +164,11 @@ echo "      * Option B: Allow 'go' via explicit structured staffing predicate; u
 echo "      * Option C: Bump schema to Wire 1.2 with signed verification_receipt unlocking 'go'."
 echo "      * Separate pin prerequisite: cherry-pick/merge the 13 13a68372-only commits onto whgiee before landing lockstep pair."
 echo "    - Companion organ Draft PRs (keep unmerged until S3/S4 sign-off):"
-echo "      * DALEOBANKS #110 @ 982d5aa9 (needs deadline_after_call fix from 8039893613; 1 failed, 835 passed)"
+echo "      * DALEOBANKS #110 @ 4742626f (deadline_after_call fix applied; 836/836 passed)"
 echo "      * DALEOBANKS #113 @ 3a581e2f (stacked on #112; 875 passed)"
 echo "      * WMI #54 @ c66b5ad4 (stacked on #53; 206/206 passed)"
 echo "      * RAILSCOUT #13 @ 8ca06540 (7/7 unittest, 54/54 pytest w/ Kernel 4999acff)"
-echo "      * PumpStation #28 @ 2f92b7a2 (HTTPS origin refusal) & #29 @ 5a725a94 (MIT-preserving #15+#22 dry-run reconcile)"
+echo "      * PumpStation #28 @ 2f92b7a2 (HTTPS origin refusal) & #29 @ 5a725a94 (#15+#22 dry-run reconcile; keeps main GPLv3 LICENSE / MIT package.json for legal reconciliation)"
 echo "      * RESEARCH-IN #24 @ 42a544ac (pnpm/action-setup fix) & #26 @ dcb1d1a9 (Docker Compose + read-only BM25 API)"
 echo ""
 

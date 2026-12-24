@@ -173,3 +173,50 @@ def test_dispatches_injected_transport_without_external_effects():
     )
     assert seen == ["greg-research-bot:search"]
     assert receipt["payload"] == {"status": "stubbed", "items": []}
+
+
+def test_refuses_host_port_widening_against_portless_and_ported_allowlist():
+    scope = _scope(allowed_hosts=("api.example.org", "127.0.0.1:8080"))
+    for bad_host in (
+        "api.example.org:9200",
+        "api.example.org:8443",
+        "api.example.org:443",
+        "127.0.0.1",
+        "127.0.0.1:9200",
+        "api.example.org:0",
+        "api.example.org:70000",
+    ):
+        with pytest.raises(computer_use.ComputerUseRefusal) as exc:
+            computer_use.dispatch(
+                computer_use.ActionRequest(
+                    request_id=f"req-{bad_host}",
+                    target_host=bad_host,
+                    operation="read",
+                    available_tiers=(computer_use.DispatchTier.CLI,),
+                ),
+                scope,
+                now=NOW,
+            )
+        assert exc.value.code == "UNAUTHORIZED_HOST", bad_host
+    ok_portless = computer_use.dispatch(
+        computer_use.ActionRequest(
+            request_id="req-ok-portless",
+            target_host="API.EXAMPLE.ORG",
+            operation="read",
+            available_tiers=(computer_use.DispatchTier.CLI,),
+        ),
+        scope,
+        now=NOW,
+    )
+    assert ok_portless["target_host"] == "api.example.org"
+    ok_ported = computer_use.dispatch(
+        computer_use.ActionRequest(
+            request_id="req-ok-ported",
+            target_host="127.0.0.1:8080",
+            operation="read",
+            available_tiers=(computer_use.DispatchTier.CLI,),
+        ),
+        scope,
+        now=NOW,
+    )
+    assert ok_ported["target_host"] == "127.0.0.1:8080"

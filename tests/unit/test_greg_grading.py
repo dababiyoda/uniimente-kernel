@@ -816,7 +816,7 @@ def test_console_round2_hardening(tmp_path):
             summary="already graded", artifact_sha256="sha256:c3" + "0" * 62,
             producer_actor="organ:daleobanks", held_out=True, now=clock(),
         )
-        grading.record_grade(body.journal, it_done["item_id"], "approve", reason="done", actor="founder", now=clock())
+        _signed_grade(body, key, body_id, clock, it_done["item_id"], "approve", reason="done")
 
     console, server, port, opener = _start_console(home, key)
     try:
@@ -1074,3 +1074,103 @@ def test_settle_recovers_reject_after_crash_between_command_accepted_and_critiqu
         assert len(body.journal.replay(grading.GRADED_EVENT)) == 1
         assert autonomy.effective_graduations(body.journal)[tk]["stage"] == "SHADOW"
 
+
+def test_drift_on_one_organ_does_not_block_other_organs_graduation_on_same_tuple(tmp_path):
+    """C1 F4: signed reject/drift on organ:wmi must not block organ:daleobanks on the same tuple."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+    with Body(home, clock=clock) as body:
+        for i in range(5):
+            it_w = grading.submit_item(
+                body.journal, organ="WMI", tuple_=BASE_TUPLE,
+                summary=f"wmi ok {i}", artifact_sha256=f"sha256:w{i}" + "0" * 61,
+                producer_actor="organ:wmi", held_out=True, now=clock(),
+            )
+            _signed_grade(body, key, body_id, clock, it_w["item_id"], "approve")
+            it_d = grading.submit_item(
+                body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"daleo ok {i}", artifact_sha256=f"sha256:d{i}" + "0" * 61,
+                producer_actor="organ:daleobanks", held_out=True, now=clock(),
+            )
+            _signed_grade(body, key, body_id, clock, it_d["item_id"], "approve")
+
+        # Pre-reject graduation on both organs succeeds.
+        assert body.apply(sign_command(
+            key, "AUTONOMY_GRADUATE", _grad_payload(subject="organ:daleobanks"), body_id=body_id, now=clock()
+        ))["status"] == "APPLIED"
+        assert body.apply(sign_command(
+            key, "AUTONOMY_GRADUATE", _grad_payload(subject="organ:wmi"), body_id=body_id, now=clock()
+        ))["status"] == "APPLIED"
+
+        # One signed reject on organ:wmi emits subject-scoped autonomy.regressed and demotes ONLY wmi.
+        bad_w = grading.submit_item(
+            body.journal, organ="WMI", tuple_=BASE_TUPLE,
+            summary="wmi bad", artifact_sha256="sha256:wb" + "0" * 62,
+            producer_actor="organ:wmi", held_out=True, now=clock(),
+        )
+        _signed_grade(body, key, body_id, clock, bad_w["item_id"], "reject", reason="wmi defect")
+        regressed = body.journal.replay("autonomy.regressed")[-1].payload
+        assert regressed.get("subject") == "organ:wmi"
+        stages = autonomy.organ_stages(body.journal)
+        assert stages[("wmi", tk)]["stage"] == "SHADOW"
+        assert stages[("daleobanks", tk)]["stage"] == "BOUNDED_AUTONOMY"
+
+        # organ:wmi cannot re-graduate yet, while organ:daleobanks CAN apply a signed graduation on the same tuple.
+        with pytest.raises(ValueError, match="active grading drift"):
+            body.apply(sign_command(
+                key, "AUTONOMY_GRADUATE", _grad_payload(subject="organ:wmi"), body_id=body_id, now=clock()
+            ))
+        res_d = body.apply(sign_command(
+            key, "AUTONOMY_GRADUATE",
+            _grad_payload(subject="organ:daleobanks", target_stage="SUPERVISED_CANARY", target_a_level=5),
+            body_id=body_id, now=clock(),
+        ))
+        assert res_d["status"] == "APPLIED"
+
+
+def test_unverified_or_forged_grade_does_not_block_founder_signed_accept(tmp_path):
+    """C1 F7: unsigned actor='founder' or forged command_digest grade cannot DoS-block signed accept/edits."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        it1 = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="dos unsigned", artifact_sha256="sha256:du" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        it2 = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="dos forged digest", artifact_sha256="sha256:df" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        grading.record_grade(body.journal, it1["item_id"], "approve", reason="unsigned", actor="founder", now=clock())
+        grading.record_grade(
+            body.journal, it2["item_id"], "approve", reason="forged", actor="founder",
+            command_digest="sha256:" + "f" * 64, now=clock(),
+        )
+        # Console _submit_grade_form accepts both for signing.
+        console, server, port, opener = _start_console(home, key)
+        try:
+            url1, _ = _req_post(port, console.owner_path, "/grading/grade", {
+                "csrf": console.csrf, "item_id": it1["item_id"], "verdict": "approve", "reason": "real signed",
+            }, opener)
+            assert url1.endswith("/grading")
+            url2, _ = _req_post(port, console.owner_path, "/grading/grade", {
+                "csrf": console.csrf, "item_id": it2["item_id"], "verdict": "approve_with_edits",
+                "reason": "trim", "edits": "tighten",
+            }, opener)
+            assert url2.endswith("/grading")
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        outcomes = body.ingest_inbox()
+        assert [r["status"] for r in outcomes] == ["APPLIED", "APPLIED"]
+        verified = autonomy._verified_founder_grades(body.journal)
+        verified_by_item = {e.payload["item_id"]: e.payload["verdict"] for e in verified}
+        assert verified_by_item == {it1["item_id"]: "approve", it2["item_id"]: "approve_with_edits"}
+
+        # Once a REAL founder-signed grade exists, a second signed accept MUST be refused.
+        with pytest.raises(ValueError, match="already been graded"):
+            _signed_grade(body, key, body_id, clock, it1["item_id"], "approve", reason="duplicate")

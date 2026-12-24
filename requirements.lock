@@ -1,5 +1,5 @@
 # UNIIMENTE / GREG pinned Python runtime + dev environment lockfile (requirements-dev.txt closure).
-# Generated offline from /home/antigravity/venvs/uniimente (Python 3.12); total packages: 53.
+# Generated offline from Python 3.12 virtualenv; total packages: 53.
 #
 # Optional solver / research extra files are pinned separately and NOT bundled in this lockfile:
 #   - requirements-cognition.txt     (sympy, networkx, scipy, protobuf + requirements-cortex.txt)

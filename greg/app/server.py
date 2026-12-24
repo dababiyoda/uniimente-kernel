@@ -44,7 +44,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from capital.metabolism import allocate_regenerative, evaluate_organ
 from greg import autonomy, funnel_morphogenesis, grading, lab, sleep_compute
-from greg.body import Layout, init_body, observe, send_signed, status as body_status
+from greg.body import Layout, founder_keys, init_body, observe, send_signed, status as body_status
 from greg.tools import registry as tool_registry
 from greg.tools.research_in import ResearchInAdapter
 
@@ -487,6 +487,8 @@ class GregAppState:
         return {"quality_floor": self.quality_floor, "min_quality_floor": _MIN_QUALITY_FLOOR, "live": False}
 
     def turn_on(self, *, quality_floor: Any = None, resume: bool = False) -> dict[str, Any]:
+        if type(resume) is not bool:
+            raise ValueError("resume must be a boolean")
         if quality_floor is not None:
             self._require_key()
             q = _validate_quality_floor_strict(quality_floor)
@@ -500,20 +502,47 @@ class GregAppState:
                     "STOP file or stopped posture is active; pass resume=true with founder --key to restart",
                     payload={"stopped": True, "stop_file": str(self.layout.stop_file)},
                 )
-            self._require_key()
-            # Explicit authorized resume clears STOP and sends signed BODY_RESUME if enrolled.
+            key = self._require_key()
+            from greg.founder import public_bytes
+
+            try:
+                key_pub_hex = public_bytes(key.public_key()).hex()
+            except Exception as exc:
+                raise GregAppError(
+                    HTTPStatus.FORBIDDEN,
+                    f"invalid founder --key: {type(exc).__name__}: {exc}",
+                    payload={"stopped": True, "resumed": False},
+                ) from exc
+            if self.layout.config.exists() and self.layout.ledger.exists():
+                try:
+                    with observe(self.body_dir, actor="spiffe://uniimente.internal/greg/app-resume") as journal:
+                        enrolled = founder_keys(journal)
+                except Exception as exc:
+                    raise GregAppError(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        f"failed to inspect enrolled founder keys before resume: {type(exc).__name__}: {exc}",
+                        payload={"stopped": True, "resumed": False},
+                    ) from exc
+                if enrolled:
+                    if key_pub_hex not in enrolled.values():
+                        raise GregAppError(
+                            HTTPStatus.FORBIDDEN,
+                            "configured --key is not enrolled as an active founder key for this Body",
+                            payload={"stopped": True, "resumed": False},
+                        )
+                    try:
+                        send_signed(self.body_dir, key, "BODY_RESUME", {})
+                    except Exception as exc:
+                        raise GregAppError(
+                            HTTPStatus.INTERNAL_SERVER_ERROR,
+                            f"failed to submit signed BODY_RESUME: {type(exc).__name__}: {exc}",
+                            payload={"stopped": True, "resumed": False},
+                        ) from exc
+            # Only clear STOP state once authorization (and BODY_RESUME, if enrolled) succeeds.
             self.layout.stop_file.unlink(missing_ok=True)
             self._stop_state_path.unlink(missing_ok=True)
             self._stopped_event.clear()
             self.last_stop = None
-            if self.layout.config.exists() and self.layout.ledger.exists():
-                try:
-                    with observe(self.body_dir, actor="spiffe://uniimente.internal/greg/app-resume") as journal:
-                        has_founder = bool(journal.replay("founder.enrolled"))
-                    if has_founder:
-                        send_signed(self.body_dir, self.key, "BODY_RESUME", {})
-                except Exception:
-                    pass
 
         with self.lock:
             if quality_floor is not None:
@@ -801,7 +830,7 @@ class GregAppState:
             item_ev = next((e for e in journal.replay(grading.ITEM_EVENT) if e.payload.get("item_id") == item_id), None)
             if item_ev is None:
                 raise ValueError(f"unknown Body grading item {item_id!r} (only Body ledger items can be signed)")
-            if any(e.payload.get("item_id") == item_id for e in journal.replay(grading.GRADED_EVENT)):
+            if verdict != "reject" and grading._has_verified_founder_grade(journal, item_id):
                 raise ValueError(f"item {item_id!r} has already been graded")
             if verdict == "approve":
                 crit_verdict = "accept"
@@ -873,7 +902,7 @@ class GregAppState:
             data_source = _SYNTHETIC_SOURCE
             is_sample = True
         decisions = [
-            sleep_compute._decision_to_dict(evaluate_organ(m, evaluated_at=now_iso))
+            sleep_compute._decision_to_dict(evaluate_organ(m, evaluated_at=now_iso), is_sample=True)
             for m in sleep_compute.DEFAULT_DRY_RUN_METRICS
         ]
         alloc = allocate_regenerative(
@@ -948,9 +977,15 @@ class GregAppState:
                     rejected_fps |= funnel_morphogenesis.rejected_proposal_fingerprints(journal)
             fp = funnel_morphogenesis.proposal_fingerprint(signal_obj)
             revision_evidence = str(payload.get("revision_evidence") or "").strip()
-            if fp in rejected_fps and not revision_evidence:
-                raise ValueError(
-                    f"proposal fingerprint {fp} was previously rejected; provide materially revised revision_evidence"
+            if fp in rejected_fps:
+                prior_records: list[dict[str, Any]] = []
+                if self.layout.ledger.exists():
+                    with observe(self.body_dir, actor="spiffe://uniimente.internal/greg/app-morph") as journal:
+                        prior_records = funnel_morphogenesis._prior_rejected_records(journal, fp)
+                revision_evidence = funnel_morphogenesis.validate_revision_evidence(
+                    revision_evidence,
+                    signal_obj,
+                    prior_records=prior_records,
                 )
             prop = funnel_morphogenesis.propose_venture_cell(
                 signal_obj,
@@ -1198,8 +1233,10 @@ def _build_handler(state: GregAppState) -> type[BaseHTTPRequestHandler]:
                 body = self._read_json()
                 if path == "/api/turn-on":
                     qf = body.get("quality_floor")
-                    resume = bool(body.get("resume", False))
-                    self._send_json(HTTPStatus.OK, state.turn_on(quality_floor=qf, resume=resume))
+                    raw_resume = body.get("resume", False)
+                    if type(raw_resume) is not bool:
+                        raise ValueError("resume must be a boolean")
+                    self._send_json(HTTPStatus.OK, state.turn_on(quality_floor=qf, resume=raw_resume))
                 elif path == "/api/stop":
                     code, rec = state.master_stop()
                     self._send_json(code, rec)

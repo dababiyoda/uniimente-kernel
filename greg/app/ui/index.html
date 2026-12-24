@@ -387,10 +387,16 @@
           tbody.innerHTML = snap.pending.map(it => (
             "<tr><td data-label='Item'><code>" + esc(it.item_id) + "</code></td>" +
             "<td data-label='Organ & Tuple'><strong>" + esc(it.organ) + "</strong><br><span class='muted'>" + esc(JSON.stringify(it.tuple)) + "</span></td>" +
-            "<td data-label='Summary'>" + esc(it.summary) + "</td>" +
+            "<td data-label='Summary'>" + esc(it.summary) + (it.cognitive_forcing ? (
+              "<div class='muted' style='margin-top:6px;font-size:12px'>" +
+              "<strong>Counter-hypothesis:</strong> " + esc(it.cognitive_forcing.counter_hypothesis) + "<br>" +
+              "<strong>Falsification test:</strong> " + esc(it.cognitive_forcing.falsification_test) + "<br>" +
+              "<strong>What would change mind:</strong> " + esc(it.cognitive_forcing.what_would_change_mind) +
+              "</div>"
+            ) : "") + "</td>" +
             "<td data-label='Verdict' class='actions-cell'>" +
-            "<button class='btn btn-primary' onclick=\"grade('" + esc(it.item_id) + "','approve','Approved in Turnkey App')\">Approve</button>" +
-            "<button class='btn btn-danger' onclick=\"grade('" + esc(it.item_id) + "','reject','Rejected in Turnkey App')\">Reject</button>" +
+            "<button class='btn btn-primary' data-item-id='" + esc(it.item_id) + "' data-verdict='approve' data-reason='Approved in Turnkey App'>Approve</button>" +
+            "<button class='btn btn-danger' data-item-id='" + esc(it.item_id) + "' data-verdict='reject' data-reason='Rejected in Turnkey App'>Reject</button>" +
             "</td></tr>"
           )).join("");
         }
@@ -482,6 +488,11 @@
         await refreshStatus();
       }
     }
+    document.getElementById("grading-rows").addEventListener("click", (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("button[data-item-id][data-verdict]") : null;
+      if (!btn) return;
+      grade(btn.dataset.itemId, btn.dataset.verdict, btn.dataset.reason || "");
+    });
     refreshStatus();
   </script>
 </body>

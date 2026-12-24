@@ -201,6 +201,69 @@ def rejected_proposal_fingerprints(journal: Journal) -> set[str]:
     return rejected
 
 
+def _norm_text(text: Any) -> str:
+    return " ".join(str(text or "").strip().lower().split())
+
+
+def _signal_metrics_snapshot(sig: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "audience_size": sig.get("audience_size"),
+        "conversion_estimate": sig.get("conversion_estimate"),
+        "estimated_monthly_revenue_usd": str(sig.get("estimated_monthly_revenue_usd") or ""),
+        "estimated_monthly_cost_usd": str(sig.get("estimated_monthly_cost_usd") or ""),
+    }
+
+
+def _prior_rejected_records(journal: Journal | None, fp: str) -> list[dict[str, Any]]:
+    if journal is None:
+        return []
+    out: list[dict[str, Any]] = []
+    for e in journal.replay("morphogenesis.cell_rejected"):
+        p = e.payload
+        if p.get("proposal_fingerprint") == fp:
+            out.append(dict(p))
+    return out
+
+
+def validate_revision_evidence(
+    revision_evidence: str,
+    signal: FunnelSignal,
+    *,
+    prior_records: tuple[Mapping[str, Any], ...] | list[dict[str, Any]] = (),
+) -> str:
+    """Require substantive, non-trivial, non-identical revision evidence before retrying a rejected proposal."""
+    rev_clean = str(revision_evidence or "").strip()
+    if len(rev_clean) < 24:
+        raise ValueError(
+            "proposal was previously rejected; revision_evidence must be substantive (at least 24 characters and 4 distinct words of 3+ alphanumeric chars)"
+        )
+    distinct_words = {w for w in re.findall(r"[a-z0-9]{3,}", rev_clean.lower())}
+    if len(distinct_words) < 4:
+        raise ValueError(
+            "proposal was previously rejected; revision_evidence must contain at least 4 distinct alphanumeric words of length >= 3"
+        )
+    rev_flags = dataplane.instruction_shaped(rev_clean)
+    if dataplane.quarantines(rev_flags):
+        raise ValueError("revision_evidence quarantined as instruction-shaped content")
+    norm_rev = _norm_text(rev_clean)
+    if norm_rev in {_norm_text(signal.evidence_summary), _norm_text(signal.revenue_per_audience_evidence)}:
+        raise ValueError("revision_evidence must supply new evidence distinct from the proposal's existing evidence_summary")
+    for rec in prior_records:
+        prior_ev = _norm_text(rec.get("evidence_summary"))
+        prior_rev = _norm_text(rec.get("revision_evidence"))
+        if norm_rev in (prior_ev, prior_rev) and norm_rev:
+            raise ValueError("revision_evidence matches previously rejected proposal evidence")
+        prior_metrics = rec.get("metrics")
+        if (
+            isinstance(prior_metrics, Mapping)
+            and prior_metrics == _signal_metrics_snapshot(signal.to_dict())
+            and _norm_text(signal.evidence_summary) == prior_ev
+            and norm_rev == prior_ev
+        ):
+            raise ValueError("revised proposal matches prior rejected evidence and metrics")
+    return rev_clean
+
+
 def record_rejected_proposal(
     journal: Journal,
     proposal: Mapping[str, Any],
@@ -208,10 +271,10 @@ def record_rejected_proposal(
     reason: str,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Persist a rejected-proposal fingerprint into the journal."""
+    """Persist a rejected-proposal fingerprint and prior evidence snapshot into the journal."""
+    sig = proposal.get("signal") or {}
     fp = proposal.get("proposal_fingerprint")
     if not isinstance(fp, str) or not fp:
-        sig = proposal.get("signal") or {}
         norm_title = " ".join(str(sig.get("title") or "").strip().lower().split())
         norm_channel = " ".join(str(sig.get("digital_channel") or "").strip().lower().split())
         fp = sha256_json({
@@ -224,6 +287,9 @@ def record_rejected_proposal(
         "cell_id": proposal.get("cell_id"),
         "proposal_fingerprint": fp,
         "organ_id": proposal.get("organ_id"),
+        "evidence_summary": str(sig.get("evidence_summary") or "").strip()[:500],
+        "revision_evidence": str(proposal.get("revision_evidence") or "").strip()[:500],
+        "metrics": _signal_metrics_snapshot(sig) if isinstance(sig, Mapping) else {},
         "reason": str(reason or "rejected").strip()[:500],
         "rejected_at": ts.isoformat().replace("+00:00", "Z"),
     }
@@ -310,14 +376,14 @@ def propose_venture_cell(
     if journal is not None:
         all_rejected |= rejected_proposal_fingerprints(journal)
     if fp in all_rejected:
+        prior_records = _prior_rejected_records(journal, fp)
+        rev_clean = validate_revision_evidence(
+            revision_evidence,
+            signal,
+            prior_records=prior_records,
+        )
+    else:
         rev_clean = str(revision_evidence or "").strip()
-        if not rev_clean:
-            raise ValueError(
-                f"proposal {fp} was previously rejected; cannot re-propose without materially revised revision_evidence"
-            )
-        rev_flags = dataplane.instruction_shaped(rev_clean)
-        if dataplane.quarantines(rev_flags):
-            raise ValueError("revision_evidence quarantined as instruction-shaped content")
 
     ts = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     proposed_at = ts.isoformat().replace("+00:00", "Z")

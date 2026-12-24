@@ -169,6 +169,7 @@ def submit_item(
     mission_id: str | None = None,
     action_id: str | None = None,
     target_event_id: str | None = None,
+    cognitive_forcing: dict | None = None,
 ) -> dict:
     """Queue one Dry-Run artifact or decision on the Journal for founder grading.
 
@@ -231,6 +232,17 @@ def submit_item(
         if opt_val is not None and (not isinstance(opt_val, str) or not opt_val.strip() or len(opt_val) > 200):
             raise ValueError(f"{opt_name} must be a non-empty string (<= 200 chars) or None")
 
+    cf_clean = None
+    if cognitive_forcing is not None:
+        if not isinstance(cognitive_forcing, dict):
+            raise ValueError("cognitive_forcing must be a mapping or None")
+        cf_clean = {}
+        for k in ("counter_hypothesis", "falsification_test", "what_would_change_mind"):
+            val = cognitive_forcing.get(k)
+            if not isinstance(val, str) or not val.strip() or len(val) > _MAX_SUMMARY:
+                raise ValueError(f"cognitive_forcing[{k!r}] must be a non-empty string (<= {_MAX_SUMMARY} chars)")
+            cf_clean[k] = val.strip()
+
     record = {
         "item_id": item_id,
         "organ": organ_clean,
@@ -248,6 +260,8 @@ def submit_item(
         "target_event_id": target_event_id.strip() if target_event_id else None,
         "created_at": iso(now),
     }
+    if cf_clean is not None:
+        record["cognitive_forcing"] = cf_clean
     held = journal.retained(ITEM_EVENT, item_id)
     if held is not None and {**held.payload, "created_at": None} == {**record, "created_at": None}:
         return held.payload         # the same item submitted again (a retry): only the time differs
@@ -298,6 +312,12 @@ def record_critic_score(
     return journal.record(CRITIC_EVENT, record, key=[item_id, actor, score_id]).payload
 
 
+def _has_verified_founder_grade(journal: Journal, item_id: str) -> bool:
+    """Return True iff ``item_id`` already carries a cryptographically verified founder-signed grade."""
+    from greg import autonomy as _mod
+    return any(e.payload.get("item_id") == item_id for e in _mod._verified_founder_grades(journal))
+
+
 def record_grade(
     journal: Journal,
     item_id: str,
@@ -338,8 +358,14 @@ def record_grade(
         )
         return retained_by_cmd.payload
     is_founder_reject = bool(signer_verified and actor == "founder" and verdict == "reject")
-    if not is_founder_reject and any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
-        raise ValueError(f"item {item_id!r} has already been graded")
+    if not is_founder_reject:
+        already = (
+            _has_verified_founder_grade(journal, item_id)
+            if (signer_verified and actor == "founder")
+            else any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT))
+        )
+        if already:
+            raise ValueError(f"item {item_id!r} has already been graded")
     if not isinstance(reason, str) or len(reason) > _MAX_REASON:
         raise ValueError(f"reason must be a string (<= {_MAX_REASON} chars)")
     reason_clean = reason.strip()
@@ -471,8 +497,14 @@ def validate_signed_critique(
             }
 
     is_founder_reject = bool(principal == "founder" and mapped_verdict == "reject")
-    if not is_founder_reject and any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
-        raise ValueError(f"item {item_id!r} has already been graded")
+    if not is_founder_reject:
+        already = (
+            _has_verified_founder_grade(journal, item_id)
+            if principal == "founder"
+            else any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT))
+        )
+        if already:
+            raise ValueError(f"item {item_id!r} has already been graded")
     grader = principal if principal == "founder" else _validate_grader_for_item(journal, item_event.payload, principal)
     return {
         "item_id": item_id,
@@ -835,8 +867,9 @@ def check_drift(
         reg_positions = list(reset_candidates)
         for e in journal.replay(DRIFT_EVENT):
             dp = pos.get(e.event_id, -1)
+            drift_org = e.payload.get("subject") or e.payload.get("organ")
             if (_mod._event_tuple_key(e.payload) == tk
-                    and (not e.payload.get("subject") or _mod.organ_name(e.payload["subject"]) == own)
+                    and (not drift_org or _mod.organ_name(drift_org) == own)
                     and any(rp > dp for rp in reg_positions)):
                 reset_candidates.append(dp)
         for e in journal.replay("autonomy.graduated"):
@@ -917,6 +950,8 @@ def check_drift(
             held = {k for _, k in _mod.organ_stages(journal, accepted_cmds=v_cmds)}
             held |= {k for _, k, _, _ in _mod.standing_approvals(journal, book)}
             bands = {k for k in held if k[:3] == tk[:3] and k != tk}
+        norm_organ = _mod.organ_name(organ_name)
+        target_subject = f"organ:{norm_organ}" if norm_organ else None
         for each in [*sorted(bands), tk]:
             _mod.demote_tuple(
                 journal,
@@ -927,6 +962,7 @@ def check_drift(
                 book=book,
                 target_stage="SHADOW",
                 key=["demote", list(each), trigger_eid, sha256_json(reason_str)],
+                subject=target_subject,
                 demotion_kind="drift",
             )
         alerts.append(drift_event.payload)

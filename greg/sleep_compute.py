@@ -27,6 +27,7 @@ import re
 from typing import Any, Mapping, Sequence
 
 from capital.metabolism import MetabolicDecision, OrganMetrics, evaluate_organ
+from greg.alchemy_catalog import DEFAULT_CATALOG_PATH, search_catalog
 from greg.journal import Journal, sha256_json
 
 ENTERPRISE_ORGANS: tuple[str, ...] = (
@@ -37,7 +38,6 @@ ENTERPRISE_ORGANS: tuple[str, ...] = (
     "RESEARCH-IN",
 )
 SHARED_RD_ORGANS = frozenset({"RAILSCOUT", "RESEARCH-IN"})
-DEFAULT_CATALOG_PATH = Path(__file__).resolve().parents[1] / "docs" / "alchemy" / "MECHANISM_ALCHEMY_CATALOG.json"
 MAX_PENDING_SLEEP_BRIEFS = 5
 SLEEP_PRODUCER_ACTOR = "sleep-compute-daemon"
 SYNTHETIC_DATA_SOURCE = "DRY_RUN_SYNTHETIC_SEED"
@@ -141,29 +141,7 @@ def search_alchemy_catalog(
     limit: int = 8,
 ) -> list[dict[str, Any]]:
     """Return top matching Mechanism Alchemy entries without modifying the catalog."""
-    path = catalog_path or DEFAULT_CATALOG_PATH
-    if not path.is_file():
-        return []
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return []
-    entries = data.get("entries") if isinstance(data, dict) else None
-    if not isinstance(entries, list):
-        return []
-    tokens = [tok.lower() for tok in str(query or "").split() if tok.strip()]
-    if not tokens:
-        return [dict(e) for e in entries[: max(0, limit)] if isinstance(e, Mapping)]
-    scored: list[tuple[int, dict[str, Any]]] = []
-    for entry in entries:
-        if not isinstance(entry, Mapping):
-            continue
-        blob = json.dumps(entry, sort_keys=True).lower()
-        score = sum(1 for tok in tokens if tok in blob)
-        if score > 0:
-            scored.append((score, dict(entry)))
-    scored.sort(key=lambda pair: (-pair[0], str(pair[1].get("id", ""))))
-    return [entry for _, entry in scored[: max(0, limit)]]
+    return search_catalog(catalog_path or DEFAULT_CATALOG_PATH, query, limit=limit)
 
 
 def _decision_to_dict(dec: MetabolicDecision, *, is_sample: bool = False) -> dict[str, Any]:

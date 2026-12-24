@@ -46,6 +46,7 @@ and whether its work is finished, use the newest
 | Document | Role |
 |---|---|
 | `ARCHITECTURE.md` | Kernel pipeline, layer responsibilities and the **current module map** (GREG, cortex, governance, acceptance, foundry, egregore) |
+| `API_AND_SCHEMAS.md` | Reference for all 28 `contracts/*.schema.json` schemas, `greg/app/server.py` HTTP control plane, `RESEARCH-IN` API v1 contract, and CLI entrypoints |
 | `UCL.md` | The constitutional language |
 | `GOAL_GRAVITY.md` | Goal Gravity: authorized goals as attractors for perception and preparation |
 | `ADE1_GOVERNED_TRANSLATION.md`, `ADE1_GOVERNED_RUNTIME.md` | ADE-1 standing cognition: the decision and its implementation (`egregore/`) |

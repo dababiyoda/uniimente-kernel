@@ -1720,6 +1720,7 @@ class Genesis:
             found = self._recombine_route(mission, function, deficit_id, seed, repair, now)
             if found is not False:
                 return found
+            self._note_alchemy_catalog(deficit_id, f"{function} {purpose}")
             return self._builder_route(mission, function, deficit_id, now, contract, repair)
 
         if spec is None:
@@ -1733,6 +1734,7 @@ class Genesis:
             else:
                 self._route(deficit_id, "installed_software", "no catalogued installed tool or oracle for this "
                             "function", None)
+            self._note_alchemy_catalog(deficit_id, f"{function} {purpose}")
             return self._builder_route(mission, function, deficit_id, now, contract, repair)
 
         if spec.get("kind") == "package":
@@ -1801,6 +1803,7 @@ class Genesis:
                 key=[manifest.capability_id, manifest.digest()])
             self._route(deficit_id, "installed_software", "acquired", manifest.capability_id)
             return self._attach(mission, manifest, deficit_id, now)
+        self._note_alchemy_catalog(deficit_id, f"{function} {purpose}")
         return self._builder_route(mission, function, deficit_id, now, contract, repair)
 
     def _resolve_cognition(self, mission, function, purpose, now, repair, deficit):
@@ -1888,6 +1891,7 @@ class Genesis:
                                         offered)
             if found is not False:
                 return found
+        self._note_alchemy_catalog(deficit_id, f"{function} {' '.join(matched)}".strip())
         return self._builder_route(mission, function, deficit_id, now, contract, repair, offered)
 
     def _genome_library(self, deficit_id: str, record: dict, fitting=()) -> list[str]:
@@ -2229,6 +2233,21 @@ class Genesis:
                                               "capability_id": capability_id},
                             key=[deficit_id, route, result, capability_id])
 
+    def _note_alchemy_catalog(self, deficit_id: str, query: str, *, limit: int = 5) -> list[dict]:
+        """Read-only Mechanism Alchemy Catalog lookup emitted as an advisory route note.
+
+        Never attaches a capability, never executes catalog code, and never widens authority.
+        """
+        from greg.alchemy_catalog import DEFAULT_CATALOG_PATH, search_catalog
+
+        hits = search_catalog(DEFAULT_CATALOG_PATH, query, limit=limit)
+        if not hits:
+            self._route(deficit_id, "alchemy_catalog", "none", None)
+            return []
+        ids = ",".join(str(hit.get("id", "unknown")) for hit in hits[:limit])
+        self._route(deficit_id, "alchemy_catalog", f"advisory candidates (no authority): {ids}", None)
+        return hits
+
     def _replay_text(self, repair: dict | None):
         """The live input that broke the predecessor, read locally from the body's read roots."""
         path = (repair or {}).get("replay_path")
@@ -2510,6 +2529,11 @@ class Genesis:
 
     def _builder_route(self, mission, function, deficit_id, now, contract=None, repair=None, offered=None):
         """Commission the residual capability against the founder-frozen contract, verify, register."""
+        if not any(
+            e.payload.get("deficit_id") == deficit_id and e.payload.get("route") == "alchemy_catalog"
+            for e in self.journal.replay("genesis.route")
+        ):
+            self._note_alchemy_catalog(deficit_id, function)
         if self._form_only:
             self._route(deficit_id, "builder", f"goal {self._form_only[:23]} asked for formation: a goal never "
                                                "commissions a builder or spends a build budget", None)

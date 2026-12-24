@@ -8,24 +8,10 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG = ROOT / "docs/alchemy/MECHANISM_ALCHEMY_CATALOG.json"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-
-def search_catalog(catalog_path: Path, query: str, *, limit: int = 20) -> list[dict]:
-    if not catalog_path.is_file():
-        return []
-    data = json.loads(catalog_path.read_text(encoding="utf-8"))
-    tokens = [t.lower() for t in query.split() if t.strip()]
-    if not tokens:
-        return data.get("entries", [])[:limit]
-    scored = []
-    for entry in data.get("entries", []):
-        blob = json.dumps(entry).lower()
-        score = sum(1 for tok in tokens if tok in blob)
-        if score > 0:
-            scored.append((score, entry))
-    scored.sort(key=lambda pair: (-pair[0], str(pair[1].get("id", ""))))
-    return [e for _, e in scored[:limit]]
+from greg.alchemy_catalog import DEFAULT_CATALOG_PATH as CATALOG, search_catalog  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:

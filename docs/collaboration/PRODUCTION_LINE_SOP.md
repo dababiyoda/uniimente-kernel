@@ -64,3 +64,15 @@ python3 scripts/alchemy_search.py "<capability-or-topic>"
 ## 8. Founder-Only Reserved Actions
 
 `constitution/*`, `authority/*`, `identity/*`, `policy/consequence_gate.py`, `governance/integrity/manifest.json`, `governance/integrity/founder-keys.json`, `.github/CODEOWNERS`, `LIVE=true`, real credentials/keys, real spend, external publishing, and major capital allocations require explicit founder authorization. The CI lock and station gates refuse any diff touching those paths, or shadowing the Gate module, unless an Ed25519 founder signature over the exact new bytes verifies with the base branch's verifier and keys. Station and session names never unlock them. `governance.integrity authorize` signs the manifest's artifacts and new `constitution/*.ucl`, `authority/*.yaml` and `identity/*.yaml` files; every other path in this list has no signature route and is merged by Alfonso himself.
+
+Draft PRs stage proposed ownership locks at `docs/collaboration/CODEOWNERS.proposed`; Alfonso copies and commits it as `.github/CODEOWNERS` directly via `scripts/founder_merge_queue.sh`.
+
+## 9. `#539` Identity-Split Runbook (Founder-Executed)
+
+Work Order session IDs are currently self-declared strings (see §2). Issue `#539` tracks moving to cryptographically distinct identities across automated coding sessions, reviewers, and the founder account:
+
+1. **Separate founder account/key from automation:** Keep founder Ed25519 signing keys offline/hardware-backed; never expose them inside agent sandboxes or CI environment variables.
+2. **Distinct GitHub identities / GitHub Apps:** Provision separate non-admin bot/App identities for `builder` (`S2`), `red-team`/`verifier` (`S3`/`S4`), and `integrator` (`S5`), so branch rulesets and `required_review_thread_resolution` enforce separation at GitHub's boundary instead of relying solely on self-declared strings.
+3. **Update `CODEOWNERS` & rulesets:** After applying `docs/collaboration/CODEOWNERS.proposed` -> `.github/CODEOWNERS`, require founder code-owner review on protected paths and keep `bypass_actors: []`.
+4. **Verify audit trail:** Record the resulting key/app fingerprints in `governance/integrity/` only via a founder-authorized commit (`python -m governance.integrity authorize`).
+

@@ -1574,6 +1574,27 @@
     "reason": "desktop wrapper scaffolds fronting the loopback greg.app control plane (LIVE=false); owns no policy or authority"
    },
    {
+    "repo": "uniimente-kernel",
+    "path": "SECURITY.md",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "enterprise vulnerability reporting policy and cryptographic sovereignty documentation; activates no runtime authority"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "CHANGELOG.md",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "Keep-a-Changelog release history and truthful RC1 open-item record; activates no runtime authority"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "requirements.lock",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "pinned Python runtime/dev dependency lockfile feeding offline deterministic SBOM generation (optional solver extras remain separate)"
+   },
+   {
     "repo": "DALEOBANKS",
     "path": ".",
     "disposition": "ADAPT",

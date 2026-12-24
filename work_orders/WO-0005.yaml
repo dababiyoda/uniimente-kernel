@@ -1,0 +1,21 @@
+id: WO-0005
+title: 'Land converged #196 onto uniimente-kernel/main via merge commit'
+milestone: Wave-2-Core-Trunk
+lane: core
+station: S1
+repo: dababiyoda/uniimente-kernel
+base_ref: main
+branch: ''
+owned_paths: []
+alchemy_checked:
+- ALC-kernel-seed-witness-166
+authority_tier: Standard
+author_session: ''
+red_team_session: ''
+verifier_session: ''
+product_delta: Makes uniimente-kernel/main hold the real GREG Body, Mind, and governance
+  runtime instead of lagging 2,763 commits behind.
+acceptance_commands:
+- python verifier/v2/verify.py
+updated_utc: '2026-12-24T15:56:00Z'
+expires_utc: ''

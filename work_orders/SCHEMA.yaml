@@ -1,0 +1,30 @@
+# Schema for UNIIMENTE Git-Native Work Orders (work_orders/WO-XXXX.yaml)
+version: "1.0"
+required_fields:
+  - id                # Unique identifier, e.g. WO-0001
+  - title             # Short imperative summary
+  - milestone         # e.g. Wave-1-Factory-OS, Wave-2-Core-Trunk, Wave-3-Autonomy-Metabolism
+  - lane              # core | organs | tools | mind | app | factory
+  - station           # S1 | S2 | S3 | S4 | S5 | S6 | DONE
+  - repo              # e.g. dababiyoda/uniimente-kernel
+  - base_ref          # Target base branch
+  - branch            # Feature branch (wo/<id>-<slug>) or empty if unassigned S1
+  - owned_paths       # List of repo-relative file or directory prefixes locked during S2
+  - alchemy_checked   # List of Mechanism Alchemy IDs, tags, PRs, or "none-found:<query>"
+  - authority_tier    # Lightweight | Standard | Constitutional
+  - author_session    # Distinct model+session ID implementing S2 (empty while S1)
+  - red_team_session  # Distinct model+session ID performing S3 (empty until S3)
+  - verifier_session  # Distinct model+session ID performing S4 (empty until S4)
+  - product_delta     # Concrete new capability or blocker removed
+  - acceptance_commands # Exact commands verifying completion
+  - updated_utc       # ISO-8601 UTC timestamp
+  - expires_utc       # ISO-8601 UTC expiry for S2 lock (default +24h from claim)
+enums:
+  lane: [core, organs, tools, mind, app, factory]
+  station: [S1, S2, S3, S4, S5, S6, DONE]
+  authority_tier: [Lightweight, Standard, Constitutional]
+rules:
+  - No two active S2 Work Orders in the same repo may have overlapping owned_paths.
+  - Standard and Constitutional Work Orders at S4, S5, or DONE require distinct non-empty author_session, red_team_session, and verifier_session.
+  - Idle S2 locks past expires_utc are flagged for release without deleting branches.
+  - Constitutional Work Orders require explicit founder authorization before S5 merge.

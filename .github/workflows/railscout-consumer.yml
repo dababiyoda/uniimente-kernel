@@ -22,8 +22,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: railscout-consumer-${{ github.ref }}
-  cancel-in-progress: false
+  group: railscout-consumer-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   railscout_consumer:

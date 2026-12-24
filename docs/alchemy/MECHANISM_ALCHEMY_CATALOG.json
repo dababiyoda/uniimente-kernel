@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0",
+  "policy": "Zero-deletion Mechanism Alchemy Catalog. Never delete branches, experiments, or negative results.",
+  "updated_utc": "2026-12-24T15:55:00Z",
+  "entries": [
+    {
+      "id": "ALC-kernel-seed-stop-551",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 551,
+      "title": "K.G4: everything a worker started ends with it",
+      "commit_sha": "",
+      "archive_tag": "",
+      "disposition": "MECHANISM_SUBSTRATE",
+      "carried_by": "WO-0004",
+      "recombination_tags": ["stop", "process-tree", "worker-cleanup", "kg4"],
+      "archived_utc": "2026-12-24T15:55:00Z"
+    },
+    {
+      "id": "ALC-kernel-seed-ci-548",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 548,
+      "title": "CI stops testing replaced commits, and runs the unit tests once per change",
+      "commit_sha": "",
+      "archive_tag": "",
+      "disposition": "MECHANISM_SUBSTRATE",
+      "carried_by": "WO-0001",
+      "recombination_tags": ["ci", "concurrency", "auto-cancel", "obsolete-runs"],
+      "archived_utc": "2026-12-24T15:55:00Z"
+    },
+    {
+      "id": "ALC-kernel-seed-align-556",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 556,
+      "title": "One queue for every agent: CODEOWNERS, merge-drain directive, SOP and daily PR labels",
+      "commit_sha": "",
+      "archive_tag": "",
+      "disposition": "MECHANISM_SUBSTRATE",
+      "carried_by": "WO-0002",
+      "recombination_tags": ["alignment", "codeowners", "labels", "sop", "board"],
+      "archived_utc": "2026-12-24T15:55:00Z"
+    },
+    {
+      "id": "ALC-kernel-seed-mac-542",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 542,
+      "title": "Restore macOS supervisor failure record in acceptance/missions.json",
+      "commit_sha": "",
+      "archive_tag": "",
+      "disposition": "NEGATIVE_EVIDENCE",
+      "carried_by": "WO-0004",
+      "recombination_tags": ["macos", "launchd", "hg7", "supervisor", "negative-evidence"],
+      "archived_utc": "2026-12-24T15:55:00Z"
+    },
+    {
+      "id": "ALC-kernel-seed-witness-166",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 166,
+      "title": "RFC 9162 consistency proofs, durable witnesses and k-of-n quorum",
+      "commit_sha": "",
+      "archive_tag": "",
+      "disposition": "MECHANISM_SUBSTRATE",
+      "carried_by": "origin/claude/greg-full-machine-completion-whgiee",
+      "recombination_tags": ["witness", "quorum", "rfc9162", "sigstore", "rea", "provenance"],
+      "archived_utc": "2026-12-24T15:55:00Z"
+    },
+    {
+      "id": "ALC-egregore-kimi-clarity",
+      "repo": "dababiyoda/egregore",
+      "pr_number": 0,
+      "title": "Kimi 7-commit structural-clarity refactor bundle (base fd9fc0eb, head 50431050)",
+      "commit_sha": "504310508e4aa3938988a86c1c34f085f708e7a3",
+      "archive_tag": "",
+      "disposition": "EXPERIMENTAL_LAB",
+      "carried_by": "private-handoff-pdf",
+      "recombination_tags": ["egregore", "structural-clarity", "kimi", "org-memory"],
+      "archived_utc": "2026-12-24T15:55:00Z"
+    }
+  ]
+}

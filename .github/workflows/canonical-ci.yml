@@ -24,20 +24,27 @@ name: Canonical CI
 
 on:
   pull_request:
+    types: [labeled]
   push:
-    branches: [main]
+    branches: [main, claude/greg-full-machine-completion-whgiee]
     tags: ["*"]          # a tag is a release candidate: the release-exclusion check must run on it
+  schedule:
+    - cron: "0 2 * * *"  # Tier 3 Nightly Deep Suite
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: canonical-ci-${{ github.ref }}
-  cancel-in-progress: false
+  group: canonical-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   tests:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full') ||
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
     name: "1 · Kernel and organ tests"
     runs-on: ubuntu-latest
     # The limit bounds a hung run; it is not a speed target. Verifier V2 now runs once, in job 9 (44f7c35); this
@@ -117,6 +124,10 @@ jobs:
           if-no-files-found: error
           retention-days: 90
   mutation_gates:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full') ||
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
     name: "10 · Mutation gates (A)"
     runs-on: ubuntu-latest
     # Each gate removes one safeguard in a scratch copy and requires a failing test. They need none of job 1's
@@ -185,6 +196,10 @@ jobs:
         run: python scripts/ci/check_deliberation_audit_mutants.py
 
   mutation_gates_b:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full') ||
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
     name: "10b · Mutation gates (B)"
     runs-on: ubuntu-latest
     # The second half of job 10's gates; see the note there.
@@ -273,6 +288,10 @@ jobs:
         run: python scripts/ci/check_organ_outage_mutants.py
 
   verifier:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full') ||
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
     # Its V2 re-runs tests/unit, so inside job 1 it pushed that job past its 30 minutes once the
     # suite grew (the base 0ae4c94 times out there too). It reads nothing job 1 produces.
     name: "9 · Institutional verifier V1-V5"
@@ -295,6 +314,10 @@ jobs:
         run: python verifier/v2/verify.py
 
   owned_oci:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full') ||
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
     name: "7 · Owned OCI capability rebuild and execution"
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -317,6 +340,10 @@ jobs:
           retention-days: 30
 
   contracts:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full') ||
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
     name: "2 · Contract schema references resolve"
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -330,6 +357,10 @@ jobs:
         run: python scripts/ci/check_schema_refs.py
 
   authority:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full') ||
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
     name: "3 · One source of authority"
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -351,6 +382,10 @@ jobs:
         run: python -m governance.integrity --check
 
   sealed:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full') ||
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
     name: "4 · Developmental work stays sealed"
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -372,6 +407,10 @@ jobs:
           retention-days: 90
 
   cortex_seed:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full') ||
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
     name: "6 · Cortex seed experiment (Z3 + CP-SAT, frozen evaluation)"
     runs-on: ubuntu-latest
     # 150 mutants run in parallel, one repository copy per core (about 11 minutes on 4 cores, #194).
@@ -433,8 +472,7 @@ jobs:
         run: |
           python -m pytest -q tests/unit/test_greg_composition_pack.py
           python scripts/ci/check_pack_recipe_mutants.py
-          python -m pytest -q tests/unit/test_cognition_residual_safeguards.py tests/unit/test_cognition_disclosure.py tests/unit/test_cognition_characterize.py tests/unit/test_cognition_thinking_budget.py tests/unit/test_greg_ventures.py tests/unit/test_greg_media_case.py tests/unit/test_greg_task_fabric.py tests/unit/test_greg_restore.py tests/unit/test_greg_failure_closure.py tests/unit/test_greg_flow_genesis.py tests/unit/test_greg_spanning_genesis.py tests/unit/test_greg_outcome_review.py tests/unit/test_forged_answers_are_refuted.py tests/unit/test_greg_remote.py tests/integration/test_greg_foundry_simulators.py
-          python scripts/ci/check_cognition_residual_mutants.py
+          python -m pytest -q tests/unit/test_greg_flow_genesis.py tests/unit/test_greg_spanning_genesis.py tests/unit/test_greg_outcome_review.py tests/unit/test_forged_answers_are_refuted.py tests/unit/test_greg_remote.py tests/integration/test_greg_foundry_simulators.py
           python scripts/ci/check_lineage_mechanism_mutants.py
       - name: Seed Genome 120-case frozen engineering comparison
         run: python -m cortex.evaluation.seed_genome.run --out seed-genome-results.json
@@ -451,6 +489,10 @@ jobs:
           retention-days: 30
 
   research_line:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full') ||
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
     name: "5 · Connected open-source research assembly"
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -498,6 +540,10 @@ jobs:
           retention-days: 14
 
   one_machine:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full') ||
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
     name: "8 · One machine: a signed mission across Mind, Genesis, organs, Hands, interruption and independent appraisal"
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -641,6 +687,10 @@ jobs:
           retention-days: 30
 
   browser:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full') ||
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
     name: "11 · Browser tests in a real Chromium (Playwright and its browser required, never skipped)"
     runs-on: ubuntu-latest
     # Until 2026-11-12 no job installed Python Playwright or a browser, so browser.session (greg/computer.py), Mission

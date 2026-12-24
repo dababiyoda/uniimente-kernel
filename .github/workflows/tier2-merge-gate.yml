@@ -1,0 +1,51 @@
+name: Tier 2 · Merge Queue Gate (<15 min)
+
+on:
+  pull_request:
+    types: [labeled, synchronize]
+  push:
+    branches: [main, claude/greg-full-machine-completion-whgiee]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tier2-merge-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  merge_gate:
+    name: "Tier 2 · STOP Cleanup, Factory OS & Core Integrity"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready')
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt pyyaml "cryptography>=41"
+      - name: Factory OS & hygiene guards
+        run: |
+          python scripts/ci/check_work_order_locks.py --verify-all
+          python scripts/ci/check_station_gate.py --verify-all
+          python scripts/ci/check_private_leaks.py
+          python scripts/ci/check_authority_singleton.py
+          python scripts/ci/check_schema_refs.py
+          python -m governance.integrity --check
+      - name: STOP & Factory unit tests
+        run: |
+          if [ -f tests/unit/test_greg_stopping.py ]; then
+            python -m pytest -q tests/unit/test_factory_os.py tests/unit/test_greg_stopping.py
+          else
+            echo "NOTE: tests/unit/test_greg_stopping.py not present yet (lands in WO-0004); running test_factory_os.py"
+            python -m pytest -q tests/unit/test_factory_os.py
+          fi
+      - name: Core mission & escape hygiene
+        run: python -m pytest -q tests/unit/test_invalid_escape_sequences.py tests/unit/test_ci_require_gates.py

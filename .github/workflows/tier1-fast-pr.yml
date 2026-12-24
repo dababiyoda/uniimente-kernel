@@ -1,0 +1,48 @@
+name: Tier 1 · Fast PR Gate (<5 min)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tier1-fast-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast_gate:
+    name: "Tier 1 · Locks, Station Gate, Leak Guard & Changed Unit Tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt pyyaml
+      - name: Work Order schema and S2 file-lock collision check
+        run: python scripts/ci/check_work_order_locks.py --verify-all
+      - name: Station independence gate (S2 != S3 != S4)
+        run: python scripts/ci/check_station_gate.py --verify-all
+      - name: Secret and private-context leak guard (canonical public surfaces)
+        run: python scripts/ci/check_private_leaks.py
+      - name: Single source of authority
+        run: python scripts/ci/check_authority_singleton.py
+      - name: Contract schema references resolve
+        run: python scripts/ci/check_schema_refs.py
+      - name: Factory OS & changed unit tests
+        run: |
+          python -m pytest -q tests/unit/test_factory_os.py
+          if [ -n "${{ github.base_ref }}" ]; then
+            CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -E '^tests/unit/test_.*\.py$' || true)
+            if [ -n "$CHANGED" ]; then
+              echo "Running changed unit tests: $CHANGED"
+              python -m pytest -q $CHANGED
+            fi
+          fi

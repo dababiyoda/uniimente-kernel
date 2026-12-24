@@ -440,6 +440,7 @@ def _fake_landlock(monkeypatch, abi, calls):
     monkeypatch.setattr(isolation, "available", lambda: {"available": True, "abi": abi})
     monkeypatch.setattr(isolation, "worker_grants", lambda *a, **k: {})
     monkeypatch.setattr(isolation, "_libc", lambda: None)
+    monkeypatch.setattr(isolation, "host_socket_filter", lambda: None)     # the real one would stay on this process
     monkeypatch.setattr(isolation, "restrict", lambda grants, libc=None, *, scope=0: calls.append(scope))
 
 

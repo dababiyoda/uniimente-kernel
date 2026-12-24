@@ -68,7 +68,7 @@ PROTECTED_SURFACES = (
     "policy/*", "constitution/*", "authority/*", "identity/*", "provenance/*", "contracts/*",
     "greg/authority.py", "greg/founder.py", "greg/lightcone.py", "greg/appraisal.py", "greg/workers.py",
     "greg/capabilities.py", "greg/body.py", "greg/missions.py", "greg/genesis.py", "greg/asks.py",
-    "greg/pipeline.py", "greg/isolation.py",
+    "greg/pipeline.py", "greg/isolation.py", "greg/stopping.py",
     "greg/cognition/contracts.py", "greg/cognition/verification.py",
     "greg/cognition/budget.py",
     "greg/cognition/cortex.py", "greg/cognition/bridge.py", "greg/cognition/seed_path.py", "greg/cognition/seed_compat.py",

@@ -3468,18 +3468,12 @@
      "next": "Alfonso runs pause, revoke and stop from his enrolled phone or console on his body.",
      "dependency_analysis": {
       "reconciled_against": "6cc647ac8f8162ec55dd30ec8087128ed5891594",
-      "reconciliation": "Open and correctly founder-dependent. The phone e2e test (see A.G5) already stops a real Body from a tap on a phone-delegated key in Chromium. No measurement on the line times STOP from the authenticated action to confirmed enforcement at the execution boundaries (directive 2026-12-15, section XV, under 60 seconds); a search for one found none.",
+      "reconciliation": "Open and correctly founder-dependent. The phone e2e test (see A.G5) already stops a real Body from a tap on a phone-delegated key in Chromium. STOP is measured from its arrival to the confirmed end of every boundary (Body loop, worker trees, organ child, coding agent, a capability that blocks the turn), each under 60 seconds on a real `greg run` process with a per-test key: tests/integration/test_greg_stop_latency_process.py; `greg status` shows last_stop. Before that an organ's child and an unconfined coding agent outlived the STOP by more than 150 seconds. What remains is Alfonso's own device and key.",
       "related": [
        "tests/integration/test_greg_phone_e2e.py",
        "wave-2 lane L (lease-bounded deadlines)"
       ],
       "components": [
-       {
-        "component": "STOP latency measured from the authenticated action to confirmed enforcement at every execution boundary (Body loop, workers, organs)",
-        "class": "missing_implementation",
-        "buildable_now": true,
-        "detail": "Acknowledgment is not cessation; the measurement does not exist."
-       },
        {
         "component": "Pause, revoke and stop from Alfonso's enrolled phone or console on his body",
         "class": "missing_founder_device_acceptance",
@@ -3487,9 +3481,7 @@
         "detail": "Founder-device acceptance."
        }
       ],
-      "buildable_around": [
-       "STOP latency measurement at BODY tier"
-      ]
+      "buildable_around": []
      }
     },
     {
@@ -3506,7 +3498,7 @@
   {
    "id": "L",
    "title": "Whole-machine comprehension",
-   "directive": "From the founder interface, trace a single mission through: Goal \u2192 Mind \u2192 Organs \u2192 Body \u2192 Action \u2192 Evidence \u2192 Outcome \u2192 Learning \u2192 Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
+   "directive": "From the founder interface, trace a single mission through: Goal → Mind → Organs → Body → Action → Evidence → Outcome → Learning → Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
    "requirements": [
     {
      "id": "L1",

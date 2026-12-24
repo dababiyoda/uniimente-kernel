@@ -649,6 +649,7 @@
     "greg/setup_journey.py",
     "greg/sop.py",
     "greg/source_coverage.py",
+    "greg/stopping.py",
     "greg/teams.py",
     "greg/templates.py",
     "greg/textform.py",

@@ -1682,7 +1682,9 @@ def main(argv=None) -> int:
                     builder = ClaudeCodeBuilder()
                 elif args.builder == "models":
                     builder = _model_builder
-                code = Body(home, builder=builder).run(tick_seconds=args.tick_seconds, max_ticks=args.max_ticks)
+                body = Body(home, builder=builder)
+                body.owns_process = True
+                code = body.run(tick_seconds=args.tick_seconds, max_ticks=args.max_ticks)
                 return end_stopped() if code == 0 and Layout(home).stop_file.exists() else code
             except Exception as exc:
                 # A STOP that was there before the start holds whatever keeps the body from starting: a history that

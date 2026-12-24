@@ -3,9 +3,14 @@ from __future__ import annotations
 
 import random
 import uuid
+from decimal import Decimal
 
 import pytest
 
+from capital.metabolism import (
+    OrganMetrics,
+    evaluate_organ,
+)
 from capital.treasury import (
     Posting,
     RegenerativeTreasury,
@@ -149,3 +154,39 @@ def test_legacy_allocate_refuses_only_what_would_book_money_that_is_not_there(su
     with pytest.raises(TreasuryError):
         treasury.allocate(surplus, {tiers[0]: requirement, tiers[1]: 1e100})
     assert sink.events == [] and treasury._balances == {}
+
+
+# ---------------------------------------------------------------------------
+# External spend ceiling
+# ---------------------------------------------------------------------------
+
+def _metrics(**overrides) -> OrganMetrics:
+    base = dict(organ_id="CELL", settled_revenue_usd="1000", burn_usd="100", budget_cap_usd="500",
+                runway_months="12", current_state="THRIVING", payment_proven=True)
+    base.update(overrides)
+    return OrganMetrics(**base)
+
+
+def test_external_spend_ceiling_is_what_the_cap_leaves_after_burn():
+    d = evaluate_organ(_metrics(burn_usd="400", external_spend_requested_usd="500"))
+    assert d.external_spend_denied is True
+    assert d.external_spend_ceiling_usd == Decimal("100")
+    d = evaluate_organ(_metrics(burn_usd="400", external_spend_requested_usd="60"))
+    assert (d.external_spend_ceiling_usd, d.external_spend_denied) == (Decimal("60"), False)
+    # Burn at the cap leaves nothing, and never a negative ceiling.
+    d = evaluate_organ(_metrics(burn_usd="500", external_spend_requested_usd="1"))
+    assert (d.external_spend_ceiling_usd, d.external_spend_denied) == (Decimal("0"), True)
+
+
+def test_idle_organ_that_never_proved_a_payment_has_no_external_spend_ceiling():
+    d = evaluate_organ(_metrics(settled_revenue_usd="0", burn_usd="0", payment_proven=False,
+                                external_spend_requested_usd="500"))
+    assert d.reason == "idle_zero_burn"
+    assert d.external_spend_denied is True
+    assert d.external_spend_ceiling_usd == Decimal("0")
+
+
+def test_nothing_in_a_metabolic_decision_is_named_as_an_approval():
+    """The evaluator proposes limits. Only the Consequence Gate authorises, so no field may read as if it had."""
+    names = [k for k in evaluate_organ(_metrics()).to_dict() if "approv" in k or "authori" in k or "grant" in k]
+    assert names == []

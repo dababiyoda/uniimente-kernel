@@ -493,7 +493,9 @@ class MetabolicDecision:
     ledger_events_recorded: tuple[dict[str, Any], ...] = ()
     recommend_archive_and_harvest: bool = False
     recommended_models: tuple[str, ...] = ()
-    approved_external_spend_usd: Decimal = ZERO
+    # An upper bound for planning, never an authorisation: only the Consequence Gate
+    # may authorise an external spend, and it decides each one separately.
+    external_spend_ceiling_usd: Decimal = ZERO
     external_spend_denied: bool = False
 
     def to_dict(self) -> dict[str, Any]:
@@ -515,7 +517,7 @@ class MetabolicDecision:
             "next_counters": dict(self.next_counters),
             "recommend_archive_and_harvest": self.recommend_archive_and_harvest,
             "recommended_models": list(self.recommended_models),
-            "approved_external_spend_usd": _fmt_dec(self.approved_external_spend_usd),
+            "external_spend_ceiling_usd": _fmt_dec(self.external_spend_ceiling_usd),
             "external_spend_denied": self.external_spend_denied,
         }
 
@@ -1356,7 +1358,7 @@ def evaluate_organ(
                 ledger_events_recorded=tuple(recorded),
                 recommend_archive_and_harvest=(current_state == MetabolicState.APOPTOSIS),
                 recommended_models=(),
-                approved_external_spend_usd=ZERO,
+                external_spend_ceiling_usd=ZERO,
                 external_spend_denied=ext_spend_req > ZERO,
             )
 
@@ -1380,7 +1382,7 @@ def evaluate_organ(
                 ledger_events_recorded=(),
                 recommend_archive_and_harvest=True,
                 recommended_models=(),
-                approved_external_spend_usd=ZERO,
+                external_spend_ceiling_usd=ZERO,
                 external_spend_denied=ext_spend_req > ZERO,
             )
 
@@ -1408,7 +1410,7 @@ def evaluate_organ(
                 and cap_ok_for_healthy
             )
             # Separate soft budget-cap utilization from true economic/runway deficit
-            # so profitable organs operating at 85%-100% of approved budget never hibernate.
+            # so profitable organs operating at 85%-100% of their budget cap never hibernate.
             deficit_pressure = (
                 settled_revenue < burn
                 or settled_revenue <= ZERO
@@ -1553,11 +1555,12 @@ def evaluate_organ(
             requires_redesign = False
             recommend_harvest = True
 
-        if discretionary_frozen or next_state in (MetabolicState.HIBERNATING, MetabolicState.APOPTOSIS):
-            approved_ext = ZERO
+        if discretionary_frozen or (idle_zero_burn and not payment_proven):
+            ext_ceiling = ZERO
         else:
-            approved_ext = min(ext_spend_req, spend_cap)
-        ext_denied = ext_spend_req > approved_ext
+            # The cap covers the whole cycle, so what is already burned is no longer available.
+            ext_ceiling = min(ext_spend_req, max(ZERO, spend_cap - burn))
+        ext_denied = ext_spend_req > ext_ceiling
 
         if next_state != current_state:
             _record(
@@ -1616,7 +1619,7 @@ def evaluate_organ(
             ledger_events_recorded=tuple(recorded),
             recommend_archive_and_harvest=recommend_harvest,
             recommended_models=recommended_models,
-            approved_external_spend_usd=approved_ext,
+            external_spend_ceiling_usd=ext_ceiling,
             external_spend_denied=ext_denied,
         )
 

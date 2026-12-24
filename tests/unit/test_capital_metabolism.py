@@ -1057,7 +1057,7 @@ def test_marginal_band_idle_zero_burn_ext_spend_and_hibernating_reset():
     assert marginal.state == MetabolicState.CONSERVING
     assert marginal.reason == "insufficient_margin"
     assert marginal.allow_expansion is False
-    assert marginal.approved_external_spend_usd == Decimal("0.00")
+    assert marginal.external_spend_ceiling_usd == Decimal("0.00")
     assert marginal.external_spend_denied is True
     changed = [r.payload for r in ledger.by_type("event") if r.payload.get("type") == "metabolism.state_changed"]
     assert changed[0]["settled_revenue_usd"] == "1000.00"
@@ -1075,7 +1075,7 @@ def test_marginal_band_idle_zero_burn_ext_spend_and_hibernating_reset():
     assert idle.reason == "idle_zero_burn"
     assert idle.allow_expansion is False
     assert idle.allow_spawn_child_cell is False
-    assert idle.approved_external_spend_usd == Decimal("25.00")
+    assert idle.external_spend_ceiling_usd == Decimal("25.00")
     assert idle.external_spend_denied is False
 
     # CONSERVING with zero burn keeps budget_cap when there is no deficit pressure.

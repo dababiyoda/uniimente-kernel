@@ -138,6 +138,8 @@ def main() -> int:
         shutil.copytree(ROOT, planted, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
         (planted / "scripts" / "ci" / PLANTED).write_text(
             '"""Planted by check_gate_rules_mutants.py: a mutation gate no workflow runs."""\n'
+            # Through the shared harness, or the bytecode rule fails too and the planted tree has two failures.
+            'from mutation_harness import run\n'
             'MUTANTS = [("no-op", "scripts/repo_review.py", "def gate_liveness(", "def gate_liveness(", "")]\n')
         # The planted gate makes the liveness test fail before any mutant; the mutant is caught only when the pin
         # fails in its place. Until 2026-11-12 the runner took the planted failure itself for a catch.

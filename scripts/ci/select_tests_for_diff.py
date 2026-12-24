@@ -38,6 +38,10 @@ FACTORY_OS_PREFIXES = (
     "scripts/alchemy_",
     "scripts/factory_",
 )
+CRITICAL_PATH_TESTS: dict[str, tuple[str, ...]] = {
+    "greg/body.py": ("tests/unit/test_greg_stopping.py",),
+    "greg/workers.py": ("tests/unit/test_greg_stopping.py",),
+}
 
 
 def _is_test_file(rel: str) -> bool:
@@ -120,6 +124,10 @@ def select_tests(repo_root: Path, changed_files: list[str]) -> tuple[list[str], 
 
         if _is_factory_os_script(rel) and "tests/unit/test_factory_os.py" in all_tests_set:
             matched_for_file.add("tests/unit/test_factory_os.py")
+
+        for crit_test in CRITICAL_PATH_TESTS.get(rel, ()):
+            if crit_test in all_tests_set:
+                matched_for_file.add(crit_test)
 
         tokens = _candidate_tokens(rel)
         for tok in tokens:

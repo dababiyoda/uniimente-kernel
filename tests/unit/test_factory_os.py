@@ -533,6 +533,7 @@ def test_workflow_concurrency_and_canonical_ci_triggers_and_gates():
 
     tier1_raw = (wf_dir / "tier1-fast-pr.yml").read_text(encoding="utf-8")
     assert re.search(r"mapfile.*<\s*<\(", tier1_raw) is None
+    assert "mktemp" in tier1_raw and "sel_file" in tier1_raw
     assert "check_private_leaks.py --base-ref" in tier1_raw
 
     tier2_raw = (wf_dir / "tier2-merge-gate.yml").read_text(encoding="utf-8")
@@ -847,3 +848,187 @@ def test_sync_fleet_contracts_idempotency_indentation_and_marker_errors(tmp_path
         with pytest.raises(ValueError):
             sync_fleet_contracts.sync_repo(case_dir, "RAILSCOUT", filenames=("AGENTS.md",))
         assert p.read_text(encoding="utf-8") == content
+
+
+def test_self_covering_new_wo_and_existing_wo_edit_blocked(tmp_path: Path):
+    repo = tmp_path / "repo"
+    wo_dir = repo / "work_orders"
+    wo_dir.mkdir(parents=True)
+    _init_git_repo(repo)
+    _write_wo(
+        wo_dir,
+        "WO-0002",
+        station="S2",
+        branch="factory/wave1-alignment-and-ci",
+        owned_paths=["work_orders/WO-0002.yaml", "work_orders/SCHEMA.yaml", "work_orders/README.md"],
+        author_session="antigravity-wave1",
+    )
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "add WO-0002")
+
+    # (a) Brand-new WO-0099.yaml on feat/other passes both locks and station gate without colliding with WO-0002.
+    _git_cmd(repo, "checkout", "-q", "-b", "feat/other")
+    _write_wo(
+        wo_dir,
+        "WO-0099",
+        station="S2",
+        branch="feat/other",
+        owned_paths=["greg/other_feature.py"],
+        author_session="other-agent",
+    )
+    (repo / "greg/other_feature.py").write_text("# feature\n", encoding="utf-8")
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "add WO-0099 and feature")
+
+    assert check_work_order_locks.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo),
+        "--base-ref", "main", "--branch", "feat/other", "--repo", "dababiyoda/uniimente-kernel",
+    ]) == 0
+    assert check_station_gate.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo),
+        "--base-ref", "main", "--branch", "feat/other", "--repo", "dababiyoda/uniimente-kernel",
+        "--min-station", "S2",
+    ]) == 0
+
+    # (b) Modifying existing WO-0002.yaml on feat/other fails both gates.
+    wo2_path = wo_dir / "WO-0002.yaml"
+    wo2_path.write_text(wo2_path.read_text(encoding="utf-8") + "# unauthorized edit\n", encoding="utf-8")
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "tamper WO-0002")
+
+    assert check_work_order_locks.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo),
+        "--base-ref", "main", "--branch", "feat/other", "--repo", "dababiyoda/uniimente-kernel",
+    ]) == 1
+    assert check_station_gate.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo),
+        "--base-ref", "main", "--branch", "feat/other", "--repo", "dababiyoda/uniimente-kernel",
+        "--min-station", "S2",
+    ]) == 1
+
+
+def test_git_mv_body_to_mine_fails_locks_and_station_gate(tmp_path: Path):
+    repo = tmp_path / "repo"
+    wo_dir = repo / "work_orders"
+    wo_dir.mkdir(parents=True)
+    _init_git_repo(repo)
+    (repo / "greg/body.py").write_text("# body\n", encoding="utf-8")
+    (repo / "mine").mkdir()
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "add body")
+
+    _git_cmd(repo, "checkout", "-q", "-b", "feat/mv-body")
+    _git_cmd(repo, "mv", "greg/body.py", "mine/body.py")
+    _write_wo(wo_dir, "WO-8001", station="S2", branch="feat/mv-body", owned_paths=["mine"])
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "move body under mine")
+
+    assert check_work_order_locks.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo),
+        "--base-ref", "main", "--branch", "feat/mv-body", "--repo", "dababiyoda/uniimente-kernel",
+    ]) == 1
+    assert check_station_gate.main([
+        "--dir", str(wo_dir), "--repo-root", str(repo),
+        "--base-ref", "main", "--branch", "feat/mv-body", "--repo", "dababiyoda/uniimente-kernel",
+        "--min-station", "S2",
+    ]) == 1
+
+
+def test_founder_only_paths_hard_refused_in_locks_and_station_gate(tmp_path: Path):
+    # (a) Standard WO owning parent dir `policy` at S2 fails for policy/consequence_gate.py.
+    d_policy = tmp_path / "d_policy"
+    d_policy.mkdir()
+    _write_wo(d_policy, "WO-9001", station="S2", authority_tier="Standard", branch="feat/p", owned_paths=["policy"])
+    assert any("FOUNDER-ONLY PATH REFUSED" in e for e in check_work_order_locks.validate_work_orders(d_policy)[0])
+    assert any("FOUNDER-ONLY PATH REFUSED" in e for e in check_station_gate.validate_station_gates(d_policy))
+    assert any(
+        "FOUNDER-ONLY PATH REFUSED" in e
+        for e in check_work_order_locks.validate_diff_coverage(d_policy, ["policy/consequence_gate.py"], branch="feat/p")[0]
+    )
+    assert any(
+        "FOUNDER-ONLY PATH REFUSED" in e
+        for e in check_station_gate.validate_diff_station_gates(
+            d_policy, ["policy/consequence_gate.py"], branch="feat/p", min_station="S2"
+        )
+    )
+
+    # (b) Standard WO owning `constitution` fails.
+    d_const = tmp_path / "d_const"
+    d_const.mkdir()
+    _write_wo(d_const, "WO-9002", station="S2", authority_tier="Standard", branch="feat/c", owned_paths=["constitution"])
+    assert any("FOUNDER-ONLY PATH REFUSED" in e for e in check_work_order_locks.validate_work_orders(d_const)[0])
+    assert any("FOUNDER-ONLY PATH REFUSED" in e for e in check_station_gate.validate_station_gates(d_const))
+
+    # (c) Standard WO owning sibling `policy/other.py` passes cleanly.
+    d_sib = tmp_path / "d_sib"
+    d_sib.mkdir()
+    _write_wo(d_sib, "WO-9003", station="S2", authority_tier="Standard", branch="feat/s", owned_paths=["policy/other.py"])
+    assert check_work_order_locks.validate_work_orders(d_sib)[0] == []
+    assert check_station_gate.validate_station_gates(d_sib) == []
+    assert check_work_order_locks.validate_diff_coverage(d_sib, ["policy/other.py"], branch="feat/s")[0] == []
+    assert check_station_gate.validate_diff_station_gates(
+        d_sib, ["policy/other.py"], branch="feat/s", min_station="S2"
+    ) == []
+
+    # (d) Constitutional WO at S2 touching policy/consequence_gate.py fails --min-station S2 as unreviewed.
+    d_c2 = tmp_path / "d_c2"
+    d_c2.mkdir()
+    _write_wo(
+        d_c2, "WO-9004", station="S2", authority_tier="Constitutional", branch="feat/gate",
+        owned_paths=["policy/consequence_gate.py"], author_session="founder-auth",
+    )
+    assert any(
+        "FOUNDER-ONLY PATH REFUSED" in e
+        for e in check_work_order_locks.validate_diff_coverage(d_c2, ["policy/consequence_gate.py"], branch="feat/gate")[0]
+    )
+    assert any(
+        "FOUNDER-ONLY PATH REFUSED" in e
+        for e in check_station_gate.validate_diff_station_gates(
+            d_c2, ["policy/consequence_gate.py"], branch="feat/gate", min_station="S2"
+        )
+    )
+
+    # (e) Constitutional WO at S5 with 3 distinct normalized sessions passes; invisible dup fails.
+    _write_wo(
+        d_c2, "WO-9004", station="S5", authority_tier="Constitutional", branch="feat/gate",
+        owned_paths=["policy/consequence_gate.py"],
+        author_session="session-a", red_team_session="session-b", verifier_session="session-c",
+    )
+    assert check_work_order_locks.validate_diff_coverage(d_c2, ["policy/consequence_gate.py"], branch="feat/gate")[0] == []
+    assert check_station_gate.validate_diff_station_gates(
+        d_c2, ["policy/consequence_gate.py"], branch="feat/gate", min_station="S5"
+    ) == []
+
+    _write_wo(
+        d_c2, "WO-9004", station="S5", authority_tier="Constitutional", branch="feat/gate",
+        owned_paths=["policy/consequence_gate.py"],
+        author_session="session-a", red_team_session="session-a\u200b", verifier_session="session-c",
+    )
+    assert any(
+        "FOUNDER-ONLY PATH REFUSED" in e
+        for e in check_work_order_locks.validate_diff_coverage(d_c2, ["policy/consequence_gate.py"], branch="feat/gate")[0]
+    )
+    assert any(
+        "FOUNDER-ONLY PATH REFUSED" in e
+        for e in check_station_gate.validate_diff_station_gates(
+            d_c2, ["policy/consequence_gate.py"], branch="feat/gate", min_station="S5"
+        )
+    )
+
+
+def test_select_tests_critical_path_stopping_mapping(tmp_path: Path):
+    (tmp_path / "greg").mkdir()
+    (tmp_path / "greg/body.py").write_text("# body\n", encoding="utf-8")
+    (tmp_path / "greg/workers.py").write_text("# workers\n", encoding="utf-8")
+    (tmp_path / "tests/unit").mkdir(parents=True)
+    # Without test_greg_stopping.py on disk, it is not emitted.
+    sel_absent, _ = select_tests_for_diff.select_tests(tmp_path, ["greg/body.py", "greg/workers.py"])
+    assert "tests/unit/test_greg_stopping.py" not in sel_absent
+
+    # Once present on disk, both greg/body.py and greg/workers.py select it.
+    (tmp_path / "tests/unit/test_greg_stopping.py").write_text("def test_ok(): pass\n", encoding="utf-8")
+    sel_body, _ = select_tests_for_diff.select_tests(tmp_path, ["greg/body.py"])
+    sel_workers, _ = select_tests_for_diff.select_tests(tmp_path, ["greg/workers.py"])
+    assert "tests/unit/test_greg_stopping.py" in sel_body
+    assert "tests/unit/test_greg_stopping.py" in sel_workers
+

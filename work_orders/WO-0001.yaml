@@ -17,6 +17,7 @@ owned_paths:
 - .github/workflows/tier2-merge-gate.yml
 - .github/workflows/user-supervisor.yml
 - .github/workflows/factory-retro.yml
+- work_orders/WO-0001.yaml
 alchemy_checked:
 - ALC-kernel-seed-ci-548
 authority_tier: Standard

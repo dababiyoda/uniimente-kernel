@@ -11,7 +11,9 @@ owned_paths:
 - docs/collaboration/PRODUCTION_LINE_SOP.md
 - docs/alchemy
 - docs/factory
-- work_orders
+- work_orders/WO-0002.yaml
+- work_orders/SCHEMA.yaml
+- work_orders/README.md
 - BOARD.md
 - AGENTS.md
 - CLAUDE.md

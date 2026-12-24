@@ -22,16 +22,24 @@ from pathlib import Path, PurePosixPath
 import sys
 from typing import Any
 
+from datetime import datetime, timezone
+
 from check_work_order_locks import (
     ACTIVE_LOCK_STATIONS,
+    FOUNDER_ONLY_PATHS,  # noqa: F401 - re-exported shared constant
     ROOT,
     STATION_RANK,
     _norm,
     _norm_repo,  # noqa: F401 - re-exported shared helper
     _norm_session,
+    check_founder_only_diff,
     find_covering_work_orders,
-    get_changed_files_from_git,
+    get_changed_file_statuses_from_git,
+    get_changed_files_from_git,  # noqa: F401 - re-exported shared helper
+    is_work_order_yaml_path,
     load_work_orders,
+    matched_founder_only_paths,
+    validate_new_work_order_self_cover,
 )
 
 REVIEWED_STATIONS = {"S4", "S5", "S6", "DONE"}
@@ -53,6 +61,17 @@ def validate_single_work_order(path: Path, wo: dict[str, Any]) -> list[str]:
     author = _norm_session(author_raw)
     red_team = _norm_session(red_team_raw)
     verifier = _norm_session(verifier_raw)
+
+    owned = wo.get("owned_paths")
+    if tier != "Constitutional" and isinstance(owned, list):
+        for op in owned:
+            if isinstance(op, str):
+                fo_hits = matched_founder_only_paths(op)
+                if fo_hits:
+                    errors.append(
+                        f"{name}: FOUNDER-ONLY PATH REFUSED: '{op}' touches or encloses protected path(s) "
+                        f"{fo_hits}; requires authority_tier: Constitutional"
+                    )
 
     if station == "S3" and red_team and author and red_team == author:
         errors.append(
@@ -110,13 +129,17 @@ def validate_diff_station_gates(
     branch: str | None = None,
     repo: str | None = None,
     min_station: str | None = None,
+    added_files: set[str] | None = None,
 ) -> list[str]:
     """Validate that every changed file maps to valid Work Order(s) at station >= S2.
 
     Every covering Work Order must pass session-independence checks. When
     `branch` is provided, covering Work Orders must match that branch. When
     `min_station` is provided, every covering Work Order must satisfy
-    STATION_RANK[station] >= STATION_RANK[min_station].
+    STATION_RANK[station] >= STATION_RANK[min_station]. Newly added (`A`)
+    schema-valid, non-colliding `work_orders/WO-*.yaml` files are self-covering
+    when `added_files` is provided. Founder-only paths require an explicit
+    Constitutional Work Order at S5/S6/DONE with 3 distinct normalized sessions.
     """
     errors: list[str] = []
     norm_files = sorted({_norm(f) for f in changed_files if _norm(f)})
@@ -132,10 +155,36 @@ def validate_diff_station_gates(
         return [f"parse error: {exc}"]
 
     branch_clean = (branch.strip() or None) if branch is not None else None
+    added_norm = {_norm(f) for f in added_files} if added_files is not None else set()
     validated_paths: set[Path] = set()
     min_rank = STATION_RANK[min_station] if min_station is not None else STATION_RANK["S2"]
+    now = datetime.now(timezone.utc)
 
     for rel in norm_files:
+        if matched_founder_only_paths(rel):
+            errors.extend(
+                check_founder_only_diff(orders, rel, branch_clean=branch_clean, repo=repo)
+            )
+            continue
+
+        if rel in added_norm and is_work_order_yaml_path(rel):
+            sc_errs, _, match = validate_new_work_order_self_cover(
+                wo_dir, orders, rel, branch_clean=branch_clean, repo=repo, now=now
+            )
+            errors.extend(sc_errs)
+            if match is not None:
+                m_path, m_wo = match
+                if m_path not in validated_paths:
+                    errors.extend(validate_single_work_order(m_path, m_wo))
+                    validated_paths.add(m_path)
+                m_station = str(m_wo.get("station") or "").strip()
+                if m_station in ACTIVE_LOCK_STATIONS and STATION_RANK.get(m_station, 0) < min_rank:
+                    errors.append(
+                        f"STATION TOO LOW: '{rel}' is covered by {m_wo.get('id', m_path.name)} at station '{m_station}', "
+                        f"which is below required minimum '{min_station or 'S2'}'"
+                    )
+            continue
+
         covering = find_covering_work_orders(
             orders, rel, allowed_stations=DIFF_COVERING_STATIONS, repo=repo
         )
@@ -200,6 +249,7 @@ def main(argv: list[str] | None = None) -> int:
 
     changed_count: int | None = None
     if diff_mode:
+        added_files: set[str] | None = None
         if args.changed_files is not None:
             bad_changed = [
                 f for f in args.changed_files
@@ -212,10 +262,12 @@ def main(argv: list[str] | None = None) -> int:
             changed = [_norm(f) for f in args.changed_files]
         else:
             try:
-                changed = get_changed_files_from_git(args.repo_root, args.base_ref)
+                statuses = get_changed_file_statuses_from_git(args.repo_root, args.base_ref)
             except RuntimeError as exc:
                 print(f"ERROR: {exc}")
                 return 1
+            changed = [path for _, path in statuses]
+            added_files = {path for st, path in statuses if st == "A"}
         changed_count = len(changed)
         if not changed:
             print("NOTE: empty diff (0 changed files); diff station gate check satisfied")
@@ -227,6 +279,7 @@ def main(argv: list[str] | None = None) -> int:
                     branch=args.branch,
                     repo=args.repo,
                     min_station=args.min_station,
+                    added_files=added_files,
                 )
             )
 

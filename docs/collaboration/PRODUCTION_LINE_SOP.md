@@ -14,7 +14,7 @@ GitHub Projects v2 GraphQL returns `403 FORBIDDEN` to GitHub App tokens. Coordin
 
 ## 2. The 6 Specialist Stations
 
-Every change moves sequentially through six stations. **No single session or model may act as both Implementer (`S2`) and Red-Team (`S3`) or Verifier (`S4`) on `Standard`/`Constitutional` Work Orders (at `S4`, `S5`, `S6`, and `DONE`).** `Lightweight` Work Orders reaching `S4`/`S5`/`S6`/`DONE` require `author_session` plus at least one distinct reviewer (`red_team_session` or `verifier_session`). Session IDs are self-declared text strings normalized with `.strip().casefold()` — this gate records declared independence and catches trivial reuse, and does **not** cryptographically prove independent identity.
+Every change moves sequentially through six stations. **No single session or model may act as both Implementer (`S2`) and Red-Team (`S3`) or Verifier (`S4`) on `Standard`/`Constitutional` Work Orders (at `S4`, `S5`, `S6`, and `DONE`).** `Lightweight` Work Orders reaching `S4`/`S5`/`S6`/`DONE` require `author_session` plus at least one distinct reviewer (`red_team_session` or `verifier_session`). Session IDs are self-declared text strings normalized with NFKC, `Cc`/`Cf` stripping, `.strip()`, and `.casefold()` — this gate records declared independence and catches trivial/invisible reuse, and does **not** cryptographically prove independent identity or defeat all Unicode homoglyphs.
 
 | Station | Role | Hard Exit Gate |
 |---|---|---|
@@ -27,9 +27,10 @@ Every change moves sequentially through six stations. **No single session or mod
 
 ## 3. Parallel File-Lock & Anti-Stall Rules
 
-1. Every active `S2` Work Order declares exact `owned_paths` in `work_orders/WO-XXXX.yaml`.
-2. Tier 1 CI runs `check_work_order_locks.py --verify-all` plus PR-diff checks (`--base-ref ... --branch ...`) and `check_station_gate.py --base-ref ... --min-station S2`, failing immediately if two active `S2` Work Orders overlap (segment-safe `PurePosixPath` matching), if any changed file lacks an active `S2`..`S6` owner on the PR branch, or if any session ID repeats (trimmed/case-folded). Tier 2 Merge Queue CI raises the diff floor to `--min-station S5`.
-3. Any `S2` claim idle for **>24 hours** (`expires_utc` passed) is flagged for lock release; **the branch is preserved, never deleted**.
+1. Every active `S2..S6` Work Order declares exact `owned_paths` in `work_orders/WO-XXXX.yaml` (never locking the whole `work_orders/` directory; newly added, schema-valid, non-colliding `work_orders/WO-*.yaml` files are self-covering).
+2. Tier 1 CI runs `check_work_order_locks.py --verify-all` plus PR-diff checks (`--base-ref ... --branch ...`) and `check_station_gate.py --base-ref ... --min-station S2`, failing immediately if active `S2..S6` Work Orders overlap (segment-safe `PurePosixPath` matching), if any changed file lacks an active `S2..S6` owner on the PR branch (or if a renamed source path is locked), if a non-`Constitutional` Work Order claims or encloses a founder-only path, or if any session ID repeats. Tier 2 Merge Queue CI raises the diff floor to `--min-station S5`.
+3. Any `S2` claim idle for **>24 hours** (`expires_utc` passed) is flagged for lock release; `S3..S6` locks remain active while unmerged, and **branches are preserved, never deleted**.
+4. **Legacy PRs & fleet PRs:** Pre-Wave-1 open PRs (e.g., `#549`, `#551`) need a Work Order or explicit founder grandfather exemption before passing Tier 1 diff gates (the gate is not weakened). Merge the 13 fleet alignment PRs after `#577` lands and repoint their doc links from `factory/wave1-alignment-and-ci` to a permanent ref.
 
 ## 4. Tiered CI Architecture (Zero Tests Removed)
 
@@ -61,4 +62,4 @@ python3 scripts/alchemy_search.py "<capability-or-topic>"
 
 ## 8. Founder-Only Reserved Actions
 
-`constitution/*`, `policy/consequence_gate.py`, `LIVE=true`, real credentials/keys, real spend, external publishing, and major capital allocations require explicit founder authorization.
+`constitution/*`, `authority/*`, `identity/*`, `policy/consequence_gate.py`, `governance/integrity/manifest.json`, `governance/integrity/founder-keys.json`, `.github/CODEOWNERS`, `LIVE=true`, real credentials/keys, real spend, external publishing, and major capital allocations require explicit founder authorization. The CI lock and station gates hard-refuse non-`Constitutional` Work Orders claiming or enclosing those paths and require `S5`/`S6`/`DONE` with 3 distinct normalized sessions for any diff touching them.

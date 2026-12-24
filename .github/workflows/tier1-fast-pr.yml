@@ -67,15 +67,14 @@ jobs:
           set -euo pipefail
           TARGETS=("tests/unit/test_factory_os.py")
           if [ -n "$BASE_REF" ]; then
-            OUT="$(python scripts/ci/select_tests_for_diff.py --base-ref "origin/${BASE_REF}")"
-            if [ -n "$OUT" ]; then
-              mapfile -t SELECTED <<< "$OUT"
-              for t in "${SELECTED[@]}"; do
-                if [ -n "$t" ] && [ "$t" != "tests/unit/test_factory_os.py" ]; then
-                  TARGETS+=("$t")
-                fi
-              done
-            fi
+            sel_file="$(mktemp)"
+            trap 'rm -f "$sel_file"' EXIT
+            python scripts/ci/select_tests_for_diff.py --base-ref "origin/${BASE_REF}" > "$sel_file"
+            while IFS= read -r t; do
+              if [ -n "$t" ] && [ "$t" != "tests/unit/test_factory_os.py" ]; then
+                TARGETS+=("$t")
+              fi
+            done < "$sel_file"
           fi
           echo "Running ${#TARGETS[@]} test file(s):"
           printf '  %s\n' "${TARGETS[@]}"

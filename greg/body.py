@@ -882,7 +882,7 @@ class Body:
                         principal=principal,
                         command_digest=digest,
                     )
-            record = tribunal.critique(self.journal, self.engine, body, digest)
+            record = tribunal.critique(self.journal, self.engine, body, digest, signer=principal)
             if record.get("epistemic"):   # founder evidence advances the held-out learning loop now
                 improvement.learn(self.journal, self.ledger, self.clock())
             if record.get("target_type") == "greg.grading.item":
@@ -1349,6 +1349,9 @@ class Body:
         # selected (paused or not: it narrows authority); one whose window just opened attaches its methods.
         from greg import method_grant
         method_grant.sweep(self, now)
+        # A founder reject or a demotion the body was finishing when it stopped: paused or not, it only narrows.
+        from greg import grading
+        grading.settle(self.journal, now=now, book=self.engine.book)
         # The trail of a device revocation (what it voided, the review a suspected compromise opens), finished here
         # if the body stopped between the revocation and its trail. Paused or not: it is a record, not an action.
         revocation.settle(self.journal, self.engine.book)

@@ -929,8 +929,8 @@ def _submit_graduate_form(console: Console, form: dict) -> Path:
         form_stage = form.get("target_stage", "").strip()
         if form_stage and isinstance(body, dict) and body.get("target_stage") != form_stage:
             raise ValueError(
-                f"target_stage field ({form_stage!r}) conflicts with payload_json target_stage "
-                f"({body.get('target_stage')!r})"
+                f"target_stage {form_stage!r} was chosen, but payload_json target_stage says "
+                f"{body.get('target_stage')!r}"
             )
     else:
         raw_criteria = form.get("criteria_json", "").strip()
@@ -981,9 +981,15 @@ def _submit_graduate_form(console: Console, form: dict) -> Path:
     return console.sign("AUTONOMY_GRADUATE", body)
 
 
+def _stage_evidence(g: dict) -> str:
+    seen = g.get("journal_evidence") or {}
+    if not seen.get("held_out_items") and not seen.get("verified_runs"):
+        return "attested only: this body has no graded held-out item and no verified run behind it"
+    return f"{seen['held_out_items']} graded held-out items, {seen['verified_runs']} verified runs"
+
+
 def render_grading_desk(console: Console) -> bytes:
     """Read-only Founder Grading Desk over Journal state; writes drop signed inbox commands only."""
-    from greg import autonomy as _grad_mod
     snap = _grading_snapshot(console)
     can = console.key is not None
     agree = snap["critic_agreement"]
@@ -1056,27 +1062,32 @@ def render_grading_desk(console: Console) -> bytes:
         out.append(f"<section><h2>Drift alerts</h2><ul>{alerts}</ul></section>")
     if snap["graduations"]:
         g_rows = "".join(
-            f"<tr><td>{_e(json.dumps(g['tuple'], ensure_ascii=False))}</td>"
+            f"<tr><td>{_e(g.get('subject') or '—')}</td><td>{_e(json.dumps(g['tuple'], ensure_ascii=False))}</td>"
             f"<td><span class=pill>{_e(g['stage'])} (A{_e(g['a_level'])})</span></td>"
-            f"<td>{_e(g['status'])}</td><td>{_e(g.get('demoted_reason') or '—')}</td></tr>"
+            f"<td>{_e(g['status'])}</td><td>{_e(g.get('demoted_reason') or _stage_evidence(g))}</td>"
+            "<td>" + ("" if g["stage"] == "SHADOW" else _form(
+                console, "/grading/graduate", {"payload_json": json.dumps(
+                    {"tuple": g["tuple"], "target_stage": "SHADOW", "subject": g.get("subject") or ""})},
+                "Take this stage away", cls="danger", disabled=not can)) + "</td></tr>"
             for g in snap["graduations"]
         )
-        out.append("<section><h2>Effective tuple stages</h2><table>"
-                   "<tr><th>Tuple</th><th>Stage</th><th>Status</th><th>Note</th></tr>"
+        out.append("<section><h2>Effective tuple stages</h2>"
+                   "<p class=muted>A stage is a label: it changes nothing the Consequence Gate allows.</p><table>"
+                   "<tr><th>Organ</th><th>Tuple</th><th>Stage</th><th>Status</th><th>Note</th><th></th></tr>"
                    + g_rows + "</table></section>")
     else:
         out.append("<section><h2>Effective tuple stages</h2><p class=muted>No graduated tuples yet.</p></section>")
+    from greg import autonomy as _grad_mod
     stage_opts = "<option value=''>(from JSON)</option>" + "".join(
         f"<option value='{_e(s)}'>{_e(s)}</option>" for s in _grad_mod.LEVELS
     )
     disabled_attr = " disabled" if not can else ""
     out.append(
         "<section><h2>Signed graduation envelope (founder key only)</h2>"
-        "<p class=muted>Submits a signed graduation command to the body inbox. "
-        "Consequence Gate checks always remain active; A9 is permanently reserved.</p>"
+        "<p class=muted>Submits a signed graduation command to the body inbox. The stage is the one in the payload. "
+        "A stage is a label: it changes nothing the Consequence Gate allows. A9 is permanently reserved.</p>"
         "<form method=post action=/grading/graduate>"
         f"<input type=hidden name=csrf value='{_e(console.csrf)}'>"
-        "<label>Target stage (leave blank to use payload_json) <select name=target_stage>" + stage_opts + "</select></label><br>"
         "<textarea name=payload_json rows=8 placeholder='Paste graduation JSON payload'></textarea>"
         f"<button type=submit{disabled_attr}>Sign &amp; drop graduation envelope</button>"
         "</form></section>"

@@ -13,10 +13,13 @@ Safety invariants:
   founder grader for the same item.
 * Deterministic quality scoring: ``quality_score`` is derived strictly from
   ``VERDICT_SCORES[verdict]`` so a reject can never carry an inflated score.
-* Drift triggers immediate demotion: a founder reject, rolling quality below
+* Drift triggers immediate demotion, checked after every signed grade and on
+  every tick (``settle``): a founder reject, rolling quality below
   the floor, held-out critic false approvals, or held-out disagreement emits
   ``grading.drift_detected`` and demotes the tuple back to ``SHADOW`` (``A0``),
   withdrawing matching standing unpaid approvals when ``book`` is provided.
+* A stage is a label (greg/autonomy.py): no grade here, good or bad, changes what
+  the Consequence Gate allows. Connecting the two is a founder decision.
 """
 from __future__ import annotations
 
@@ -161,13 +164,27 @@ def submit_item(
     action_id: str | None = None,
     target_event_id: str | None = None,
 ) -> dict:
-    """Queue one Dry-Run artifact or decision on the Journal for founder grading."""
+    """Queue one Dry-Run artifact or decision on the Journal for founder grading.
+
+    The recorded tuple is the engine's, not the submitter's: the class and target come from the capability's manifest,
+    and with ``mission_id`` and ``action_id`` the whole tuple comes from that signed strategy. Otherwise a misspelled
+    class would send the founder's reject to a tuple nothing runs under. Without an action the budget band is the
+    submitter's word; ``check_drift`` allows for that."""
     from greg import autonomy as _mod
 
     if not isinstance(organ, str) or not organ.strip() or len(organ.strip()) > 100:
         raise ValueError("organ must be a non-empty string (<= 100 chars)")
     organ_clean = organ.strip()
     canon_tuple = _mod.canonical_tuple(tuple_)
+    if mission_id and action_id:
+        spec = next((e.payload.get("spec") or {} for e in journal.replay("mission.registered")
+                     if e.payload.get("mission_id") == mission_id), {})
+        if not any(s.get("action_id") == action_id for s in spec.get("strategies", [])):
+            raise ValueError(f"no registered mission {mission_id!r} has an action {action_id!r}")
+        canon_tuple = _mod.tuple_of(journal, spec, action_id)
+    canon_tuple = _mod.engine_tuple(journal, canon_tuple)
+    if canon_tuple is None:
+        raise ValueError("the item's capability is not known to this body")
     if not isinstance(summary, str) or not summary.strip() or len(summary) > _MAX_SUMMARY:
         raise ValueError(f"summary must be a non-empty string (<= {_MAX_SUMMARY} chars)")
     digest = _validate_digest(artifact_sha256)
@@ -225,6 +242,9 @@ def submit_item(
         "target_event_id": target_event_id.strip() if target_event_id else None,
         "created_at": iso(now),
     }
+    held = journal.retained(ITEM_EVENT, item_id)
+    if held is not None and {**held.payload, "created_at": None} == {**record, "created_at": None}:
+        return held.payload         # the same item submitted again (a retry): only the time differs
     return journal.record(ITEM_EVENT, record, key=item_id).payload
 
 
@@ -242,16 +262,15 @@ def record_critic_score(
     if item_event is None:
         raise ValueError(f"unknown grading item {item_id!r}")
     if any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
-        raise ValueError(f"cannot record critic score after item {item_id!r} is graded")
+        raise ValueError(f"cannot record critic score after item {item_id!r} is graded (already graded)")
     if critic_verdict not in VERDICTS:
         raise ValueError(f"critic_verdict must be one of {VERDICTS}")
     score = _validate_score("critic_score", critic_score)
     actor = _validate_actor("critic_actor", critic_actor)
     if _same_actor(actor, item_event.payload["producer_actor"]):
         raise ValueError("critic_actor may not grade its own artifact (producer_actor)")
-    for graded_ev in journal.replay(GRADED_EVENT):
-        if graded_ev.payload.get("item_id") == item_id and _same_actor(actor, str(graded_ev.payload.get("actor", ""))):
-            raise ValueError("critic_actor may not match the founder grader for the same item")
+    if any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
+        raise ValueError("this item is already graded; a critic score after the verdict predicts nothing")
 
     score_id = "crt-" + sha256_json({
         "item_id": item_id,
@@ -285,32 +304,49 @@ def record_grade(
     command_digest: str | None = None,
     book=None,
     quality_floor: float = DEFAULT_QUALITY_FLOOR,
+    signer_verified: bool = False,
 ) -> dict:
-    """Append an immutable founder verdict for one queued item and immediately run drift detection."""
+    """Append a founder verdict for one queued item; immediately checks drift and demotes on reject.
+
+    ``signer_verified``: the body verified the signature of the command that carries this grade, so ``actor`` is
+    who signed it and is not compared with the names the submitter wrote on the item."""
     if command_digest is not None and (not isinstance(command_digest, str) or not command_digest.strip()):
         raise ValueError("command_digest must be a non-empty string or None")
-    if command_digest is not None:
-        retained = journal.retained(GRADED_EVENT, command_digest)
-        if retained is not None:
-            if retained.payload.get("item_id") != item_id:
-                raise ValueError(f"command_digest {command_digest!r} already recorded for a different item")
-            return retained.payload
+    retained_by_cmd = journal.retained(GRADED_EVENT, command_digest) if command_digest is not None else None
+    if retained_by_cmd is not None and retained_by_cmd.payload.get("item_id") != item_id:
+        raise ValueError(f"command_digest {command_digest!r} already recorded for a different item")
 
     if verdict not in VERDICTS:
         raise ValueError(f"verdict must be one of {VERDICTS}")
     item_event = _find_item_event(journal, item_id)
     if item_event is None:
         raise ValueError(f"unknown grading item {item_id!r}")
+    floor = _validate_score("quality_floor", quality_floor)
+    if retained_by_cmd is not None:
+        check_drift(
+            journal,
+            now=now,
+            tuple_=item_event.payload["tuple"],
+            quality_floor=floor,
+            book=book,
+        )
+        return retained_by_cmd.payload
     if any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
         raise ValueError(f"item {item_id!r} has already been graded")
     if not isinstance(reason, str) or len(reason) > _MAX_REASON:
         raise ValueError(f"reason must be a string (<= {_MAX_REASON} chars)")
     reason_clean = reason.strip()
     if verdict == "reject" and not reason_clean:
-        raise ValueError("reject verdict requires a non-empty reason")
+        if signer_verified:
+            reason_clean = "no reason given"
+        else:
+            raise ValueError("reject verdict requires a non-empty reason")
     _validate_edits(edits)
 
-    grader = _validate_grader_for_item(journal, item_event.payload, actor)
+    if signer_verified:
+        grader = actor      # a name match here would let a producer called "founder-outreach" refuse the founder
+    else:
+        grader = _validate_grader_for_item(journal, item_event.payload, actor)
     floor = _validate_score("quality_floor", quality_floor)
 
     quality_score = VERDICT_SCORES[verdict]
@@ -338,7 +374,9 @@ def record_grade(
         "at": iso(now),
     }
     key = command_digest if command_digest else [item_id, grader, grade_id]
-    event = journal.record(GRADED_EVENT, record, key=key)
+    # A signed command applied again after a crash finds its grade already recorded, at the earlier time. Keep that
+    # one and go on: what follows the grade (the demotion) may be exactly what the crash cut off.
+    event = (journal.retained(GRADED_EVENT, key) if command_digest else None)         or journal.record(GRADED_EVENT, record, key=key)
     check_drift(
         journal,
         now=now,
@@ -386,7 +424,7 @@ def validate_signed_critique(
         reason = text.strip()[:_MAX_REASON]
     elif verdict == "reject":
         mapped_verdict = "reject"
-        reason = text.strip()[:_MAX_REASON]
+        reason = text.strip()[:_MAX_REASON] or ("no reason given" if principal == "founder" else "")
         if not reason:
             raise ValueError("reject verdict requires a non-empty reason")
     elif verdict == "note":
@@ -427,7 +465,7 @@ def validate_signed_critique(
 
     if any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
         raise ValueError(f"item {item_id!r} has already been graded")
-    grader = _validate_grader_for_item(journal, item_event.payload, principal)
+    grader = principal if (principal == "founder" and mapped_verdict == "reject") else _validate_grader_for_item(journal, item_event.payload, principal)
     return {
         "item_id": item_id,
         "verdict": mapped_verdict,
@@ -446,6 +484,33 @@ def apply_signed_critique(
     book=None,
 ) -> dict | None:
     """Fold a verified CRITIQUE targeting a ``greg.grading.item`` event into ``grading.graded``."""
+    graded = _grade_critique(journal, critique_record, now=now, principal=principal, book=book)
+    settle(journal, now=now, book=book)
+    return graded
+
+
+def settle(journal: Journal, *, now, book=None) -> None:
+    """Finish what a founder grade requires, from the journal alone; safe to repeat, and it only narrows.
+
+    Runs after every signed grade and at the start of every tick (paused or not), so a founder reject survives a
+    process that dies at any step after the critique is on the ledger, even when the signed file has expired since."""
+    from greg import autonomy as _mod
+
+    graded = {e.payload.get("command_digest") for e in journal.replay(GRADED_EVENT)}
+    for event in journal.replay("critique.recorded"):
+        p = event.payload
+        if (p.get("target_type") == f"greg.{ITEM_EVENT}" and p.get("verdict") == "reject"
+                and p.get("command_digest") not in graded):
+            try:
+                _grade_critique(journal, p, now=now, principal=p.get("signer") or "founder", book=book)
+            except ValueError:
+                continue        # refused when it was applied too (its text is not a string): nothing was accepted
+    check_drift(journal, now=now, book=book)
+    _mod.lower_unearned(journal, now, book)
+    _mod.finish_withdrawals(journal, book)
+
+
+def _grade_critique(journal: Journal, critique_record: dict, *, now, principal: str, book) -> dict | None:
     if not isinstance(critique_record, dict):
         raise ValueError("critique_record must be a mapping")
     if critique_record.get("target_type") != f"greg.{ITEM_EVENT}":
@@ -475,6 +540,7 @@ def apply_signed_critique(
         now=now,
         command_digest=cmd_digest,
         book=book,
+        signer_verified=True,
     )
 
 
@@ -484,6 +550,14 @@ def _latest_critic_predictions(
     *,
     before_pos_by_item: dict[str, int] | None = None,
 ) -> dict[str, dict]:
+    """The latest prediction per item made before the founder first graded it: a later one is hindsight."""
+    pos = journal.positions("")
+    if before_pos_by_item is None:
+        before_pos_by_item = {}
+        for event in journal.replay(GRADED_EVENT):
+            iid0 = event.payload.get("item_id")
+            if iid0 is not None:
+                before_pos_by_item.setdefault(iid0, pos.get(event.event_id, -1))
     preds: dict[str, dict] = {}
     for item_id, item in items.items():
         if item.get("critic_verdict") in VERDICTS and isinstance(item.get("critic_actor"), str):
@@ -516,8 +590,13 @@ def critic_agreement(
     tuple_: dict | None = None,
     held_out_only: bool = True,
     after_pos: int | None = None,
+    since: int | None = None,
 ) -> dict:
-    """Measure agreement between pre-grade independent Quality Critic predictions and founder verdicts."""
+    """Measure agreement between pre-grade independent Quality Critic predictions and founder verdicts.
+
+    ``after_pos`` / ``since``: count only verdicts recorded after this ledger position."""
+    if after_pos is None and since is not None:
+        after_pos = since
     from greg import autonomy as _mod
 
     target_tkey = _mod.tuple_key(tuple_) if tuple_ is not None else None
@@ -547,7 +626,7 @@ def critic_agreement(
     paired = agreed = false_approves = false_rejects = 0
     for item_id, grade in first_grades.items():
         item = items[item_id]
-        if organ is not None and item.get("organ") != organ:
+        if organ is not None and _mod.organ_name(item.get("organ")) != _mod.organ_name(organ):
             continue
         if target_tkey is not None and _mod.tuple_key(item["tuple"]) != target_tkey:
             continue
@@ -556,7 +635,8 @@ def critic_agreement(
         pred = preds.get(item_id)
         if pred is None:
             continue
-        if _same_actor(pred["actor"], item["producer_actor"]) or _same_actor(pred["actor"], grade["actor"]):
+        if _same_actor(pred["actor"], item["producer_actor"]) \
+                or (not grade.get("command_digest") and _same_actor(pred["actor"], grade["actor"])):
             continue
         paired += 1
         if pred["verdict"] == grade["verdict"]:
@@ -654,7 +734,10 @@ def check_drift(
     window: int = DEFAULT_WINDOW,
     book=None,
 ) -> list[dict]:
-    """Detect quality/agreement drift per tuple and immediately demote to SHADOW (A0)."""
+    """Detect quality/agreement drift per organ and tuple; demote the tuple to SHADOW (A0) at once.
+
+    Each organ's grades are judged alone, so one organ's good work never hides another's drift. The demotion covers
+    every organ on the tuple (autonomy.organ_stages says why)."""
     from greg import autonomy as _mod
 
     q_floor = _validate_score("quality_floor", quality_floor)
@@ -666,31 +749,42 @@ def check_drift(
 
     filter_tkey = _mod.tuple_key(tuple_) if tuple_ is not None else None
     pos = journal.positions("")
-    tuples_seen: dict[tuple[str, ...], tuple[dict, str]] = {}
+    tuples_seen: dict[tuple, tuple[dict, str]] = {}
     for event in journal.replay(ITEM_EVENT):
         p = event.payload
-        if organ is not None and p.get("organ") != organ:
+        own = _mod.organ_name(p.get("organ"))
+        if organ is not None and own != _mod.organ_name(organ):
             continue
-        t = _mod.canonical_tuple(p["tuple"])
-        tk = _mod.tuple_key(t)
+        tk = _mod._event_tuple_key(p)
+        if tk is None:          # not a tuple: this runs every tick, so a bad record must not stop the body
+            continue
+        t = dict(zip(_mod.TUPLE, tk))
         if filter_tkey is not None and tk != filter_tkey:
             continue
-        tuples_seen.setdefault(tk, (t, p.get("organ", "")))
+        tuples_seen.setdefault((tk, own), (t, p.get("organ", "")))
 
     verified_cmds = _mod._accepted_graduation_commands(journal)
     alerts = []
-    for tk in sorted(tuples_seen):
-        t, organ_name = tuples_seen[tk]
+    for tk, own in sorted(tuples_seen):
+        t, organ_name = tuples_seen[tk, own]
         reset_candidates = [
             pos.get(e.event_id, -1)
-            for kind_name in ("autonomy.regressed", DRIFT_EVENT)
-            for e in journal.replay(kind_name)
-            if isinstance(e.payload.get("tuple"), dict) and _mod.tuple_key(e.payload["tuple"]) == tk
+            for e in journal.replay("autonomy.regressed")
+            if _mod._event_tuple_key(e.payload) == tk
+            and (not e.payload.get("subject") or _mod.organ_name(e.payload["subject"]) == own)
         ]
+        # Only count a DRIFT_EVENT as a reset once its matching autonomy.regressed exists (crash safety!).
+        reg_positions = list(reset_candidates)
+        for e in journal.replay(DRIFT_EVENT):
+            dp = pos.get(e.event_id, -1)
+            if (_mod._event_tuple_key(e.payload) == tk
+                    and (not e.payload.get("subject") or _mod.organ_name(e.payload["subject"]) == own)
+                    and any(rp > dp for rp in reg_positions)):
+                reset_candidates.append(dp)
         for e in journal.replay("autonomy.graduated"):
             cmd_digest = e.payload.get("command_digest")
-            if (isinstance(e.payload.get("tuple"), dict)
-                    and _mod.tuple_key(e.payload["tuple"]) == tk
+            if (_mod._event_tuple_key(e.payload) == tk
+                    and _mod.organ_name(e.payload.get("subject")) == own
                     and isinstance(cmd_digest, str)
                     and cmd_digest in verified_cmds
                     and e.event_id == fact_id("autonomy.graduated", cmd_digest)):
@@ -699,22 +793,22 @@ def check_drift(
         post_reset_raw = [
             e for _, e in sorted(
                 ((pos.get(e.event_id, -1), e) for e in journal.replay(GRADED_EVENT)
-                 if isinstance(e.payload.get("tuple"), dict)
-                 and _mod.tuple_key(e.payload["tuple"]) == tk
+                 if _mod._event_tuple_key(e.payload) == tk
+                 and _mod.organ_name(e.payload.get("organ")) == own
                  and pos.get(e.event_id, -1) > reset_pos),
                 key=lambda pair: pair[0],
             )
         ]
         if not post_reset_raw:
             continue
-        unique_grades = _mod._first_by_item(post_reset_raw)
+        unique_grades = _mod.distinct_item_grades(journal, post_reset_raw)
         founder_grades = [e for e in unique_grades if e.payload.get("actor") == "founder"]
         recent = founder_grades[-window:]
         rolling_quality = (
-            sum(VERDICT_SCORES.get(e.payload.get("verdict"), 0.0) for e in recent) / len(recent)
+            sum(VERDICT_SCORES.get(e.payload.get("verdict"), float(e.payload.get("quality_score", 0.0))) for e in recent) / len(recent)
             if recent else None
         )
-        agree = critic_agreement(journal, tuple_=t, held_out_only=True, after_pos=reset_pos)
+        agree = critic_agreement(journal, organ=organ_name, tuple_=t, held_out_only=True, after_pos=reset_pos)
         has_post_reset_held_out = any(e.payload.get("held_out") for e in founder_grades)
 
         reasons = []
@@ -753,16 +847,27 @@ def check_drift(
             "demoted_to": "SHADOW",
             "at": iso(now),
         }, key=drift_key)
-        _mod.demote_tuple(
-            journal,
-            t,
-            reason=reason_str,
-            evidence=evidence,
-            now=now,
-            book=book,
-            target_stage="SHADOW",
-            key=["demote", list(tk), trigger_eid, sha256_json(reason_str)],
-        )
+        # Unless an item names both its mission and its action, its budget band is the submitter's word (submit_item),
+        # so rejecting it demotes the same capability, class and target in every band that holds a stage or a standing
+        # approval. This tuple comes last: its demotion is what marks the drift handled.
+        unverified = {i.payload["item_id"] for i in journal.replay(ITEM_EVENT)
+                      if not (i.payload.get("mission_id") and i.payload.get("action_id"))}
+        bands = set()
+        if any(e.payload.get("verdict") == "reject" and e.payload.get("item_id") in unverified for e in post_reset_raw):
+            held = {k for _, k in _mod.organ_stages(journal)}
+            held |= {k for _, k, _, _ in _mod.standing_approvals(journal, book)}
+            bands = {k for k in held if k[:3] == tk[:3] and k != tk}
+        for each in [*sorted(bands), tk]:
+            _mod.demote_tuple(
+                journal,
+                dict(zip(_mod.TUPLE, each)),
+                reason=reason_str,
+                evidence=evidence,
+                now=now,
+                book=book,
+                target_stage="SHADOW",
+                key=["demote", list(each), trigger_eid, sha256_json(reason_str)],
+            )
         alerts.append(drift_event.payload)
     return alerts
 
@@ -789,12 +894,12 @@ def desk_snapshot(journal: Journal, *, organ: str | None = None) -> dict:
         e.payload for e in journal.replay(DRIFT_EVENT)
         if organ is None or e.payload.get("organ") == organ
     ]
-    eff = _mod.effective_graduations(journal)
+    stages = _mod.organ_stages(journal)
     if organ is not None:
         organ_tkeys = {_mod.tuple_key(i["tuple"]) for i in all_items}
-        graduations = [eff[k] for k in sorted(eff) if k in organ_tkeys]
+        graduations = [stages[k] for k in sorted(stages) if k[0] == _mod.organ_name(organ) or k[1] in organ_tkeys]
     else:
-        graduations = [eff[k] for k in sorted(eff)]
+        graduations = [stages[k] for k in sorted(stages)]
     agreement = critic_agreement(journal, organ=organ, held_out_only=True)
 
     if organ is not None:

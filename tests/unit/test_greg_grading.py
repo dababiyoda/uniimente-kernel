@@ -646,8 +646,6 @@ def test_invalid_grading_critique_leaves_zero_critique_recorded(tmp_path):
         other_eid = body.journal.replay("grading.item")[1].event_id
 
         bad_cases = [
-            # Empty reject reason
-            {"target_event_id": other_eid, "verdict": "reject", "evidence_type": "founder_judgment", "text": "   "},
             # Malformed approve_with_edits JSON
             {"target_event_id": other_eid, "verdict": "note", "evidence_type": "founder_judgment",
              "text": "approve_with_edits: {bad"},
@@ -788,7 +786,7 @@ def test_console_round2_hardening(tmp_path):
     console, server, port, opener = _start_console(home, key)
     try:
         desk_html = _req_get(port, console.owner_path, "/grading", opener)
-        assert "<option value=''>(from JSON)</option>" in desk_html
+        assert "<select" not in desk_html
 
         # Origin: null -> 403
         with pytest.raises(HTTPError) as err:

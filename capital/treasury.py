@@ -716,7 +716,18 @@ class RegenerativeTreasury:
         return decision
 
     def archive_and_harvest_organ(self, organ_id: str, **kwargs):
-        """Seal the ledger head and emit a zero-deletion APOPTOSIS harvest manifest."""
+        """Propose ending an organ (see ``metabolism.archive_and_harvest``).
+
+        A regenerative debt names no organ, so every open one is listed as an obligation: an organ
+        may not be closed over a debt it could be answerable for.
+        """
         from .metabolism import archive_and_harvest as _archive_and_harvest
 
+        stated = kwargs.get("open_obligations", ())
+        if self.open_debts() and isinstance(stated, (list, tuple)):  # other types are refused below
+            kwargs["open_obligations"] = [*stated, *(
+                {"treasury_debt_id": d.debt_id, "kind": d.kind, "description": d.description,
+                 "severity": str(d.severity), "attribution": "treasury-wide, no organ recorded"}
+                for d in self.open_debts()
+            )]
         return _archive_and_harvest(organ_id, ledger=self.ledger, **kwargs)

@@ -11,6 +11,7 @@ from capital.metabolism import (
     MetabolismError,
     OrganMetrics,
     allocate_regenerative,
+    archive_and_harvest,
     evaluate_organ,
 )
 from capital.treasury import (
@@ -427,3 +428,53 @@ def test_the_treasury_counts_its_own_open_debts_against_the_organ():
     for _ in range(2):
         d = t.evaluate_organ(_metrics())
     assert d.allow_expansion is True
+
+
+# ---------------------------------------------------------------------------
+# No component ends an organ
+# ---------------------------------------------------------------------------
+
+def _assert_only_proposed(ledger, manifest):
+    assert manifest.final_state == "APOPTOSIS_PROPOSED"
+    assert manifest.ledger_seal_hash is None and manifest.zero_deletion_attested is False
+    assert "seal" not in _types(ledger) and "metabolism.apoptosis_sealed" not in _types(ledger)
+    assert "metabolism.archive_proposed" in _types(ledger)
+
+
+def test_archiving_a_living_organ_changes_nothing_about_it():
+    ledger = _ledger()
+    t = RegenerativeTreasury(ledger)
+    for _ in range(2):
+        t.evaluate_organ(_metrics())
+    m = t.archive_and_harvest_organ("CELL", reason="a component decided")
+    _assert_only_proposed(ledger, m)
+    assert m.pending == ("ledger_does_not_show_apoptosis", "founder_approval_missing")
+    assert t.evaluate_organ(_metrics()).state.value == "THRIVING"
+
+
+def test_an_organ_the_ledger_shows_as_ended_still_waits_for_the_founder():
+    ledger = _ledger()
+    evaluate_organ(_metrics(current_state="HIBERNATING", consecutive_redesign_failures=2, **_POOR), ledger=ledger)
+    first = archive_and_harvest("CELL", ledger=ledger, reason="done")
+    _assert_only_proposed(ledger, first)
+    assert first.pending == ("founder_approval_missing",)
+    # The same proposal is one record and one request; other content is another request.
+    assert archive_and_harvest("CELL", ledger=ledger, reason="done") == first
+    assert _types(ledger).count("metabolism.archive_proposed") == 1
+    other = archive_and_harvest("CELL", ledger=ledger, reason="done", open_obligations=["unpaid invoice"])
+    assert other.approval_request_id != first.approval_request_id
+
+
+def test_a_founder_stop_refuses_even_the_proposal():
+    ledger = _ledger()
+    with pytest.raises(MetabolismError, match="STOP"):
+        archive_and_harvest("CELL", ledger=ledger, reason="done", founder_stop_active=True)
+    assert _types(ledger) == ["genesis", "metabolism.stop_honored"]
+
+
+def test_open_treasury_debts_are_listed_as_obligations_of_a_closing_organ():
+    t = RegenerativeTreasury(_ledger())
+    debt = t.record_debt(kind="externalized_risk", description="owed to participants", severity=0.9)
+    m = t.archive_and_harvest_organ("CELL", reason="done", open_obligations=["invoice 1"])
+    assert len(m.open_obligations) == 2 and m.open_obligations[0] == "invoice 1"
+    assert m.open_obligations[1]["treasury_debt_id"] == debt.debt_id

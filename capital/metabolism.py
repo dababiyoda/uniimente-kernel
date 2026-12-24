@@ -23,7 +23,6 @@ import stat
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from decimal import (
     ROUND_DOWN,
     Decimal,
@@ -108,10 +107,6 @@ def _snapshot_mapping(value: Any, *, field_name: str) -> dict[Any, Any]:
     if not isinstance(value, Mapping):
         raise MetabolismError(f"{field_name} must be a mapping")
     return dict(value.items())
-
-
-def _utc_now_iso() -> str:
-    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _canonical_json(obj: Any) -> str:
@@ -524,9 +519,16 @@ class MetabolicDecision:
         }
 
 
+ARCHIVE_PROPOSED = "APOPTOSIS_PROPOSED"
+
+
 @dataclass(frozen=True)
 class HarvestManifest:
-    """Zero-deletion archive and mechanism harvest manifest for an APOPTOSIS organ."""
+    """Zero-deletion archive and mechanism harvest manifest proposed for an organ.
+
+    ``final_state`` APOPTOSIS_PROPOSED means nothing was sealed or ended. ``pending`` says what
+    is missing and ``approval_request_id`` names this exact archive for the founder to decide on.
+    """
 
     manifest_id: str
     organ_id: str
@@ -543,9 +545,12 @@ class HarvestManifest:
     manifest_sha256: str
     negative_evidence_preserved: bool = False
     zero_deletion_attested: bool = False
-    final_state: str = MetabolicState.APOPTOSIS.value
+    final_state: str = ARCHIVE_PROPOSED
+    approval_request_id: str | None = None
+    pending: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "pending", tuple(self.pending))
         object.__setattr__(self, "open_obligations", tuple(copy.deepcopy(self.open_obligations)))
         object.__setattr__(self, "harvest_mechanisms", tuple(copy.deepcopy(self.harvest_mechanisms)))
         object.__setattr__(self, "surviving_mechanisms", tuple(copy.deepcopy(self.surviving_mechanisms)))
@@ -570,6 +575,8 @@ class HarvestManifest:
             "negative_evidence_preserved": self.negative_evidence_preserved,
             "zero_deletion_attested": self.zero_deletion_attested,
             "final_state": self.final_state,
+            "approval_request_id": self.approval_request_id,
+            "pending": list(self.pending),
         }
 
 
@@ -885,15 +892,6 @@ class _StoreAdapter:
         if disk_status is not None:
             return True, disk_status[1]
         return None
-
-    def seal(self, *, sealed_by: str, reason: str) -> tuple[str | None, str | None]:
-        raw = self._raw_ledger()
-        if raw is not None and callable(getattr(raw, "seal", None)):
-            rec = raw.seal(sealed_by=sealed_by, reason=reason)
-            payload = getattr(rec, "payload", {}) or {}
-            head = payload.get("head") if isinstance(payload, Mapping) else None
-            return getattr(rec, "hash", None), str(head) if head is not None else None
-        return None, None
 
 
 def _emit_if_store(
@@ -1720,8 +1718,15 @@ def archive_and_harvest(
     bypass_gate: bool = False,
     ignore_stop: bool = False,
     override_refusal: bool = False,
+    founder_stop_active: bool = False,
 ) -> HarvestManifest:
-    """Seal the ledger head and emit a zero-deletion APOPTOSIS harvest manifest."""
+    """Propose ending an organ, with a zero-deletion harvest manifest.
+
+    Only a ``metabolism.archive_proposed`` event is recorded. Ending an organ is the founder's
+    decision, and the kernel's verifier of his signed decisions lives in ``greg``, which this package
+    may not import; so nothing here can check an approval, and nothing here seals. The same proposal
+    is recorded once. ``sealed_by`` names who proposes.
+    """
     adapter = _StoreAdapter(ledger) if ledger is not None else None
 
     # Check sovereign invariant BEFORE checking ledger is None or pre-validating inputs
@@ -1744,8 +1749,7 @@ def archive_and_harvest(
     clean_organ = _require_non_blank_str(organ_id, field_name="organ_id")
     clean_reason = _require_non_blank_str(reason, field_name="reason")
     clean_sealed_by = _require_non_blank_str(sealed_by, field_name="sealed_by")
-    archived_explicit = archived_at is not None
-    sealed_at_utc = _require_non_blank_str(archived_at, field_name="archived_at") if archived_explicit else _utc_now_iso()
+    clean_archived_at = _require_non_blank_str(archived_at, field_name="archived_at") if archived_at is not None else None
 
     obligations_list = _normalize_items(open_obligations, field_name="open_obligations")
     harvest_list = _normalize_items(harvest_mechanisms, field_name="harvest_mechanisms")
@@ -1766,49 +1770,50 @@ def archive_and_harvest(
             )
         chain_verified = True
 
-    seal_hash, head_before_seal = adapter.seal(
-        sealed_by=clean_sealed_by,
-        reason=f"apoptosis:{clean_organ}:{clean_reason}",
-    )
+    if _require_bool(founder_stop_active, field_name="founder_stop_active"):
+        stop_payload = {"organ_id": clean_organ, "action": "archive_and_harvest"}
+        if clean_archived_at is not None:
+            stop_payload["evaluated_at"] = clean_archived_at
+        adapter.emit("metabolism.stop_honored", stop_payload, idempotent=clean_archived_at is not None)
+        raise MetabolismError(f"cannot archive organ {clean_organ!r}: a founder STOP is active")
 
-    attested = chain_verified is True and seal_hash is not None
-    unsigned_body = {
+    # The request names this content and no other: change one obligation and it is a new request.
+    scope = {
         "organ_id": clean_organ,
-        "sealed_at_utc": sealed_at_utc,
         "reason": clean_reason,
-        "ledger_seal_hash": seal_hash,
-        "ledger_head_before_seal": head_before_seal,
-        "chain_verified": chain_verified,
-        "open_obligations": copy.deepcopy(obligations_list),
-        "harvest_mechanisms": copy.deepcopy(merged_mechanisms),
-        "surviving_mechanisms": copy.deepcopy(merged_mechanisms),
-        "negative_results": copy.deepcopy(negative_list),
-        "source_commits": copy.deepcopy(commits_list),
-        "negative_evidence_preserved": attested,
-        "zero_deletion_attested": attested,
-        "final_state": MetabolicState.APOPTOSIS.value,
+        "open_obligations": obligations_list,
+        "harvest_mechanisms": merged_mechanisms,
+        "negative_results": negative_list,
+        "source_commits": commits_list,
     }
-    manifest_sha256 = _sha256_json(unsigned_body)
-    manifest_id = f"harvest-{manifest_sha256[:16]}"
+    request_id = f"organ-archive-{_sha256_json(scope)}"
+    pending = ["founder_approval_missing"]
+    if _recorded_cycle(adapter, clean_organ)[0] != MetabolicState.APOPTOSIS:
+        pending.insert(0, "ledger_does_not_show_apoptosis")
+
+    body = {
+        "organ_id": clean_organ,
+        "sealed_at_utc": "",  # nothing is sealed, so nothing below is attested
+        "reason": clean_reason,
+        "ledger_seal_hash": None,
+        "ledger_head_before_seal": None,
+        "chain_verified": chain_verified,
+        "open_obligations": obligations_list,
+        "harvest_mechanisms": merged_mechanisms,
+        "surviving_mechanisms": copy.deepcopy(merged_mechanisms),
+        "negative_results": negative_list,
+        "source_commits": commits_list,
+        "negative_evidence_preserved": False,
+        "zero_deletion_attested": False,
+        "final_state": ARCHIVE_PROPOSED,
+        "approval_request_id": request_id,
+        "pending": pending,
+    }
+    manifest_sha256 = _sha256_json(body)
     manifest = HarvestManifest(
-        manifest_id=manifest_id,
-        organ_id=clean_organ,
-        sealed_at_utc=sealed_at_utc,
-        reason=clean_reason,
-        ledger_seal_hash=seal_hash,
-        ledger_head_before_seal=head_before_seal,
-        chain_verified=chain_verified,
-        open_obligations=tuple(copy.deepcopy(obligations_list)),
-        harvest_mechanisms=tuple(copy.deepcopy(merged_mechanisms)),
-        surviving_mechanisms=tuple(copy.deepcopy(merged_mechanisms)),
-        negative_results=tuple(copy.deepcopy(negative_list)),
-        source_commits=tuple(copy.deepcopy(commits_list)),
-        manifest_sha256=manifest_sha256,
-        negative_evidence_preserved=attested,
-        zero_deletion_attested=attested,
-        final_state=MetabolicState.APOPTOSIS.value,
+        manifest_id=f"proposal-{manifest_sha256[:16]}", manifest_sha256=manifest_sha256, **body,
     )
-    adapter.emit("metabolism.apoptosis_sealed", manifest.to_dict(), idempotent=archived_explicit)
+    adapter.emit("metabolism.archive_proposed", {**manifest.to_dict(), "proposed_by": clean_sealed_by}, idempotent=True)
     return manifest
 
 

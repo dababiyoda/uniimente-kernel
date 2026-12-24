@@ -562,7 +562,7 @@ def test_zero_burn_negative_revenue_and_zero_cap_breach():
 # 5. Terminal APOPTOSIS seal, archive & mechanism harvest manifest
 # ---------------------------------------------------------------------------
 
-def test_archive_and_harvest_seals_ledger_and_preserves_negative_evidence(tmp_path):
+def test_archive_and_harvest_proposes_without_sealing_and_preserves_negative_evidence(tmp_path):
     ledger = _make_ledger(tmp_path)
     ledger.append("event", {"type": "organ.last_run", "note": "negative result preserved"})
 
@@ -577,32 +577,31 @@ def test_archive_and_harvest_seals_ledger_and_preserves_negative_evidence(tmp_pa
         source_commits=["deadbeef"],
         archived_at="2026-12-24T17:00:00Z",
     )
-    assert manifest.final_state == "APOPTOSIS"
+    # No component ends an organ: without a founder decision this is a proposal and attests nothing.
+    assert manifest.final_state == "APOPTOSIS_PROPOSED"
     assert manifest.chain_verified is True
-    assert manifest.negative_evidence_preserved is True
-    assert manifest.zero_deletion_attested is True
-    assert manifest.ledger_seal_hash is not None
-    assert manifest.ledger_head_before_seal is not None
+    assert manifest.negative_evidence_preserved is False
+    assert manifest.zero_deletion_attested is False
+    assert manifest.ledger_seal_hash is None
+    assert manifest.ledger_head_before_seal is None
     assert len(manifest.harvest_mechanisms) == 2
     assert manifest.harvest_mechanisms == manifest.surviving_mechanisms
     assert manifest.harvest_mechanisms is not manifest.surviving_mechanisms
     assert manifest.harvest_mechanisms[0] is not manifest.surviving_mechanisms[0]
     assert manifest.negative_results == ({"experiment": "exp-9", "outcome": "refuted"},)
 
-    seals = ledger.by_type("seal")
-    assert len(seals) == 1
-    assert seals[0].hash == manifest.ledger_seal_hash
+    assert ledger.by_type("seal") == []
     # Prior record was NEVER deleted:
     assert any(r.payload.get("type") == "organ.last_run" for r in ledger.by_type("event"))
     ok, _ = ledger.verify_chain()
     assert ok is True
 
     # Verify manifest appears on ledger and independently recompute SHA-256 over canonical unsigned body.
-    events = [r.payload for r in ledger.by_type("event") if r.payload.get("type") == "metabolism.apoptosis_sealed"]
+    events = [r.payload for r in ledger.by_type("event") if r.payload.get("type") == "metabolism.archive_proposed"]
     assert len(events) == 1
     recorded_body = {
         k: v for k, v in events[0].items()
-        if k not in ("type", "manifest_id", "manifest_sha256")
+        if k not in ("type", "manifest_id", "manifest_sha256", "proposed_by")
     }
     expected_sha = hashlib.sha256(
         json.dumps(recorded_body, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -632,8 +631,8 @@ def test_archive_and_harvest_via_treasury_helper(tmp_path):
         negative_results=["neg-b"],
     )
     assert manifest.chain_verified is True
-    assert manifest.ledger_seal_hash is not None
-    assert manifest.negative_evidence_preserved is True
+    assert manifest.ledger_seal_hash is None
+    assert manifest.negative_results == ("neg-b",)
 
 
 # ---------------------------------------------------------------------------
@@ -675,8 +674,8 @@ def test_journal_and_eventspine_coexist_with_treasury_and_idempotency(tmp_path):
         archived_at="2026-12-24T17:02:00Z",
     )
     assert manifest.chain_verified is True
-    assert len(ledger.by_type("seal")) == 1
-    assert len(journal.replay("metabolism.apoptosis_sealed")) == 1
+    assert len(ledger.by_type("seal")) == 0
+    assert len(journal.replay("metabolism.archive_proposed")) == 1
     # EventSpine replay still clean & ledger hash chain intact.
     assert len(spine.replay("greg.metabolism.")) == 4
     ok, _ = ledger.verify_chain()

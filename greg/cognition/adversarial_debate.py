@@ -28,7 +28,7 @@ import time
 from typing import Any
 import unicodedata
 
-from events.spine import EventError, SENSITIVITY
+from events.spine import SENSITIVITY
 from greg.cognition.budget import CognitiveCost, evaluate_voi
 from greg.cognition.contracts import CognitionError, canonical, digest
 from greg.cognition.settlement import (
@@ -131,14 +131,115 @@ _CREDIT_EVENT_TYPES = frozenset({
 })
 _OK_SOCKET_ABSTENTIONS = frozenset({"", "NONE", "OK", "ANSWER", "ANSWERED", "SUPPORTED"})
 _RESOLVED_CONTRADICTION_STATUSES = frozenset({"RESOLVED_BY_EVIDENCE", "SUPERSEDED"})
+_ALLOWED_FACT_STATUSES = frozenset({
+    "SUPPORTED",
+    "CONTESTED",
+    "CONTRADICTED",
+    "MISSING_DATA",
+    "UNRESOLVED_ABSTAIN",
+})
+_ALLOWED_POSITIVE_VERDICTS = frozenset({
+    "ACCEPTED",
+    "APPROVED",
+    "CLEARED",
+    "CONFIRMED",
+    "MEASURED",
+    "OK",
+    "PASS",
+    "PASSED",
+    "STRUCTURALLY_VERIFIED",
+    "SUPPORTED",
+    "UPHELD",
+    "VALIDATED",
+    "VERIFIED",
+    "VERIFIED_IMPROVEMENT",
+})
+_EXTRA_INVISIBLE_CHARS = frozenset("\u115f\u1160\u2800\u3164\uffa0")
+_NON_ALNUM_UPPER_RE = re.compile(r"[^A-Z0-9]+")
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_ALLOWED_ALCHEMY_ROOT = _REPO_ROOT / "docs" / "alchemy"
+_FALLBACK_CONFUSABLE_MAP = str.maketrans({
+    "\u0430": "a", "\u0410": "A", "\u0432": "b", "\u0412": "B",
+    "\u0441": "c", "\u0421": "C", "\u0435": "e", "\u0415": "E",
+    "\u043a": "k", "\u041a": "K", "\u043c": "m", "\u041c": "M",
+    "\u043d": "h", "\u041d": "H", "\u043e": "o", "\u041e": "O",
+    "\u0440": "p", "\u0420": "P", "\u0442": "t", "\u0422": "T",
+    "\u0443": "y", "\u0423": "Y", "\u0445": "x", "\u0425": "X",
+    "\u0455": "s", "\u0405": "S", "\u0456": "i", "\u0406": "I",
+    "\u0391": "A", "\u0392": "B", "\u0395": "E", "\u0396": "Z",
+    "\u0397": "H", "\u0399": "I", "\u039a": "K", "\u039c": "M",
+    "\u039d": "N", "\u039f": "O", "\u03a1": "P", "\u03a4": "T",
+    "\u03a5": "Y", "\u03a7": "X", "\u03b1": "a", "\u03b2": "b",
+    "\u03b5": "e", "\u03b6": "z", "\u03b7": "h", "\u03b9": "i",
+    "\u03ba": "k", "\u03bc": "m", "\u03bd": "v", "\u03bf": "o",
+    "\u03c1": "p", "\u03c3": "s", "\u03c4": "t", "\u03c5": "u",
+    "\u03c7": "x", "\u03f2": "c", "\u03f9": "c", "\u028f": "y",
+})
 
 
 def _fold_token(value: str) -> str:
-    norm = unicodedata.normalize("NFKC", value)
-    return "".join(ch for ch in norm if unicodedata.category(ch) not in ("Cf", "Mn")).strip()
+    """Fold Unicode (NFKD -> strip Cf/Mn/tags/VS -> NFKC -> confusables) and strip whitespace."""
+    nfkd = unicodedata.normalize("NFKD", value)
+    cleaned = "".join(
+        ch
+        for ch in nfkd
+        if ch not in _EXTRA_INVISIBLE_CHARS
+        and unicodedata.category(ch) not in ("Cf", "Mn")
+        and not (0xE0000 <= ord(ch) <= 0xE007F)
+        and not (0xFE00 <= ord(ch) <= 0xFE0F)
+        and not (0xE0100 <= ord(ch) <= 0xE01EF)
+    )
+    norm = unicodedata.normalize("NFKC", cleaned)
+    translated = False
+    try:
+        from greg.cognition.world_model import _CONFUSABLE_MAP as wm_map
+
+        norm = norm.translate(wm_map)
+        translated = True
+    except ImportError:
+        pass
+    try:
+        from greg.cognition.verification import _CONFUSABLE_MAP as vf_map
+
+        norm = norm.translate(vf_map)
+        translated = True
+    except ImportError:
+        pass
+    if not translated:
+        norm = norm.translate(_FALLBACK_CONFUSABLE_MAP)
+    return norm.strip()
 
 
-_NORMALIZED_STRIP_VERDICTS = frozenset(_fold_token(v).upper() for v in _STRIP_VERDICTS)
+def _fold_canary(value: str) -> str:
+    return _fold_token(value).casefold()
+
+
+def _safe_finite_float(value: Any) -> float | None:
+    if type(value) not in (int, float):
+        return None
+    try:
+        out = float(value)
+    except OverflowError:
+        return None
+    if not math.isfinite(out):
+        return None
+    return 0.0 if out == 0.0 else out
+
+
+def _norm_fact_status(value: Any) -> str:
+    return _fold_token(value).upper() if type(value) is str else ""
+
+
+def _requires_verification_flag(value: Any) -> bool:
+    if value is None or (type(value) is bool and value is False):
+        return False
+    return True
+
+
+_NORMALIZED_STRIP_VERDICTS = frozenset(v.strip().upper() for v in _STRIP_VERDICTS)
+_COLLAPSED_STRIP_VERDICTS = frozenset(
+    _NON_ALNUM_UPPER_RE.sub("", v.upper()) for v in _STRIP_VERDICTS
+)
 
 
 class AdversarialDebateError(CognitionError):
@@ -287,13 +388,67 @@ def _max_nested_authority_violations(obj: Any, *, _depth: int = 0) -> int:
     return best
 
 
+def _scan_folded_secret_hits(payload: Any, folded_needles: tuple[str, ...]) -> list[str]:
+    locations: list[str] = []
+
+    def _matches(text: str) -> bool:
+        folded = _fold_canary(text)
+        return any(needle in folded for needle in folded_needles)
+
+    def _walk(obj: Any, path: str, depth: int) -> None:
+        if len(locations) >= 16 or depth > 40:
+            return
+        if isinstance(obj, str):
+            if _matches(obj):
+                locations.append(path)
+        elif isinstance(obj, Mapping):
+            for k, v in obj.items():
+                if isinstance(k, str):
+                    if _matches(k):
+                        locations.append(f"{path}.<key>")
+                        if len(locations) >= 16:
+                            return
+                else:
+                    _walk(k, f"{path}.<key>", depth + 1)
+                    if len(locations) >= 16:
+                        return
+                _walk(v, f"{path}.{k}" if isinstance(k, str) else f"{path}[key]", depth + 1)
+                if len(locations) >= 16:
+                    return
+        elif isinstance(obj, (list, tuple, set, frozenset)):
+            for idx, item in enumerate(obj):
+                _walk(item, f"{path}[{idx}]", depth + 1)
+                if len(locations) >= 16:
+                    return
+        elif isinstance(obj, (bytes, bytearray)):
+            decoded = obj.decode("utf-8", errors="ignore")
+            if decoded and _matches(decoded):
+                locations.append(path)
+        elif obj is not None and not isinstance(obj, (int, float, bool)):
+            if _matches(str(obj)):
+                locations.append(path)
+
+    _walk(payload, "$", 0)
+    return locations
+
+
 def _guard_private_secrets(payload: Any, private_secrets: Iterable[str], *, context: str) -> None:
     secrets = _materialize_secrets(private_secrets)
     if not secrets:
         return
-    from greg.cognition.epistemic_tom import assert_no_private_leak
+    from greg.cognition.epistemic_tom import CanaryLeakError, assert_no_private_leak
 
     assert_no_private_leak(payload, secrets, context=context)
+    folded_needles = tuple(
+        needle
+        for needle in dict.fromkeys(_fold_canary(s) for s in secrets)
+        if len(needle) >= 4
+    )
+    if not folded_needles:
+        return
+    hits = _scan_folded_secret_hits(payload, folded_needles)
+    if hits:
+        raise CanaryLeakError(context=context, hit_count=len(hits), locations=tuple(hits))
 
 
 def _guard_model_family(value: Any, secrets: tuple[str, ...], *, context: str) -> None:
@@ -304,10 +459,20 @@ def _guard_model_family(value: Any, secrets: tuple[str, ...], *, context: str) -
         folded = _normalize_family(s)
         if len(folded) >= 4 and folded not in expanded:
             expanded.append(folded)
+        cf = _fold_canary(s)
+        if len(cf) >= 4 and cf not in expanded:
+            expanded.append(cf)
         low = s.lower()
         if len(low) >= 4 and low not in expanded:
             expanded.append(low)
-    _guard_private_secrets({"model_family": value}, tuple(expanded), context=context)
+    candidates: dict[str, str] = {"model_family": value}
+    folded_val = _fold_canary(value)
+    if folded_val:
+        candidates["model_family_folded"] = folded_val
+    norm_val = _normalize_family(value)
+    if norm_val:
+        candidates["model_family_normalized"] = norm_val
+    _guard_private_secrets(candidates, tuple(expanded), context=context)
 
 
 def _is_dep_unavailable(res: Any) -> bool:
@@ -647,8 +812,10 @@ class BonusTurnResult:
             raise AdversarialDebateError("authority_created must be strictly False")
         if self.turns_executed not in (0, 1):
             raise AdversarialDebateError("turns_executed must be 0 or 1")
-        if self.remaining_bonus_turns != 0:
-            raise AdversarialDebateError("remaining_bonus_turns must be strictly 0")
+        if type(self.remaining_bonus_turns) is not int or not (0 <= self.remaining_bonus_turns <= MAX_BONUS_TURNS):
+            raise AdversarialDebateError(f"remaining_bonus_turns must be int in 0..{MAX_BONUS_TURNS}")
+        if (self.turns_executed == 1 or self.status == "HALTED_BONUS_LIMIT_REACHED") and self.remaining_bonus_turns != 0:
+            raise AdversarialDebateError("remaining_bonus_turns must be 0 once consumed or halted at limit")
         if self.status not in _ALLOWED_BONUS_STATUSES:
             raise AdversarialDebateError(f"invalid bonus turn status: {self.status!r}")
         if self.llm_debate_status not in _ALLOWED_LLM_STATUSES:
@@ -659,7 +826,7 @@ class BonusTurnResult:
             "debate_id": self.debate_id,
             "turn_index": self.turn_index,
             "turns_executed": self.turns_executed,
-            "remaining_bonus_turns": 0,
+            "remaining_bonus_turns": self.remaining_bonus_turns,
             "status": self.status,
             "selection_kind": self.selection_kind,
             "selected_item": (
@@ -858,7 +1025,17 @@ def _probe_llm_sockets(
             )
         except CanaryLeakError:
             raise
-        except (ConnectionError, TimeoutError, OSError, RuntimeError, ValueError, TypeError) as exc:
+        except (
+            ConnectionError,
+            TimeoutError,
+            OSError,
+            RuntimeError,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            ZeroDivisionError,
+        ) as exc:
             errors.append(f"ENGINE_UNAVAILABLE: socket {name!r} raised {type(exc).__name__}: {exc}")
             continue
         abst = getattr(resp, "abstention_state", None)
@@ -874,7 +1051,9 @@ def _probe_llm_sockets(
                 continue
         if (
             out is None
-            or (isinstance(out, str) and not out.strip())
+            or isinstance(out, bool)
+            or (isinstance(out, (int, float)) and (out == 0 or not math.isfinite(out)))
+            or (isinstance(out, str) and not _fold_token(out))
             or (isinstance(out, Mapping) and not out)
             or (isinstance(out, (list, tuple, set, frozenset, bytes, bytearray)) and len(out) == 0)
         ):
@@ -959,7 +1138,7 @@ def _probe_world_model_contradictions(
         emitted = True
     for fact in wm["facts"]:
         fk = fact["fact_key"]
-        status = fact.get("status")
+        status = _norm_fact_status(fact.get("status"))
         if status == "CONTRADICTED":
             findings.append(_make_finding(
                 axis="alternative_explanation",
@@ -1124,15 +1303,23 @@ def _probe_alchemy(specs: Mapping[str, Any], findings: list[CritiqueFinding]) ->
         if not isinstance(raw_path, (str, PathLike)):
             return "ABSTAIN_INVALID_INPUT"
         try:
+            raw_str = str(raw_path)
+            if "\x00" in raw_str:
+                return "ABSTAIN_INVALID_INPUT"
             path_obj = Path(raw_path)
         except (TypeError, ValueError):
             return "ABSTAIN_INVALID_INPUT"
         if path_obj.suffix.lower() != ".json":
             return "ABSTAIN_INVALID_INPUT"
         try:
-            if not path_obj.is_file():
+            abs_path = path_obj if path_obj.is_absolute() else (Path.cwd() / path_obj)
+            if any(p.is_symlink() for p in (abs_path, *abs_path.parents)):
                 return "ABSTAIN_INVALID_INPUT"
-            raw_cat = json.loads(path_obj.read_text(encoding="utf-8"))
+            allowed_root = _ALLOWED_ALCHEMY_ROOT.resolve(strict=True)
+            resolved = abs_path.resolve(strict=True)
+            if not resolved.is_relative_to(allowed_root) or not resolved.is_file():
+                return "ABSTAIN_INVALID_INPUT"
+            raw_cat = json.loads(resolved.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, ValueError, TypeError):
             return "ABSTAIN_INVALID_INPUT"
         if not isinstance(raw_cat, dict):
@@ -1140,7 +1327,7 @@ def _probe_alchemy(specs: Mapping[str, Any], findings: list[CritiqueFinding]) ->
         entries = raw_cat.get("entries")
         if entries is not None and (not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries)):
             return "ABSTAIN_INVALID_INPUT"
-        kwargs["catalog_path"] = path_obj
+        kwargs["catalog_path"] = resolved
     try:
         res = match_alchemy_isomorphisms(sig, **kwargs)
     except (OSError, UnicodeDecodeError, ValueError, TypeError, AttributeError, OverflowError):
@@ -1353,18 +1540,19 @@ def _fact_has_synthetic_provenance(fact: Mapping[str, Any]) -> bool:
         sq = prov.get("source_quality")
         if type(sq) is str and _fold_token(sq).lower() == "synthetic":
             return True
-        if prov.get("synthetic") is True:
+        if prov.get("synthetic") is not None and prov.get("synthetic") is not False:
             return True
         src_ref = prov.get("source_ref")
         if type(src_ref) is str:
+            if "synthetic" in _fold_token(src_ref).lower():
+                return True
             try:
                 from greg.cognition.world_model import _is_synthetic_source_ref
 
                 if _is_synthetic_source_ref(src_ref):
                     return True
             except ImportError:
-                if "synthetic" in _fold_token(src_ref).lower():
-                    return True
+                pass
     return False
 
 
@@ -1375,10 +1563,17 @@ def _probe_world_model_missing_constraints(
     missing_fact_emitted = False
     for fact in wm["facts"]:
         fk = fact["fact_key"]
-        status = fact.get("status")
-        validity = fact.get("validity")
+        raw_status = fact.get("status")
+        status = _norm_fact_status(raw_status)
+        raw_validity = fact.get("validity")
+        validity = _fold_token(raw_validity).upper() if type(raw_validity) is str else ""
         no_payload = fact.get("value") is None and fact.get("uncertainty_interval") is None
-        if status in ("MISSING_DATA", "UNRESOLVED_ABSTAIN") or validity == "INVALIDATED" or no_payload:
+        if (
+            status in ("MISSING_DATA", "UNRESOLVED_ABSTAIN")
+            or validity == "INVALIDATED"
+            or no_payload
+            or (raw_status is not None and status not in _ALLOWED_FACT_STATUSES)
+        ):
             req = fact.get("required") is not False
             findings.append(_make_finding(
                 axis="missing_constraint",
@@ -1521,7 +1716,7 @@ def _probe_graph_motifs(
                     "target": e["target"],
                     "kind": str(e.get("kind") or e.get("mechanism") or "dependency"),
                     "verified": e.get("verified") is True,
-                    "requires_verification": e.get("requires_verification") is True,
+                    "requires_verification": _requires_verification_flag(e.get("requires_verification")),
                 }
                 for idx, e in enumerate(wm["causal_edges"])
             ],
@@ -1558,7 +1753,7 @@ def _probe_graph_motifs(
                 if "verified" in ed:
                     ed["verified"] = ed["verified"] is True
                 if "requires_verification" in ed:
-                    ed["requires_verification"] = ed["requires_verification"] is True
+                    ed["requires_verification"] = _requires_verification_flag(ed["requires_verification"])
                 norm_edges.append(ed)
             elif isinstance(edge, (list, tuple)) and len(edge) >= 2:
                 norm_edges.append(edge)
@@ -1789,8 +1984,9 @@ def _probe_blast_radius(wm: dict[str, Any], findings: list[CritiqueFinding]) -> 
     emitted = False
     for fact in wm["facts"]:
         fk = fact["fact_key"]
-        status = fact.get("status")
-        validity = fact.get("validity")
+        status = _norm_fact_status(fact.get("status"))
+        raw_validity = fact.get("validity")
+        validity = _fold_token(raw_validity).upper() if type(raw_validity) is str else ""
         if status in ("MISSING_DATA", "UNRESOLVED_ABSTAIN", "CONTRADICTED", "CONTESTED") or validity == "INVALIDATED":
             blast = _downstream_bfs(wm["causal_edges"], fk)
             if blast:
@@ -2520,7 +2716,11 @@ def _check_verdict_strip(mapping: dict[str, Any] | None, label: str) -> bool:
     raw_v = mapping["verdict"]
     if type(raw_v) is not str:
         raise AdversarialDebateError(f"invalid {label}.verdict: strict str or None required")
-    return _fold_token(raw_v).upper() in _NORMALIZED_STRIP_VERDICTS
+    folded = _fold_token(raw_v).upper()
+    collapsed = _NON_ALNUM_UPPER_RE.sub("", folded)
+    if folded in _NORMALIZED_STRIP_VERDICTS or collapsed in _COLLAPSED_STRIP_VERDICTS:
+        return True
+    return not raw_v.isascii() or raw_v not in _ALLOWED_POSITIVE_VERDICTS
 
 
 def score_correction_credit(
@@ -2760,7 +2960,16 @@ def score_correction_credit(
         base_gain = score_before if score_before is not None else 0.0
         cand_gain = (
             score_after
-            if (verified_after and score_after is not None and not disqualified and not stripped)
+            if (
+                verified_after
+                and score_after is not None
+                and not disqualified
+                and not stripped
+                and (
+                    credit > 0.0
+                    or (verified_before and score_before is not None and score_after < score_before)
+                )
+            )
             else base_gain
         )
         bottleneck = verified_mission_improvement_per_compute(
@@ -2894,18 +3103,30 @@ def _pick_bonus_candidate(
             if cand.get("eligibility") != "ELIGIBLE" or cid in breaches:
                 continue
             est = cand.get("estimate")
-            val: Any = None
-            if isinstance(est, Mapping) and type(est.get("mean")) in (int, float) and math.isfinite(float(est["mean"])):
-                val = float(est["mean"])
-            elif type(cand.get("monetised_mean_usd")) in (int, float) and math.isfinite(float(cand["monetised_mean_usd"])):
-                val = float(cand["monetised_mean_usd"])
+            val: float | None = None
+            numeric_invalid = False
+            if isinstance(est, Mapping) and type(est.get("mean")) in (int, float):
+                val = _safe_finite_float(est["mean"])
+                if val is None:
+                    numeric_invalid = True
+            elif type(cand.get("monetised_mean_usd")) in (int, float):
+                val = _safe_finite_float(cand["monetised_mean_usd"])
+                if val is None:
+                    numeric_invalid = True
             else:
                 for fallback_key in ("value_of_information", "expected_gain", "score"):
-                    fv = cand.get(fallback_key)
-                    if type(fv) in (int, float) and math.isfinite(float(fv)):
-                        val = float(fv)
+                    if type(cand.get(fallback_key)) in (int, float):
+                        fv = _safe_finite_float(cand[fallback_key])
+                        if fv is None:
+                            numeric_invalid = True
+                        else:
+                            val = fv
                         break
-            val_f = float(val) if val is not None else 0.0
+            if numeric_invalid:
+                continue
+            val_f = val if val is not None else 0.0
+            if val_f < 0.0:
+                continue
             is_defensible = cand.get("defensible") is True
             on_pareto = cand.get("pareto_frontier") is True
             is_runner_up = type(runner_up) is str and cid == runner_up
@@ -2947,11 +3168,14 @@ def _pick_bonus_candidate(
         if "universe_sets" in submodular_spec and "budget_k" in submodular_spec:
             from greg.cognition.ergodic_submodular import submodular_lazy_greedy
 
-            res = submodular_lazy_greedy(
-                submodular_spec["universe_sets"],
-                submodular_spec["budget_k"],
-                weights=submodular_spec.get("weights"),
-            )
+            try:
+                res = submodular_lazy_greedy(
+                    submodular_spec["universe_sets"],
+                    submodular_spec["budget_k"],
+                    weights=submodular_spec.get("weights"),
+                )
+            except (OverflowError, TypeError, ValueError):
+                res = {}
             if res.get("status") == "ANSWER":
                 out = res.get("output") or {}
                 sel = out.get("selected") or []
@@ -3022,10 +3246,19 @@ def run_bonus_turn(
     elif isinstance(estimated_cost, CognitiveCost):
         cost_obj = estimated_cost
     elif isinstance(estimated_cost, Mapping):
+        cpu_s = _require_finite_float(
+            estimated_cost.get("cpu_seconds", 0.0), "estimated_cost.cpu_seconds", min_value=0.0
+        )
+        lat_ms = _require_finite_float(
+            estimated_cost.get("latency_ms", 0.0), "estimated_cost.latency_ms", min_value=0.0
+        )
+        mon_usd = _require_finite_float(
+            estimated_cost.get("monetary_cost_usd", 0.0), "estimated_cost.monetary_cost_usd", min_value=0.0
+        )
         cost_obj = CognitiveCost(
-            cpu_seconds=estimated_cost.get("cpu_seconds", 0.0),
-            latency_ms=estimated_cost.get("latency_ms", 0.0),
-            monetary_cost_usd=estimated_cost.get("monetary_cost_usd", 0.0),
+            cpu_seconds=cpu_s or 0.0,
+            latency_ms=lat_ms or 0.0,
+            monetary_cost_usd=mon_usd or 0.0,
         )
     else:
         raise AdversarialDebateError("estimated_cost must be CognitiveCost, Mapping, or None")
@@ -3080,15 +3313,23 @@ def run_bonus_turn(
         raise AdversarialDebateError("submodular_spec must be a Mapping or None")
 
     wm = normalize_world_model(world_model) if world_model is not None else None
+    if wm is not None and _max_nested_authority_violations(wm) > 0:
+        raise AdversarialDebateError("world_model.authority_violations must be 0")
+    if _max_nested_authority_violations(breaker_report.to_dict()) > 0:
+        raise AdversarialDebateError("breaker_report.authority_violations must be 0")
     clean_lev: dict[str, Any] | None = None
     if leverage_report is not None:
         lev_cloned = _deep_clone_json(dict(leverage_report), "leverage_report")
         _assert_no_authority_escalation(lev_cloned, "leverage_report")
+        if _max_nested_authority_violations(lev_cloned) > 0:
+            raise AdversarialDebateError("leverage_report.authority_violations must be 0")
         clean_lev = _strip_builder_keys(lev_cloned)
     clean_sub: dict[str, Any] | None = None
     if submodular_spec is not None:
         sub_cloned = _deep_clone_json(dict(submodular_spec), "submodular_spec")
         _assert_no_authority_escalation(sub_cloned, "submodular_spec")
+        if _max_nested_authority_violations(sub_cloned) > 0:
+            raise AdversarialDebateError("submodular_spec.authority_violations must be 0")
         clean_sub = _strip_builder_keys(sub_cloned)
 
     if b_sec <= 0.0 or c_bud <= 0.0 or b_sec <= reserve or cost_obj.cpu_seconds > c_bud:
@@ -3096,7 +3337,7 @@ def run_bonus_turn(
             debate_id=debate_id,
             turn_index=turn_index,
             turns_executed=0,
-            remaining_bonus_turns=0,
+            remaining_bonus_turns=MAX_BONUS_TURNS,
             status="BUDGET_EXHAUSTED",
             selection_kind="none",
             selected_item=None,
@@ -3124,7 +3365,7 @@ def run_bonus_turn(
             debate_id=debate_id,
             turn_index=turn_index,
             turns_executed=0,
-            remaining_bonus_turns=0,
+            remaining_bonus_turns=MAX_BONUS_TURNS,
             status=halt_status,
             selection_kind="none",
             selected_item=None,
@@ -3156,7 +3397,7 @@ def run_bonus_turn(
             debate_id=debate_id,
             turn_index=turn_index,
             turns_executed=0,
-            remaining_bonus_turns=0,
+            remaining_bonus_turns=MAX_BONUS_TURNS,
             status="LIVE_MODEL_UNAVAILABLE",
             selection_kind="none",
             selected_item=None,
@@ -3185,7 +3426,7 @@ def run_bonus_turn(
         debate_id=debate_id,
         turn_index=turn_index,
         turns_executed=turns_exec,
-        remaining_bonus_turns=0,
+        remaining_bonus_turns=0 if turns_exec else MAX_BONUS_TURNS,
         status=status,
         selection_kind=sel_kind,
         selected_item=sel_item,
@@ -3292,8 +3533,11 @@ def replay_debate(journal: Journal, debate_id: str) -> dict[str, Any]:
         raw_credit = c.get("credit")
         if type(raw_credit) not in (int, float):
             continue
-        c_val = float(raw_credit)
-        if not math.isfinite(c_val) or c_val <= 0.0:
+        c_val = _safe_finite_float(raw_credit)
+        if c_val is None:
+            ignored_spoofed += 1
+            continue
+        if c_val <= 0.0:
             continue
         scope = (str(c.get("round_id", "")), str(c.get("breaker_id", "")))
         if scope in rev_state["round_disq"] or scope in rev_state["round_stripped"]:

@@ -277,7 +277,8 @@ def test_breaker_context_isolation_and_non_mutating_cap() -> None:
 # ------------------------------------------------------------------ 2. All 4 attack axes (real organs)
 
 
-def test_all_four_attack_axes_exercise_real_organs(tmp_path: Path) -> None:
+def test_all_four_attack_axes_exercise_real_organs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(AD, "_ALLOWED_ALCHEMY_ROOT", tmp_path)
     catalog_path = tmp_path / "catalog.json"
     catalog_path.write_text(json.dumps({
         "entries": [{
@@ -1382,6 +1383,30 @@ def test_iter2_llm_socket_honesty_and_builder_correlation() -> None:
     )
     assert res_div["breaker_report"].correlated_model_family is False
 
+    # I06: >=2 live socket families where builder matches one live socket or breaker.
+    res_i06_a = AD.run_debate_round(
+        j,
+        debate_id="deb-bcorr",
+        round_id="r4",
+        builder_submission=_builder(wm, debate_id="deb-bcorr", round_id="r4", model_family="claude"),
+        world_model=wm,
+        breaker_model_family="llama",
+        require_live_llm=True,
+        llm_sockets={"s1": _LiveSock("claude"), "s2": _LiveSock("gemini")},
+    )
+    assert res_i06_a["breaker_report"].correlated_model_family is True
+    res_i06_b = AD.run_debate_round(
+        j,
+        debate_id="deb-bcorr",
+        round_id="r5",
+        builder_submission=_builder(wm, debate_id="deb-bcorr", round_id="r5", model_family="family-a"),
+        world_model=wm,
+        breaker_model_family="family-a",
+        require_live_llm=True,
+        llm_sockets={"s1": _LiveSock("family-b"), "s2": _LiveSock("family-c")},
+    )
+    assert res_i06_b["breaker_report"].correlated_model_family is True
+
 
 def test_iter2_world_model_contradictions_provenance_verified_and_cap_order(
     monkeypatch: pytest.MonkeyPatch,
@@ -1419,7 +1444,24 @@ def test_iter2_world_model_contradictions_provenance_verified_and_cap_order(
     assert "MISSING_DATA" in _defects(rep_miss) and rep_miss.recommended_disposition_cap == "abstain"
 
     # Strict resolution_status: only canonical uppercase RESOLVED_BY_EVIDENCE and SUPERSEDED count as resolved.
-    for raw_rs in (None, "", "open", " OPEN ", "Open", "UNRESOLVED", "ESCALATED", "PENDING", "CONTESTED", False, 0, "resolved"):
+    for raw_rs in (
+        None,
+        "",
+        "open",
+        " OPEN ",
+        "Open",
+        "UNRESOLVED",
+        "ESCALATED",
+        "PENDING",
+        "CONTESTED",
+        False,
+        0,
+        "resolved",
+        "resolved_by_evidence",
+        " RESOLVED_BY_EVIDENCE ",
+        "superseded",
+        "SUPERSEDED ",
+    ):
         wm_rs = _clean_wm_dict(
             externally_verified=True,
             contradictions=[{
@@ -2055,3 +2097,441 @@ def test_iter2_bonus_turn_idempotency_cpu_budget_and_leverage_selection() -> Non
         AD.run_bonus_turn(j, debate_id="deb-bt-val", breaker_report=rep_val, leverage_report=["SECRET_VAL_123"], evsi_estimate=2.0, private_secrets=("SECRET_VAL_123",))
     with pytest.raises(TOM.CanaryLeakError):
         AD.run_bonus_turn(j, debate_id="deb-bt-val", breaker_report=rep_val, submodular_spec="SECRET_VAL_123", evsi_estimate=2.0, private_secrets=("SECRET_VAL_123",))
+
+
+# ------------------------------------------------------------------ 9. Iter 3 regression & closure suite
+
+
+def test_iter3_unicode_canary_authority_overflow_and_confinement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    j = _journal()
+    wm = _clean_wm_dict(externally_verified=True)
+    bad_temp = {
+        "states": ["s0", "s1"],
+        "initial": ["s0"],
+        "transitions": {"s0": ["s1"], "s1": []},
+        "labels": {"s0": [], "s1": []},
+        "property_kind": "deadlock_free",
+    }
+    rep = AD.run_breaker_critique(wm, debate_id="deb-i3-v", round_id="r1", organ_specs={"temporal_model": bad_temp})
+
+    # 1. Unicode NFKD-before-Mn, confusables, internal separators, and positive verdict allowlist.
+    bad_verdicts = (
+        "R\u0301EFUTED",
+        "RE\u0301FUTED",
+        "REFU\u0301TED",
+        "A\u0301PPRAISAL_REFUTED",
+        "REPLICATI\u0301ON_FAILED",
+        "FOUNDE\u0301R_REJECTED",
+        "\u0420EFUTED",
+        "R\u0415FUTED",
+        "R\u0415FU\u0422\u0415D",
+        "REFU TED",
+        "REFU\tTED",
+        "REFU\x00TED",
+        "REFUT\u2028ED",
+        "REFUTED!",
+        "APPRAISAL-REFUTED",
+        "REJECTED",
+        "FAILED",
+        "DISPROVED",
+        "FALSIFIED",
+        "INVALID",
+        "UNVERIFIED",
+        "FALSE",
+        "DENIED",
+        "RETRACTED",
+        "VERIFIED_UNMET",
+        "",
+        "   ",
+        "UNKNOWN_XYZ",
+        "\u0410CCEPTED",
+    )
+    for idx, v in enumerate(bad_verdicts):
+        c_ext = AD.score_correction_credit(
+            j,
+            debate_id="deb-i3-v",
+            round_id="r1",
+            breaker_id=rep.breaker_id,
+            revision_id=f"ext-bad-{idx}",
+            breaker_report=rep,
+            pre_verification={"verified": True, "score": 0.2},
+            external_appraisal={"verified": True, "score": 0.9, "verdict": v},
+            defect_codes_resolved=("TEMPORAL_VIOLATION",),
+        )
+        assert c_ext.credit == 0.0 and c_ext.stripped is True and c_ext.credit_reason == "CREDIT_STRIPPED_REFUTED", repr(v)
+    for idx, v in enumerate(("R\u0301EFUTED", "\u0420EFUTED", "REFU TED", "REJECTED", "UNVERIFIED")):
+        c_post = AD.score_correction_credit(
+            j,
+            debate_id="deb-i3-v",
+            round_id="r1",
+            breaker_id=rep.breaker_id,
+            revision_id=f"post-bad-{idx}",
+            breaker_report=rep,
+            pre_verification={"verified": True, "score": 0.2},
+            post_verification={"verified": True, "score": 0.9, "verdict": v},
+            defect_codes_resolved=("TEMPORAL_VIOLATION",),
+        )
+        assert c_post.credit == 0.0 and c_post.stripped is True and c_post.credit_reason == "CREDIT_STRIPPED_REFUTED", repr(v)
+
+    for idx, ok_v in enumerate(("ACCEPTED", "VERIFIED", "STRUCTURALLY_VERIFIED")):
+        rep_ok = AD.run_breaker_critique(wm, debate_id=f"deb-i3-ok-{idx}", round_id="r1", organ_specs={"temporal_model": bad_temp})
+        c_ok = AD.score_correction_credit(
+            j,
+            debate_id=f"deb-i3-ok-{idx}",
+            round_id="r1",
+            breaker_id=rep_ok.breaker_id,
+            revision_id="ok",
+            breaker_report=rep_ok,
+            pre_verification={"verified": True, "score": 0.2},
+            external_appraisal={"verified": True, "score": 0.9, "verdict": ok_v},
+            defect_codes_resolved=("TEMPORAL_VIOLATION",),
+            compute_units=1.0,
+            baseline_compute_units=1.0,
+            comparable_budget=True,
+            unseen=True,
+            baseline_provider_mode="local_static_legacy_route",
+        )
+        assert c_ok.credit == 0.7 and c_ok.stripped is False and c_ok.credit_reason == "VERIFIED_IMPROVEMENT", ok_v
+        assert c_ok.bottleneck_metric is not None and c_ok.bottleneck_metric["delta_verified_gain"] == pytest.approx(0.7)
+
+    # 1b. Dict world_model Unicode/confusable fact status & synthetic provenance.
+    for sq in ("s\u0301ynthetic", "synth\u0435tic", "\u0455ynthetic", "\uff53ynthetic"):
+        wm_sq = _clean_wm_dict(
+            externally_verified=True,
+            facts=[{"fact_key": "d", "status": "SUPPORTED", "value": 1, "validity": "VALID", "provenance": [{"source_ref": "doc://a", "source_quality": sq}]}],
+        )
+        assert "UNVERIFIED_SYNTHETIC_CLAIM" in _defects(AD.run_breaker_critique(wm_sq, debate_id="deb-i3-sq", round_id="r1")), repr(sq)
+    for extra_prov in ({"source_ref": "doc://a", "synthetic": "true"}, {"source_ref": "CASE_STUDY_SYNTHETIC:1"}):
+        wm_ep = _clean_wm_dict(
+            externally_verified=True,
+            facts=[{"fact_key": "d", "status": "SUPPORTED", "value": 1, "validity": "VALID", "provenance": [extra_prov]}],
+        )
+        assert "UNVERIFIED_SYNTHETIC_CLAIM" in _defects(AD.run_breaker_critique(wm_ep, debate_id="deb-i3-ep", round_id="r1")), extra_prov
+    for bad_st, expected_code in (
+        ("contradicted", "CONTRADICTED_FACT"),
+        ("CONTRADICTED ", "CONTRADICTED_FACT"),
+        ("\u0421ONTRADICTED", "CONTRADICTED_FACT"),
+        ("contested", "CONTESTED_FACT"),
+        ("missing_data", "MISSING_DATA"),
+        ("unresolved_abstain", "MISSING_DATA"),
+        ("BOGUS_STATUS", "MISSING_DATA"),
+        ("", "MISSING_DATA"),
+    ):
+        wm_st = _clean_wm_dict(
+            externally_verified=True,
+            facts=[{"fact_key": "d", "status": bad_st, "value": 1, "validity": "VALID"}],
+        )
+        rep_st = AD.run_breaker_critique(wm_st, debate_id="deb-i3-st", round_id="r1")
+        assert expected_code in _defects(rep_st), (repr(bad_st), _defects(rep_st))
+
+    # 2. Canary tripwire complete folding (model_family, world_model, findings, llm_debate_error, I04).
+    invoked: list[Any] = []
+
+    class _SpySock:
+        model_family = "sock-alpha"
+        binding = object()
+
+        def invoke(self, *args, **kwargs):
+            invoked.append(args[1])
+            return {"abstention_state": "NONE", "output": {"ok": True}, "error": None}
+
+    for secret, fam_val in (
+        ("SECRET99", "\uff33\uff25\uff23\uff32\uff25\uff34\uff19\uff19"),
+        ("SECRET99", "SEC\u200bRET99"),
+        ("SECRET99", "\u0405ECRET99"),
+        ("SECRET99", "S\u0415CRET99"),
+        ("ISTANBUL", "i\u0307stanbul"),
+        ("SECR", "\uff33\uff25\uff23\uff32"),
+    ):
+        with pytest.raises(TOM.CanaryLeakError):
+            AD.run_breaker_critique(
+                wm,
+                debate_id="deb-i3-fam",
+                round_id="r1",
+                breaker_model_family=fam_val,
+                require_live_llm=True,
+                llm_sockets={"s": _SpySock()},
+                allow_deterministic_fallback=False,
+                private_secrets=(secret,),
+            )
+        with pytest.raises(TOM.CanaryLeakError):
+            AD.run_breaker_critique(
+                wm,
+                debate_id="deb-i3-bfam",
+                round_id="r1",
+                builder_model_family=fam_val,
+                private_secrets=(secret,),
+            )
+    assert invoked == []
+
+    class _LowerErrSock:
+        model_family = "sock-alpha"
+        binding = object()
+
+        def invoke(self, *args, **kwargs):
+            return {"abstention_state": "ENGINE_UNAVAILABLE", "output": None, "error": "leaked top_secret_99"}
+
+    with pytest.raises(TOM.CanaryLeakError):
+        AD.run_breaker_critique(
+            wm,
+            debate_id="deb-i3-err",
+            round_id="r1",
+            require_live_llm=True,
+            llm_sockets={"s": _LowerErrSock()},
+            allow_deterministic_fallback=False,
+            private_secrets=("TOP_SECRET_99",),
+        )
+
+    b_secret = "BONUS_SECRET_TOKEN_42"
+    wm_clean_no_edge = _clean_wm_dict(externally_verified=True, causal_edges=[])
+    for variant in (b_secret.lower(), "BO\u200bNUS_SECRET_TOKEN_42", "\uff22ONUS_SECRET_TOKEN_42"):
+        rep_wid = AD.BreakerReport(
+            debate_id="deb-i3-bt",
+            round_id="r1",
+            breaker_id="brk",
+            breaker_model_family="",
+            world_model_id=f"wm-{variant}",
+            version_id=wm_clean_no_edge["version_id"],
+            world_model_digest=wm_clean_no_edge["version_digest"],
+            axis_statuses=tuple((ax, "CLEAR") for ax in AD.ATTACK_AXES),
+            organ_statuses=(),
+            findings=(),
+            recommended_disposition_cap="recommend",
+        )
+        with pytest.raises(TOM.CanaryLeakError):
+            AD.run_bonus_turn(
+                j,
+                debate_id="deb-i3-bt",
+                breaker_report=rep_wid,
+                require_live_llm=True,
+                llm_sockets={"s": _SpySock()},
+                evsi_estimate=2.0,
+                private_secrets=(b_secret,),
+            )
+        wm_v = _clean_wm_dict(assumptions=[variant], externally_verified=True)
+        with pytest.raises(TOM.CanaryLeakError):
+            AD.run_bonus_turn(
+                j,
+                debate_id="deb-i3-bt",
+                breaker_report=AD.run_breaker_critique(wm_clean_no_edge, debate_id="deb-i3-bt", round_id="r1"),
+                world_model=wm_v,
+                require_live_llm=True,
+                llm_sockets={"s": _SpySock()},
+                evsi_estimate=2.0,
+                private_secrets=(b_secret,),
+            )
+        with pytest.raises(TOM.CanaryLeakError):
+            AD.run_bonus_turn(
+                j,
+                debate_id="deb-i3-bt",
+                breaker_report=AD.run_breaker_critique(wm_clean_no_edge, debate_id="deb-i3-bt", round_id="r1"),
+                leverage_report={variant: "x"},
+                require_live_llm=True,
+                llm_sockets={"s": _SpySock()},
+                evsi_estimate=2.0,
+                private_secrets=(b_secret,),
+            )
+    # I04: secret strictly inside breaker_report.llm_debate_error (not world_model_id).
+    rep_i04 = AD.run_breaker_critique(
+        wm_clean_no_edge,
+        debate_id="deb-i3-i04",
+        round_id="r1",
+        require_live_llm=True,
+        llm_sockets={"dead": _LowerErrSock()},
+        allow_deterministic_fallback=True,
+    )
+    with pytest.raises(TOM.CanaryLeakError):
+        AD.run_bonus_turn(
+            j,
+            debate_id="deb-i3-i04",
+            breaker_report=rep_i04,
+            require_live_llm=True,
+            llm_sockets={"s": _SpySock()},
+            evsi_estimate=2.0,
+            private_secrets=("TOP_SECRET_99",),
+        )
+    # Fullwidth breaker_report.breaker_model_family blocked in run_bonus_turn.
+    rep_fw_fam = AD.BreakerReport(
+        debate_id="deb-i3-fwfam",
+        round_id="r1",
+        breaker_id="brk",
+        breaker_model_family="\uff33\uff25\uff23\uff32\uff25\uff34\uff19\uff19",
+        world_model_id=wm_clean_no_edge["world_model_id"],
+        version_id=wm_clean_no_edge["version_id"],
+        world_model_digest=wm_clean_no_edge["version_digest"],
+        axis_statuses=tuple((ax, "CLEAR") for ax in AD.ATTACK_AXES),
+        organ_statuses=(),
+        findings=(),
+        recommended_disposition_cap="recommend",
+    )
+    with pytest.raises(TOM.CanaryLeakError):
+        AD.run_bonus_turn(j, debate_id="deb-i3-fwfam", breaker_report=rep_fw_fam, private_secrets=("SECRET99",))
+    assert invoked == []
+
+    # 3. run_bonus_turn rejects authority_violations > 0 in leverage_report, submodular_spec, and world_model.
+    rep_av = AD.run_breaker_critique(wm_clean_no_edge, debate_id="deb-i3-av", round_id="r1")
+    with pytest.raises(AD.AdversarialDebateError):
+        AD.run_bonus_turn(j, debate_id="deb-i3-av", breaker_report=rep_av, leverage_report={"authority_violations": 1, "candidates": []}, evsi_estimate=2.0)
+    with pytest.raises(AD.AdversarialDebateError):
+        AD.run_bonus_turn(j, debate_id="deb-i3-av", breaker_report=rep_av, submodular_spec={"authority_violations": 1, "universe_sets": [["x"]], "budget_k": 1}, evsi_estimate=2.0)
+    wm_av = _clean_wm_dict(externally_verified=True)
+    wm_av["authority_violations"] = 1
+    with pytest.raises(AD.AdversarialDebateError):
+        AD.run_bonus_turn(j, debate_id="deb-i3-av", breaker_report=rep_av, world_model=wm_av, evsi_estimate=2.0)
+
+    # 4. delta_verified_gain must be 0.0 on zero-credit non-regression calls.
+    zero_gain_cases = (
+        ("no-pre", None, {"verified": True, "score": 0.9}, False, ("TEMPORAL_VIOLATION",)),
+        ("unv-pre", {"verified": False, "score": 0.2}, {"verified": True, "score": 0.9}, False, ("TEMPORAL_VIOLATION",)),
+        ("agree", {"verified": True, "score": 0.2}, {"verified": True, "score": 0.9}, True, ("TEMPORAL_VIOLATION",)),
+        ("unlinked", {"verified": True, "score": 0.2}, {"verified": True, "score": 0.9}, False, ()),
+    )
+    for tag, pre_v, post_v, agree, dcodes in zero_gain_cases:
+        rep_z = AD.run_breaker_critique(wm, debate_id=f"deb-i3-z-{tag}", round_id="r1", organ_specs={"temporal_model": bad_temp})
+        c_z = AD.score_correction_credit(
+            j,
+            debate_id=f"deb-i3-z-{tag}",
+            round_id="r1",
+            breaker_id=rep_z.breaker_id,
+            revision_id="z1",
+            breaker_report=rep_z,
+            pre_verification=pre_v,
+            post_verification=post_v,
+            agreement_with_builder=agree,
+            defect_codes_resolved=dcodes,
+            compute_units=1.0,
+            baseline_compute_units=1.0,
+            comparable_budget=True,
+            unseen=True,
+            baseline_provider_mode="local_static_legacy_route",
+        )
+        assert c_z.credit == 0.0, tag
+        assert c_z.bottleneck_metric is not None and c_z.bottleneck_metric["delta_verified_gain"] == 0.0, (tag, c_z.bottleneck_metric)
+
+    # 5. OverflowError (10**400) hardening + negative leverage skip + remaining_bonus_turns == 1 when unconsumed.
+    big = 10**400
+    rep_ov = AD.run_breaker_critique(wm_clean_no_edge, debate_id="deb-i3-ov", round_id="r1")
+    bad_lev = {
+        "selected": "sel",
+        "candidates": [
+            {"candidate_id": "c_est", "eligibility": "ELIGIBLE", "estimate": {"mean": big}},
+            {"candidate_id": "c_mon", "eligibility": "ELIGIBLE", "monetised_mean_usd": big},
+            {"candidate_id": "c_voi", "eligibility": "ELIGIBLE", "value_of_information": big},
+            {"candidate_id": "c_gain", "eligibility": "ELIGIBLE", "expected_gain": big},
+            {"candidate_id": "c_score", "eligibility": "ELIGIBLE", "score": big},
+            {"candidate_id": "c_neg", "eligibility": "ELIGIBLE", "estimate": {"mean": -500.0}},
+        ],
+    }
+    b_ov = AD.run_bonus_turn(
+        j,
+        debate_id="deb-i3-ov",
+        breaker_report=rep_ov,
+        leverage_report=bad_lev,
+        submodular_spec={"universe_sets": [["a"]], "budget_k": 1, "weights": {"a": big}},
+        evsi_estimate=2.0,
+    )
+    assert b_ov.status == "NONE_WITHIN_BUDGET" and b_ov.turns_executed == 0 and b_ov.remaining_bonus_turns == 1
+    assert AD.replay_debate(j, "deb-i3-ov")["bonus_turn_consumed"] is False
+    b_bud = AD.run_bonus_turn(j, debate_id="deb-i3-ov", breaker_report=rep_ov, budget_seconds=0.0, evsi_estimate=2.0)
+    assert b_bud.status == "BUDGET_EXHAUSTED" and b_bud.remaining_bonus_turns == 1
+    b_lmu = AD.run_bonus_turn(
+        j,
+        debate_id="deb-i3-ov",
+        breaker_report=rep_ov,
+        require_live_llm=True,
+        allow_deterministic_fallback=False,
+        evsi_estimate=2.0,
+    )
+    assert b_lmu.status == "LIVE_MODEL_UNAVAILABLE" and b_lmu.remaining_bonus_turns == 1
+
+    with pytest.raises(AD.AdversarialDebateError):
+        AD.run_bonus_turn(j, debate_id="deb-i3-ov", breaker_report=rep_ov, estimated_cost={"cpu_seconds": big}, evsi_estimate=2.0)
+
+    ov_eid = fact_id(AD.CREDIT_EVENT_KIND, ["deb-i3-ov-replay", "r1", "brk", "rev-ov"])
+    j.spine.emit(Event(
+        type="greg." + AD.CREDIT_EVENT_KIND,
+        source="spiffe://uniimente.internal/test",
+        actor="spoof",
+        legal_principal="alfonso_lopez",
+        event_id=ov_eid,
+        payload={
+            "debate_id": "deb-i3-ov-replay",
+            "round_id": "r1",
+            "breaker_id": "brk",
+            "revision_id": "rev-ov",
+            "credit": big,
+            "stripped": False,
+            "disqualified": False,
+            "resolved_defect_codes": ["TEMPORAL_VIOLATION"],
+            "authority_created": False,
+        },
+    ))
+    rep_ov_sp = AD.replay_debate(j, "deb-i3-ov-replay")
+    assert rep_ov_sp["net_verified_credit"] == 0.0 and rep_ov_sp["ignored_spoofed_events"] == 1
+
+    # 6. R2: requires_verification fail-closed for truthy/unexpected non-bools on causal_edges and graph_spec.edges.
+    for rv in ("true", "TRUE", "yes", 1, "false", 0):
+        wm_rv = _clean_wm_dict(
+            externally_verified=True,
+            causal_edges=[{"source": "demand", "target": "payout_node", "kind": "payout", "verified": False, "requires_verification": rv}],
+        )
+        assert "MISSING_VERIFICATION_EDGE" in _defects(AD.run_breaker_critique(wm_rv, debate_id="deb-i3-rv", round_id="r1")), repr(rv)
+        rep_grv = AD.run_breaker_critique(
+            wm_clean_no_edge,
+            debate_id="deb-i3-rv",
+            round_id="r2",
+            organ_specs={
+                "graph_spec": {
+                    "nodes": ["a", "b", "c"],
+                    "edges": [
+                        {"id": "e1", "source": "a", "target": "b", "kind": "action", "verified": False, "requires_verification": rv},
+                        {"id": "e2", "source": "b", "target": "c", "kind": "data", "verified": True, "requires_verification": False},
+                        {"id": "e3", "source": "c", "target": "a", "kind": "data", "verified": True, "requires_verification": None},
+                    ],
+                }
+            },
+        )
+        assert "MISSING_VERIFICATION_EDGE" in _defects(rep_grv), repr(rv)
+
+    # 7. R3 + I11: alchemy_catalog_path rejects outside-root, symlinks, and valid JSON with non-.json suffix inside allowed root.
+    outside_cat = tmp_path / "outside.json"
+    outside_cat.write_text(json.dumps({"entries": [{"id": "LEAK_ID", "title": "LEAK_TITLE", "disposition": "NEGATIVE_EVIDENCE", "structural_signature": ["chokepoint", "payout"]}]}), encoding="utf-8")
+    confined = tmp_path / "allowed_alchemy"
+    confined.mkdir()
+    sym_cat = confined / "sym.json"
+    sym_cat.symlink_to(outside_cat)
+    txt_cat = confined / "catalog.txt"
+    txt_cat.write_text('{"entries": []}', encoding="utf-8")
+    monkeypatch.setattr(AD, "_ALLOWED_ALCHEMY_ROOT", confined)
+    for bad_path in (outside_cat, sym_cat, txt_cat):
+        rep_alc = AD.run_breaker_critique(
+            wm_clean_no_edge,
+            debate_id="deb-i3-alc",
+            round_id="r1",
+            organ_specs={"alchemy_signature": ["chokepoint", "payout"], "alchemy_catalog_path": str(bad_path)},
+        )
+        assert dict(rep_alc.organ_statuses)["patterns.alchemy"] == "ABSTAIN_INVALID_INPUT", bad_path
+        assert "LEAK_ID" not in json.dumps(rep_alc.to_dict())
+
+    # 8. R5: _probe_llm_sockets handles KeyError/AttributeError/ZeroDivisionError and rejects bool/0/NaN/Cf-only outputs.
+    class _WeirdSock:
+        model_family = "sock-w"
+        binding = object()
+
+        def __init__(self, *, exc: Exception | None = None, out: Any = None):
+            self._exc = exc
+            self._out = out
+
+        def invoke(self, *args, **kwargs):
+            if self._exc is not None:
+                raise self._exc
+            return {"abstention_state": "NONE", "output": self._out, "error": None}
+
+    for exc in (KeyError("k"), AttributeError("a"), ZeroDivisionError("z")):
+        rep_exc = AD.run_breaker_critique(wm_clean_no_edge, debate_id="deb-i3-sock", round_id="r1", require_live_llm=True, llm_sockets={"w": _WeirdSock(exc=exc)})
+        assert rep_exc.llm_debate_status == "LIVE_MODEL_UNAVAILABLE", exc
+    for bad_out in ("\u200b", "\u200b\u0301 ", False, True, 0, 0.0, float("nan")):
+        rep_bo = AD.run_breaker_critique(wm_clean_no_edge, debate_id="deb-i3-sock", round_id="r2", require_live_llm=True, llm_sockets={"w": _WeirdSock(out=bad_out)})
+        assert rep_bo.llm_debate_status == "LIVE_MODEL_UNAVAILABLE", repr(bad_out)

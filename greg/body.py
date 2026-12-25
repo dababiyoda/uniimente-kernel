@@ -872,7 +872,8 @@ class Body:
             if kind in NONCE_CONSUMED_ON_REJECT:   # verified, then refused: the nonce is spent (ingest_inbox records it)
                 exc.consumed = {"kind": kind, "digest": digest, "nonce": env["nonce"], "signer": principal}
             raise
-        if self.journal.retained("command.accepted", digest) is None:
+        kept = self.journal.retained("command.accepted", digest)      # a grading CRITIQUE wrote it in _dispatch
+        if kept is None or kept.payload.get("envelope") != env:       # anything else there is not this acceptance: refuse
             self.journal.record("command.accepted", {"kind": kind, "digest": digest, "nonce": env["nonce"],
                                                       "founder_key_id": env["founder_key_id"], "signer": principal,
                                                       "issued_at": env["issued_at"], "accepted_at": iso(now),
@@ -988,7 +989,8 @@ class Body:
                         and body.get("verdict") in tribunal.VERDICTS
                         and body.get("evidence_type") in tribunal.EVIDENCE_TYPES
                     )
-            if grading_target and envelope is not None and self.journal.retained("command.accepted", digest) is None:
+            kept = self.journal.retained("command.accepted", digest)
+            if grading_target and envelope is not None and (kept is None or kept.payload.get("envelope") != envelope):
                 # Commit the verified envelope before critique.recorded/grading.graded so drift
                 # verification and post-crash settle() always see the signed founder command.
                 self.journal.record("command.accepted", {

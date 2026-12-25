@@ -622,6 +622,7 @@
     "greg/cognition/temporal_check.py",
     "greg/cognition/topology_transport.py",
     "greg/cognition/translation_reversal.py",
+    "greg/cognition/unified_benchmark.py",
     "greg/cognition/verification.py",
     "greg/cognition/wasm_metabolism.py",
     "greg/cognition/worker.py",

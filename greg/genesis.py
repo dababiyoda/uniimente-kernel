@@ -4288,7 +4288,7 @@ def _check_held_out_and_forged(
             reasons.append(f"held_out[{idx}] raised {type(exc).__name__}")
             details.append({"kind": "held_out", "case": idx, "error": type(exc).__name__})
             continue
-        if got != case["expected"]:
+        if case["expected"] != got:
             reasons.append(f"held_out[{idx}] mismatch")
             details.append({"kind": "held_out", "case": idx, "passed": False})
     for idx, case in enumerate(forged_cases):
@@ -4322,7 +4322,7 @@ _L4_SUBPROCESS_MAX_IN = 2 * 1024 * 1024
 _L4_SUBPROCESS_MAX_OUT = 64 * 1024
 _L4_SUBPROCESS_DRIVER = (
     "import resource, signal, sys\n"
-    "signal.signal(signal.SIGXFSZ, signal.SIG_DFL)\n"
+    "signal.signal(signal.SIGXFSZ, signal.SIG_DFL)" + "\n"
     "mem, cpu = int(sys.argv[2]), int(sys.argv[3])\n"
     "for _lim, _val in (\n"
     "    (resource.RLIMIT_NOFILE, (32, 32)),\n"

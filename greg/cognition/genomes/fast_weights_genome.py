@@ -1,9 +1,13 @@
-"""Thin IntelligenceGenome wrapper for #30 fast_weights (MesaNet-style anchored RLS)."""
+"""IntelligenceGenome wrapper for #30 fast_weights (MesaNet-style anchored RLS)."""
 from __future__ import annotations
 
 from greg.cognition.fast_weights import (
-    EXECUTABLE,
-    INTELLIGENCES,
+    DEFAULT_MAX_ANCHOR_DRIFT,
+    INTELLIGENCE_ID,
+    LINEAGE,
+    MAX_COND,
+    MAX_DIM,
+    OPERATION,
     baseline,
     competitor,
     instance,
@@ -12,6 +16,66 @@ from greg.cognition.fast_weights import (
     subregion,
     verify,
 )
+from greg.cognition.genomes.contract import Executable, IntelligenceGenome
+
+EXECUTABLE = Executable(
+    genome=IntelligenceGenome(
+        intelligence_id=INTELLIGENCE_ID,
+        version="1.0.0",
+        family="fast_weights",
+        layer=1,
+        operation=OPERATION,
+        epistemic_class="estimate",
+        subgeometry="Tikhonov-anchored O(d^2) RLS fast-weight adaptation with RCDL episodic slots and 2% rollback",
+        source_provenance="Sherman-Morrison (1950); MesaNet anchored fast-weight RLS; RCDL episodic slot growth; VSM System 3*",
+        buildability="BUILDABLE_NOW",
+        native_representation="streaming feature matrix X, targets Y, frozen prior W_0, Tikhonov lambda",
+        required_inputs=("X", "Y", "W_0", "lam"),
+        output_contract={
+            "weights": "list[list[float]]",
+            "anchor_drift": "float",
+            "trigger_drift": "float",
+            "rolled_back": "bool",
+            "rollback_step": "int",
+            "accepted_steps": "int",
+            "slot_count": "int",
+            "slot_steps": "list[int]",
+            "final_residual_mse": "float",
+            "baseline_mse": "float",
+            "gram_condition": "float",
+        },
+        algorithm_or_runtime="O(d^2) Sherman-Morrison recursive least squares anchored to W_0 + RCDL slots + drift rollback",
+        parameters={"max_anchor_drift": DEFAULT_MAX_ANCHOR_DRIFT, "max_dim": MAX_DIM, "max_cond": MAX_COND},
+        memory_model="O(d^2) precision matrix + bounded RCDL episodic slots",
+        learning_rule="exact rank-1 Sherman-Morrison update minimizing sum ||x^T W - y||^2 + lam ||W - W_0||_F^2",
+        composition_inputs=("X", "Y", "W_0", "lam"),
+        composition_outputs=("weights", "anchor_drift", "rolled_back", "slot_count"),
+        evidence_type="exact_calculation",
+        verification_method="independent closed-form normal equations (X^T X + lam I) W = X^T Y + lam W_0 via numpy.linalg.solve",
+        confidence_semantics="exact ridge solution over accepted prefix on declared data; WORLD_UNVERIFIED",
+        resource_profile="lazy numpy; O(N * d^2) updates",
+        latency_profile="sub-millisecond to milliseconds for d <= 64",
+        known_strengths=("exact streaming solution matching batch normal equations", "hard 2% System 3* drift rollback", "bounded RCDL novelty slots"),
+        known_failure_modes=("ill-conditioned Gram abstains", "linear-in-weights fast adapter", "drift rollback discards adaptation when distribution jumps"),
+        counterindications=("d > 64", "lambda <= 0", "non-stationary shifts incompatible with frozen anchor W_0"),
+        abstention_conditions=("lambda <= 0", "non-finite/ragged inputs", "d > 64", "empty X", "cond(Gram) > 1e8"),
+        benchmark_suite="anchored adaptation, high-novelty RCDL pulse, and >2% rollback shift streams (dev seeds 0-9)",
+        baseline="frozen prior W_0",
+        competitor="unanchored online SGD with drift guard",
+        lineage=LINEAGE,
+        dependency="numpy",
+    ),
+    solve=solve,
+    verify=verify,
+    instance=instance,
+    score=score,
+    baseline=baseline,
+    competitor=competitor,
+    subregion=subregion,
+    competitor_deployable=True,
+)
+
+INTELLIGENCES = [EXECUTABLE]
 
 __all__ = [
     "EXECUTABLE",

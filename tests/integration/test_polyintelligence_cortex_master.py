@@ -10,7 +10,7 @@ import pytest
 
 from events.spine import EventSpine
 from greg import metrics
-from greg.cognition import benchmark, cells, epistemic_tom
+from greg.cognition import cells, epistemic_tom, unified_benchmark
 from greg.cognition.genomes import active_inference as ai_v1
 from greg.journal import Journal
 from provenance.ledger import EvidenceLedger
@@ -41,7 +41,7 @@ ALIEN_SUBSTRATES = (
 
 @pytest.fixture(scope="module")
 def unified_report() -> dict:
-    return benchmark.assess_unified(suite=UNIFIED_PATH)
+    return unified_benchmark.assess_unified(suite=UNIFIED_PATH)
 
 
 def test_unified_suite_has_exactly_22_cases():

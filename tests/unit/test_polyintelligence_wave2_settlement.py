@@ -286,4 +286,30 @@ def test_w2_iter3_settlement_cognition_error_and_learned_routing_hygiene():
     assert res["executed_order"] == ["m_mv", "m_other", "m_bool"]
 
 
-
+def test_w2_iter4_learned_routing_rejects_nonfinite_and_bool():
+    gk = "gk-iter4"
+    cands = [
+        {"method": "m_other", "version": "1.0", "eligible": True},
+        {"method": "m_nan_vc", "version": "1.0", "eligible": True},
+        {"method": "m_inf_vc", "version": "1.0", "eligible": True},
+        {"method": "m_bool_cs", "version": "1.0", "eligible": True},
+        {"method": "m_nan_cs", "version": "1.0", "eligible": True},
+        {"method": "m_inf_cr", "version": "1.0", "eligible": True},
+    ]
+    led = {
+        "by_geometry": {
+            gk: [
+                {"method": "m_nan_vc", "version": "1.0", "geometry_key": gk, "verified_count": float("nan"), "composite_score": 0.99, "credit": 0.99},
+                {"method": "m_inf_vc", "version": "1.0", "geometry_key": gk, "verified_count": float("inf"), "composite_score": 0.99, "credit": 0.99},
+                {"method": "m_bool_cs", "version": "1.0", "geometry_key": gk, "verified_count": 5, "composite_score": True, "credit": 0.99},
+                {"method": "m_nan_cs", "version": "1.0", "geometry_key": gk, "verified_count": 5, "composite_score": float("nan"), "credit": 0.99},
+                {"method": "m_inf_cr", "version": "1.0", "geometry_key": gk, "verified_count": 5, "composite_score": 0.99, "credit": float("inf")},
+                {"method": "m_other", "version": "1.0", "geometry_key": gk, "verified_count": 3, "composite_score": 0.50, "credit": 0.50},
+            ]
+        }
+    }
+    res_shadow = learned_routing.rank_by_superiority(cands, led, gk, mode="shadow")
+    assert res_shadow["memory_order"][0] == "m_other"
+    res_learned = learned_routing.rank_by_superiority(cands, led, gk, mode="learned")
+    assert res_learned["executed_order"][0] == "m_other"
+    assert res_learned["authority_created"] is False

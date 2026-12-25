@@ -277,13 +277,21 @@ def rank_by_superiority(
             "limits": "reorders eligible methods only; eligibility, gates, verifier, and authority ceilings are unchanged",
         }
 
+    import math
+
     bucket = (ledger_data.get("by_geometry") or {}).get(geometry_key)
     if bucket is None:
         bucket = [e for e in (ledger_data.get("entries") or []) if e.get("geometry_key") == geometry_key]
     by_method = {}
     for entry in bucket:
         vc = entry.get("verified_count", 0)
-        if isinstance(vc, bool) or not isinstance(vc, (int, float)) or vc <= 0:
+        if isinstance(vc, bool) or not isinstance(vc, (int, float)) or not math.isfinite(vc) or vc <= 0:
+            continue
+        cs = entry.get("composite_score", 0.0)
+        cr = entry.get("credit", 0.0)
+        if isinstance(cs, bool) or not isinstance(cs, (int, float)) or not math.isfinite(cs):
+            continue
+        if isinstance(cr, bool) or not isinstance(cr, (int, float)) or not math.isfinite(cr):
             continue
         ver = entry.get("version")
         if ver is None:
@@ -292,7 +300,7 @@ def rank_by_superiority(
         by_method[m_key] = entry
         # Also allow fallback match by method id alone if version omitted on candidate dict.
         prev = by_method.get((entry.get("method"), None))
-        if prev is None or entry.get("composite_score", 0.0) > prev.get("composite_score", 0.0):
+        if prev is None or float(cs) > float(prev.get("composite_score", 0.0)):
             by_method[(entry.get("method"), None)] = entry
 
     def _entry_for(cand):

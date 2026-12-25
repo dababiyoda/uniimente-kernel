@@ -843,8 +843,10 @@ def verify(family, data, answer, proof_class, *, deadline=None):
                 checks["artifact_strategies_match"] = _exact_eq(artifact.get("strategies"), [c["id"] for c in expected["candidates"]])
             checks["artifact_value_unestimated"] = (
                 artifact.get("value") is None
-                and isinstance(artifact.get("payoffs"), dict)
-                and _exact_eq(artifact["payoffs"].get("status"), "UNESTIMATED")
+                and _exact_eq(
+                    artifact.get("payoffs"),
+                    {"status": "UNESTIMATED", "note": "read-only structural view only; magnitudes are not estimated here"},
+                )
             )
         except (CognitionError, ValueError, TypeError, KeyError) as exc:
             checks["advantage_recomputed"] = False

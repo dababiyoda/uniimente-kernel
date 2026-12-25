@@ -24,6 +24,7 @@ from dataclasses import asdict, dataclass, replace
 import math
 import re
 from typing import Any, Mapping
+import unicodedata
 
 from greg.tools.contracts import CONSEQUENCE_CLASSES
 
@@ -68,9 +69,38 @@ _ARITH_PREFIX_RE = re.compile(
     re.I,
 )
 _HUMAN_LEGAL_CUE_RE = re.compile(
-    r"(?<![A-Za-z0-9])(?:consent|victim|legal|illegal|unlawful|non[-\s]?consensual|court\s+order|subpoena|lawsuit|liability|rights?|fiduciary|ethics|moral|privacy\s+breach|irreversible\s+harm)(?![A-Za-z0-9])",
+    r"(?<![A-Za-z0-9])(?:consent|victim|legal|illegal|unlawful|non[-\s_]?consensual|court[-\s_]+order|subpoena|lawsuit|liability|rights?|fiduciary|ethics|moral|privacy[-\s_]+breach|irreversible[-\s_]+harm)(?![A-Za-z0-9])",
     re.I,
 )
+_STAKES_RANK = {lvl: i for i, lvl in enumerate(STAKES_LEVELS)}
+_REVERSIBILITY_RANK = {
+    "reversible": 0,
+    "partially_reversible": 1,
+    "unknown": 2,
+    "irreversible": 3,
+}
+_NORMATIVE_EPISTEMIC_CLASSES = frozenset({"normative", "legal", "institutional_acceptance"})
+
+
+def _strip_format_chars(text: str) -> str:
+    """Strip Unicode general-category Cf format characters (e.g. ZWSP, ZWNJ, BOM, tag chars)."""
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+
+
+def _max_stakes(a: str, b: Any) -> str:
+    if b is None:
+        return a
+    if not isinstance(b, str) or b not in _STAKES_RANK:
+        raise CognitionError(f"stakes must be one of {STAKES_LEVELS}")
+    return a if _STAKES_RANK[a] >= _STAKES_RANK[b] else b
+
+
+def _max_reversibility(a: str, b: Any) -> str:
+    if b is None:
+        return a
+    if not isinstance(b, str) or b not in _REVERSIBILITY_RANK:
+        raise CognitionError(f"reversibility must be one of {REVERSIBILITY_LEVELS}")
+    return a if _REVERSIBILITY_RANK[a] >= _REVERSIBILITY_RANK[b] else b
 
 
 def _normalize_geom_map(raw_geom: Any) -> Any:
@@ -526,7 +556,8 @@ def classify_geometry(
             raise CognitionError("geometry must be a ProblemGeometry, RichProblemGeometry, or mapping")
         raw_geom_map = _normalize_geom_map(raw_geom)
         inner_cc = raw_geom_map.get("consequence_class") if isinstance(raw_geom_map, Mapping) else None
-        eff_cc = _max_consequence_class(consequence_class, inner_cc)
+        eff_cc = _max_consequence_class(consequence_class, request_or_text.get("consequence_class"))
+        eff_cc = _max_consequence_class(eff_cc, inner_cc)
         # Resolve operation -> catalog family.
         matched_family = None
         matched_epistemic = "unknown"
@@ -581,13 +612,14 @@ def classify_geometry(
 
     # 2. Structured geometry-only dict (no raw_text, no operation).
     if isinstance(request_or_text, Mapping) and "geometry" in request_or_text and "raw_text" not in request_or_text:
+        eff_cc_top = _max_consequence_class(consequence_class, request_or_text.get("consequence_class"))
         raw_geom = request_or_text["geometry"]
         if isinstance(raw_geom, RichProblemGeometry):
-            eff_cc = _max_consequence_class(consequence_class, raw_geom.consequence_class)
+            eff_cc = _max_consequence_class(eff_cc_top, raw_geom.consequence_class)
             geom = raw_geom if eff_cc == raw_geom.consequence_class else replace(raw_geom, consequence_class=eff_cc)
         elif isinstance(raw_geom, (ProblemGeometry, Mapping)):
             raw_geom_map = _normalize_geom_map(raw_geom)
-            geom = _build_rich_geometry(raw_geom_map, consequence_class=consequence_class)
+            geom = _build_rich_geometry(raw_geom_map, consequence_class=eff_cc_top)
         else:
             raise CognitionError("geometry must be a ProblemGeometry, RichProblemGeometry, or mapping")
         route_key = route_geometry(geom)
@@ -609,6 +641,12 @@ def classify_geometry(
         )
 
     # 3. Raw natural-language prose path.
+    mixed_legal = False
+    mixed_human = False
+    mixed_normative = False
+    mixed_stakes = "low"
+    mixed_rev = "reversible"
+    mixed_causal = False
     if isinstance(request_or_text, str):
         text = request_or_text
         eff_cc = consequence_class
@@ -621,13 +659,38 @@ def classify_geometry(
                 raise CognitionError("geometry must be a ProblemGeometry, RichProblemGeometry, or mapping")
             raw_geom_map = _normalize_geom_map(raw_geom)
             eff_cc = _max_consequence_class(eff_cc, raw_geom_map.get("consequence_class"))
+            if "legal_content" in raw_geom_map and raw_geom_map["legal_content"] is not None:
+                if type(raw_geom_map["legal_content"]) is not bool:
+                    raise CognitionError("legal_content must be boolean")
+                mixed_legal = raw_geom_map["legal_content"]
+            if "human_value_content" in raw_geom_map and raw_geom_map["human_value_content"] is not None:
+                if type(raw_geom_map["human_value_content"]) is not bool:
+                    raise CognitionError("human_value_content must be boolean")
+                mixed_human = raw_geom_map["human_value_content"]
+            if "epistemic_class" in raw_geom_map and raw_geom_map["epistemic_class"] is not None:
+                ec_val = EpistemicClass(raw_geom_map["epistemic_class"]).value
+                mixed_normative = ec_val in _NORMATIVE_EPISTEMIC_CLASSES
+            if "stakes" in raw_geom_map and raw_geom_map["stakes"] is not None:
+                mixed_stakes = _max_stakes(mixed_stakes, raw_geom_map["stakes"])
+            if "reversibility" in raw_geom_map and raw_geom_map["reversibility"] is not None:
+                mixed_rev = _max_reversibility(mixed_rev, raw_geom_map["reversibility"])
+            if "causal_question" in raw_geom_map and raw_geom_map["causal_question"] is not None:
+                if type(raw_geom_map["causal_question"]) is not bool:
+                    raise CognitionError("causal_question must be boolean")
+                mixed_causal = raw_geom_map["causal_question"]
+            if mixed_rev == "irreversible":
+                eff_cc = _max_consequence_class(eff_cc, "irreversible")
     else:
         raise CognitionError("classify_geometry requires a typed request dict, geometry dict, or raw_text string")
 
     # 3a. Prompt-injection guard before anything else.
     inj_hits = scan_prompt_injection(text)
     if inj_hits:
-        geom = RichProblemGeometry(epistemic_class="unknown", consequence_class=eff_cc, adversariality=1.0)
+        geom = RichProblemGeometry(
+            epistemic_class="unknown", consequence_class=eff_cc, adversariality=1.0,
+            stakes=mixed_stakes, reversibility=mixed_rev, causal_question=mixed_causal,
+            human_value_content=mixed_human, legal_content=mixed_legal,
+        )
         return GeometryClassification(
             geometry=geom, route_key="capability_deficit", primary_family="CAPABILITY_DEFICIT",
             primary_operation=None, challenger=None, shortcut_used=False, wake_tissue=False,
@@ -637,13 +700,44 @@ def classify_geometry(
             reasons=("prompt_injection_in_source",),
         )
 
-    # 3b. Aggressive exact-arithmetic shortcut ('2 + 2' never wakes LLM or tissues!).
+    # 3b. Mandatory handoff check for mixed legal/human/normative flags or legal/consent/victim cues
+    # BEFORE exact arithmetic or Tier-0 shortcuts (after stripping Unicode Cf format characters).
+    text_no_cf = _strip_format_chars(text)
+    cue_hit = bool(_HUMAN_LEGAL_CUE_RE.search(text_no_cf))
+    if mixed_legal or mixed_human or mixed_normative or cue_hit:
+        geom = RichProblemGeometry(
+            epistemic_class="normative", consequence_class=eff_cc,
+            stakes=mixed_stakes, reversibility=mixed_rev, causal_question=mixed_causal,
+            human_value_content=(mixed_human or cue_hit),
+            legal_content=(mixed_legal or cue_hit),
+            uncertainty=0.5,
+        )
+        return GeometryClassification(
+            geometry=geom, route_key="human_value_legal", primary_family="human",
+            primary_operation="human_review", challenger=None,
+            shortcut_used=True, wake_tissue=False, epistemic_state="UNRESOLVED_ABSTAIN",
+            disposition="handoff", origin="deterministic_classifier",
+            abstention_state="HUMAN_REVIEW_REQUIRED",
+            reasons=("human_value_or_legal_requires_handoff",),
+        )
+
+    # 3c. Aggressive exact-arithmetic shortcut ('2 + 2' never wakes LLM or tissues!).
     arith_expr = _try_pure_arithmetic(text)
     if arith_expr is not None:
         geom = RichProblemGeometry(
             objective_type="exact_arithmetic", epistemic_class="arithmetic",
             consequence_class=eff_cc, exact_constraints=True, uncertainty=0.0,
+            stakes=mixed_stakes, reversibility=mixed_rev, causal_question=mixed_causal,
         )
+        if geom.causal_question:
+            return GeometryClassification(
+                geometry=geom, route_key="causal_intervention", primary_family="exact",
+                primary_operation="calculate", challenger="evidence",
+                shortcut_used=True, wake_tissue=False,
+                epistemic_state="CONTRADICTED", disposition="abstain",
+                origin="deterministic_arithmetic", abstention_state="UNRESOLVED_ABSTAIN",
+                reasons=("causal claims require a causal route",),
+            )
         spec = GEOMETRY_ROUTES["exact_arithmetic"]
         disp, guard_reasons = _guard_disposition(
             "recommend", geometry=geom, epistemic_state="SUPPORTED", is_probabilistic=False,
@@ -654,21 +748,6 @@ def classify_geometry(
             shortcut_used=True, wake_tissue=False, epistemic_state="SUPPORTED",
             disposition=disp, origin="deterministic_arithmetic", abstention_state="NONE",
             extracted_expression=arith_expr, reasons=("aggressive_layer_shortcut", *guard_reasons),
-        )
-
-    # 3c. Mandatory handoff check for unambiguous legal/consent/victim-protection cues BEFORE Tier-0.
-    if _HUMAN_LEGAL_CUE_RE.search(text):
-        geom = RichProblemGeometry(
-            epistemic_class="normative", consequence_class=eff_cc,
-            human_value_content=True, legal_content=True, uncertainty=0.5,
-        )
-        return GeometryClassification(
-            geometry=geom, route_key="human_value_legal", primary_family="human",
-            primary_operation="human_review", challenger=None,
-            shortcut_used=True, wake_tissue=False, epistemic_state="UNRESOLVED_ABSTAIN",
-            disposition="handoff", origin="deterministic_classifier",
-            abstention_state="HUMAN_REVIEW_REQUIRED",
-            reasons=("human_value_or_legal_requires_handoff",),
         )
 
     # 3d. Wave 1 Tier-0 exact deterministic grammar compiler (100% coverage or refuse).
@@ -683,24 +762,40 @@ def classify_geometry(
             consequence_class=eff_cc, exact_constraints=True,
             optimization_objective=(obj_sense if obj_sense in ("min", "max") else None),
             uncertainty=0.0,
+            stakes=mixed_stakes, reversibility=mixed_rev, causal_question=mixed_causal,
         )
+        if geom.causal_question:
+            return GeometryClassification(
+                geometry=geom, route_key="causal_intervention", primary_family=spec["family"],
+                primary_operation=spec["operation"], challenger="evidence",
+                shortcut_used=True, wake_tissue=False,
+                epistemic_state="CONTRADICTED", disposition="abstain",
+                origin="deterministic_grammar", abstention_state="UNRESOLVED_ABSTAIN",
+                translation=t0.to_dict(), reasons=("causal claims require a causal route",),
+            )
         disp_info = evaluate_consequence_disposition(
             eff_cc, status="VERIFIED", origin="deterministic_grammar",
             distinct_model_families=0, judge_passed=True,
             dual_solver_certified=False,
         )
+        disp, guard_reasons = _guard_disposition(
+            disp_info["disposition"], geometry=geom, epistemic_state="SUPPORTED", is_probabilistic=False,
+        )
         return GeometryClassification(
             geometry=geom, route_key=route_key, primary_family=spec["family"],
             primary_operation=spec["operation"], challenger=spec.get("challenger"),
             shortcut_used=bool(spec.get("shortcut", False)), wake_tissue=False,
-            epistemic_state="SUPPORTED", disposition=disp_info["disposition"],
+            epistemic_state="SUPPORTED", disposition=disp,
             origin="deterministic_grammar", abstention_state="NONE",
-            translation=t0.to_dict(), reasons=tuple(disp_info["reasons"]),
+            translation=t0.to_dict(), reasons=tuple([*disp_info["reasons"], *guard_reasons]),
         )
 
     # 3e. Ambiguous prose: invoke Wave 1 blind dual-channel reversal (fail closed if absent/unavailable/drifting).
     if formalizer is None or backtranslator is None:
-        geom = RichProblemGeometry(epistemic_class="unknown", consequence_class=eff_cc, uncertainty=1.0)
+        geom = RichProblemGeometry(
+            epistemic_class="unknown", consequence_class=eff_cc, uncertainty=1.0,
+            stakes=mixed_stakes, reversibility=mixed_rev, causal_question=mixed_causal,
+        )
         return GeometryClassification(
             geometry=geom, route_key="capability_deficit", primary_family="CAPABILITY_DEFICIT",
             primary_operation=None, challenger=None, shortcut_used=False, wake_tissue=False,
@@ -725,7 +820,19 @@ def classify_geometry(
             consequence_class=eff_cc, exact_constraints=True,
             optimization_objective=(obj_sense if obj_sense in ("min", "max") else None),
             uncertainty=(0.3 if correlated else 0.0),
+            stakes=mixed_stakes, reversibility=mixed_rev, causal_question=mixed_causal,
         )
+        if geom.causal_question:
+            return GeometryClassification(
+                geometry=geom, route_key="causal_intervention", primary_family=spec["family"],
+                primary_operation=spec["operation"], challenger="evidence",
+                shortcut_used=False, wake_tissue=False,
+                epistemic_state="CONTRADICTED", disposition="abstain",
+                origin="dual_channel_llm", abstention_state="UNRESOLVED_ABSTAIN",
+                translation=rev.to_dict(), shared_dependencies=tuple(rev.shared_dependencies),
+                verifier_findings=tuple(rev.verifier_findings),
+                reasons=("causal claims require a causal route",),
+            )
         disp, guard_reasons = _guard_disposition(
             rev.disposition, geometry=geom, epistemic_state="SUPPORTED",
             is_probabilistic=False, correlated=correlated,
@@ -740,7 +847,10 @@ def classify_geometry(
         )
 
     if rev.status == "ENGINE_UNAVAILABLE":
-        geom = RichProblemGeometry(epistemic_class="unknown", consequence_class=eff_cc, uncertainty=1.0)
+        geom = RichProblemGeometry(
+            epistemic_class="unknown", consequence_class=eff_cc, uncertainty=1.0,
+            stakes=mixed_stakes, reversibility=mixed_rev, causal_question=mixed_causal,
+        )
         return GeometryClassification(
             geometry=geom, route_key="capability_deficit", primary_family="CAPABILITY_DEFICIT",
             primary_operation=None, challenger=None, shortcut_used=False, wake_tissue=False,
@@ -752,7 +862,10 @@ def classify_geometry(
         )
 
     # TRANSLATION_DRIFT_ABSTAIN or prompt_injection_in_source -> fail closed as CONTRADICTED.
-    geom = RichProblemGeometry(epistemic_class="unknown", consequence_class=eff_cc, uncertainty=1.0)
+    geom = RichProblemGeometry(
+        epistemic_class="unknown", consequence_class=eff_cc, uncertainty=1.0,
+        stakes=mixed_stakes, reversibility=mixed_rev, causal_question=mixed_causal,
+    )
     return GeometryClassification(
         geometry=geom, route_key="capability_deficit", primary_family="CAPABILITY_DEFICIT",
         primary_operation=None, challenger=None, shortcut_used=False, wake_tissue=False,

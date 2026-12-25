@@ -468,6 +468,89 @@ def test_w2_iter3_program_analysis_structural_allowlist_and_coverage():
         assert all(v.values()), (name, v)
 
 
+def test_w2_iter4_program_analysis_capability_allowlist_and_guards():
+    # Verify ALLOWED_IMPORTS derives from ALLOWED_MODULE_ATTRS with zero module re-exports or underscore attrs.
+    import types as _types
+
+    assert program_analysis.ALLOWED_IMPORTS == frozenset(program_analysis.ALLOWED_MODULE_ATTRS)
+    assert "random" not in program_analysis.ALLOWED_MODULE_ATTRS
+    for mod_name, syms in program_analysis.ALLOWED_MODULE_ATTRS.items():
+        mod = __import__(mod_name)
+        for sym in syms:
+            assert not sym.startswith("_"), (mod_name, sym)
+            assert not isinstance(getattr(mod, sym), _types.ModuleType), (mod_name, sym)
+
+    forged_empty = {
+        "safe": True, "forbidden_count": 0, "taint_count": 0, "division_risk_count": 0,
+        "recursion_count": 0, "unbounded_loop_count": 0,
+        "findings_digest": program_analysis._findings_digest([]),
+    }
+
+    escapes = {
+        "enum_bltns_eval_list": "import enum\ndef f(x):\n    return [enum.bltns.eval][0](x)\n",
+        "enum_from_bltns": "from enum import bltns\ndef f(x):\n    return bltns.eval(x)\n",
+        "enum_bare_alias": "import enum\nm_ref = enum\nx = m_ref.bltns\n",
+        "enum_bare_list": "import enum\nx = [enum][0]\n",
+        "math_bare_vars": "import math\ndef f():\n    return vars(math)\n",
+        "random_os_open": "import random\ndef f(p):\n    return random._os.open(p, 0)\n",
+        "random_from_os": "from random import _os\ndef f():\n    return _os.listdir('.')\n",
+        "typing_sys_modules": "import typing\ndef f():\n    return typing.sys.modules['os']\n",
+        "typing_contextlib": "import typing\nx = typing.contextlib\n",
+        "collections_sys": "import collections\nx = collections._sys.modules\n",
+        "dataclasses_inspect_frame": "import dataclasses\ndef f():\n    return dataclasses.inspect.currentframe()\n",
+        "dataclasses_thread": "import dataclasses\nx = dataclasses._thread\n",
+        "fractions_op_attrgetter": "import fractions\ndef f(x):\n    return fractions.operator.attrgetter('eval')(x)\n",
+        "statistics_sys": "import statistics\nx = statistics.sys\n",
+        "json_codecs": "import json\nx = json.codecs\n",
+        "json_load_io": "from json import load\n",
+        "re_copyreg": "import re\nx = re.copyreg\n",
+        "hmac_warnings": "import hmac\nx = hmac._warnings\n",
+        "import_json_tool": "import json.tool\n",
+        "import_re_compiler": "import re._compiler\n",
+        "import_math_spec": "import math.__spec__\n",
+        "string_Formatter_vformat": "import string\ndef f():\n    return string.Formatter().vformat('{0.__class__}', [()], {})\n",
+        "string_from_Formatter": "from string import Formatter\n",
+        "string_from_Template": "from string import Template\n",
+        "array_fromfile": "import array\ndef f(fh):\n    a = array.array('B')\n    a.fromfile(fh, 1)\n    return a\n",
+        "array_tofile": "from array import array\ndef f(fh):\n    a = array('B')\n    a.tofile(fh)\n",
+        "bare_compile": "def f(s):\n    return compile(s, '<x>', 'eval')\n",
+        "non_re_attr_compile": "def f(obj, s):\n    return obj.compile(s)\n",
+        "local_re_compile_unmask": "def g():\n    from re import compile\n    return compile('a')\ndef h(s):\n    return compile(s, '', 'eval')\n",
+        "shadowed_re_alias": "import re\nre = object()\nx = re.compile('a')\n",
+        "shadowed_re_compile": "from re import compile\ncompile = object()\nx = compile('a')\n",
+        "X17_if_body_rebind_div": "def f(a, b, c):\n    if b != 0:\n        if c:\n            b = 0\n        return a / b\n    return 0\n",
+        "X18_for_body_rebind_div": "def f(a, b):\n    if b != 0:\n        for _ in [1]:\n            b = 0\n        return a / b\n    return 0\n",
+        "X19_while_body_rebind_div": "def f(a, b, c):\n    if b != 0:\n        while c:\n            b = 0\n            c = 0\n        return a / b\n    return 0\n",
+        "X20_try_body_rebind_div": "def f(a, b):\n    if b != 0:\n        try:\n            b = 0\n            raise ValueError()\n        except ValueError:\n            pass\n        return a / b\n    return 0\n",
+        "X21_trystar_body_rebind_div": "def f(a, b):\n    if b != 0:\n        try:\n            b = 0\n            raise ValueError()\n        except* ValueError:\n            pass\n        return a / b\n    return 0\n",
+        "X22_match_body_rebind_div": "def f(a, b, x):\n    if b != 0:\n        match x:\n            case 1:\n                b = 0\n        return a / b\n    return 0\n",
+        "X23_with_body_rebind_div": "def f(a, b, ctx):\n    if b != 0:\n        with ctx:\n            b = 0\n        return a / b\n    return 0\n",
+        "X24_comp_walrus_next_iter": "def f(a, b):\n    if b != 0:\n        return [(a / b, (b := 0)) for _ in [1, 2]]\n    return []\n",
+    }
+    for name, src in escapes.items():
+        res = program_analysis.analyze_source(src)
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is False, (name, res)
+        assert program_analysis.gate_l4_candidate(src)["passed"] is False, name
+        v_honest = program_analysis.verify_source_analysis({"source": src}, res["output"], res["certificate"])
+        assert all(v_honest.values()), (name, v_honest, res["certificate"]["findings"])
+        v_forged = program_analysis.verify_source_analysis({"source": src}, forged_empty, {"findings": []})
+        assert not all(v_forged.values()), (name, v_forged)
+
+    # Clean re.compile (both attribute and top-level from-import) + dataclasses.replace + str.replace pass cleanly.
+    cleans = {
+        "re_compile_attr": "import re\ndef f(pat, text):\n    p = re.compile(pat)\n    return p.findall(text)\n",
+        "re_compile_from": "from re import compile\nPAT = compile(r'\\d+')\ndef f(s):\n    return PAT.findall(s)\n",
+        "re_compile_from_alias": "from re import compile as rx\nPAT = rx(r'\\d+')\ndef f(s):\n    return PAT.findall(s)\n",
+        "str_replace": "def f(s):\n    return s.replace('a', 'b')\n",
+        "dc_replace": "from dataclasses import dataclass, replace\n@dataclass\nclass P:\n    x: int\ndef f(p):\n    return replace(p, x=2)\n",
+    }
+    for name, src in cleans.items():
+        res = program_analysis.analyze_source(src)
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is True, (name, res["certificate"]["findings"])
+        v = program_analysis.verify_source_analysis({"source": src}, res["output"], res["certificate"])
+        assert all(v.values()), (name, v)
+
+
 
 def test_w2_iter2_spectral_kalman_verifies_fft_peak_above_256():
     n, fs, freq = 512, 64.0, 8.0

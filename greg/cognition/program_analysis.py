@@ -5,6 +5,10 @@ Uses pure Python stdlib ``ast.parse`` with ZERO code execution and ZERO dangerou
 All forbidden module and sink identifiers are stored strictly as string literals.
 Optional ``engine="hypothesis"`` imports ``hypothesis`` lazily and abstains with
 ``DEPENDENCY_UNAVAILABLE`` if absent.
+
+Note: Static AST analysis is defense-in-depth and NOT a standalone execution
+sandbox; L4 candidate execution must remain paired with a restricted runtime
+sandbox (e.g., restricted builtins, Wasmtime fuel metering, or OS isolation).
 """
 from __future__ import annotations
 
@@ -19,13 +23,95 @@ from typing import Any, Callable
 MAX_SOURCE_BYTES = 64 * 1024
 MAX_AST_NODES_DEFAULT = 2000
 
-# Strict pure-Python safe-import allowlist for L4 synthesized code.
-ALLOWED_IMPORTS = frozenset({
-    "math", "statistics", "fractions", "decimal", "itertools", "functools",
-    "collections", "heapq", "bisect", "typing", "dataclasses", "enum", "re",
-    "json", "copy", "abc", "numbers", "string", "array", "struct", "hashlib",
-    "hmac", "cmath", "random",
-})
+# Capability-safe per-module pure leaf symbol allowlist (string literals only; ZERO bare builtin callables).
+# Excludes module re-exports (sys, os, _os, _sys, bltns, builtins, inspect, importlib, operator, codecs,
+# contextlib, copyreg, warnings, _warnings, types, _thread), random, string.Formatter/Template, and file I/O.
+ALLOWED_MODULE_ATTRS: dict[str, frozenset[str]] = {
+    "math": frozenset({
+        "acos", "acosh", "asin", "asinh", "atan", "atan2", "atanh", "cbrt", "ceil", "comb",
+        "copysign", "cos", "cosh", "degrees", "dist", "e", "erf", "erfc", "exp", "exp2",
+        "expm1", "fabs", "factorial", "floor", "fmod", "frexp", "fsum", "gamma", "gcd",
+        "hypot", "inf", "isclose", "isfinite", "isinf", "isnan", "isqrt", "lcm", "ldexp",
+        "lgamma", "log", "log10", "log1p", "log2", "modf", "nan", "nextafter", "perm",
+        "pi", "pow", "prod", "radians", "remainder", "sin", "sinh", "sqrt", "sumprod",
+        "tan", "tanh", "tau", "trunc", "ulp",
+    }),
+    "cmath": frozenset({
+        "acos", "acosh", "asin", "asinh", "atan", "atanh", "cos", "cosh", "e", "exp",
+        "inf", "infj", "isclose", "isfinite", "isinf", "isnan", "log", "log10", "nan",
+        "nanj", "phase", "pi", "polar", "rect", "sin", "sinh", "sqrt", "tan", "tanh", "tau",
+    }),
+    "statistics": frozenset({
+        "NormalDist", "StatisticsError", "correlation", "covariance", "fmean",
+        "geometric_mean", "harmonic_mean", "linear_regression", "mean", "median",
+        "median_grouped", "median_high", "median_low", "mode", "multimode",
+        "pstdev", "pvariance", "quantiles", "stdev", "variance",
+    }),
+    "fractions": frozenset({"Fraction"}),
+    "decimal": frozenset({
+        "Decimal", "InvalidOperation", "DivisionByZero", "ROUND_HALF_UP",
+        "ROUND_HALF_EVEN", "ROUND_DOWN", "ROUND_UP", "ROUND_CEILING", "ROUND_FLOOR",
+    }),
+    "numbers": frozenset({"Complex", "Integral", "Number", "Rational", "Real"}),
+    "itertools": frozenset({
+        "accumulate", "batched", "chain", "combinations", "combinations_with_replacement",
+        "compress", "count", "cycle", "dropwhile", "filterfalse", "groupby", "islice",
+        "pairwise", "permutations", "product", "repeat", "starmap", "takewhile", "tee",
+        "zip_longest",
+    }),
+    "functools": frozenset({
+        "lru_cache", "cache", "reduce", "partial", "cmp_to_key", "total_ordering",
+    }),
+    "collections": frozenset({
+        "deque", "Counter", "defaultdict", "OrderedDict", "namedtuple", "ChainMap",
+    }),
+    "heapq": frozenset({
+        "heapify", "heappop", "heappush", "heappushpop", "heapreplace", "merge",
+        "nlargest", "nsmallest",
+    }),
+    "bisect": frozenset({
+        "bisect", "bisect_left", "bisect_right", "insort", "insort_left", "insort_right",
+    }),
+    "typing": frozenset({
+        "AbstractSet", "Annotated", "Any", "AnyStr", "Callable", "ChainMap", "ClassVar",
+        "Collection", "Concatenate", "Container", "Counter", "DefaultDict", "Deque",
+        "Dict", "Final", "FrozenSet", "Generator", "Generic", "Hashable", "ItemsView",
+        "Iterable", "Iterator", "KeysView", "List", "Literal", "LiteralString", "Mapping",
+        "MappingView", "Match", "MutableMapping", "MutableSequence", "MutableSet",
+        "NamedTuple", "Never", "NewType", "NoReturn", "NotRequired", "Optional",
+        "OrderedDict", "ParamSpec", "Pattern", "Protocol", "Required", "Reversible",
+        "Self", "Sequence", "Set", "Sized", "SupportsAbs", "SupportsBytes",
+        "SupportsComplex", "SupportsFloat", "SupportsIndex", "SupportsInt", "SupportsRound",
+        "Tuple", "Type", "TypeAlias", "TypeGuard", "TypeVar", "TypeVarTuple", "TypedDict",
+        "Union", "Unpack", "ValuesView", "cast", "final", "overload", "override",
+        "runtime_checkable",
+    }),
+    "dataclasses": frozenset({
+        "dataclass", "field", "asdict", "astuple", "replace", "fields",
+    }),
+    "enum": frozenset({
+        "Enum", "IntEnum", "StrEnum", "Flag", "IntFlag", "auto",
+    }),
+    "re": frozenset({
+        "compile", "match", "search", "fullmatch", "findall", "finditer", "sub", "subn",
+        "split", "escape", "IGNORECASE", "MULTILINE", "DOTALL", "ASCII", "VERBOSE",
+        "Pattern", "Match",
+    }),
+    "json": frozenset({"loads", "dumps", "JSONDecodeError"}),
+    "copy": frozenset({"copy", "deepcopy"}),
+    "hashlib": frozenset({"sha256", "sha512", "sha1", "md5", "blake2b", "blake2s"}),
+    "hmac": frozenset({"new", "compare_digest", "digest"}),
+    "struct": frozenset({"pack", "unpack", "calcsize", "Struct", "error"}),
+    "abc": frozenset({"ABC", "abstractmethod"}),
+    "array": frozenset({"array"}),
+    "string": frozenset({
+        "ascii_letters", "ascii_lowercase", "ascii_uppercase", "digits", "hexdigits",
+        "octdigits", "punctuation", "whitespace", "printable",
+    }),
+}
+
+# Derived strict pure-Python safe-import allowlist for backwards compatibility.
+ALLOWED_IMPORTS = frozenset(ALLOWED_MODULE_ATTRS)
 
 # Kept exported for backwards compatibility with callers/tests inspecting the list.
 FORBIDDEN_IMPORTS = frozenset({
@@ -36,7 +122,8 @@ FORBIDDEN_IMPORTS = frozenset({
     "io", "_io", "_posixsubprocess", "operator", "inspect", "codecs", "gc",
     "code", "codeop", "tempfile", "sqlite3", "ssl", "mmap", "signal",
     "types", "linecache", "zipfile", "tarfile", "pdb", "resource", "glob",
-    "traceback", "posixpath",
+    "traceback", "posixpath", "random", "contextlib", "copyreg", "warnings",
+    "_thread",
 })
 
 FORBIDDEN_SINKS = frozenset({
@@ -62,13 +149,28 @@ FORBIDDEN_INTROSPECTION_ATTRS = frozenset({
     "im_func", "im_self", "im_class",
 })
 
-FORBIDDEN_ATTR_SINKS = frozenset({
+FORBIDDEN_ATTR_SINKS = (FORBIDDEN_SINKS - {"compile"}) | frozenset({
     "system", "popen", "fork", "forkpty", "spawn", "spawnl", "spawnle",
     "spawnlp", "spawnlpe", "spawnv", "spawnve", "spawnvp", "spawnvpe",
-    "execv", "execve", "execl", "execle", "execlp", "execvpe", "Popen",
-    "check_call", "check_output", "getoutput", "getstatusoutput",
+    "posix_spawn", "posix_spawnp",
+    "execv", "execve", "execvp", "execl", "execle", "execlp", "execlpe", "execvpe",
+    "Popen", "check_call", "check_output", "getoutput", "getstatusoutput",
     "urlopen", "urlretrieve", "unlink", "rmtree", "remove", "write_text",
     "write_bytes", "read_text", "read_bytes", "import_module",
+    "bltns", "builtins", "sys", "os", "_os", "_sys", "_io", "io",
+    "inspect", "importlib", "operator", "codecs", "contextlib", "copyreg",
+    "warnings", "_warnings", "types", "_thread", "subprocess", "posix", "nt",
+    "modules", "_getframe", "addaudithook", "settrace", "setprofile", "meta_path",
+    "attrgetter", "methodcaller", "itemgetter",
+    "fdopen", "environ", "listdir", "scandir", "walk",
+    "getenv", "putenv", "unsetenv", "kill", "killpg",
+    "chmod", "chown", "rename", "mkdir", "makedirs", "rmdir", "removedirs",
+    "symlink", "link", "truncate", "chdir", "chroot", "setuid", "setgid",
+    "sendfile", "copy_file_range", "mknod", "mkfifo", "utime",
+    "getsource", "currentframe", "start_new_thread",
+    "fromfile", "tofile",
+    "Formatter", "vformat", "_vformat", "get_field", "get_value",
+    "convert_field", "format_field", "format_map",
 })
 
 DEFAULT_TAINT_SINKS = FORBIDDEN_SINKS | frozenset({"sink", "execute", "query", "write", "send"})
@@ -670,6 +772,77 @@ def _stmts_always_exit(stmts: list[ast.stmt]) -> bool:
     return any(isinstance(s, (ast.Return, ast.Raise)) for s in stmts)
 
 
+def _block_assigned_names(stmts: list[ast.stmt]) -> set[str]:
+    """Collect variable names potentially rebound anywhere in the same scope inside stmts."""
+    out: set[str] = set()
+    for n in _walk_same_scope(stmts):
+        if isinstance(n, ast.Assign):
+            for t in n.targets:
+                out.update(_target_names(t))
+        elif isinstance(n, (ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
+            out.update(_target_names(n.target))
+        elif isinstance(n, (ast.For, ast.AsyncFor)):
+            out.update(_target_names(n.target))
+        elif isinstance(n, (ast.With, ast.AsyncWith)):
+            for item in n.items:
+                if item.optional_vars is not None:
+                    out.update(_target_names(item.optional_vars))
+        elif isinstance(n, ast.ExceptHandler) and n.name:
+            out.add(n.name)
+        elif isinstance(n, ast.Match):
+            for case in n.cases:
+                out.update(_pattern_names(case.pattern))
+        elif isinstance(n, ast.Delete):
+            for t in n.targets:
+                out.update(_target_names(t))
+    return out
+
+
+def _collect_non_import_bindings(tree: ast.AST) -> dict[str, list[int]]:
+    """Map every name assigned/bound/shadowed outside import statements to its source lines."""
+    bound: dict[str, list[int]] = {}
+
+    def _add(nm: str, lineno: int) -> None:
+        if nm:
+            bound.setdefault(nm, []).append(lineno)
+
+    for n in ast.walk(tree):
+        ln = getattr(n, "lineno", 1)
+        if isinstance(n, ast.Assign):
+            for t in n.targets:
+                for nm in _target_names(t):
+                    _add(nm, ln)
+        elif isinstance(n, (ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
+            for nm in _target_names(n.target):
+                _add(nm, ln)
+        elif isinstance(n, (ast.For, ast.AsyncFor)):
+            for nm in _target_names(n.target):
+                _add(nm, ln)
+        elif isinstance(n, ast.comprehension):
+            for nm in _target_names(n.target):
+                _add(nm, ln)
+        elif isinstance(n, (ast.With, ast.AsyncWith)):
+            for item in n.items:
+                if item.optional_vars is not None:
+                    for nm in _target_names(item.optional_vars):
+                        _add(nm, ln)
+        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            _add(n.name, ln)
+        elif isinstance(n, ast.arg):
+            _add(n.arg, getattr(n, "lineno", ln))
+        elif isinstance(n, ast.ExceptHandler) and n.name:
+            _add(n.name, ln)
+        elif isinstance(n, ast.Match):
+            for case in n.cases:
+                for nm in _pattern_names(case.pattern):
+                    _add(nm, getattr(case.pattern, "lineno", ln))
+        elif isinstance(n, ast.Delete):
+            for t in n.targets:
+                for nm in _target_names(t):
+                    _add(nm, ln)
+    return bound
+
+
 def analyze_source(
     source: str,
     *,
@@ -694,46 +867,179 @@ def analyze_source(
     if node_count > max_ast_nodes:
         return _abstain(f"AST node count {node_count} exceeds max_ast_nodes={max_ast_nodes}")
 
-    caller_allowed = frozenset(str(x).split(".")[0] for x in allowed_imports)
-    effective_allowed = ALLOWED_IMPORTS | caller_allowed
+    caller_allowed = frozenset(
+        str(x).strip()
+        for x in allowed_imports
+        if isinstance(x, str)
+        and str(x).strip()
+        and not any(part.startswith("_") or _is_dunder(part) for part in str(x).strip().split("."))
+    )
     declared_sources = frozenset(str(x) for x in taint_sources)
-    sink_names = DEFAULT_TAINT_SINKS | frozenset(str(x) for x in taint_sinks)
+    caller_taint_sinks = frozenset(str(x) for x in taint_sinks)
+    sink_names = DEFAULT_TAINT_SINKS | caller_taint_sinks
 
     findings: list[dict[str, Any]] = []
     aliases: dict[str, str] = {}
+    module_aliases: dict[str, str] = {}
+    module_alias_lines: dict[str, list[int]] = {}
+    conflicted_module_aliases: set[str] = set()
+    safe_re_compile_aliases: set[str] = set()
+    re_compile_lines: dict[str, list[int]] = {}
+    non_re_import_bindings: set[str] = set()
 
-    # Pass 1: Strict safe-import allowlist; reject ALL relative imports, star imports, and dunder imports.
+    top_level_from_ids = {id(s) for s in tree.body if isinstance(s, ast.ImportFrom)}
+    # Pass 1: Strict exact-module & per-module symbol allowlist; reject ALL relative, star, and _/dunder imports.
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                root = alias.name.split(".")[0]
-                bound = alias.asname or root
-                aliases[bound] = alias.name
-                if root not in effective_allowed:
+                mod_name = alias.name
+                bound = alias.asname or mod_name.split(".")[0]
+                aliases[bound] = mod_name
+                if bound in module_aliases and module_aliases[bound] != mod_name:
+                    conflicted_module_aliases.add(bound)
+                    findings.append({
+                        "kind": "forbidden_sink",
+                        "line": node.lineno,
+                        "symbol": bound,
+                        "detail": f"module alias {bound!r} mixes incompatible modules",
+                    })
+                elif bound in safe_re_compile_aliases:
+                    safe_re_compile_aliases.discard(bound)
+                    conflicted_module_aliases.add(bound)
+                    findings.append({
+                        "kind": "forbidden_sink",
+                        "line": node.lineno,
+                        "symbol": bound,
+                        "detail": f"re.compile alias {bound!r} shadowed by import",
+                    })
+                else:
+                    module_aliases[bound] = mod_name
+                module_alias_lines.setdefault(bound, []).append(node.lineno)
+
+                parts = mod_name.split(".")
+                bad_part = any(p.startswith("_") or _is_dunder(p) for p in parts)
+                if bad_part or (mod_name not in ALLOWED_MODULE_ATTRS and mod_name not in caller_allowed):
                     findings.append({
                         "kind": "forbidden_import",
                         "line": node.lineno,
-                        "symbol": alias.name,
-                        "detail": f"module import {alias.name!r} is not in ALLOWED_IMPORTS",
+                        "symbol": mod_name,
+                        "detail": f"module import {mod_name!r} is not in ALLOWED_MODULE_ATTRS",
                     })
         elif isinstance(node, ast.ImportFrom):
             mod = node.module or ""
-            root = mod.split(".")[0]
+            mod_parts = mod.split(".") if mod else []
+            mod_bad = (not mod) or any(p.startswith("_") or _is_dunder(p) for p in mod_parts)
             for alias in node.names:
-                full = f"{mod}.{alias.name}" if mod else alias.name
-                bound = alias.asname or alias.name
+                sym = alias.name
+                full = f"{mod}.{sym}" if mod else sym
+                bound = alias.asname or sym
                 aliases[bound] = full
-                if (node.level > 0
-                        or not root
-                        or root not in effective_allowed
-                        or alias.name == "*"
-                        or _is_dunder(alias.name)):
+                if bound in module_aliases:
+                    conflicted_module_aliases.add(bound)
+                    findings.append({
+                        "kind": "forbidden_sink",
+                        "line": node.lineno,
+                        "symbol": bound,
+                        "detail": f"module alias {bound!r} shadowed by from-import {full!r}",
+                    })
+
+                sym_bad = (
+                    node.level > 0
+                    or mod_bad
+                    or sym == "*"
+                    or sym.startswith("_")
+                    or _is_dunder(sym)
+                )
+                if not sym_bad:
+                    if mod in ALLOWED_MODULE_ATTRS:
+                        sym_bad = sym not in ALLOWED_MODULE_ATTRS[mod]
+                    elif mod in caller_allowed:
+                        sym_bad = (
+                            sym in FORBIDDEN_SINKS
+                            or sym in FORBIDDEN_ATTR_SINKS
+                            or sym in FORBIDDEN_DUNDER_ATTRS
+                            or sym in FORBIDDEN_INTROSPECTION_ATTRS
+                        )
+                    else:
+                        sym_bad = True
+
+                if sym_bad:
+                    if bound in safe_re_compile_aliases:
+                        safe_re_compile_aliases.discard(bound)
+                    non_re_import_bindings.add(bound)
                     findings.append({
                         "kind": "forbidden_import",
                         "line": node.lineno,
                         "symbol": full,
-                        "detail": f"from-import {full!r} is not permitted by ALLOWED_IMPORTS",
+                        "detail": f"from-import {full!r} is not permitted by ALLOWED_MODULE_ATTRS",
                     })
+                elif mod == "re" and sym == "compile" and id(node) in top_level_from_ids:
+                    if bound in non_re_import_bindings:
+                        safe_re_compile_aliases.discard(bound)
+                        findings.append({
+                            "kind": "forbidden_sink",
+                            "line": node.lineno,
+                            "symbol": bound,
+                            "detail": f"re.compile alias {bound!r} conflicts with another binding",
+                        })
+                    else:
+                        safe_re_compile_aliases.add(bound)
+                        re_compile_lines.setdefault(bound, []).append(node.lineno)
+                else:
+                    if bound in safe_re_compile_aliases:
+                        safe_re_compile_aliases.discard(bound)
+                        findings.append({
+                            "kind": "forbidden_sink",
+                            "line": node.lineno,
+                            "symbol": bound,
+                            "detail": f"re.compile alias {bound!r} shadowed by from-import {full!r}",
+                        })
+                    non_re_import_bindings.add(bound)
+
+    # Detect any reassignment/shadowing of tracked module aliases or safe re.compile aliases (fail closed).
+    non_import_bindings = _collect_non_import_bindings(tree)
+    for mod_alias in sorted(module_aliases):
+        if mod_alias in non_import_bindings:
+            conflicted_module_aliases.add(mod_alias)
+            for ln in non_import_bindings[mod_alias]:
+                findings.append({
+                    "kind": "forbidden_sink",
+                    "line": ln,
+                    "symbol": mod_alias,
+                    "detail": f"module alias {mod_alias!r} reassigned or shadowed",
+                })
+    for rc_alias in list(safe_re_compile_aliases):
+        if rc_alias in non_import_bindings or rc_alias in conflicted_module_aliases:
+            safe_re_compile_aliases.discard(rc_alias)
+            for ln in non_import_bindings.get(rc_alias, re_compile_lines.get(rc_alias, [1])):
+                findings.append({
+                    "kind": "forbidden_sink",
+                    "line": ln,
+                    "symbol": rc_alias,
+                    "detail": f"re.compile alias {rc_alias!r} reassigned or shadowed",
+                })
+
+    active_module_aliases = {
+        k: v for k, v in module_aliases.items() if k not in conflicted_module_aliases
+    }
+    safe_re_compile_names = frozenset(safe_re_compile_aliases)
+    # Remove poisoned safe_re_compile_names from aliases only if not needed? Keep aliases for taint resolution.
+
+    def _is_safe_re_compile_node(node: ast.AST) -> bool:
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr == "compile"
+            and isinstance(node.value, ast.Name)
+            and active_module_aliases.get(node.value.id) == "re"
+        ):
+            return True
+        if (
+            isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Load)
+            and node.id in safe_re_compile_names
+        ):
+            return True
+        return False
 
     # Pass 2: Fixed-point alias resolution across assignments, annotated assigns, unpacks, and walrus.
     def _iter_alias_pairs(tree_node: ast.AST) -> list[tuple[str, ast.AST]]:
@@ -765,44 +1071,91 @@ def analyze_source(
                 leaf = resolved.split(".")[-1]
                 root = resolved.split(".")[0]
                 if (leaf in FORBIDDEN_SINKS or leaf in FORBIDDEN_ATTR_SINKS
-                        or (root in FORBIDDEN_IMPORTS and root not in effective_allowed)):
+                        or (root in FORBIDDEN_IMPORTS and root not in caller_allowed)):
                     if aliases.get(target_name) != resolved:
                         aliases[target_name] = resolved
                         changed = True
 
     # Pass 2b: Structural full-AST check for forbidden sinks, ALL dunder Names/Attrs,
+    # FORBIDDEN_ATTR_SINKS, tracked module attribute allowlists, bare module escapes,
     # introspection attrs, constant-folded dunder/sink Subscripts, and unsafe format calls.
     safe_format_attrs = _safe_format_attr_ids(tree)
+    attr_value_ids = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     for node in ast.walk(tree):
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and (
-            node.id in FORBIDDEN_SINKS or _is_dunder(node.id)
-        ):
-            findings.append({
-                "kind": "forbidden_sink",
-                "line": node.lineno,
-                "symbol": node.id,
-                "detail": f"forbidden sink or dunder reference {node.id!r}",
-            })
-        elif isinstance(node, ast.Attribute) and (
-            _is_dunder(node.attr)
-            or node.attr in FORBIDDEN_DUNDER_ATTRS
-            or node.attr in FORBIDDEN_INTROSPECTION_ATTRS
-        ):
-            findings.append({
-                "kind": "forbidden_sink",
-                "line": node.lineno,
-                "symbol": node.attr,
-                "detail": f"forbidden reflection or introspection attribute {node.attr!r}",
-            })
-        elif (isinstance(node, ast.Attribute)
-              and node.attr in ("format", "format_map")
-              and id(node) not in safe_format_attrs):
-            findings.append({
-                "kind": "forbidden_sink",
-                "line": node.lineno,
-                "symbol": node.attr,
-                "detail": f"forbidden format reflection attribute {node.attr!r}",
-            })
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            if node.id in module_aliases and id(node) not in attr_value_ids:
+                findings.append({
+                    "kind": "forbidden_sink",
+                    "line": node.lineno,
+                    "symbol": node.id,
+                    "detail": f"bare allowed module reference {node.id!r} cannot escape attribute access",
+                })
+            elif node.id in FORBIDDEN_SINKS or _is_dunder(node.id):
+                if not (node.id == "compile" and node.id in safe_re_compile_names):
+                    findings.append({
+                        "kind": "forbidden_sink",
+                        "line": node.lineno,
+                        "symbol": node.id,
+                        "detail": f"forbidden sink or dunder reference {node.id!r}",
+                    })
+        elif isinstance(node, ast.Attribute):
+            if (
+                _is_dunder(node.attr)
+                or node.attr in FORBIDDEN_DUNDER_ATTRS
+                or node.attr in FORBIDDEN_INTROSPECTION_ATTRS
+            ):
+                findings.append({
+                    "kind": "forbidden_sink",
+                    "line": node.lineno,
+                    "symbol": node.attr,
+                    "detail": f"forbidden reflection or introspection attribute {node.attr!r}",
+                })
+            elif node.attr in FORBIDDEN_ATTR_SINKS:
+                findings.append({
+                    "kind": "forbidden_sink",
+                    "line": node.lineno,
+                    "symbol": node.attr,
+                    "detail": f"forbidden attribute sink {node.attr!r}",
+                })
+            elif node.attr == "compile" and not _is_safe_re_compile_node(node):
+                findings.append({
+                    "kind": "forbidden_sink",
+                    "line": node.lineno,
+                    "symbol": node.attr,
+                    "detail": "forbidden compile attribute on non-re target",
+                })
+            elif node.attr in ("format", "format_map") and id(node) not in safe_format_attrs:
+                findings.append({
+                    "kind": "forbidden_sink",
+                    "line": node.lineno,
+                    "symbol": node.attr,
+                    "detail": f"forbidden format reflection attribute {node.attr!r}",
+                })
+            elif isinstance(node.value, ast.Name) and node.value.id in module_aliases:
+                mod_name = module_aliases[node.value.id]
+                if node.value.id in conflicted_module_aliases:
+                    findings.append({
+                        "kind": "forbidden_sink",
+                        "line": node.lineno,
+                        "symbol": f"{node.value.id}.{node.attr}",
+                        "detail": f"attribute access on shadowed module alias {node.value.id!r}",
+                    })
+                elif mod_name in ALLOWED_MODULE_ATTRS:
+                    if node.attr not in ALLOWED_MODULE_ATTRS[mod_name]:
+                        findings.append({
+                            "kind": "forbidden_sink",
+                            "line": node.lineno,
+                            "symbol": f"{mod_name}.{node.attr}",
+                            "detail": f"attribute {node.attr!r} is not in ALLOWED_MODULE_ATTRS[{mod_name!r}]",
+                        })
+                elif mod_name in caller_allowed:
+                    if node.attr.startswith("_"):
+                        findings.append({
+                            "kind": "forbidden_sink",
+                            "line": node.lineno,
+                            "symbol": f"{mod_name}.{node.attr}",
+                            "detail": f"private attribute {node.attr!r} is not permitted on module {mod_name!r}",
+                        })
         elif isinstance(node, ast.Subscript):
             ok_s, s_val = _try_const_str(node.slice)
             if ok_s and (
@@ -810,6 +1163,7 @@ def analyze_source(
                 or s_val in FORBIDDEN_DUNDER_ATTRS
                 or s_val in FORBIDDEN_INTROSPECTION_ATTRS
                 or s_val in FORBIDDEN_SINKS
+                or s_val in FORBIDDEN_ATTR_SINKS
             ):
                 findings.append({
                     "kind": "forbidden_sink",
@@ -818,8 +1172,10 @@ def analyze_source(
                     "detail": f"forbidden reflection subscript {s_val!r}",
                 })
 
-    def _is_forbidden_callable(resolved: str) -> bool:
+    def _is_forbidden_callable(resolved: str, func_node: ast.AST | None = None) -> bool:
         if not resolved:
+            return False
+        if func_node is not None and _is_safe_re_compile_node(func_node):
             return False
         parts = resolved.split(".")
         leaf = parts[-1]
@@ -828,15 +1184,17 @@ def analyze_source(
             return True
         if len(parts) > 1 and (leaf in FORBIDDEN_ATTR_SINKS or leaf in FORBIDDEN_INTROSPECTION_ATTRS):
             return True
-        if root in FORBIDDEN_IMPORTS and root not in effective_allowed:
+        if root in FORBIDDEN_IMPORTS and root not in caller_allowed:
             return True
         return False
 
-    def _is_taint_sink_callable(resolved: str) -> bool:
+    def _is_taint_sink_callable(resolved: str, func_node: ast.AST | None = None) -> bool:
         if not resolved:
             return False
+        if func_node is not None and _is_safe_re_compile_node(func_node) and "compile" not in caller_taint_sinks:
+            return False
         leaf = resolved.split(".")[-1]
-        return leaf in sink_names or _is_forbidden_callable(resolved)
+        return leaf in sink_names or _is_forbidden_callable(resolved, func_node)
 
     # Pass 3: Forbidden sinks, division guards, unbounded loops, and intra-procedural taint-flow.
     def _scan_block(
@@ -862,18 +1220,19 @@ def analyze_source(
                 t_g, f_g = _extract_nonzero_guards(stmt.test)
                 t_g = _invalidate_guards(t_g, named_t)
                 f_g = _invalidate_guards(f_g, named_t)
-                _, body_t = _scan_block(stmt.body, cur_guards | t_g, cur_tainted)
-                _, else_t = _scan_block(stmt.orelse, cur_guards | f_g, cur_tainted)
-                # Guard fallthrough if `if denom == 0: return/raise`.
-                if _stmts_always_exit(stmt.body) and not _stmts_always_exit(stmt.orelse):
-                    cur_guards |= f_g
-                elif _stmts_always_exit(stmt.orelse) and not _stmts_always_exit(stmt.body):
-                    cur_guards |= t_g
-                if _stmts_always_exit(stmt.body) and not _stmts_always_exit(stmt.orelse):
+                body_g, body_t = _scan_block(stmt.body, cur_guards | t_g, cur_tainted)
+                else_g, else_t = _scan_block(stmt.orelse, cur_guards | f_g, cur_tainted)
+                # Guard fallthrough if `if denom == 0: return/raise`, and drop branch-reassigned vars.
+                body_exits = _stmts_always_exit(stmt.body)
+                else_exits = _stmts_always_exit(stmt.orelse)
+                if body_exits and not else_exits:
+                    cur_guards = else_g if stmt.orelse else (cur_guards | f_g)
                     cur_tainted = else_t if stmt.orelse else set(cur_tainted)
-                elif _stmts_always_exit(stmt.orelse) and not _stmts_always_exit(stmt.body):
+                elif else_exits and not body_exits:
+                    cur_guards = body_g
                     cur_tainted = body_t
                 else:
+                    cur_guards = body_g & (else_g if stmt.orelse else cur_guards)
                     cur_tainted = body_t | (else_t if stmt.orelse else set(cur_tainted))
                 continue
 
@@ -898,8 +1257,10 @@ def analyze_source(
                         "symbol": "while",
                         "detail": "while loop has constant truthy or unmutated condition",
                     })
-                _scan_block(stmt.body, body_guards, cur_tainted)
-                _scan_block(stmt.orelse, cur_guards, cur_tainted)
+                body_g, _ = _scan_block(stmt.body, body_guards, cur_tainted)
+                else_g, _ = _scan_block(stmt.orelse, cur_guards, cur_tainted)
+                loop_mut = _block_assigned_names(stmt.body) | _block_assigned_names(stmt.orelse)
+                cur_guards = _invalidate_guards(cur_guards, loop_mut) & body_g & (else_g if stmt.orelse else cur_guards)
                 continue
 
             if isinstance(stmt, (ast.For, ast.AsyncFor)):
@@ -909,9 +1270,10 @@ def analyze_source(
                 loop_t = set(cur_tainted)
                 if _expr_tainted(stmt.iter, cur_tainted):
                     loop_t.update(loop_targets)
-                _scan_block(stmt.body, loop_guards, loop_t)
-                _scan_block(stmt.orelse, loop_guards, cur_tainted)
-                cur_guards = loop_guards
+                body_g, _ = _scan_block(stmt.body, loop_guards, loop_t)
+                else_g, _ = _scan_block(stmt.orelse, loop_guards, cur_tainted)
+                loop_mut = _block_assigned_names(stmt.body) | _block_assigned_names(stmt.orelse)
+                cur_guards = _invalidate_guards(loop_guards, loop_mut) & body_g & (else_g if stmt.orelse else loop_guards)
                 continue
 
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -967,22 +1329,39 @@ def analyze_source(
 
             _try_types = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
             if isinstance(stmt, _try_types):
-                _scan_block(stmt.body, cur_guards, cur_tainted)
+                body_g, _ = _scan_block(stmt.body, cur_guards, cur_tainted)
+                body_mut = _block_assigned_names(stmt.body)
+                try_exit_guards = _invalidate_guards(cur_guards, body_mut) & body_g
                 exc_names: list[str] = []
+                handler_guards: list[set[str]] = []
                 for h in stmt.handlers:
                     h_names = [h.name] if h.name else []
                     exc_names.extend(h_names)
-                    _scan_block(h.body, _invalidate_guards(cur_guards, h_names), cur_tainted)
+                    h_in_guards = _invalidate_guards(try_exit_guards, h_names)
+                    hg, _ = _scan_block(h.body, h_in_guards, cur_tainted)
+                    h_mut = _block_assigned_names(h.body)
+                    handler_guards.append(_invalidate_guards(h_in_guards, h_mut) & hg)
+                post_guards = set(try_exit_guards)
                 if exc_names:
-                    cur_guards = _invalidate_guards(cur_guards, exc_names)
-                _scan_block(stmt.orelse, cur_guards, cur_tainted)
-                _scan_block(stmt.finalbody, cur_guards, cur_tainted)
+                    post_guards = _invalidate_guards(post_guards, exc_names)
+                for hg in handler_guards:
+                    post_guards &= hg
+                if stmt.orelse:
+                    else_g, _ = _scan_block(stmt.orelse, body_g, cur_tainted)
+                    else_mut = _block_assigned_names(stmt.orelse)
+                    post_guards &= _invalidate_guards(body_g, else_mut) & else_g
+                if stmt.finalbody:
+                    fin_g, _ = _scan_block(stmt.finalbody, post_guards, cur_tainted)
+                    fin_mut = _block_assigned_names(stmt.finalbody)
+                    post_guards = _invalidate_guards(post_guards, fin_mut) & fin_g
+                cur_guards = post_guards
                 continue
 
             if isinstance(stmt, ast.Match):
                 _scan_expr(stmt.subject, cur_guards, cur_tainted)
                 subj_t = _expr_tainted(stmt.subject, cur_tainted)
                 all_bound: list[str] = []
+                case_post_guards: list[set[str]] = []
                 for case in stmt.cases:
                     bound = _pattern_names(case.pattern)
                     all_bound.extend(bound)
@@ -995,9 +1374,13 @@ def analyze_source(
                         named_t = [nm for sub in ast.walk(case.guard) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
                         tg, _ = _extract_nonzero_guards(case.guard)
                         case_guards = case_guards | _invalidate_guards(tg, named_t)
-                    _scan_block(case.body, case_guards, case_taint)
+                    cg, _ = _scan_block(case.body, case_guards, case_taint)
+                    c_mut = _block_assigned_names(case.body)
+                    case_post_guards.append(_invalidate_guards(case_guards, c_mut) & cg)
                 if all_bound:
                     cur_guards = _invalidate_guards(cur_guards, all_bound)
+                for cg in case_post_guards:
+                    cur_guards &= cg
                 continue
 
             if isinstance(stmt, (ast.With, ast.AsyncWith)):
@@ -1005,7 +1388,9 @@ def analyze_source(
                     _scan_expr(item.context_expr, cur_guards, cur_tainted)
                     if item.optional_vars is not None:
                         cur_guards = _invalidate_guards(cur_guards, _target_names(item.optional_vars))
-                _scan_block(stmt.body, cur_guards, cur_tainted)
+                with_g, _ = _scan_block(stmt.body, cur_guards, cur_tainted)
+                w_mut = _block_assigned_names(stmt.body)
+                cur_guards = _invalidate_guards(cur_guards, w_mut) & with_g
                 continue
 
             for child in ast.iter_child_nodes(stmt):
@@ -1054,7 +1439,13 @@ def analyze_source(
                     pass
             return
         if isinstance(expr, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
-            comp_guards = set(guards)
+            comp_walrus = [
+                nm
+                for sub in ast.walk(expr)
+                if isinstance(sub, ast.NamedExpr)
+                for nm in _target_names(sub.target)
+            ]
+            comp_guards = _invalidate_guards(set(guards), comp_walrus)
             comp_taint = set(tainted)
             for gen in expr.generators:
                 _scan_expr(gen.iter, comp_guards, comp_taint)
@@ -1068,12 +1459,16 @@ def analyze_source(
                     _scan_expr(if_clause, comp_guards, comp_taint)
                     named_t = [nm for sub in ast.walk(if_clause) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
                     tg, _ = _extract_nonzero_guards(if_clause)
-                    comp_guards |= _invalidate_guards(tg, named_t)
+                    comp_guards |= _invalidate_guards(tg, named_t + comp_walrus)
             if isinstance(expr, ast.DictComp):
                 _scan_expr(expr.key, comp_guards, comp_taint)
                 _scan_expr(expr.value, comp_guards, comp_taint)
             else:
                 _scan_expr(expr.elt, comp_guards, comp_taint)
+            if comp_walrus:
+                cleared = _invalidate_guards(guards, comp_walrus)
+                guards.clear()
+                guards.update(cleared)
             return
         if isinstance(expr, ast.Lambda):
             lam_args = (
@@ -1111,14 +1506,14 @@ def analyze_source(
                         _check_divisor(expr.args[0], expr.lineno, guards)
                 except ValueError:
                     pass
-            if _is_forbidden_callable(resolved):
+            if _is_forbidden_callable(resolved, expr.func):
                 findings.append({
                     "kind": "forbidden_sink",
                     "line": expr.lineno,
                     "symbol": resolved,
                     "detail": f"forbidden sink call {resolved!r}",
                 })
-            if _is_taint_sink_callable(resolved):
+            if _is_taint_sink_callable(resolved, expr.func):
                 args_list = list(expr.args) + [kw.value for kw in expr.keywords]
                 if any(_expr_tainted(a, tainted) for a in args_list):
                     findings.append({
@@ -1250,9 +1645,14 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
     rec_re = sum(1 for f in sorted_findings if f["kind"] == "recursion")
     loop_re = sum(1 for f in sorted_findings if f["kind"] == "unbounded_loop")
 
-    # Independent AST presence check (strict ALLOWED_IMPORTS + dunder/introspection + div/loop).
-    caller_allowed = frozenset(str(x).split(".")[0] for x in data.get("allowed_imports", ()))
-    effective_allowed = ALLOWED_IMPORTS | caller_allowed
+    # Independent AST presence check (capability-safe ALLOWED_MODULE_ATTRS + no bare module escape + sinks).
+    caller_allowed = frozenset(
+        str(x).strip()
+        for x in data.get("allowed_imports", ())
+        if isinstance(x, str)
+        and str(x).strip()
+        and not any(part.startswith("_") or _is_dunder(part) for part in str(x).strip().split("."))
+    )
     declared_src = tuple(data.get("taint_sources", ()))
     extra_sinks = tuple(data.get("taint_sinks", ()))
 
@@ -1262,9 +1662,11 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
     lines_with_divs: set[int] = set()
     lines_with_loops: set[int] = set()
     lines_with_defs: set[int] = set()
+    v_top_from_ids = {id(s) for s in tree.body if isinstance(s, ast.ImportFrom)}
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             lines_with_imports.add(node.lineno)
+            lines_with_sink_refs.add(node.lineno)
         elif isinstance(node, ast.Call):
             lines_with_calls.add(node.lineno)
             lines_with_sink_refs.add(node.lineno)
@@ -1272,8 +1674,11 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
                 lines_with_divs.add(node.lineno)
         elif isinstance(node, (ast.Attribute, ast.Subscript)):
             lines_with_sink_refs.add(node.lineno)
-        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+        elif isinstance(node, ast.Name):
             lines_with_sink_refs.add(node.lineno)
+        elif isinstance(node, (ast.arg, ast.ExceptHandler, ast.ClassDef)):
+            if hasattr(node, "lineno"):
+                lines_with_sink_refs.add(node.lineno)
         elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod, ast.Pow)):
             lines_with_divs.add(node.lineno)
         elif isinstance(node, ast.AugAssign) and isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod, ast.Pow)):
@@ -1282,6 +1687,11 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
             lines_with_loops.add(node.lineno)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             lines_with_defs.add(node.lineno)
+            lines_with_sink_refs.add(node.lineno)
+        elif isinstance(node, ast.Match):
+            for case in node.cases:
+                if hasattr(case.pattern, "lineno"):
+                    lines_with_sink_refs.add(case.pattern.lineno)
 
     line_map = {
         "forbidden_import": lines_with_imports,
@@ -1295,39 +1705,131 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
         f["kind"] in line_map and f["line"] in line_map[f["kind"]] for f in sorted_findings
     )
 
-    # Independent re-verification of ALLOWED_IMPORTS (incl. relative/star/dunder imports) and dunder/introspection.
+    # Independent re-verification of ALLOWED_MODULE_ATTRS, exact-module imports, bare module escapes,
+    # FORBIDDEN_ATTR_SINKS, dunder/introspection, format, and folded subscripts.
     missed_import = False
     missed_sink = False
+    v_mod_aliases: dict[str, str] = {}
+    v_conflicted: set[str] = set()
+    v_re_compile: set[str] = set()
+    v_non_re_imports: set[str] = set()
     safe_format_attrs = _safe_format_attr_ids(tree)
+    attr_val_ids = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+
+    def _has_finding(kind: str, line: int) -> bool:
+        return any(f["kind"] == kind and f["line"] == line for f in sorted_findings)
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for a in node.names:
-                rt = a.name.split(".")[0]
-                if rt not in effective_allowed:
-                    if not any(f["kind"] == "forbidden_import" and f["line"] == node.lineno for f in sorted_findings):
+                mn = a.name
+                bd = a.asname or mn.split(".")[0]
+                if bd in v_mod_aliases and v_mod_aliases[bd] != mn:
+                    v_conflicted.add(bd)
+                    if not _has_finding("forbidden_sink", node.lineno):
+                        missed_sink = True
+                elif bd in v_re_compile:
+                    v_re_compile.discard(bd)
+                    v_conflicted.add(bd)
+                    if not _has_finding("forbidden_sink", node.lineno):
+                        missed_sink = True
+                else:
+                    v_mod_aliases[bd] = mn
+                if any(p.startswith("_") or _is_dunder(p) for p in mn.split(".")) or (
+                    mn not in ALLOWED_MODULE_ATTRS and mn not in caller_allowed
+                ):
+                    if not _has_finding("forbidden_import", node.lineno):
                         missed_import = True
         elif isinstance(node, ast.ImportFrom):
-            rt = (node.module or "").split(".")[0]
+            mn = node.module or ""
+            mn_bad = (not mn) or any(p.startswith("_") or _is_dunder(p) for p in mn.split("."))
             for a in node.names:
-                if (node.level > 0
-                        or not rt
-                        or rt not in effective_allowed
-                        or a.name == "*"
-                        or _is_dunder(a.name)):
-                    if not any(f["kind"] == "forbidden_import" and f["line"] == node.lineno for f in sorted_findings):
+                sym = a.name
+                bd = a.asname or sym
+                if bd in v_mod_aliases:
+                    v_conflicted.add(bd)
+                    if not _has_finding("forbidden_sink", node.lineno):
+                        missed_sink = True
+                bad = node.level > 0 or mn_bad or sym == "*" or sym.startswith("_") or _is_dunder(sym)
+                if not bad:
+                    if mn in ALLOWED_MODULE_ATTRS:
+                        bad = sym not in ALLOWED_MODULE_ATTRS[mn]
+                    elif mn in caller_allowed:
+                        bad = (
+                            sym in FORBIDDEN_SINKS
+                            or sym in FORBIDDEN_ATTR_SINKS
+                            or sym in FORBIDDEN_DUNDER_ATTRS
+                            or sym in FORBIDDEN_INTROSPECTION_ATTRS
+                        )
+                    else:
+                        bad = True
+                if bad:
+                    v_re_compile.discard(bd)
+                    v_non_re_imports.add(bd)
+                    if not _has_finding("forbidden_import", node.lineno):
                         missed_import = True
-        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and (
-            node.id in FORBIDDEN_SINKS or _is_dunder(node.id)
-        ):
-            if not any(f["kind"] == "forbidden_sink" and f["line"] == node.lineno for f in sorted_findings):
-                missed_sink = True
-        elif isinstance(node, ast.Attribute) and (
-            _is_dunder(node.attr)
-            or node.attr in FORBIDDEN_DUNDER_ATTRS
-            or node.attr in FORBIDDEN_INTROSPECTION_ATTRS
-            or (node.attr in ("format", "format_map") and id(node) not in safe_format_attrs)
-        ):
-            if not any(f["kind"] == "forbidden_sink" and f["line"] == node.lineno for f in sorted_findings):
+                elif mn == "re" and sym == "compile" and id(node) in v_top_from_ids:
+                    if bd in v_non_re_imports:
+                        v_re_compile.discard(bd)
+                        if not _has_finding("forbidden_sink", node.lineno):
+                            missed_sink = True
+                    else:
+                        v_re_compile.add(bd)
+                else:
+                    if bd in v_re_compile:
+                        v_re_compile.discard(bd)
+                        if not _has_finding("forbidden_sink", node.lineno):
+                            missed_sink = True
+                    v_non_re_imports.add(bd)
+
+    v_non_imp = _collect_non_import_bindings(tree)
+    for ma in v_mod_aliases:
+        if ma in v_non_imp:
+            v_conflicted.add(ma)
+            for ln in v_non_imp[ma]:
+                if not _has_finding("forbidden_sink", ln):
+                    missed_sink = True
+    for rca in list(v_re_compile):
+        if rca in v_non_imp or rca in v_conflicted:
+            v_re_compile.discard(rca)
+            for ln in v_non_imp.get(rca, [1]):
+                if not _has_finding("forbidden_sink", ln):
+                    missed_sink = True
+    v_active_mods = {k: v for k, v in v_mod_aliases.items() if k not in v_conflicted}
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            if node.id in v_mod_aliases and id(node) not in attr_val_ids:
+                if not _has_finding("forbidden_sink", node.lineno):
+                    missed_sink = True
+            elif (node.id in FORBIDDEN_SINKS or _is_dunder(node.id)) and not (
+                node.id == "compile" and node.id in v_re_compile
+            ):
+                if not _has_finding("forbidden_sink", node.lineno):
+                    missed_sink = True
+        elif isinstance(node, ast.Attribute):
+            is_safe_re_c = (
+                node.attr == "compile"
+                and isinstance(node.value, ast.Name)
+                and v_active_mods.get(node.value.id) == "re"
+            )
+            bad_attr = (
+                _is_dunder(node.attr)
+                or node.attr in FORBIDDEN_DUNDER_ATTRS
+                or node.attr in FORBIDDEN_INTROSPECTION_ATTRS
+                or node.attr in FORBIDDEN_ATTR_SINKS
+                or (node.attr == "compile" and not is_safe_re_c)
+                or (node.attr in ("format", "format_map") and id(node) not in safe_format_attrs)
+            )
+            if not bad_attr and isinstance(node.value, ast.Name) and node.value.id in v_mod_aliases:
+                mn = v_mod_aliases[node.value.id]
+                if node.value.id in v_conflicted:
+                    bad_attr = True
+                elif mn in ALLOWED_MODULE_ATTRS:
+                    bad_attr = node.attr not in ALLOWED_MODULE_ATTRS[mn]
+                elif mn in caller_allowed:
+                    bad_attr = node.attr.startswith("_")
+            if bad_attr and not _has_finding("forbidden_sink", node.lineno):
                 missed_sink = True
         elif isinstance(node, ast.Subscript):
             ok_s, s_val = _try_const_str(node.slice)
@@ -1336,8 +1838,9 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
                 or s_val in FORBIDDEN_DUNDER_ATTRS
                 or s_val in FORBIDDEN_INTROSPECTION_ATTRS
                 or s_val in FORBIDDEN_SINKS
+                or s_val in FORBIDDEN_ATTR_SINKS
             ):
-                if not any(f["kind"] == "forbidden_sink" and f["line"] == node.lineno for f in sorted_findings):
+                if not _has_finding("forbidden_sink", node.lineno):
                     missed_sink = True
 
     # Verify exact agreement with a clean second invocation on same AST parameters.

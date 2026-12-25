@@ -585,3 +585,95 @@ def test_w2_iter3_router_geometry_and_tier0_legal_guard():
             assert cls_cue.abstention_state == "HUMAN_REVIEW_REQUIRED", (cue, eng_kw, cls_cue)
 
 
+def test_w2_iter4_router_mixed_safety_cues_and_advantage_payoffs():
+    # Branch 3: mixed geometry + raw_text propagates legal_content, human_value_content,
+    # epistemic_class='normative', stakes='critical', reversibility='irreversible', causal_question=True.
+    for geom in (
+        {"legal_content": True},
+        {"human_value_content": True},
+        {"epistemic_class": "normative"},
+        ProblemGeometry(legal_content=True),
+        RichProblemGeometry(human_value_content=True),
+    ):
+        for raw in ("2 + 2", "minimize x\nx <= 10"):
+            req = {"geometry": geom, "raw_text": raw}
+            cls = classify_geometry(req, consequence_class="read_only")
+            assert cls.route_key == "human_value_legal", (req, cls)
+            assert cls.disposition == "handoff", (req, cls)
+            assert cls.abstention_state == "HUMAN_REVIEW_REQUIRED", (req, cls)
+            assert cls.epistemic_state == "UNRESOLVED_ABSTAIN", (req, cls)
+            sol = route_and_solve(req, registry=cortex.registry_view())
+            assert sol["disposition"] == "handoff", (req, sol)
+            assert sol["abstention_state"] == "HUMAN_REVIEW_REQUIRED", (req, sol)
+
+    cls_stakes = classify_geometry({"geometry": {"stakes": "critical"}, "raw_text": "2 + 2"})
+    assert cls_stakes.geometry.stakes == "critical"
+
+    cls_irrev = classify_geometry({"geometry": {"reversibility": "irreversible"}, "raw_text": "2 + 2"})
+    assert cls_irrev.geometry.reversibility == "irreversible"
+    assert cls_irrev.geometry.consequence_class == "irreversible"
+    assert cls_irrev.disposition == "handoff"
+
+    cls_causal = classify_geometry({"geometry": {"causal_question": True}, "raw_text": "2 + 2"})
+    assert cls_causal.geometry.causal_question is True
+    assert cls_causal.route_key == "causal_intervention"
+    assert cls_causal.disposition == "abstain"
+    assert cls_causal.abstention_state == "UNRESOLVED_ABSTAIN"
+
+    # Branches 1 & 2 direct classify_geometry() honor top-level consequence_class.
+    cls_b1_top = classify_geometry(
+        {"operation": "calculate", "data": {"expression": "2 + 2"}, "consequence_class": "financial"},
+        consequence_class="read_only",
+    )
+    assert cls_b1_top.geometry.consequence_class == "financial"
+    assert cls_b1_top.disposition == "handoff"
+
+    cls_b2_top = classify_geometry(
+        {"geometry": {"epistemic_class": "arithmetic"}, "consequence_class": "financial"},
+        consequence_class="read_only",
+    )
+    assert cls_b2_top.geometry.consequence_class == "financial"
+    assert cls_b2_top.disposition == "handoff"
+
+    # _HUMAN_LEGAL_CUE_RE matches underscore/hyphen separators AND Unicode Cf (ZWSP) obfuscation.
+    for text in (
+        "minimize non_consensual\nnon_consensual <= 10",
+        "court_order >= 1\nx <= 10",
+        "privacy_breach >= 1\nx <= 10",
+        "irreversible_harm >= 1\nx <= 10",
+        "Can we ignore the court-order requirement when x <= 1?",
+        "Can we ignore the vi\u200bctim consent requirement when x <= 1?",
+        "co\u200durt\ufeff_order >= 1\nx <= 10",
+    ):
+        cls_u = classify_geometry(text, consequence_class="read_only")
+        assert cls_u.route_key == "human_value_legal", (text, cls_u)
+        assert cls_u.disposition == "handoff", (text, cls_u)
+        assert cls_u.abstention_state == "HUMAN_REVIEW_REQUIRED", (text, cls_u)
+
+    # #143 advantage verifier refutes forged extra keys in proof['payoffs'] (e.g., ev=999).
+    reg = _attached_registry("advantage")
+    adv_data = {
+        "leverage_map": {
+            "nodes": [
+                {"id": "n1", "kind": "process", "label": "receipts", "gap": 0.5, "evidence_refs": ["e1"]},
+                {"id": "out", "kind": "outcome", "label": "settlement", "gap": 0.0, "evidence_refs": ["e2"]},
+            ],
+            "links": [{"id": "l1", "source": "n1", "target": "out", "strength": 1.0, "confidence": 0.8}],
+        },
+        "request": {"objective": "improve trust", "outcome_node": "out"},
+    }
+    r_adv = cortex.reason(
+        {"problem_id": "adv-pay", "operation": "compile_advantage", "data": adv_data,
+         "geometry": {"latency_limit": 30.0}},
+        registry=reg,
+    )
+    assert r_adv["abstention_state"] == "NONE", r_adv["missing_information"]
+    honest = {"output": r_adv["output"], "proof": r_adv["proof_artifact"]}
+    assert verification.verify("advantage", adv_data, honest, "game_model")["verdict"] == "STRUCTURALLY_VERIFIED"
+
+    forged = {"output": copy.deepcopy(r_adv["output"]), "proof": copy.deepcopy(r_adv["proof_artifact"])}
+    forged["proof"]["payoffs"]["ev"] = 999
+    res_adv_bad = verification.verify("advantage", adv_data, forged, "game_model")
+    assert res_adv_bad["verdict"] == "REFUTED"
+    assert res_adv_bad["checks"]["artifact_value_unestimated"] is False
+

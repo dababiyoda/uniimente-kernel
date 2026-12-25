@@ -1258,3 +1258,205 @@ def test_program_analysis_wave2_iter8_fixes():
         assert all(program_analysis.verify_source_analysis(
             {"source": src, "taint_sources": ["x"]}, res["output"], res["certificate"]
         ).values()), name
+
+def test_program_analysis_wave2_iter9_header_eval_order():
+    """Regression suite for W2 iter 9: Python 3.12 def/async def/class header eval order."""
+    forged_empty = {
+        "safe": True, "forbidden_count": 0, "taint_count": 0,
+        "division_risk_count": 0, "recursion_count": 0, "unbounded_loop_count": 0,
+        "findings_digest": program_analysis._findings_digest([]),
+    }
+
+    taint_cases = {
+        "ORD_def_dec_to_default_taint": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(x):\n    y = 0; z = 0\n"
+            "    @dec((y := x))\n    def g(a=(z := y)): return a\n"
+            "    execute(z)\n"
+        ),
+        "ORD_def_dec_to_kwdefault_taint": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(x):\n    y = 0; z = 0\n"
+            "    @dec((y := x))\n    def g(*, a=(z := y)): return a\n"
+            "    execute(z)\n"
+        ),
+        "ORD_def_dec_to_ann_taint": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(x):\n    y = 0; z = 0\n"
+            "    @dec((y := x))\n    def g(a: (z := y)): return a\n"
+            "    execute(z)\n"
+        ),
+        "ORD_def_dec_to_returns_taint": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(x):\n    y = 0; z = 0\n"
+            "    @dec((y := x))\n    def g() -> (z := y): return 1\n"
+            "    execute(z)\n"
+        ),
+        "ORD_def_dec_to_default_no_init_exec": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(x):\n    @dec((y := x))\n    def g(a=execute(y)): return a\n"
+        ),
+        "ORD_def_dec_to_ann_no_init_exec": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(x):\n    @dec((y := x))\n    def g(a: execute(y)): return a\n"
+        ),
+        "ORD_async_def_dec_to_default_taint": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(x):\n    y = 0; z = 0\n"
+            "    @dec((y := x))\n    async def g(a=(z := y)): return a\n"
+            "    execute(z)\n"
+        ),
+        "ORD_async_def_dec_to_kwdefault_taint": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(x):\n    y = 0; z = 0\n"
+            "    @dec((y := x))\n    async def g(*, a=(z := y)): return a\n"
+            "    execute(z)\n"
+        ),
+        "ORD_async_def_dec_to_ann_taint": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(x):\n    y = 0; z = 0\n"
+            "    @dec((y := x))\n    async def g(a: (z := y)): return a\n"
+            "    execute(z)\n"
+        ),
+        "ORD_async_def_dec_to_returns_taint": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(x):\n    y = 0; z = 0\n"
+            "    @dec((y := x))\n    async def g() -> (z := y): return 1\n"
+            "    execute(z)\n"
+        ),
+        "ORD_class_dec_to_base_taint": (
+            "def dec(v): return lambda cls: cls\n"
+            "def f(x):\n    y = 0; z = 0\n"
+            "    @dec((y := x))\n    class C((z := y) and object): pass\n"
+            "    execute(z)\n"
+        ),
+        "ORD_class_dec_to_base_direct_exec": (
+            "def dec(v): return lambda cls: cls\n"
+            "def f(x):\n    @dec((y := x))\n    class C(execute(y)): pass\n"
+        ),
+        "ORD_class_dec_to_kw_init_subclass": (
+            "class Base:\n    def __init_subclass__(cls, **kw): pass\n"
+            "def dec(v): return lambda cls: cls\n"
+            "def f(x):\n    y = 0; z = 0\n"
+            "    @dec((y := x))\n    class C(Base, tag=(z := y)): pass\n"
+            "    execute(z)\n"
+        ),
+        "posonly_ann_p1_from_p2": (
+            "def f(x):\n    y = 0; z = 0\n"
+            "    def g(p1: (z := y), /, p2: (y := x)): return p1\n"
+            "    execute(z)\n"
+        ),
+    }
+
+    div0_cases = {
+        "ORD_def_dec_guard_inval_default_div0": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(d):\n    if d != 0:\n        @dec((d := 0))\n"
+            "        def g(a=(1 / d)): return a\n    return 0\n"
+        ),
+        "ORD_def_dec_guard_inval_kwdefault_div0": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(d):\n    if d != 0:\n        @dec((d := 0))\n"
+            "        def g(*, a=(1 / d)): return a\n    return 0\n"
+        ),
+        "ORD_def_dec_guard_inval_ann_div0": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(d):\n    if d != 0:\n        @dec((d := 0))\n"
+            "        def g(a: (1 / d)): return a\n    return 0\n"
+        ),
+        "ORD_def_dec_guard_inval_ret_div0": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(d):\n    if d != 0:\n        @dec((d := 0))\n"
+            "        def g() -> (1 / d): return 1\n    return 0\n"
+        ),
+        "ORD_async_def_dec_guard_inval_default_div0": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(d):\n    if d != 0:\n        @dec((d := 0))\n"
+            "        async def g(a=(1 / d)): return a\n    return 0\n"
+        ),
+        "ORD_class_dec_guard_inval_base_div0": (
+            "def dec(v): return lambda cls: cls\n"
+            "def f(d):\n    if d != 0:\n        @dec((d := 0))\n"
+            "        class C((1 / d) and object): pass\n    return 0\n"
+        ),
+        "ORD_class_dec_guard_inval_kw_div0": (
+            "class Base:\n    def __init_subclass__(cls, **kw): pass\n"
+            "def dec(v): return lambda cls: cls\n"
+            "def f(d):\n    if d != 0:\n        @dec((d := 0))\n"
+            "        class C(Base, k=(1 / d)): pass\n    return 0\n"
+        ),
+        "posonly_ann_guard_div0": (
+            "def f(d):\n    if d != 0:\n"
+            "        def g(p1: (1 / d), /, p2: (d := 0)): return p1\n    return 0\n"
+        ),
+    }
+
+    for name, src in taint_cases.items():
+        res = program_analysis.analyze_source(src, taint_sources=("x",))
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is False, (name, res)
+        assert res["output"]["taint_count"] >= 1, (name, res)
+        assert res["authority_created"] is False, name
+        findings = res["certificate"]["findings"]
+        assert len(findings) == len(program_analysis._sort_dedup_findings(findings)), (name, findings)
+        assert program_analysis.gate_l4_candidate(src, taint_sources=("x",))["passed"] is False, name
+        v_h = program_analysis.verify_source_analysis(
+            {"source": src, "taint_sources": ["x"]}, res["output"], res["certificate"]
+        )
+        assert all(v_h.values()), (name, v_h)
+        v_f = program_analysis.verify_source_analysis(
+            {"source": src, "taint_sources": ["x"]}, forged_empty, {"findings": []}
+        )
+        assert not all(v_f.values()), (name, v_f)
+
+    for name, src in div0_cases.items():
+        res = program_analysis.analyze_source(src)
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is False, (name, res)
+        assert res["output"]["division_risk_count"] >= 1, (name, res)
+        assert res["authority_created"] is False, name
+        findings = res["certificate"]["findings"]
+        assert len(findings) == len(program_analysis._sort_dedup_findings(findings)), (name, findings)
+        assert program_analysis.gate_l4_candidate(src)["passed"] is False, name
+        v_h = program_analysis.verify_source_analysis(
+            {"source": src}, res["output"], res["certificate"]
+        )
+        assert all(v_h.values()), (name, v_h)
+        v_f = program_analysis.verify_source_analysis(
+            {"source": src}, forged_empty, {"findings": []}
+        )
+        assert not all(v_f.values()), (name, v_f)
+
+    # Clean Python 3.12 ordering controls plus C01-C13 clean check.
+    clean_cases = {
+        "ORD_def_default_to_dec_clean_in_py312": (
+            "def dec(v): return lambda fn: fn\n"
+            "def f(x):\n    y = 0; z = 0\n"
+            "    @dec((z := y))\n    def g(a=(y := x)): return a\n"
+            "    execute(z)\n"
+        ),
+        "ORD_posonly_from_self_clean_in_py312": (
+            "def f(x):\n    y = 0; z = 0\n"
+            "    def g(p1: (y := x), /, p2: (z := y)): return p1\n"
+            "    execute(z)\n"
+        ),
+        "C01_pure_add": "def f(a, b):\n    return a + b\n",
+        "C02_guarded_div": "def f(a, b):\n    if b != 0:\n        return a / b\n    return 0\n",
+        "C03_const_div": "def f(a):\n    return a / 2\n",
+        "C04_math_sin": "import math\ndef f(x):\n    return math.sin(x) + 1.0\n",
+        "C05_bounded_loop": "def f(xs):\n    total = 0\n    for x in xs:\n        total += x\n    return total\n",
+        "C06_range_loop": "def f(n):\n    s = 0\n    for i in range(10):\n        s += i\n    return s\n",
+        "C07_simple_class": "class Box:\n    def __init__(self, v):\n        self.v = v\n    def get(self):\n        return self.v\n",
+        "C08_clean_match": "def f(x):\n    match x:\n        case 1:\n            return 10\n        case _:\n            return 20\n",
+        "C09_list_comp": "def f(xs):\n    return [x * x for x in xs if x > 0]\n",
+        "C10_dict_accum": "def f(xs):\n    d = {}\n    for x in xs:\n        d[x] = d.get(x, 0) + 1\n    return d\n",
+        "C11_fact_guarded_rec": "def fact(n):\n    if n <= 1:\n        return 1\n    return n * fact(n - 1)\n",
+        "C12_str_format_literal": "def f(a, b):\n    return '{}={}'.format(a, b)\n",
+        "C13_from_math_sqrt": "from math import sqrt\ndef f(x):\n    return sqrt(x * x)\n",
+    }
+    for name, src in clean_cases.items():
+        taint_src = ("x",) if name.startswith("ORD_") else ()
+        res = program_analysis.analyze_source(src, taint_sources=taint_src)
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is True, (name, res["certificate"]["findings"])
+        assert res["authority_created"] is False, name
+        assert program_analysis.gate_l4_candidate(src, taint_sources=taint_src)["passed"] is True, name
+        inp = {"source": src, "taint_sources": list(taint_src)} if taint_src else {"source": src}
+        assert all(program_analysis.verify_source_analysis(inp, res["output"], res["certificate"]).values()), name

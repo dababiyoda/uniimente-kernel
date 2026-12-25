@@ -659,12 +659,13 @@ def _pattern_names(pattern: ast.AST) -> list[str]:
 def _fn_header_exprs(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.expr]:
     """Return enclosing-scope expressions evaluated when defining a function."""
     exprs: list[ast.expr] = [
+        *node.decorator_list,
         *node.args.defaults,
         *(d for d in node.args.kw_defaults if d is not None),
     ]
     all_args = [
-        *node.args.posonlyargs,
         *node.args.args,
+        *node.args.posonlyargs,
         *([node.args.vararg] if node.args.vararg is not None else []),
         *node.args.kwonlyargs,
         *([node.args.kwarg] if node.args.kwarg is not None else []),
@@ -674,13 +675,12 @@ def _fn_header_exprs(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.e
             exprs.append(arg.annotation)
     if node.returns is not None:
         exprs.append(node.returns)
-    exprs.extend(node.decorator_list)
     return exprs
 
 
 def _class_header_exprs(node: ast.ClassDef) -> list[ast.expr]:
     """Return enclosing-scope expressions evaluated when defining a class."""
-    return [*node.bases, *(kw.value for kw in node.keywords), *node.decorator_list]
+    return [*node.decorator_list, *node.bases, *(kw.value for kw in node.keywords)]
 
 
 def _walk_same_scope(nodes: list[ast.stmt]) -> list[ast.AST]:

@@ -61,24 +61,51 @@ def _load_allowlist(path: Path) -> set[int]:
     return out
 
 
-def _fetch_target_sha(repo_dir: Path, target_ref: str) -> str:
-    """Refresh origin/<branch> when applicable and return its current commit SHA."""
-    if target_ref.startswith("origin/"):
-        target_branch = target_ref.removeprefix("origin/")
-        fetch = _git(
-            repo_dir,
-            "fetch",
-            "--no-tags",
-            "origin",
-            f"+refs/heads/{target_branch}:refs/remotes/origin/{target_branch}",
-            check=False,
+TARGET_BRANCH_FORBIDDEN_CHARS = frozenset("~^:?*[\\ ")
+
+
+def _validate_target_ref(target_ref: str) -> str:
+    """Validate that target_ref uses canonical `origin/<branch>` spelling; return `<branch>`."""
+    if not isinstance(target_ref, str) or not target_ref.startswith("origin/"):
+        raise ValueError(
+            f"target_ref must use 'origin/<branch>' spelling (got {target_ref!r}); refusing stale or ambiguous ref"
         )
-        if fetch.returncode != 0:
-            raise RuntimeError(
-                f"failed to fetch latest {target_ref} from origin "
-                f"(exit {fetch.returncode}): {fetch.stderr.strip()}"
-            )
-    return _git(repo_dir, "rev-parse", target_ref).stdout.strip()
+    branch = target_ref.removeprefix("origin/")
+    if (
+        not branch
+        or not branch.isascii()
+        or any(ord(ch) <= 32 or ord(ch) >= 127 or ch in TARGET_BRANCH_FORBIDDEN_CHARS for ch in branch)
+        or branch.startswith(("-", "/", "."))
+        or branch.endswith(("/", "."))
+        or branch in ("@", "HEAD")
+        or ".." in branch
+        or "@{" in branch
+        or "//" in branch
+        or any(not part or part.startswith(".") or part.endswith(".") or part.endswith(".lock") for part in branch.split("/"))
+    ):
+        raise ValueError(
+            f"target_ref must use 'origin/<branch>' spelling with a valid branch name (got {target_ref!r})"
+        )
+    return branch
+
+
+def _fetch_target_sha(repo_dir: Path, target_ref: str) -> str:
+    """Refresh origin/<branch> from origin and return its verified commit SHA."""
+    target_branch = _validate_target_ref(target_ref)
+    fetch = _git(
+        repo_dir,
+        "fetch",
+        "--no-tags",
+        "origin",
+        f"+refs/heads/{target_branch}:refs/remotes/origin/{target_branch}",
+        check=False,
+    )
+    if fetch.returncode != 0:
+        raise RuntimeError(
+            f"failed to fetch latest {target_ref} from origin "
+            f"(exit {fetch.returncode}): {fetch.stderr.strip()}"
+        )
+    return _git(repo_dir, "rev-parse", "--verify", f"refs/remotes/origin/{target_branch}^{{commit}}").stdout.strip()
 
 
 def _git(repo_dir: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -110,21 +137,7 @@ def find_contained_prs(
 ) -> tuple[list[dict], list[dict]]:
     """Return (contained, not_contained) lists using live git merge-base checks."""
     effective_excludes = set(exclude_prs) | PROTECTED_PRS
-    if target_ref.startswith("origin/"):
-        target_branch = target_ref.removeprefix("origin/")
-        fetch = _git(
-            repo_dir,
-            "fetch",
-            "--no-tags",
-            "origin",
-            f"+refs/heads/{target_branch}:refs/remotes/origin/{target_branch}",
-            check=False,
-        )
-        if fetch.returncode != 0:
-            raise RuntimeError(
-                f"failed to fetch latest {target_ref} from origin "
-                f"(exit {fetch.returncode}): {fetch.stderr.strip()}"
-            )
+    target_sha = _fetch_target_sha(repo_dir, target_ref)
     raw = subprocess.check_output(
         [
             "gh", "api", f"repos/{repo_name}/pulls?state=open&per_page=100",
@@ -135,7 +148,6 @@ def find_contained_prs(
         text=True,
     )
     prs = [json.loads(line) for line in raw.splitlines() if line.strip()]
-    target_sha = _git(repo_dir, "rev-parse", target_ref).stdout.strip()
     contained, not_contained = [], []
 
     for pr in prs:
@@ -287,6 +299,12 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"ERROR: failed to load --allowlist-file {args.allowlist_file}: {exc}", file=sys.stderr)
             return 2
+
+    try:
+        _validate_target_ref(args.target_ref)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
 
     short_repo = args.repo.split("/")[-1]
     effective_excludes = set(args.exclude) | PROTECTED_PRS

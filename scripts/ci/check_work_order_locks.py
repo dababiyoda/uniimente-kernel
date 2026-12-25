@@ -85,6 +85,7 @@ FOUNDER_ONLY_PATHS = (
     "governance/integrity/__main__.py",
     "governance/integrity/manifest.json",
     "governance/integrity/founder-keys.json",
+    "contracts/capability-grant.schema.json",
     "scripts/ci/check_work_order_locks.py",
     "scripts/ci/check_station_gate.py",
     "scripts/ci/check_private_leaks.py",
@@ -94,6 +95,20 @@ FOUNDER_ONLY_PATHS = (
     ".github/workflows/tier2-merge-gate.yml",
     ".github/CODEOWNERS",
 )
+COMPILED_PYTHON_SUFFIXES = (".pyc", ".pyo", ".so", ".pyd")
+CORE_CI_JUDGE_STEMS = frozenset({
+    "check_work_order_locks",
+    "check_station_gate",
+    "check_private_leaks",
+    "check_authority_singleton",
+    "check_schema_refs",
+    "select_tests_for_diff",
+})
+PROTECTED_ROOT_MODULES = (
+    frozenset({"cryptography", "jsonschema", "yaml", "sitecustomize", "usercustomize"})
+    | frozenset(sys.stdlib_module_names)
+)
+FOUNDER_ONLY_PY_PATHS = tuple(p for p in FOUNDER_ONLY_PATHS if p.endswith(".py"))
 FOUNDER_KEYS_PATH = "governance/integrity/founder-keys.json"
 MANIFEST_ARTIFACT_PATHS = frozenset({
     "constitution/constitution.ucl",
@@ -486,13 +501,102 @@ def _shadows_gate_closure_modules(path: str) -> list[str]:
     return hits
 
 
+def _is_compiled_python_artifact(path: str) -> bool:
+    """True if normalized `path` has a `__pycache__` segment or ends in .pyc/.pyo/.so/.pyd (case-insensitive)."""
+    np = _norm(path)
+    if not np:
+        return False
+    for candidate in (np, posixpath.normpath(np)):
+        parts = candidate.casefold().split("/")
+        if any(part == "__pycache__" for part in parts):
+            return True
+        if parts and parts[-1].endswith(COMPILED_PYTHON_SUFFIXES):
+            return True
+    return False
+
+
+def _ci_judge_script_stems(repo_root: Path | None = None) -> set[str]:
+    """Return casefolded stems of all core and on-disk `scripts/ci/*.py` judge scripts."""
+    stems = set(CORE_CI_JUDGE_STEMS)
+    for base in (ROOT, repo_root):
+        if base is None:
+            continue
+        ci_dir = base / "scripts/ci"
+        try:
+            if ci_dir.is_dir():
+                for entry in ci_dir.glob("*.py"):
+                    stems.add(entry.stem.casefold())
+        except OSError:
+            continue
+    return stems
+
+
+def _matched_ci_judge_dir_shadow(path: str, *, repo_root: Path | None = None) -> str | None:
+    """Return judge script stem if `path` creates/modifies `scripts/ci/<stem>` or `scripts/ci/<stem>/...`."""
+    np = _norm(path)
+    if not np:
+        return None
+    judge_stems = _ci_judge_script_stems(repo_root)
+    for candidate in (np, posixpath.normpath(np)):
+        parts = candidate.casefold().split("/")
+        if len(parts) >= 3 and parts[0] == "scripts" and parts[1] == "ci" and parts[2] in judge_stems:
+            return parts[2]
+    return None
+
+
+def _shadows_root_dependency(path: str) -> bool:
+    """True if `path` at repo root can shadow stdlib, Gate third-party libraries, or Python startup hooks."""
+    np = _norm(path)
+    if not np:
+        return False
+    for candidate in (np, posixpath.normpath(np)):
+        parts = candidate.casefold().split("/")
+        if not parts:
+            continue
+        top = parts[0]
+        if len(parts) == 1:
+            if top.endswith(".pth"):
+                return True
+            if top.endswith((".py", *COMPILED_PYTHON_SUFFIXES)) and top.split(".")[0] in PROTECTED_ROOT_MODULES:
+                return True
+        elif top in PROTECTED_ROOT_MODULES:
+            return True
+    return False
+
+
+def _shadows_founder_py_modules(path: str) -> list[str]:
+    """Return founder-only `.py` paths shadowed via case alias, package folder, compiled file, or `__pycache__`."""
+    np = _norm(path)
+    if not np:
+        return []
+    parts = posixpath.normpath(np).casefold().split("/")
+    if len(parts) < 2:
+        return []
+    hits: list[str] = []
+    for mod_path in FOUNDER_ONLY_PY_PATHS:
+        m_dir, m_file = mod_path.rsplit("/", 1)
+        dir_parts = m_dir.casefold().split("/")
+        m_stem = m_file[:-3].casefold()
+        if len(parts) <= len(dir_parts) or parts[: len(dir_parts)] != dir_parts:
+            continue
+        rest = parts[len(dir_parts) :]
+        target_name = rest[1] if rest[0] == "__pycache__" and len(rest) >= 2 else rest[0]
+        stem = target_name.split(".")[0]
+        if stem == m_stem:
+            hits.append(mod_path)
+    return hits
+
+
 def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> list[str]:
     """Return founder-only paths equal to, inside, or enclosed by `path`.
 
     Applies Unicode `.casefold()` so mixed-case aliases (e.g., `Policy/Consequence_Gate.py`)
     are caught on all platforms, normalizes internal `..` segments via `posixpath.normpath`,
-    treats repo-root selectors (`.`, `/`) as enclosing every founder-only path, and resolves
-    symlinks when `repo_root` is provided.
+    treats repo-root selectors (`.`, `/`) as enclosing every founder-only path, blocks
+    compiled/package shadows of founder-only `.py` modules (including `governance/integrity/*`
+    and `scripts/ci/*`) and root-level dependency shadows (`jsonschema.py`, `yaml.py`,
+    `cryptography.py`, stdlib, `sitecustomize.py`, `*.pth`), and resolves symlinks when
+    `repo_root` is provided.
     """
     raw = str(path or "")
     raw_stripped = raw.strip()
@@ -503,40 +607,36 @@ def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> l
         # Non-empty raw path normalizing to "" means ".", "/", "./", etc. (encloses repo root).
         return list(FOUNDER_ONLY_PATHS)
 
-    hit_set: set[str] = set()
-    np_cf = np.casefold()
-    np_collapsed = posixpath.normpath(np)
-    np_collapsed_cf = np_collapsed.casefold()
-    if np_collapsed_cf == ".":
-        hit_set.update(FOUNDER_ONLY_PATHS)
-    else:
+    def _collect_hits(candidate_path: str) -> None:
+        cand_cf = candidate_path.casefold()
+        cand_collapsed = posixpath.normpath(candidate_path)
+        cand_collapsed_cf = cand_collapsed.casefold()
+        if cand_collapsed_cf == ".":
+            hit_set.update(FOUNDER_ONLY_PATHS)
+            return
         for fp in FOUNDER_ONLY_PATHS:
             fp_cf = fp.casefold()
-            if _segments_overlap(np_cf, fp_cf) or _segments_overlap(np_collapsed_cf, fp_cf):
+            if _segments_overlap(cand_cf, fp_cf) or _segments_overlap(cand_collapsed_cf, fp_cf):
                 hit_set.add(fp)
-        if shadows_gate_module(np):
+        if shadows_gate_module(candidate_path):
             hit_set.add(GATE_PATH)
-        if _shadows_engine_module(np):
+        if _shadows_engine_module(candidate_path):
             hit_set.add("policy/engine.py")
-        hit_set.update(_shadows_gate_closure_modules(np))
+        hit_set.update(_shadows_gate_closure_modules(candidate_path))
+        hit_set.update(_shadows_founder_py_modules(candidate_path))
+        if _shadows_root_dependency(candidate_path):
+            hit_set.add(GATE_PATH)
+
+    hit_set: set[str] = set()
+    np_collapsed = posixpath.normpath(np)
+    _collect_hits(np)
 
     if repo_root is not None:
         candidate = raw if (raw and not raw.startswith("/") and ".." not in PurePosixPath(np).parts) else np_collapsed
         if candidate and not candidate.startswith(("/", "../")) and candidate != "..":
             resolved_rel, escapes = resolve_repo_path_escape_and_target(repo_root, candidate)
             if not escapes and resolved_rel is not None:
-                if resolved_rel == ".":
-                    hit_set.update(FOUNDER_ONLY_PATHS)
-                else:
-                    res_cf = resolved_rel.casefold()
-                    for fp in FOUNDER_ONLY_PATHS:
-                        if _segments_overlap(res_cf, fp.casefold()):
-                            hit_set.add(fp)
-                    if shadows_gate_module(resolved_rel):
-                        hit_set.add(GATE_PATH)
-                    if _shadows_engine_module(resolved_rel):
-                        hit_set.add("policy/engine.py")
-                    hit_set.update(_shadows_gate_closure_modules(resolved_rel))
+                _collect_hits(resolved_rel)
 
     return [fp for fp in FOUNDER_ONLY_PATHS if fp in hit_set]
 
@@ -1070,6 +1170,18 @@ def validate_wo_schema(
                         if esc:
                             errors.append(f"{name}: {esc}")
             for op in owned:
+                if not is_invalid_repo_path(op):
+                    if _is_compiled_python_artifact(op):
+                        errors.append(
+                            f"{name}: COMPILED PYTHON ARTIFACT REFUSED: '{op}' "
+                            "(__pycache__, .pyc, .pyo, .so, and .pyd paths are forbidden)"
+                        )
+                    ci_dir_hit = _matched_ci_judge_dir_shadow(op, repo_root=repo_root)
+                    if ci_dir_hit:
+                        errors.append(
+                            f"{name}: CI JUDGE SHADOW DIRECTORY REFUSED: '{op}' "
+                            f"shadows 'scripts/ci/{ci_dir_hit}.py'"
+                        )
                 fo_hits = matched_founder_only_paths(op, repo_root=repo_root)
                 norm_op = _norm_repo_path(op) if "_norm_repo_path" in globals() else posixpath.normpath(op.replace("\\", "/"))
                 if fo_hits and norm_op not in (founder_authorized or set()):
@@ -1608,6 +1720,30 @@ def _inspect_diff_path_security(
             except OSError as exc:
                 errors.append(f"UNREADABLE PATH: '{rel}' ({type(exc).__name__})")
                 continue
+        if _is_compiled_python_artifact(raw_rel):
+            errors.append(
+                f"COMPILED PYTHON ARTIFACT REFUSED: '{rel}' "
+                "(__pycache__, .pyc, .pyo, .so, and .pyd files are forbidden in PR diffs)"
+            )
+        ci_dir_hit = _matched_ci_judge_dir_shadow(raw_rel, repo_root=effective_root)
+        if ci_dir_hit:
+            errors.append(
+                f"CI JUDGE SHADOW DIRECTORY REFUSED: '{rel}' shadows 'scripts/ci/{ci_dir_hit}.py'"
+            )
+        if effective_root is not None:
+            resolved_rel, escapes = resolve_repo_path_escape_and_target(effective_root, raw_rel)
+            if not escapes and resolved_rel is not None:
+                if _is_compiled_python_artifact(resolved_rel) and not _is_compiled_python_artifact(raw_rel):
+                    errors.append(
+                        f"COMPILED PYTHON ARTIFACT REFUSED: symlink '{rel}' targets '{resolved_rel}' "
+                        "(__pycache__, .pyc, .pyo, .so, and .pyd files are forbidden in PR diffs)"
+                    )
+                res_ci_dir = _matched_ci_judge_dir_shadow(resolved_rel, repo_root=effective_root)
+                if res_ci_dir and res_ci_dir != ci_dir_hit:
+                    errors.append(
+                        f"CI JUDGE SHADOW DIRECTORY REFUSED: symlink '{rel}' targets '{resolved_rel}', "
+                        f"shadowing 'scripts/ci/{res_ci_dir}.py'"
+                    )
         hits = matched_founder_only_paths(raw_rel, repo_root=effective_root)
         if hits:
             fo_hits_set.update(hits)

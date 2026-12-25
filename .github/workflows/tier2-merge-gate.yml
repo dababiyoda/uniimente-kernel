@@ -32,8 +32,6 @@ jobs:
       (github.event_name != 'pull_request' ||
       github.event.action != 'labeled' ||
       github.event.label.name == 'station:s5-merge-ready')
-    env:
-      PYTHONSAFEPATH: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,6 +61,7 @@ jobs:
       - name: Factory OS & hygiene guards
         env:
           PYTHONSAFEPATH: "1"
+          FOUNDER_GENESIS_KEY_ID: ${{ vars.FOUNDER_GENESIS_KEY_ID }}
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.event.pull_request.head.label }}
@@ -82,16 +81,12 @@ jobs:
           python -P scripts/ci/check_schema_refs.py
           python -P -c 'import runpy, sys; sys.path.append("."); runpy.run_module("governance.integrity", run_name="__main__", alter_sys=True)' --check
       - name: STOP & Factory unit tests
-        env:
-          PYTHONSAFEPATH: "1"
         run: |
           if [ -f tests/unit/test_greg_stopping.py ]; then
-            python -P -m pytest -q tests/unit/test_factory_os.py tests/unit/test_greg_stopping.py
+            python -m pytest -q tests/unit/test_factory_os.py tests/unit/test_greg_stopping.py
           else
             echo "NOTE: tests/unit/test_greg_stopping.py not present yet (lands in WO-0004); running test_factory_os.py"
-            python -P -m pytest -q tests/unit/test_factory_os.py
+            python -m pytest -q tests/unit/test_factory_os.py
           fi
       - name: Core mission & escape hygiene
-        env:
-          PYTHONSAFEPATH: "1"
-        run: python -P -m pytest -q tests/unit/test_invalid_escape_sequences.py tests/unit/test_ci_require_gates.py
+        run: python -m pytest -q tests/unit/test_invalid_escape_sequences.py tests/unit/test_ci_require_gates.py

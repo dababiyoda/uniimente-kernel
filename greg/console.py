@@ -25,6 +25,7 @@ instead of synthetic development authority. That module left the active tree on 
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import html
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -35,6 +36,8 @@ import secrets
 import threading
 import time
 from urllib.parse import parse_qs, quote, urlsplit
+
+from cryptography.exceptions import InvalidSignature
 
 from greg import asks, metrics, planner
 from greg.body import Layout, morning_projection, observe, send_signed, status
@@ -57,6 +60,10 @@ button.secondary{background:transparent;color:var(--accent)}button.danger{border
 button[disabled]{opacity:.45;cursor:not-allowed}form.inline{display:inline}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
 .pill{display:inline-block;padding:1px 8px;border-radius:99px;border:1px solid var(--line);font-size:13px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.stat b{display:block;font-size:20px}
+.brief{white-space:pre-wrap;unicode-bidi:isolate;border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:10px 0;font-size:16px}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;align-items:start}
+.choices form{display:grid;gap:6px}.choices button{min-height:44px;width:100%}.choices label{display:block}
+summary{cursor:pointer;padding:6px 0}.scroll{overflow-x:auto}.scroll table{min-width:620px}.lines{white-space:pre-wrap}
 @media (max-width:600px){td,th{padding:4px}main{padding:10px}textarea,input,button{font-size:16px}}
 """
 
@@ -86,6 +93,7 @@ class Console:
         self.lock = threading.Lock()
         self.planner_context = planner_context
         self.flash: list[str] = []
+        self.grades_sent: dict[str, dict] = {}      # file name -> the grade signed here
 
     def owner_url(self, port: int) -> str:
         """The private, single-use link for the local owner who started this console."""
@@ -624,7 +632,6 @@ def home_parts(console: Console) -> dict:
     heartbeat = st.get("background") or {}
     age = None
     if heartbeat.get("at"):
-        from datetime import datetime, timezone
         age = (datetime.now(timezone.utc) - datetime.fromisoformat(heartbeat["at"].replace("Z", "+00:00"))).total_seconds()
     alive = heartbeat.get("state") in ("RUNNING", "PAUSED") and age is not None and age < 180
     body_state = (f"<span class=ok>{_e(heartbeat['state'])}</span> (pid {_e(heartbeat.get('pid'))}, {int(age)}s ago)"
@@ -760,7 +767,7 @@ def home_parts(console: Console) -> dict:
     add("history", "<section><h2>Recent history</h2><table>" + "".join(
         f"<tr><td class=muted>{_e(r['at'][11:19])}</td><td>{_e(r['type'])}</td><td>{_e(r['mission_id'] or '')}</td>"
         f"<td>{_e(r['summary'])}</td></tr>" for r in snap["recent"]) + "</table>"
-        "<p><a href=/morning>Morning report</a> · <a href=/api/state>JSON state</a> · <a href=/owned>Owned content</a></p></section>")
+        "<p><a href=/morning>Morning report</a> · <a href=/grading>Grading Desk</a> · <a href=/api/state>JSON state</a> · <a href=/owned>Owned content</a></p></section>")
     add("stop", "<section><h2>Stop</h2><p class=muted>Shutdown always wins. A signed stop is recorded as your "
                "command; the local stop file works even without a key.</p>" +
                _form(console, "/stop", {"mode": "signed"}, "Stop GREG (signed)", cls="danger", disabled=not can,
@@ -783,7 +790,7 @@ def render_mission_control(console: Console, view: str = "overview", query: str 
     parts = home_parts(console)
     parts["_query"] = query[:200]
     body = parts.get("flash", "") + parts.get("founder_tier", "") + mission_control.render_view(console, view, parts)
-    body += "<p class=muted><a href=/classic>Classic page</a> · <a href=/morning>Morning report</a> · <a href=/api/mc>JSON</a></p>"
+    body += "<p class=muted><a href=/classic>Classic page</a> · <a href=/morning>Morning report</a> · <a href=/grading>Grading Desk</a> · <a href=/api/mc>JSON</a></p>"
     return _page("GREG Mission Control", f"<style>{mission_control.STYLE_EXTRA}</style>" + body,
                  refresh=view == "overview")
 
@@ -862,6 +869,415 @@ def render_morning(console: Console) -> bytes:
                  + _e(json.dumps(keep, indent=1, default=str)) + "</pre></section>")
 
 
+def _grading_snapshot(console: Console, organ: str | None = None) -> dict:
+    from greg import grading as _desk
+    with observe(console.home, actor="spiffe://uniimente.internal/greg/console-grading-reader") as journal:
+        return _desk.desk_snapshot(journal, organ=organ)
+
+
+GRADE_WORDS = {"approve": "Approve", "approve_with_edits": "Approve with edits", "reject": "Reject"}
+MAX_GRADE_REASON, MAX_GRADE_EDITS = 1000, 2000      # what greg/grading.py keeps
+
+
+def _sent_grades(console: Console) -> dict[str, list[dict]]:
+    """Target event id -> the grades signed with this console's key that wait in the inbox or were refused, oldest
+    first. Read from the signed files, so a restart or a second open console knows them too. A file changed since is
+    known only by the name this console gave it."""
+    if console.key is None:
+        return {}
+    from greg.founder import instant, signing_bytes
+    from greg.grading import APPROVE_WITH_EDITS_PREFIX
+    out: dict[str, list[dict]] = {}
+    for folder, waiting in ((console.layout.inbox, True), (console.layout.rejected, False)):
+        for path in sorted(folder.glob("*-critique-*.json")):
+            row = dict(console.grades_sent.get(path.name) or {})
+            try:
+                envelope = json.loads(path.read_text(encoding="utf-8"))
+                console.key.public_key().verify(bytes.fromhex(envelope["signature"]), signing_bytes(envelope))
+                body = envelope["body"]
+                noted = body["verdict"] == "note" and body["text"].startswith(APPROVE_WITH_EDITS_PREFIX)
+                verdict = "approve_with_edits" if noted else {"accept": "approve", "reject": "reject"}.get(body["verdict"])
+                late = instant(envelope["expires_at"]) <= datetime.now(timezone.utc)
+                row = {"target": body["target_event_id"], "verdict": verdict, "issued": envelope["issued_at"]}
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, InvalidSignature):
+                late = False
+            if row.get("verdict"):
+                out.setdefault(row["target"], []).append({
+                    **row, "file": path.name, "waiting": waiting and not late,
+                    "refused": "it waited more than 24 hours" if waiting and late else None})
+    return out
+
+
+def _submit_grade_form(console: Console, form: dict) -> Path:
+    if console.key is None:
+        raise PermissionError("this console has no founder key; restart it with --key to sign")
+    item_id = form.get("item_id", "").strip()
+    if not item_id:
+        raise ValueError("item_id is required")
+    verdict = form.get("verdict", "").strip()
+    if verdict not in ("approve", "approve_with_edits", "reject"):
+        raise ValueError("verdict must be approve, approve_with_edits or reject")
+    reason = form.get("reason", "").replace("\r\n", "\n").strip()
+    edits = form.get("edits", "").replace("\r\n", "\n").strip()
+    if verdict == "reject" and not reason:
+        raise ValueError("a reject needs a reason: write what is wrong with it, then press Reject again")
+    if verdict == "approve_with_edits" and not (edits or reason):
+        raise ValueError("write what should change, then press Approve with edits again; "
+                         "if nothing should change, press Approve")
+    # The ledger keeps this much. Longer text is refused here, never cut without a word.
+    for name, text, limit in (("reason", reason, MAX_GRADE_REASON), ("change", edits, MAX_GRADE_EDITS)):
+        if len(text) > limit:
+            raise ValueError(f"the {name} is {len(text)} characters long; the limit is {limit}. Please shorten it")
+    from greg import grading as _desk
+    if verdict == "approve":
+        crit_verdict = "accept"
+        text = reason or "approved in grading desk"
+    elif verdict == "reject":
+        crit_verdict = "reject"
+        text = reason
+    else:
+        crit_verdict = "note"
+        text = _desk.APPROVE_WITH_EDITS_PREFIX + json.dumps({"reason": reason, "edits": edits}, ensure_ascii=False)
+        # Quotes, backslashes and line breaks are stored as two characters, so the kept form can be longer than the typed one.
+        if len(text) - len(_desk.APPROVE_WITH_EDITS_PREFIX) > _desk.MAX_EDIT_TEXT_LEN:
+            raise ValueError("the change and the reason are too long together once quotes and line breaks are stored; "
+                             "please shorten them")
+    with console.lock:                      # a double tap, or two open pages, signs one grade
+        sent = _sent_grades(console)
+        # Read after the inbox: the body records a grade first and moves its file afterwards.
+        with observe(console.home, actor="spiffe://uniimente.internal/greg/console-grading-reader") as journal:
+            number, item_ev = next(((n, e) for n, e in enumerate(journal.replay(_desk.ITEM_EVENT), 1)
+                                    if e.payload.get("item_id") == item_id), (0, None))
+            if item_ev is None:
+                raise ValueError(f"unknown grading item {item_id!r}")
+            # a reject always goes through, also over an approve that is still being recorded
+            waiting = [g["verdict"] for g in sent.get(item_ev.event_id, []) if g["waiting"]]
+            if "reject" in waiting or (waiting and verdict != "reject"):
+                word = GRADE_WORDS["reject" if "reject" in waiting else waiting[-1]]
+                raise ValueError(f"you already signed \"{word}\" for this one and it is still being recorded, so nothing "
+                                 "new was signed. Reload the page in a moment")
+            if verdict != "reject" and _desk._has_verified_founder_grade(journal, item_id):
+                raise ValueError("this item already has your recorded grade, so nothing new was signed. You find it "
+                                 "under \"Grades on the record\", where you can still reject it")
+            # the body applies the same check when it reads the signed file
+            _desk.validate_signed_critique(journal, target_event_id=item_ev.event_id, verdict=crit_verdict,
+                                           evidence_type="founder_judgment", text=text, principal="founder")
+        from greg.founder import stamp
+        target = console.sign("CRITIQUE", {
+            "target_event_id": item_ev.event_id,
+            "verdict": crit_verdict,
+            "evidence_type": "founder_judgment",
+            "text": text,
+        })
+        console.grades_sent[target.name] = {"target": item_ev.event_id, "verdict": verdict,
+                                            "issued": stamp(datetime.now(timezone.utc))}
+        console.flash.append(f"You signed \"{GRADE_WORDS[verdict]}\" for item {number}.")
+    return target
+
+
+def _submit_graduate_form(console: Console, form: dict) -> Path:
+    if console.key is None:
+        raise PermissionError("this console has no founder key; restart it with --key to sign")
+    from greg import autonomy as _grad_mod
+    raw_json = form.get("payload_json", "").strip()
+    if raw_json:
+        try:
+            body = json.loads(raw_json)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"invalid payload_json: {exc}") from exc
+        form_stage = form.get("target_stage", "").strip()
+        if form_stage and isinstance(body, dict) and body.get("target_stage") != form_stage:
+            raise ValueError(
+                f"target_stage {form_stage!r} was chosen, but payload_json target_stage says "
+                f"{body.get('target_stage')!r}"
+            )
+    else:
+        raw_criteria = form.get("criteria_json", "").strip()
+        if raw_criteria:
+            try:
+                criteria = json.loads(raw_criteria)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"invalid criteria_json: {exc}") from exc
+        else:
+            criteria = {
+                name: form.get(f"criteria_{name}", "").strip().lower() in ("true", "1", "on", "yes")
+                for name in _grad_mod.A_PROMOTION_CRITERIA
+            }
+        try:
+            target_a_level = int(form["target_a_level"].strip())
+            missing_outcomes = int(form.get("missing_outcome_records", "0").strip())
+            held_out_score = float(form["held_out_quality_score"].strip())
+            q_floor = float(form["quality_floor"].strip())
+        except (KeyError, ValueError) as exc:
+            raise ValueError(f"invalid numeric graduation field: {exc}") from exc
+        zero_gv = form.get("zero_gate_violations", "").strip().lower() in ("true", "1", "on", "yes")
+        body = {
+            "subject": form.get("subject", "").strip(),
+            "authorized_by": form.get("authorized_by", "").strip(),
+            "tuple": {
+                "capability": form.get("capability", "").strip(),
+                "action_class": form.get("action_class", "").strip(),
+                "target_pattern": form.get("target_pattern", "").strip(),
+                "budget_band": form.get("budget_band", "").strip(),
+            },
+            "target_stage": form.get("target_stage", "").strip(),
+            "target_a_level": target_a_level,
+            "held_out_quality_score": held_out_score,
+            "quality_floor": q_floor,
+            "zero_gate_violations": zero_gv,
+            "criteria": criteria,
+            "independent_verifier": form.get("independent_verifier", "").strip(),
+            "missing_outcome_records": missing_outcomes,
+            "founder_intervention_trend": form.get("founder_intervention_trend", "").strip(),
+            "duration": form.get("duration", "").strip(),
+        }
+        for opt_key in ("domain", "environment", "reason"):
+            val = form.get(opt_key, "").strip()
+            if val:
+                body[opt_key] = val
+    with observe(console.home, actor="spiffe://uniimente.internal/greg/console-grading-reader") as journal:
+        _grad_mod.validate_graduation(body, journal=journal)
+    return console.sign("AUTONOMY_GRADUATE", body)
+
+
+def _stage_evidence(g: dict) -> str:
+    seen = g.get("journal_evidence") or {}
+    if not seen.get("held_out_items") and not seen.get("verified_runs"):
+        return "attested only: this body has no graded held-out item and no verified run behind it"
+    return f"{seen['held_out_items']} graded held-out items, {seen['verified_runs']} verified runs"
+
+
+def _organ_text(value) -> str:
+    """Untrusted text, shown exactly: ``=`` is encoded too, because _send rewrites ``href=/`` and ``action=/``."""
+    return _e(value).replace("=", "&#61;")
+
+
+def _signed_at(accepted: dict, grade: dict) -> str:
+    """When the founder signed a recorded grade. The body may have recorded it much later."""
+    envelope = (accepted.get(grade.get("command_digest")) or {}).get("envelope") or {}
+    return envelope.get("issued_at") or grade["at"]
+
+
+def _desk_items(console: Console) -> tuple[dict, list[dict]]:
+    """The snapshot, and every item in the order it arrived with its check, its grade and what became of a sent one."""
+    from greg import grading as _desk
+    from greg.autonomy import _accepted_founder_commands
+    from greg.founder import instant
+    # Listed before the ledger is read: the body records a grade first and moves its file afterwards, so a grade is
+    # always seen as waiting or as recorded, never as missing in between.
+    sent = _sent_grades(console)
+    with observe(console.home, actor="spiffe://uniimente.internal/greg/console-grading-reader") as journal:
+        snap = _desk.desk_snapshot(journal)
+        # Only a grade proven to be the founder's closes an item; the latest one is shown. Any other is only mentioned.
+        grades = {g["item_id"]: g for g in snap["graded"] if g["verified"]}
+        others = {g["item_id"]: g for g in snap["graded"] if not g["verified"]}
+        accepted = _accepted_founder_commands(journal, kinds=("CRITIQUE",))
+        refused = {e.payload.get("file"): e.payload.get("reason") for e in journal.replay("command.rejected")}
+        items = []
+        for number, event in enumerate(journal.replay(_desk.ITEM_EVENT), 1):
+            item = {**event.payload, "number": number, "grade": grades.get(event.payload["item_id"]),
+                    "other": others.get(event.payload["item_id"])}
+            grade, signed = item["grade"], sent.get(event.event_id, [])
+            if grade is not None:            # an approval stays open to a reject; a reject is final
+                signed = [g for g in signed if g["verdict"] == "reject" != grade["verdict"]
+                          and (g["waiting"] or instant(g["issued"]) > instant(_signed_at(accepted, grade)))]
+            on_way = [g for g in signed if g["waiting"]]
+            item["sent"] = next((g for g in reversed(on_way) if g["verdict"] == "reject"), (on_way or signed or [None])[-1])
+            item["waiting"] = bool(on_way)
+            item["refused"] = item["sent"] and not on_way and (refused.get(item["sent"]["file"]) or item["sent"]["refused"])
+            if grade is None:
+                item["style"] = _desk.style_findings(journal, item, console.layout.artifacts)
+            items.append(item)
+    return snap, items
+
+
+def _style_html(item: dict) -> str:
+    """DALEOBANKS's word-rule findings beside the brief they are about. An unread check is never shown as clean."""
+    if item["style"] is None:
+        return ("<p class=muted>No DALEOBANKS check of this text can be shown.</p>" if item.get("mission_id") else "")
+    if not item["style"]:
+        return "<p class=muted>DALEOBANKS style check: its word rules for public posts found nothing.</p>"
+    hint = (" Text like <code>\\b(one|two)\\b</code> is its search pattern: one of those words is in the brief."
+            if any("\\b" in f for f in item["style"]) else "")
+    return ("<div><b>DALEOBANKS style check</b><ul>" + "".join(f"<li>{_organ_text(f)}</li>" for f in item["style"])
+            + "</ul><p class=muted>These are its word rules for public posts. They do not block this brief and "
+              f"nothing here is published; you decide if they matter.{hint}</p></div>")
+
+
+def _grade_controls(console: Console, item: dict, typed: dict) -> str:
+    """The three grades. ``typed`` is what a refused form held, so nobody has to write it twice."""
+    number, off = item["number"], "" if console.key is not None else " disabled"
+    mine = typed if typed.get("item_id") == item["item_id"] else {}
+
+    def form(verdict: str, cls: str, fields: str) -> str:
+        ask = f"Sign \\'{GRADE_WORDS[verdict]}\\' for item {number}? A signed grade stays on the record."
+        return (f"<form method=post action=/grading/grade onsubmit=\"return confirm('{ask}')\">"
+                f"<input type=hidden name=csrf value='{_e(console.csrf)}'>"
+                f"<input type=hidden name=item_id value='{_organ_text(item['item_id'])}'>"
+                f"<input type=hidden name=verdict value={verdict}>{fields}"
+                f"<button class='{cls}'{off}>{GRADE_WORDS[verdict]}</button></form>")
+
+    def box(verdict: str, name: str, label: str, limit: int, required: str = " required") -> str:
+        text = mine.get(name, "") if mine.get("verdict") == verdict else ""
+        return (f"<label>{label}<textarea name={name} rows=2 maxlength={limit}{required}{off}>\n{_organ_text(text)}"
+                "</textarea></label>")
+
+    if item.get("grade"):                    # already approved: the founder can still take it back
+        return form("reject", "danger", box("reject", "reason", "What is wrong with it:", MAX_GRADE_REASON))
+    return ("<div class=choices>"
+            + form("approve", "", "<span>Good as it is.</span>")
+            + form("approve_with_edits", "secondary",
+                   box("approve_with_edits", "edits", "Good, but change this:", MAX_GRADE_EDITS)
+                   + box("approve_with_edits", "reason", "Why (you can leave this empty):", MAX_GRADE_REASON, ""))
+            + form("reject", "danger", box("reject", "reason", "Not good. What is wrong with it:", MAX_GRADE_REASON))
+            + "</div>")
+
+
+def _sent_html(item: dict) -> str:
+    """What became of a grade that was signed and is not on the record."""
+    sent = item["sent"]
+    if not sent:
+        return ""
+    if item["waiting"]:
+        return (f"<p class=ok><b>You signed: {GRADE_WORDS[sent['verdict']]}.</b> It is waiting to be recorded. "
+                "<a href=/grading>Reload to check</a>. If this stays, the body is not running: start it within 24 hours "
+                "of signing, or the grade is refused and you have to sign it again.</p>")
+    return (f"<p class=warn><b>Your grade was not recorded.</b> You signed {GRADE_WORDS[sent['verdict']]}. Please grade it "
+            f"again. {_organ_text('The body refused it: ' + str(item['refused']) if item['refused'] else '')}</p>")
+
+
+def _pending_html(console: Console, item: dict, typed: dict) -> str:
+    out = [f"<section id=item-{item['number']}><h2>Item {item['number']}</h2>"
+           f"<div class=brief>{_organ_text(item['summary'])}</div>", _style_html(item)]
+    if item["other"]:
+        out.append(f"<p class=muted>Also on the record, not signed with your founder key: "
+                   f"{_e(GRADE_WORDS.get(item['other'].get('verdict'), 'a grade'))} by "
+                   f"{_organ_text(item['other'].get('actor'))}. Your own grade is still open.</p>")
+    out.append(_sent_html(item))
+    if not item["waiting"]:
+        out.append(_grade_controls(console, item, typed))
+    guess = (f" · Critic: {_e(item['critic_verdict'])} ({_e(item.get('critic_score'))})"
+             if item.get("critic_verdict") else "")
+    out.append(f"<details class=muted><summary>Technical details</summary><code>{_organ_text(item['item_id'])}</code> · "
+               f"{_organ_text(item['organ'])}<br>{_organ_text(json.dumps(item['tuple'], ensure_ascii=False))}<br>"
+               f"Producer: {_organ_text(item['producer_actor'])} · Held-out: {_e(item['held_out'])}{guess}</details>"
+               "</section>")
+    return "".join(out)
+
+
+def _take_back(console: Console, item: dict, typed: dict) -> str:
+    opened = " open" if typed.get("item_id") == item["item_id"] else ""
+    return (f"<details{opened}><summary>Changed your mind? Reject it</summary>"
+            "<p class=muted>Your approval stays on the record; the reject counts once it is recorded.</p>"
+            f"{_grade_controls(console, item, typed)}</details>")
+
+
+DESK_HELP = """<details><summary>How to grade, and what the words mean</summary><ul>
+<li><b>Approve</b>: you would use it as it is. <b>Approve with edits</b>: good, but you want a change.
+<b>Reject</b>: it is wrong or useless; say why. A reject also takes back any autonomy stage this kind of work had.</li>
+<li>Grade how useful and clear the text is. Two items can hold the same facts in a different order: grade each one.</li>
+<li>Your grade is signed with your key and kept. It does not publish, send or spend anything.</li>
+<li><b>SYNTHETIC TEST SIGNAL</b>: invented practice text, about no real person or company.</li>
+<li><b>VERDICT</b>: what the assessment allows. <i>needs_more_evidence</i> means it is not a yes and not a no.</li>
+<li><b>NOT EVIDENCED</b>: what no source shows yet. <i>buyer</i>: who would pay. <i>budget_owner</i>: who controls the
+money. <i>pain_owner</i>: who has the problem. <i>verifier</i>: who confirms it was done. <i>accepted_decision</i>: what
+they would accept as done.</li>
+<li><b>WHY</b> is written by the assessment code: "unevidenced canonical fields" are those same gaps.</li>
+</ul></details>"""
+
+
+def render_grading_desk(console: Console, *, error: str = "", typed: dict | None = None) -> bytes:
+    """Read-only Founder Grading Desk over Journal state; writes drop signed inbox commands only."""
+    snap, items = _desk_items(console)
+    can = console.key is not None
+    agree = snap["critic_agreement"]
+    summary = snap["summary"]
+    pending = [i for i in items if i["grade"] is None]
+    graded = [i for i in items if i["grade"] is not None]
+    out = ["<p><a href=/>Mission Control</a> · <a href=/api/grading>JSON</a></p>",
+           "<h1>Founder Grading Desk</h1>"]
+    if error:
+        out.append(f"<section role=alert><p class=warn><b>Nothing was signed.</b> {_organ_text(error[:1].upper() + error[1:])}.</p></section>")
+    if console.flash:
+        out.append("<section>" + "".join(f"<p class=ok>{_e(m)}</p>" for m in console.flash) + "</section>")
+        console.flash.clear()
+    if not can:
+        out.append("<section><p class=warn>You can read here but not grade: this console was started without your key. "
+                   "Restart it with --key.</p></section>")
+    to_grade = [i for i in pending if not i["waiting"]]
+    waiting = [i for i in pending if i["waiting"]]
+    out.append(f"<section><p><b>{len(to_grade)}</b> to grade · "
+               + (f"<b>{len(waiting)}</b> signed, waiting to be recorded · " if waiting else "")
+               + f"<b>{len(graded)}</b> graded</p>{DESK_HELP}</section>")
+    first = [i for i in to_grade if i["item_id"] == (typed or {}).get("item_id")]     # the refused form, at the top
+    out += [_pending_html(console, i, typed or {}) for i in first + [i for i in to_grade if i not in first] + waiting]
+    if not pending:
+        out.append("<section><p class=muted>No items awaiting review.</p></section>")
+    if graded:
+        out.append("<section><h2>Grades on the record</h2><ul>" + "".join(
+            f"<li>Item {i['number']}: <b class={'warn' if i['grade']['verdict'] == 'reject' else 'ok'}>{_e(GRADE_WORDS.get(i['grade']['verdict'], i['grade']['verdict']))}</b>"
+            f"<br>{_organ_text(i['summary'].splitlines()[0][:200])}"
+            + (f"<br><span class='muted lines'>Change: {_organ_text(i['grade']['edits'])}</span>" if i["grade"].get("edits") else "")
+            + (f"<br><span class='muted lines'>Reason: {_organ_text(i['grade']['reason'])}</span>" if i["grade"].get("reason") not in (None, "", "approved in grading desk") else "")
+            + ("" if i["grade"]["verdict"] == "reject" else _sent_html(i) + ("" if i["waiting"] else _take_back(console, i, typed or {})))
+            + "</li>" for i in reversed(graded)) + "</ul></section>")
+    rate = "not known yet" if agree["agreement_rate"] is None else agree["agreement_rate"]
+    out.append(
+        "<section><h2>Quality numbers</h2><p class=muted>You do not need these to grade.</p><div class=grid>"
+        f"<div class=stat><span class=muted>Quality floor</span><b>{_e(snap['quality_floor'])}</b></div>"
+        f"<div class=stat><span class=muted>Drift alerts</span><b>{_e(summary['drift_alerts'])}</b></div></div>"
+        "<p class=muted>Quality floor: the lowest average grade a kind of work may have and keep its stage. Drift alert: "
+        "a stage was taken back after a reject or low grades.</p>"
+        "<h2>Held-out Quality Critic agreement</h2>"
+        "<p class=muted>A separate critic guesses your grade before you give it. This compares its guesses with your "
+        "grades, on the later (held-out) items only.</p>"
+        f"<p>Paired: <b>{_e(agree['paired'])}</b> · Agreed: <b>{_e(agree['agreed'])}</b> · "
+        f"Rate: <b>{_e(rate)}</b> · False approves: <b>{_e(agree['false_approves'])}</b> · "
+        f"False rejects: <b>{_e(agree['false_rejects'])}</b> · "
+        f"Ready: <b>{'yes' if agree['ready_for_calibration'] else 'no'}</b></p></section>"
+    )
+    if snap["drift_alerts"]:
+        alerts = "".join(
+            f"<li><b>{_e(a.get('organ'))}</b>: {_e(a.get('reason'))} "
+            f"<span class=muted>(demoted to {_e(a.get('demoted_to'))})</span></li>"
+            for a in snap["drift_alerts"]
+        )
+        out.append(f"<section><h2>Drift alerts</h2><ul>{alerts}</ul></section>")
+    if snap["graduations"]:
+        g_rows = "".join(
+            f"<tr><td>{_e(g.get('subject') or '—')}</td><td>{_e(json.dumps(g['tuple'], ensure_ascii=False))}</td>"
+            f"<td><span class=pill>{_e(g['stage'])} (A{_e(g['a_level'])})</span></td>"
+            f"<td>{_e(g['status'])}</td><td>{_e(g.get('demoted_reason') or _stage_evidence(g))}</td>"
+            "<td>" + ("" if g["stage"] == "SHADOW" else _form(
+                console, "/grading/graduate", {"payload_json": json.dumps(
+                    {"tuple": g["tuple"], "target_stage": "SHADOW", "subject": g.get("subject") or ""})},
+                "Take this stage away", cls="danger", disabled=not can)) + "</td></tr>"
+            for g in snap["graduations"]
+        )
+        out.append("<section><h2>Effective tuple stages</h2>"
+                   "<p class=muted>A stage is a label: it changes nothing the Consequence Gate allows.</p><div class=scroll><table>"
+                   "<tr><th>Organ</th><th>Tuple</th><th>Stage</th><th>Status</th><th>Note</th><th></th></tr>"
+                   + g_rows + "</table></div></section>")
+    else:
+        out.append("<section><h2>Effective tuple stages</h2><p class=muted>No graduated tuples yet.</p></section>")
+    from greg import autonomy as _grad_mod
+    stage_opts = "<option value=''>(from JSON)</option>" + "".join(
+        f"<option value='{_e(s)}'>{_e(s)}</option>" for s in _grad_mod.LEVELS
+    )
+    disabled_attr = " disabled" if not can else ""
+    out.append(
+        "<section><details><summary>Signed graduation envelope (founder key only; not needed to grade)</summary>"
+        "<p class=muted>Submits a signed graduation command to the body inbox. The stage is the one in the payload. "
+        "A stage is a label: it changes nothing the Consequence Gate allows. A9 is permanently reserved.</p>"
+        "<form method=post action=/grading/graduate>"
+        f"<input type=hidden name=csrf value='{_e(console.csrf)}'>"
+        "<textarea name=payload_json rows=8 placeholder='Paste graduation JSON payload'></textarea>"
+        f"<button type=submit{disabled_attr}>Sign &amp; drop graduation envelope</button>"
+        "</form></details></section>"
+    )
+    return _page("GREG Grading Desk", "".join(out))
+
+
 # -- HTTP -----------------------------------------------------------------------------------
 
 def make_handler(console: Console):
@@ -905,7 +1321,8 @@ def make_handler(console: Console):
                       "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
                       "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
             self.send_header("Content-Security-Policy", policy)
-            self.send_header("Referrer-Policy", "no-referrer")
+            # With no-referrer a browser posts our own forms with "Origin: null", which do_POST refuses.
+            self.send_header("Referrer-Policy", "no-referrer" if public_content else "same-origin")
             self.send_header("X-Content-Type-Options", "nosniff")
             if establish_session:
                 self.send_header("Set-Cookie", f"{OWNER_COOKIE}={console._session}; "
@@ -985,6 +1402,11 @@ def make_handler(console: Console):
                                       owner=owner, public_content=True)
                 if path == "/morning":
                     return self._send(200, render_morning(console), owner=True)
+                if path == "/grading":
+                    return self._send(200, render_grading_desk(console), owner=True)
+                if path == "/api/grading":
+                    return self._send(200, json.dumps(_grading_snapshot(console), default=str).encode(),
+                                      "application/json")
                 if path == "/api/state":
                     return self._send(200, json.dumps(console.snapshot(), default=str).encode(), "application/json")
             except FileNotFoundError:
@@ -999,9 +1421,12 @@ def make_handler(console: Console):
                 return self._send(403, PRIVATE, "text/plain; charset=utf-8")
             origin = self.headers.get("Origin")
             port = self.server.server_address[1]
-            if origin not in (None, "null", f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
+            if origin not in (None, f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
                 return self._send(403, b"cross-origin request refused")
-            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return self._send(400, b"invalid Content-Length")
             if not 0 < length <= MAX_BODY:
                 return self._send(413, b"bounded form required")
             form = {k: v[0] for k, v in parse_qs(self.rfile.read(length).decode("utf-8", "replace"),
@@ -1038,6 +1463,17 @@ def make_handler(console: Console):
                                               "evidence_type": "founder_judgment",
                                               "text": "accepted in the GREG console after review"})
                     console.flash.append("Acceptance signed.")
+                elif path == "/grading/grade":
+                    try:
+                        _submit_grade_form(console, form)
+                    except (PermissionError, ValueError) as exc:
+                        return self._send(403 if isinstance(exc, PermissionError) else 400,
+                                          render_grading_desk(console, error=str(exc), typed=form), owner=True)
+                    return self._send(303, b"", location="/grading", owner=True)
+                elif path == "/grading/graduate":
+                    target = _submit_graduate_form(console, form)
+                    console.flash.append(f"Graduation envelope signed and sent: {target.name}")
+                    return self._send(303, b"", location="/grading", owner=True)
                 elif path == "/body":
                     kind = {"pause": "BODY_PAUSE", "resume": "BODY_RESUME"}[form["mode"]]
                     console.sign(kind, {})

@@ -332,6 +332,7 @@ FOUNDER_INSTALL_SURFACES = (
 )
 NOT_FOUNDER_INSTALL = {
     "docs/OPEN_SOURCE_RESEARCH_LINE.md": "an offline research preview beside the organ clones; it installs no body",
+    "scripts/founder_merge_queue.sh": "a dry-run founder merge-queue script that prints commented merge commands; it installs no body",
 }
 
 

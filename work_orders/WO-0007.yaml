@@ -1,0 +1,21 @@
+id: WO-0007
+title: Converge DALEOBANKS and WealthMachineIntelligence signed per-organ bridge stack
+milestone: Wave-2-Organ-Convergence
+lane: organs
+station: S1
+repo: dababiyoda/DALEOBANKS
+base_ref: main
+branch: ''
+owned_paths: []
+alchemy_checked:
+- none-found:organ-bridge
+authority_tier: Standard
+author_session: ''
+red_team_session: ''
+verifier_session: ''
+product_delta: Restores the broken HTTP/signed exchange between DALEOBANKS and WMI
+  with per-organ keys, 6 conservative critics, and revision withdrawal.
+acceptance_commands:
+- pytest -q
+updated_utc: '2026-12-24T15:56:00Z'
+expires_utc: ''

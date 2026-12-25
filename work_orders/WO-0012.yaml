@@ -1,0 +1,36 @@
+id: WO-0012
+title: Package turnkey Press-Turn-On GREG App, Docker Compose, Sleep-Time Compute
+  and Whole-Organism Dry-Run
+milestone: Wave-4-Turnkey-App
+lane: app
+station: S2
+repo: dababiyoda/uniimente-kernel
+base_ref: claude/greg-full-machine-completion-whgiee
+branch: feat/wo0012-turnkey-greg-app
+owned_paths:
+- autonomy/levels.py
+- deploy/Dockerfile
+- deploy/docker-compose.yml
+- greg/app
+- greg/sleep_compute.py
+- greg/lab.py
+- greg/funnel_morphogenesis.py
+- tests/security/effect-call-allowlist.json
+- tests/unit/test_wo0012_turnkey_app.py
+- work_orders/WO-0012.yaml
+alchemy_checked:
+- ALC-egregore-kimi-clarity
+authority_tier: Standard
+author_session: antigravity-lead
+red_team_session: ''
+verifier_session: ''
+product_delta: Delivers the turnkey DRY-RUN (LIVE=false) onboard-and-turn-on local
+  web app + CLI, Docker Compose stack, morphogenetic digital funnel cell spawner,
+  Sleep-Time Compute daemon, and whole-organism dry-run proof wired across all 5
+  hardened lanes (WO-0001/0002, WO-0004, WO-0009, WO-0010, WO-0011).
+acceptance_commands:
+- python -m pytest -q tests/unit/test_wo0012_turnkey_app.py
+- python -m greg.lab dry-run --state-dir /tmp/greg_wo0012_dryrun_proof
+- docker compose -f deploy/docker-compose.yml config
+updated_utc: '2026-12-24T20:20:00Z'
+expires_utc: '2026-12-27T20:20:00Z'

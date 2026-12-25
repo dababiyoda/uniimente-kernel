@@ -200,14 +200,14 @@ def stub_daleobanks(root: Path) -> Path:
     return root
 
 
-def run_mission(tmp_path, daleobanks: Path, claims, extra=""):
+def run_mission(tmp_path, daleobanks: Path, claims, extra="", python=sys.executable):
     tmp_path.mkdir(parents=True, exist_ok=True)
     data = tmp_path / "data"
     home, key, body_id, _ = make_body(tmp_path, read_roots=[data, daleobanks])
     (data / "source.txt").write_text(SOURCE)
     (data / "draft.txt").write_text(" ".join(c["text"] for c in claims) + extra)
     spec = daleobanks_paraphrase(daleobanks_root=str(daleobanks), source=str(data / "source.txt"),
-                                 draft=str(data / "draft.txt"), claims=claims, python=sys.executable)
+                                 draft=str(data / "draft.txt"), claims=claims, python=python)
     assert "daleobanks.publish" not in spec["light_cone"]["capabilities"]
     drop(home, signed(key, body_id, "MISSION", spec))
     clock, states = Clock(), []
@@ -275,9 +275,10 @@ def test_a_receipt_from_another_family_does_not_vouch_for_a_claim():
 @pytest.mark.skipif(not os.environ.get("GREG_TEST_DALEOBANKS"), reason="set GREG_TEST_DALEOBANKS to a real checkout")
 def test_real_daleobanks_consumes_the_minds_receipts(tmp_path):
     real = Path(os.environ["GREG_TEST_DALEOBANKS"])
-    states, verdicts, _ = run_mission(tmp_path / "ok", real, FAITHFUL)
+    python = os.environ.get("GREG_TEST_DALEOBANKS_PYTHON") or sys.executable      # one that has DALEOBANKS's packages
+    states, verdicts, _ = run_mission(tmp_path / "ok", real, FAITHFUL, python=python)
     assert states[-1] == "ACHIEVED", (states, verdicts[-1]["findings"] if verdicts else None)
     distorted = [{"text": "It lowered fuel costs.", "quotes": [SPAN_FUEL]}]
-    states, verdicts, _ = run_mission(tmp_path / "bad", real, distorted)
+    states, verdicts, _ = run_mission(tmp_path / "bad", real, distorted, python=python)
     assert "ACHIEVED" not in states and any("negation" in f for f in verdicts[-1]["findings"])
     assert json.dumps(verdicts[-1]["daleobanks"]["ethics"])          # DALEOBANKS's own checks ran

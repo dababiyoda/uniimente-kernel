@@ -1,0 +1,35 @@
+id: WO-0013
+title: Graded dry-run cycle from real organs to the Grading Desk and a proposed brief form
+milestone: Wave-3-Autonomy-Metabolism
+lane: organs
+station: S2
+repo: dababiyoda/uniimente-kernel
+base_ref: claude/greg-full-machine-completion-whgiee
+branch: egregore/eager-brahmagupta-tw4t7j
+owned_paths:
+- greg/cycle.py
+- greg/brief_forms.py
+- greg/daleobanks_bridge.py
+- tests/unit/test_greg_daleobanks_bridge.py
+- tests/unit/test_greg_brief_forms.py
+- tests/integration/test_greg_cycle.py
+- tests/fixtures/graded_cycle_signals
+- tests/unit/test_greg_grading_desk_page.py
+- tests/unit/test_greg_reported_errors_and_undo.py
+- docs/GRADED_CYCLE.md
+- work_orders/WO-0013.yaml
+alchemy_checked:
+- none-found:graded dry-run cycle
+authority_tier: Standard
+author_session: graded-cycle-builder-20261224
+red_team_session: ''
+verifier_session: ''
+product_delta: One command runs RailScout, WealthMachineIntelligence and DALEOBANKS on new
+  signals on a throwaway rehearsal body, puts readable briefs on the Grading Desk, and turns
+  signed grades into a proposed brief form that only a signed mission can adopt. No publish
+  action, spend or contact.
+acceptance_commands:
+- python -m pytest -q tests/unit/test_greg_brief_forms.py
+- UNIIMENTE_REQUIRE_ORGANS=1 python -m pytest -q tests/integration/test_greg_cycle.py
+updated_utc: '2026-12-25T05:55:53Z'
+expires_utc: '2026-12-26T05:55:53Z'

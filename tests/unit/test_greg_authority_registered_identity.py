@@ -498,7 +498,10 @@ def test_the_adapter_is_handed_the_registered_manifest_itself(world):
 
 # -- ratchets: who may shape a dispatch, and who may build an office ------------------------------------------
 
-AROUND_SITES = {"greg/missions.py": 1}       # the mission engine's one strategy dispatch (background workers)
+# The mission engine's strategy dispatch (background workers, and the stop guard), plus its two observation
+# dispatches and its compensation dispatch, which pass only MissionEngine._stoppable: that wrapper calls the
+# registered adapter with the parameters and context it was given, and lets a founder STOP name and end its process.
+AROUND_SITES = {"greg/missions.py": 4}
 OFFICE_BUILDERS = {"greg/body.py": 1}        # the body builds the one office, with its own registry
 
 

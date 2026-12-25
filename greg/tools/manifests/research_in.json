@@ -1,0 +1,119 @@
+{
+  "tool_id": "research_in",
+  "version": "1.0.0",
+  "license_boundary": "MIT",
+  "source_repo": "dababiyoda/RESEARCH-IN",
+  "source_commit": "f9d92eba55ace85bf433773d87d985a01e777211",
+  "consequence_class": "read_only",
+  "allowed_hosts": ["127.0.0.1", "localhost", "::1"],
+  "read_roots": [],
+  "write_roots": [],
+  "dry_run_default": true,
+  "fuel_limit": 50000,
+  "timeout_s": 15,
+  "required_host_runtime": "python >=3.11 (loopback RESEARCH-IN service at 127.0.0.1:8080)",
+  "runtime_note": "wasmtime 49.0.0 runs core WebAssembly modules only (foundry/systems/wasm.py lacks Wasm Component Model / WIT compilation); these are declarative WIT-shaped JSON interface manifests enforced at the Python Gate/adapter boundary, NOT native Wasm Component Model artifacts.",
+  "security_notice": "Loopback-only client adapter for RESEARCH-IN API contract v1 (PR #26@f9d92eba). Refuses non-loopback bases, redirects, SSRF URLs on ingest, LIVE=true, and marks every response trust='untrusted-external-data'.",
+  "metadata": {
+    "default_base_url": "http://127.0.0.1:8080",
+    "api_contract": "research-in-readonly-api/v1",
+    "endpoints": ["/health", "/search", "/items/<id>", "/ingest"]
+  },
+  "inputs_schema": {
+    "type": "object",
+    "required": ["action"],
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": ["health", "search", "get_item", "ingest"]
+      },
+      "params": {"type": "object"}
+    },
+    "additionalProperties": false
+  },
+  "outputs_schema": {
+    "type": "object",
+    "required": ["ok", "dry_run", "trust", "result_sha256", "payload"],
+    "properties": {
+      "ok": {"type": "boolean"},
+      "dry_run": {"type": "boolean"},
+      "trust": {"const": "untrusted-external-data"},
+      "result_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+      "payload": {}
+    }
+  },
+  "actions": {
+    "health": {
+      "description": "GET /health on the loopback RESEARCH-IN read-only API.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "properties": {
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    },
+    "search": {
+      "description": "GET /search?q=<term>&limit=<1..100> BM25 query against RESEARCH-IN.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "required": ["q"],
+        "properties": {
+          "q": {"type": "string", "minLength": 1, "maxLength": 512},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    },
+    "get_item": {
+      "description": "GET /items/<id> by 24-hex id or 64-hex content_sha256.",
+      "consequence_class": "read_only",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "required": ["item_id"],
+        "properties": {
+          "item_id": {"type": "string", "pattern": "^([0-9a-f]{24}|[0-9a-f]{64})$"},
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    },
+    "ingest": {
+      "description": "Dry-run-safe POST /ingest matching RESEARCH-IN API v1 (SSRF-guarded, zero outbound fetch).",
+      "consequence_class": "internal_write",
+      "requires_consent": false,
+      "inputs_schema": {
+        "type": "object",
+        "required": ["url"],
+        "properties": {
+          "url": {"type": "string", "minLength": 1, "maxLength": 2048},
+          "title": {"type": "string", "maxLength": 500},
+          "summary": {"type": "string", "maxLength": 4000},
+          "content": {"type": "string", "maxLength": 100000},
+          "source": {"type": "string", "maxLength": 120},
+          "tags": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {"type": "string", "maxLength": 64}
+          },
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+          "fuel_limit": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      "outputs_schema": {"type": "object"}
+    }
+  }
+}

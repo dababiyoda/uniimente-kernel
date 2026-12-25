@@ -13,9 +13,9 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Area | Files | What it holds |
 |---|---:|---|
-| [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
+| [`(top)`](#doctrine-orders-and-top-level-references) | 34 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 268 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 271 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 541 | Measured evidence (frozen runs, admissions, proofs) |
@@ -25,8 +25,10 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
+| [`alchemy`](#alchemy) | 1 |  |
+| [`factory`](#factory) | 1 |  |
 | [`incidents`](#incidents) | 1 |  |
-| Elsewhere (`*.md`) | 86 | READMEs and notes beside code |
+| Elsewhere (`*.md`) | 93 | READMEs and notes beside code |
 
 ## Doctrine, orders and top-level references
 
@@ -60,7 +62,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`SR001_ADOPTION_DECISION.md`](SR001_ADOPTION_DECISION.md) |  | SR-001 adoption decision — 2026-09-09 |
 
-### Other (21)
+### Other (24)
 
 | File | Date | Title |
 |---|---|---|
@@ -75,14 +77,17 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`OPEN_SOURCE_STACK.md`](OPEN_SOURCE_STACK.md) |  | Egregore: open-source-first AI and software |
 | [`OPEN_SOURCE_RESEARCH_LINE.md`](OPEN_SOURCE_RESEARCH_LINE.md) |  | Open-source research and business draft assembly |
 | [`GREG_LOCAL_START.md`](GREG_LOCAL_START.md) |  | GREG local development loop |
+| [`GRADED_CYCLE.md`](GRADED_CYCLE.md) |  | The graded practice cycle |
 | [`GOAL_GRAVITY.md`](GOAL_GRAVITY.md) |  | Goal Gravity: authorized goals as persistent attractors |
 | [`FOUNDRY_OMNIMORPH_V1.md`](FOUNDRY_OMNIMORPH_V1.md) |  | Advantage Foundry and OMNIMORPH v1 |
 | [`FOUNDER_INTENT_LEDGER.md`](FOUNDER_INTENT_LEDGER.md) |  | Founder Intent Ledger |
 | [`FOUNDER_EFFECT_COMPILER.md`](FOUNDER_EFFECT_COMPILER.md) |  | Founder Effect Compiler Doctrine |
+| [`FOUNDER_CANONICAL_ALIGNMENT.md`](FOUNDER_CANONICAL_ALIGNMENT.md) |  | UNIIMENTE / GREG — Canonical Founder Alignment (December 24, 2026) |
 | [`EGREGORE_V1_INTEGRATION_PROGRAM.md`](EGREGORE_V1_INTEGRATION_PROGRAM.md) |  | UNIIMENTE Egregore v1 — Canonical Integration Program |
 | [`DISCUSSIONS_SEED.md`](DISCUSSIONS_SEED.md) |  | GitHub Discussions seed — UNIIMENTE Project Cognition |
 | [`BACKCAST_GPS.md`](BACKCAST_GPS.md) |  | Backcast GPS: UNIIMENTE Kernel |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) |  | UNIIMENTE Kernel: Architecture |
+| [`API_AND_SCHEMAS.md`](API_AND_SCHEMAS.md) |  | APIs, Schemas, and CLI Entrypoints |
 | [`ADE1_GOVERNED_TRANSLATION.md`](ADE1_GOVERNED_TRANSLATION.md) |  | ADE-1 Governed Translation |
 | [`ADE1_GOVERNED_RUNTIME.md`](ADE1_GOVERNED_RUNTIME.md) |  | ADE-1 governed runtime architecture |
 
@@ -193,11 +198,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (97)
+### Deliberation (five lenses, two passes) (98)
 
 | File | Date | Title |
 |---|---|---|
 | [`collaboration/deliberation-unobservable-mission-blocker-20261223.json`](collaboration/deliberation-unobservable-mission-blocker-20261223.json) | 2026-12-23 | An unobservable mission stays one retained block until its cause is gone |
+| [`collaboration/deliberation-stop-latency-20261223.json`](collaboration/deliberation-stop-latency-20261223.json) | 2026-12-23 | A STOP is measured to the confirmed end of what it stops, and ends what would not end by itself |
 | [`collaboration/deliberation-self-authorization-kill-condition-20261223.json`](collaboration/deliberation-self-authorization-kill-condition-20261223.json) | 2026-12-23 | The body evaluates the constitution's self_authorization kill condition and suspends new capability formation when it is |
 | [`collaboration/deliberation-r3-evidence-body-20261223.json`](collaboration/deliberation-r3-evidence-body-20261223.json) | 2026-12-23 | Show five evidence claims on a real Body process: resume, cost, learning contrast, epistemic limits, tamper detection |
 | [`collaboration/deliberation-r2-authority-body-20261223.json`](collaboration/deliberation-r2-authority-body-20261223.json) | 2026-12-23 | A founder STOP ends a mission's running step, and forged, spent, expired, rotated-out and revoked authority is refused i |
@@ -387,11 +393,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/INDEX.md`](collaboration/INDEX.md) |  | docs/collaboration — how to read this folder |
 | [`collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml`](collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml) |  |  |
 
-### Plan and procedure (1)
+### Plan and procedure (2)
 
 | File | Date | Title |
 |---|---|---|
 | [`collaboration/START_HERE.md`](collaboration/START_HERE.md) |  | UNIIMENTE team entry and parallel-work routing |
+| [`collaboration/PRODUCTION_LINE_SOP.md`](collaboration/PRODUCTION_LINE_SOP.md) |  | UNIIMENTE / GREG — 6-Station Parallel Production-Line SOP |
 
 ### Decision record (4)
 
@@ -454,7 +461,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/goal-chase-attention-evidence/approve.json`](collaboration/goal-chase-attention-evidence/approve.json) |  |  |
 | [`collaboration/GREG-ONE-MISSION-PROOF.md`](collaboration/GREG-ONE-MISSION-PROOF.md) |  | GREG-001: one persistent local mission |
 
-### Other (62)
+### Other (63)
 
 | File | Date | Title |
 |---|---|---|
@@ -520,6 +527,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/KERNEL-PR-PLACEMENTS.json`](collaboration/KERNEL-PR-PLACEMENTS.json) |  |  |
 | [`collaboration/GOAL-CHASE-V0.md`](collaboration/GOAL-CHASE-V0.md) |  | Infinite Goal Chase — first founder-facing sandbox closure |
 | [`collaboration/GOAL-CHASE-ATTENTION-REPAIR.md`](collaboration/GOAL-CHASE-ATTENTION-REPAIR.md) |  | Goal Chase continuation: decision evidence and founder attention |
+| [`collaboration/CODEOWNERS.proposed`](collaboration/CODEOWNERS.proposed) |  |  |
 
 ## Architecture decision records
 
@@ -1038,6 +1046,22 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`developmental/TARGET_FORM_002_SPEC.md`](developmental/TARGET_FORM_002_SPEC.md) |  | TARGET_FORM_002 — Specification (NOT IMPLEMENTED) |
 
+## alchemy
+
+### Other (1)
+
+| File | Date | Title |
+|---|---|---|
+| [`alchemy/MECHANISM_ALCHEMY_CATALOG.json`](alchemy/MECHANISM_ALCHEMY_CATALOG.json) |  |  |
+
+## factory
+
+### Other (1)
+
+| File | Date | Title |
+|---|---|---|
+| [`factory/throughput_log.jsonl`](factory/throughput_log.jsonl) |  |  |
+
 ## incidents
 
 ### Other (1)
@@ -1055,13 +1079,18 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`.github/copilot-instructions.md`](../.github/copilot-instructions.md) | Full-machine completion — controlling correction, October 1, 2026 |
 | [`.github/pull_request_template.md`](../.github/pull_request_template.md) | Parent machine continuation |
 | [`AGENTS.md`](../AGENTS.md) | UNIIMENTE Agent Entry Contract |
+| [`BOARD.md`](../BOARD.md) | UNIIMENTE / GREG — Live 6-Station Factory Board |
+| [`CHANGELOG.md`](../CHANGELOG.md) | Changelog |
 | [`CLAUDE.md`](../CLAUDE.md) | Full-machine completion — controlling correction, October 1, 2026 |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | Contributing to UNIIMENTE |
 | [`GEMINI.md`](../GEMINI.md) | UNIIMENTE entry |
 | [`README.md`](../README.md) | UNIIMENTE Kernel |
+| [`SECURITY.md`](../SECURITY.md) | Security Policy |
 | [`acceptance/README.md`](../acceptance/README.md) | Whole-machine acceptance harness |
 | [`adapters/README.md`](../adapters/README.md) | adapters — the Universal Compatibility Membrane (first ring) |
 | [`affect/README.md`](../affect/README.md) | affect/ |
+| [`apps/README.md`](../apps/README.md) | Desktop & Packaged Applications |
+| [`apps/greg-desktop/README.md`](../apps/greg-desktop/README.md) | GREG Desktop Cockpit (`apps/greg-desktop`) |
 | [`authority/README.md`](../authority/README.md) | authority/ |
 | [`autonomy/README.md`](../autonomy/README.md) | autonomy |
 | [`business/README.md`](../business/README.md) | Business Foundry |
@@ -1130,9 +1159,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`tests/evidence/venture-case-convergence-2026-10-15/README.md`](../tests/evidence/venture-case-convergence-2026-10-15/README.md) | Section 16 venture case on the converged Mind — 2026-10-15 |
 | [`tests/evidence/venture-case-convergence-2026-10-15/memo-observational.md`](../tests/evidence/venture-case-convergence-2026-10-15/memo-observational.md) | Venture assessment — Does the accessible source corpus justify building a custom proof-to-settlement substrate now? |
 | [`tests/evidence/venture-case-convergence-2026-10-15/memo-randomized.md`](../tests/evidence/venture-case-convergence-2026-10-15/memo-randomized.md) | Venture assessment — Does the accessible source corpus justify building a custom proof-to-settlement substrate now? |
+| [`tests/fixtures/graded_cycle_signals/README.md`](../tests/fixtures/graded_cycle_signals/README.md) | SYNTHETIC signals |
 | [`tools/README.md`](../tools/README.md) | tools/ |
 | [`tools/collaboration_protocol/README.md`](../tools/collaboration_protocol/README.md) | tools/collaboration_protocol/ |
 | [`tools/redteam/README.md`](../tools/redteam/README.md) | tools/redteam/ |
 | [`twins/README.md`](../twins/README.md) | twins |
 | [`verifier/README.md`](../verifier/README.md) | Verifier index (append-only) |
+| [`work_orders/README.md`](../work_orders/README.md) | Work Orders (`work_orders/`) |
 | [`workflows/README.md`](../workflows/README.md) | workflows/ |

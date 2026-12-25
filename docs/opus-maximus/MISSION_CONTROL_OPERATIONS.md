@@ -55,6 +55,8 @@ Three ways, strongest last. Each holds while a worker is running.
 
 After any stop, interrupted actions become UNCERTAIN and wait for your reconciliation (or the standing proof above). Nothing resumes on its own after a deliberate stop.
 
+A stop also ends an organ, a tool or a coding agent that does not poll for it: it has 5 seconds to end by itself, then it is terminated and killed. `greg status` shows `last_stop`: the seconds from the stop's arrival until each process was gone, and whatever is not confirmed. If the body's own turn never returns, the body exits at 45 seconds and keeps that record in the stop file; the first start after `--clear-stop` then accepts the signed command still in the inbox and stops once more.
+
 ## 6. Rollback
 
 | What | How | What survives |

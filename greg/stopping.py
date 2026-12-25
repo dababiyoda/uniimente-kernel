@@ -319,7 +319,8 @@ def atomic_write_json(target: Path, payload: dict) -> None:
 def _read_regular_text(path: Path, max_bytes: int = MAX_INBOX_BYTES) -> tuple[str, str | None, os.stat_result | None]:
     """Read UTF-8 text from a bounded regular non-symlink file.
 
-    Returns ``("missing", None, None)``, ``("damaged", None, None)``, or ``("ok", text, stat_result)``.
+    Returns ``("missing", None, None)``, ``("damaged", None, None)``, ``("empty", None, stat_result)``,
+    or ``("ok", text, stat_result)``.
     """
     flags = os.O_RDONLY
     if hasattr(os, "O_NONBLOCK"):
@@ -373,7 +374,7 @@ def merge_stop_file_enforcement(stop_file: Path, enforced: dict, *, preserve_sig
                 return
             kept = {"reason": default_reason if default_reason is not None else enforced.get("cause")}
         else:
-            assert raw is not None
+            raw = raw or ""
             try:
                 parsed = json.loads(raw)
             except ValueError:

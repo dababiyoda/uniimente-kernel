@@ -372,7 +372,39 @@ def symbiogenesis(
     for k, v in dag_b.items():
         if k not in merged_dag:
             merged_dag[k] = list(v)
+    if fid in merged_dag or fid in (id_a, id_b):
+        raise ValueError(f"symbiogenesis refuses colliding or self-referencing node_id {fid!r}")
     merged_dag[fid] = [id_a, id_b]
+
+    for node, parents in merged_dag.items():
+        for parent in parents:
+            if parent not in merged_dag:
+                raise ValueError(
+                    f"symbiogenesis ancestry_dag references missing parent {parent!r} from node {node!r}"
+                )
+
+    # Iterative 3-color DFS acyclicity check (0=unvisited, 1=visiting, 2=visited).
+    color: dict[str, int] = {}
+    for start in merged_dag:
+        if color.get(start, 0) != 0:
+            continue
+        stack: list[tuple[str, int]] = [(start, 0)]
+        color[start] = 1
+        while stack:
+            cur, idx = stack[-1]
+            parents = merged_dag[cur]
+            if idx < len(parents):
+                stack[-1] = (cur, idx + 1)
+                nxt = parents[idx]
+                state = color.get(nxt, 0)
+                if state == 1:
+                    raise ValueError(f"symbiogenesis ancestry_dag contains a cycle involving {cur!r} -> {nxt!r}")
+                if state == 0:
+                    color[nxt] = 1
+                    stack.append((nxt, 0))
+            else:
+                color[cur] = 2
+                stack.pop()
 
     return {
         "id": fid,

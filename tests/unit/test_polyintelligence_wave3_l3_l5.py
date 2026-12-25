@@ -616,3 +616,134 @@ def test_sleep_compute_tri_factor_system3_malt_dspy_and_rollback(tmp_path: Path)
     assert res.authority_created is False
     assert res.consolidation["symbiosoup"]["status"] == "stubbed"
     assert res.consolidation["friction_deficit_mining"]["top_friction"][0]["count"] == 2
+
+
+def test_iter2_epistemic_tom_key_redaction_escapes_and_symlink_ancestors(tmp_path: Path):
+    secret = "MYCANARYTOKEN99"
+    # Escaped and partial-percent-encoded secret dict keys MUST NOT echo verbatim in exception message/locations.
+    escaped_key = "".join(f"\\u{ord(ch):04x}" for ch in secret)
+    partial_pct_key = "MYCANARY%54OKEN99"
+    for bad_payload, forbidden_sub in (
+        ({escaped_key: secret}, escaped_key[:48]),
+        ({partial_pct_key: secret}, partial_pct_key),
+    ):
+        with pytest.raises(epistemic_tom.CanaryLeakError) as exc_info:
+            epistemic_tom.assert_no_private_leak(bad_payload, [secret], context="iter2-key-probe")
+        assert secret not in str(exc_info.value)
+        assert forbidden_sub not in str(exc_info.value)
+        assert all(forbidden_sub not in loc for loc in exc_info.value.locations)
+
+    # URL-of-JSON escape, double/quad backslash \u, \UXXXXXXXX, and \xXX must all be caught.
+    for variant in (
+        "%5Cu004d%5Cu0059CANARYTOKEN99",
+        r"\\u004d\\u0059\\u0043\\u0041\\u004e\\u0041\\u0052\\u0059\\u0054\\u004f\\u004b\\u0045\\u004e\\u0039\\u0039",
+        r"\\\\u004d\\\\u0059CANARYTOKEN99",
+        r"\U0000004d\U00000059\U00000043\U00000041\U0000004e\U00000041\U00000052\U00000059\U00000054\U0000004f\U0000004b\U00000045\U0000004e\U00000039\U00000039",
+        r"\x4d\x59\x43\x41\x4e\x41\x52\x59\x54\x4f\x4b\x45\x4e\x39\x39",
+    ):
+        with pytest.raises(epistemic_tom.CanaryLeakError) as exc_var:
+            epistemic_tom.assert_no_private_leak({"v": variant}, [secret], context="iter2-esc")
+        assert secret not in str(exc_var.value)
+
+    # Symlinked grandparent directory and dangling symlink immediate parent both raise SidecarSecurityError.
+    real_gp = tmp_path / "real_gp"
+    real_gp.mkdir(mode=0o700)
+    gp_sym = tmp_path / "gp_sym"
+    gp_sym.symlink_to(real_gp)
+    with pytest.raises(epistemic_tom.SidecarSecurityError, match="symlink"):
+        epistemic_tom.SealedPrivateStore(gp_sym / "sub" / "sidecar.json").put("s1", 1, {"k": "SECRET-12345"})
+
+    dangling = tmp_path / "dangling_parent"
+    dangling.symlink_to(tmp_path / "does_not_exist_target")
+    with pytest.raises(epistemic_tom.SidecarSecurityError, match="symlink"):
+        epistemic_tom.SealedPrivateStore(dangling / "sidecar.json").put("s1", 1, {"k": "SECRET-12345"})
+
+
+def test_iter2_genesis_l4_nonempty_binding_and_rejected_stone():
+    clean_src = "def f(x):\n    return x + 1\n"
+    held = [{"input": 2, "expected": 3}]
+    forged = [{"input": 2, "forged_expected": 99}]
+
+    # 1. Empty held_out_cases fails closed with REJECTED stepping stone.
+    empty_held = genesis.evaluate_l4_synthesis_gate(
+        source=clean_src,
+        held_out_cases=[],
+        forged_cases=forged,
+    )
+    assert empty_held["passed"] is False
+    assert empty_held["attach_stage"] == "REJECTED"
+    assert empty_held["evidence_tier"] == "REJECTED"
+    assert empty_held["stepping_stone"]["attach_stage"] == "REJECTED"
+    assert empty_held["stepping_stone"]["evidence_tier"] == "REJECTED"
+    assert empty_held["stepping_stone"]["disposition"] == "REJECTED_NEGATIVE_RESULT"
+
+    # 2. Empty forged_cases fails closed with REJECTED stepping stone.
+    empty_forged = genesis.evaluate_l4_synthesis_gate(
+        source=clean_src,
+        held_out_cases=held,
+        forged_cases=[],
+    )
+    assert empty_forged["passed"] is False
+    assert empty_forged["attach_stage"] == "REJECTED"
+    assert empty_forged["stepping_stone"]["attach_stage"] == "REJECTED"
+    assert empty_forged["stepping_stone"]["evidence_tier"] == "REJECTED"
+
+    # 3. Decoupled eval lambda rejected on BOTH main path and #570 earlier_builds path.
+    eval_fn = lambda x: eval("x + 1")
+    main_decoupled = genesis.evaluate_l4_synthesis_gate(
+        source=clean_src,
+        candidate_fn=eval_fn,
+        held_out_cases=held,
+        forged_cases=forged,
+    )
+    assert main_decoupled["passed"] is False
+    assert main_decoupled["attach_stage"] == "REJECTED"
+    assert main_decoupled["stepping_stone"]["attach_stage"] == "REJECTED"
+    assert any("caller_fn_forbidden_name:eval" in r for r in main_decoupled["reasons"])
+
+    closure_eval = (lambda g: lambda x: g("x + 1"))(eval)
+    closure_decoupled = genesis.evaluate_l4_synthesis_gate(
+        source=clean_src,
+        candidate_fn=closure_eval,
+        held_out_cases=held,
+        forged_cases=forged,
+    )
+    assert closure_decoupled["passed"] is False
+
+    # Benign source returning 0 cannot pass using decoupled lambda x: x + 1.
+    wrong_src = "def f(x):\n    return 0\n"
+    mismatch_res = genesis.evaluate_l4_synthesis_gate(
+        source=wrong_src,
+        candidate_fn=lambda x: x + 1,
+        held_out_cases=held,
+        forged_cases=forged,
+    )
+    assert mismatch_res["passed"] is False
+
+    # #570 earlier_builds skips decoupled eval prior AND wrong-source prior.
+    prior_skip = genesis.evaluate_l4_synthesis_gate(
+        source="import os\ndef bad(x):\n    return 0\n",
+        candidate_fn=None,
+        earlier_builds=[
+            {"deficit_id": "decoupled-eval", "source": clean_src, "fn": eval_fn},
+            {"deficit_id": "decoupled-wrong-src", "source": wrong_src, "fn": lambda x: x + 1},
+        ],
+        held_out_cases=held,
+        forged_cases=forged,
+    )
+    assert prior_skip["passed"] is False
+    assert prior_skip["reused_from"] is None
+
+    # Clean source executes directly via pure-AST binding even with candidate_fn=None.
+    clean_direct = genesis.evaluate_l4_synthesis_gate(
+        source=clean_src,
+        candidate_fn=None,
+        held_out_cases=held,
+        forged_cases=forged,
+    )
+    assert clean_direct["passed"] is True
+    assert clean_direct["bound_to_source"] is True
+    assert clean_direct["attach_stage"] == "CANARY"
+    assert clean_direct["stepping_stone"]["attach_stage"] == "CANARY"
+    assert clean_direct["stepping_stone"]["evidence_tier"] == "LOCAL_TESTED"
+

@@ -6,9 +6,10 @@ frozen prior W_0 via Tikhonov penalty ``lambda ||W - W_0||_F^2``, combined with:
   * VSM System 3* automatic rollback to frozen W_0 if relative anchor drift
     exceeds ``max_anchor_drift`` (default 2% = 0.02).
 
-Independent model-free ``verify()`` solves the closed-form normal equations
-``(X^T X + lambda I) W = X^T Y + lambda W_0`` directly via ``numpy.linalg.solve``
-(completely independent of Sherman-Morrison).
+Independent model-free ``verify()`` solves the augmented ridge least-squares
+system ``[X; sqrt(lambda) I] W = [Y; sqrt(lambda) W_0]`` directly via
+``numpy.linalg.lstsq`` (completely independent of Sherman-Morrison and without
+squaring the condition number).
 
 Read-only computational substrate: ``authority_created == False``.
 Lazy-imports ``numpy`` inside functions.
@@ -262,7 +263,7 @@ def solve_fast_weights(data: dict[str, Any], budget: dict[str, Any] | None = Non
 
 
 def verify_fast_weights(data: dict[str, Any], output: Any, cert: Any) -> dict[str, bool]:
-    """Independent model-free verifier solving closed-form normal equations via numpy.linalg.solve."""
+    """Independent model-free verifier solving augmented ridge least squares via numpy.linalg.lstsq."""
     import numpy as np
 
     expected_keys = {
@@ -307,7 +308,24 @@ def verify_fast_weights(data: dict[str, Any], output: Any, cert: Any) -> dict[st
     eye_d = np.eye(d, dtype=np.float64)
     w0_norm = max(float(np.linalg.norm(w0, ord="fro")), 1e-12)
 
-    # Replay closed-form normal equations independently at each prefix step (zero Sherman-Morrison code).
+    sqrt_lam = math.sqrt(lam)
+    max_s_ratio = math.sqrt(MAX_COND)
+    try:
+        full_sv = np.linalg.svd(np.vstack([X, sqrt_lam * eye_d]), compute_uv=False)
+        if (
+            full_sv[-1] <= 0.0
+            or not math.isfinite(float(full_sv[0]))
+            or not math.isfinite(float(full_sv[-1]))
+        ):
+            return {"gram_conditioned": False}
+        full_s_ratio = float(full_sv[0] / full_sv[-1])
+        if not math.isfinite(full_s_ratio) or full_s_ratio > max_s_ratio:
+            return {"gram_conditioned": False}
+    except np.linalg.LinAlgError:
+        return {"gram_conditioned": False}
+
+    # Replay augmented ridge least squares independently at each prefix step (zero Sherman-Morrison code).
+    # Minimizes ||X_p W - Y_p||_F^2 + lam ||W - W_0||_F^2 without squaring cond(X).
     exp_rolled_back = False
     exp_rollback_step = -1
     exp_trigger_drift = 0.0
@@ -319,9 +337,12 @@ def verify_fast_weights(data: dict[str, Any], output: Any, cert: Any) -> dict[st
         e_norm = float(np.linalg.norm(Y[t] - X[t] @ w_prev))
         xp = X[: t + 1]
         yp = Y[: t + 1]
-        gram = xp.T @ xp + lam * eye_d
-        rhs = xp.T @ yp + lam * w0
-        w_exact = np.linalg.solve(gram, rhs)
+        aug_a = np.vstack([xp, sqrt_lam * eye_d])
+        aug_b = np.vstack([yp, sqrt_lam * w0])
+        try:
+            w_exact, _, _, _ = np.linalg.lstsq(aug_a, aug_b, rcond=None)
+        except np.linalg.LinAlgError:
+            return {"gram_conditioned": False}
         drift_t = float(np.linalg.norm(w_exact - w0, ord="fro") / w0_norm)
         if drift_t > max_drift:
             exp_rolled_back = True
@@ -338,8 +359,13 @@ def verify_fast_weights(data: dict[str, Any], output: Any, cert: Any) -> dict[st
         w_final_exact = w_prev
 
     if exp_accepted > 0:
-        acc_gram = X[:exp_accepted].T @ X[:exp_accepted] + lam * eye_d
-        exp_cond = float(np.linalg.cond(acc_gram))
+        try:
+            acc_sv = np.linalg.svd(np.vstack([X[:exp_accepted], sqrt_lam * eye_d]), compute_uv=False)
+            if acc_sv[-1] <= 0.0 or not math.isfinite(float(acc_sv[0])) or not math.isfinite(float(acc_sv[-1])):
+                return {"gram_conditioned": False}
+            exp_cond = float((acc_sv[0] / acc_sv[-1]) ** 2)
+        except np.linalg.LinAlgError:
+            return {"gram_conditioned": False}
     else:
         exp_cond = 1.0
 

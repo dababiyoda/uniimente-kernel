@@ -263,3 +263,66 @@ def test_sleep_compute_wires_symbiosoup_stage_b_airgapped():
         sleep_compute.default_symbiosoup_hook(live=True)
     with pytest.raises(ValueError, match="n_seeds"):
         sleep_compute.default_symbiosoup_hook(n_seeds=999)
+
+
+def test_contracts_prescrub_token_prefix_metadata_and_hook_replacement():
+    token_secret = "sk-proj-WAVE3CANARYSECRET99887766"
+    hook = tool_contracts.make_epistemic_canary_hook(
+        lambda: [token_secret],
+        context="w3_iter2_make_hook",
+    )
+    tool_contracts.set_outbound_canary_hook(hook)
+    try:
+        # 1. TOKEN_PREFIX_PATTERNS secret with secrets=() must BLOCK pre-scrub, not silently redact.
+        with pytest.raises(tool_contracts.OutboundCanaryError) as exc_tok:
+            tool_contracts.build_envelope(
+                ok=True,
+                dry_run=True,
+                payload={"x": token_secret},
+                tool_id="research_in",
+                action="search",
+                secrets=(),
+            )
+        assert token_secret not in str(exc_tok.value)
+
+        # 2. make_epistemic_canary_hook() installed via set_outbound_canary_hook() resists secrets= evasion.
+        with pytest.raises(tool_contracts.OutboundCanaryError):
+            tool_contracts.build_envelope(
+                ok=True,
+                dry_run=True,
+                payload={"x": token_secret},
+                tool_id="research_in",
+                action="search",
+                secrets=(token_secret,),
+            )
+
+        # 3. Metadata fields (error_code, tool_id, license_boundary, failure_class) checked pre-scrub.
+        for field_name in ("error_code", "tool_id", "license_boundary", "failure_class"):
+            kwargs = {
+                "ok": False,
+                "dry_run": True,
+                "payload": {},
+                "tool_id": "research_in",
+                "action": "search",
+                "secrets": (token_secret,),
+            }
+            kwargs[field_name] = token_secret
+            with pytest.raises(tool_contracts.OutboundCanaryError):
+                tool_contracts.build_envelope(**kwargs)
+
+        # 4. Replacing with a non-epistemic hook clears stale _EPISTEMIC_CANARY_CONFIG completely.
+        seen: list[dict] = []
+        tool_contracts.set_outbound_canary_hook(lambda env: seen.append(env))
+        env = tool_contracts.build_envelope(
+            ok=True,
+            dry_run=True,
+            payload={"x": token_secret},
+            tool_id="research_in",
+            action="search",
+            secrets=(token_secret,),
+        )
+        assert env["payload"]["x"] == "[credential]"
+        assert len(seen) == 1
+    finally:
+        tool_contracts.set_outbound_canary_hook(None)
+

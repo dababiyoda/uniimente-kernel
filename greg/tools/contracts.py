@@ -1062,8 +1062,9 @@ def set_outbound_canary_hook(hook: Callable[[Any], None] | None) -> None:
     """Register an optional blocking outbound canary tripwire (2A-Sealed-Tripwire slot)."""
     global _OUTBOUND_CANARY_HOOK, _EPISTEMIC_CANARY_CONFIG
     _OUTBOUND_CANARY_HOOK = hook
-    if hook is None:
-        _EPISTEMIC_CANARY_CONFIG = None
+    _EPISTEMIC_CANARY_CONFIG = (
+        getattr(hook, "_epistemic_canary_config", None) if hook is not None else None
+    )
 
 
 def get_outbound_canary_hook() -> Callable[[Any], None] | None:
@@ -1111,6 +1112,7 @@ def make_epistemic_canary_hook(
             include_delimiter_tokens=include_delimiter_tokens,
         )
 
+    _hook._epistemic_canary_config = (source, context, include_delimiter_tokens)  # type: ignore[attr-defined]
     return _hook
 
 
@@ -1121,7 +1123,6 @@ def install_epistemic_canary_hook(
     include_delimiter_tokens: bool = False,
 ) -> Callable[[Any], None]:
     """Wire ``epistemic_tom.assert_no_private_leak`` into ``set_outbound_canary_hook()``."""
-    global _EPISTEMIC_CANARY_CONFIG
     source: Callable[[], Iterable[str]] | tuple[str, ...] = (
         secrets_provider if callable(secrets_provider) else tuple(secrets_provider)
     )
@@ -1131,7 +1132,6 @@ def install_epistemic_canary_hook(
         include_delimiter_tokens=include_delimiter_tokens,
     )
     set_outbound_canary_hook(hook)
-    _EPISTEMIC_CANARY_CONFIG = (source, context, include_delimiter_tokens)
     return hook
 
 
@@ -1242,11 +1242,21 @@ def build_envelope(
         envelope["failure_class"] = "policy"
         envelope["error"] = f"result envelope exceeds {max_result_bytes} byte ceiling"
         _shrink_error_to_fit()
-    if _EPISTEMIC_CANARY_CONFIG is not None and all_secrets:
-        # Prevent callers from bypassing a registered private_state canary by passing the secret into scrub secrets=.
+    if _EPISTEMIC_CANARY_CONFIG is not None:
+        # Block registered private_state secrets before scrub_value() can silently redact them
+        # (via caller-supplied secrets= or TOKEN_PREFIX_PATTERNS).
         ep_source, ep_context, ep_delims = _EPISTEMIC_CANARY_CONFIG
         _run_epistemic_canary(
-            {"payload": payload, "action": action, "error": error, "confinement": confinement},
+            {
+                "payload": payload,
+                "action": action,
+                "error": error,
+                "error_code": error_code,
+                "tool_id": tool_id,
+                "license_boundary": license_boundary,
+                "failure_class": failure_class,
+                "confinement": confinement,
+            },
             ep_source,
             context=f"{ep_context}:pre_scrub",
             include_delimiter_tokens=ep_delims,

@@ -745,3 +745,52 @@ def test_owned_files_free_of_banned_identifiers():
     for rel in owned:
         text = (root / rel).read_text(encoding="utf-8")
         assert banned.search(text) is None, f"banned identifier found in {rel}"
+
+
+def test_iter2_daleobanks_bridge_latches_parseable_invalid_json(tmp_path, monkeypatch):
+    fake_root = tmp_path / "db"
+    fake_root.mkdir()
+    fake_py = fake_root / "python"
+    fake_py.write_text("#!/bin/sh\nexit 0\n")
+    fake_py.chmod(0o755)
+    draft = tmp_path / "draft.txt"
+    source = tmp_path / "source.txt"
+    draft.write_text("clean factual note")
+    source.write_text("clean factual note")
+    params = {"daleobanks_root": str(fake_root), "python": str(fake_py), "draft": str(draft), "source": str(source)}
+
+    cases = [
+        ("verify", "null"),
+        ("verify", "{}"),
+        ("verify", "[]"),
+        ("verify", json.dumps({"ethics": None, "critic": {}, "firewall": {}})),
+        ("publish", "null"),
+        ("publish", "{}"),
+        ("publish", json.dumps({"kill_switch_armed": False, "results": {}})),
+        ("publish", json.dumps({"kill_switch_armed": False, "results": None, "ethics": {}, "critic": {}})),
+    ]
+    for idx, (action, stdout_val) in enumerate(cases):
+        journal = _make_journal()
+        ctx = InvocationContext(
+            workspace=tmp_path / f"ws-{idx}",
+            read_roots=(tmp_path,),
+            secrets=SecretBroker(tmp_path / f"s-{idx}.json"),
+            manifest=BUILTINS[f"daleobanks.{action}"][0],
+            mission_id=f"m:db-iter2-{idx}",
+            grant_id=f"g-{idx}",
+            journal=journal,
+        )
+        monkeypatch.setattr(
+            daleobanks_bridge.subprocess,
+            "run",
+            lambda *a, _out=stdout_val, **kw: SimpleNamespace(returncode=0, stdout=_out, stderr=""),
+        )
+        with pytest.raises(daleobanks_bridge.CapabilityError, match=efference.EFFERENCE_UNREADABLE_LATCH):
+            daleobanks_bridge._run(params, ctx, action)
+        assert len(journal.replay("efference.predicted")) == 1
+        assert len(journal.replay("efference.residual")) == 1
+        assert journal.replay("efference.residual")[0].payload["latched"] is True
+        assert len(journal.replay("efference.latched")) == 1
+        assert journal.replay("efference.latched")[0].payload["retry_allowed"] is False
+        assert journal.replay("efference.latched")[0].payload["authority_created"] is False
+

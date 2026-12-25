@@ -123,12 +123,14 @@ def compute_salted_commitment(
 
 
 def _verify_parent_not_symlink(path: Path) -> None:
-    """Refuse symlinked sidecar target or any symlink component inside its immediate parent."""
+    """Refuse symlinked sidecar target or any symlink component in path.parents."""
     if path.is_symlink():
         raise SidecarSecurityError(f"refusing symlinked private sidecar path: {path.name}")
-    parent = path.parent
-    if parent.exists() and parent.is_symlink():
-        raise SidecarSecurityError(f"refusing symlinked private sidecar directory: {parent.name}")
+    for ancestor in path.parents:
+        if ancestor.is_symlink():
+            raise SidecarSecurityError(
+                f"refusing symlinked private sidecar directory: {ancestor.name or str(ancestor)}"
+            )
 
 
 def _verify_existing_sidecar_file(path: Path) -> None:
@@ -398,32 +400,48 @@ def scan_private_leaks(
     import re as _re
     from urllib.parse import unquote as _unquote
 
-    _json_u_re = _re.compile(r"\\u([0-9a-fA-F]{4})")
+    _json_u_re = _re.compile(r"(?<!\\)\\u([0-9a-fA-F]{4})")
+    _json_U_re = _re.compile(r"(?<!\\)\\U([0-9a-fA-F]{8})")
+    _hex_x_re = _re.compile(r"(?<!\\)\\x([0-9a-fA-F]{2})")
 
-    def _unescape_for_canary(raw: str) -> str:
-        cur = raw.replace(r"\/", "/") if r"\/" in raw else raw
-        if r"\u" in cur or r"\U" in cur:
-            def _sub_u(m: _re.Match[str]) -> str:
-                cp = int(m.group(1), 16)
-                return m.group(0) if 0xD800 <= cp <= 0xDFFF else chr(cp)
-            cur = _json_u_re.sub(_sub_u, cur)
-        for _ in range(2):
-            if "%" not in cur:
-                break
-            dec = _unquote(cur)
-            if dec == cur:
-                break
-            cur = dec
-        return cur
+    def _sub_cp(m: _re.Match[str]) -> str:
+        cp = int(m.group(1), 16)
+        return m.group(0) if (cp > 0x10FFFF or 0xD800 <= cp <= 0xDFFF) else chr(cp)
+
+    def _unescape_step(cur: str) -> str:
+        nxt = cur
+        if "%" in nxt:
+            nxt = _unquote(nxt)
+        if r"\\" in nxt:
+            nxt = nxt.replace(r"\\", "\\")
+        if r"\/" in nxt:
+            nxt = nxt.replace(r"\/", "/")
+        if r"\u" in nxt:
+            nxt = _json_u_re.sub(_sub_cp, nxt)
+        if r"\U" in nxt:
+            nxt = _json_U_re.sub(_sub_cp, nxt)
+        if r"\x" in nxt:
+            nxt = _hex_x_re.sub(_sub_cp, nxt)
+        return nxt
+
+    def _text_spans(text: str) -> list[tuple[int, int]]:
+        spans = _ac_spans(_lower_pct(text), ac)
+        if not spans and ("\\" in text or "%" in text):
+            cur = text
+            for _ in range(4):
+                nxt = _unescape_step(cur)
+                if nxt == cur:
+                    break
+                spans = _ac_spans(_lower_pct(nxt), ac)
+                if spans:
+                    break
+                cur = nxt
+        return spans
 
     hits: list[dict[str, Any]] = []
 
     def _check_text(text: str, location: str) -> None:
-        spans = _ac_spans(_lower_pct(text), ac)
-        if not spans and ("\\" in text or "%" in text):
-            unescaped = _unescape_for_canary(text)
-            if unescaped != text:
-                spans = _ac_spans(_lower_pct(unescaped), ac)
+        spans = _text_spans(text)
         if spans:
             hits.append({"location": location, "span_count": len(spans)})
 
@@ -448,12 +466,10 @@ def scan_private_leaks(
         if isinstance(item, Mapping):
             for idx, (k, v) in enumerate(item.items()):
                 full_key = str(k)
+                before_hits = len(hits)
                 _walk(k, f"{location}.<key:{idx}>")
-                safe_key = (
-                    f"<redacted_key:{idx}>"
-                    if _ac_spans(_lower_pct(full_key), ac)
-                    else full_key[:48]
-                )
+                key_leaked = (len(hits) > before_hits) or bool(_text_spans(full_key))
+                safe_key = f"<redacted_key:{idx}>" if key_leaked else full_key[:48]
                 _walk(v, f"{location}.{safe_key}")
             return
         if isinstance(item, (list, tuple)):

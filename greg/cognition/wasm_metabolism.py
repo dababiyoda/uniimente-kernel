@@ -23,8 +23,6 @@ import hashlib
 import math
 from typing import Any
 
-from foundry.systems.wasm import HOST_ALLOWED_IMPORTS
-
 from .genomes.contract import Executable, IntelligenceGenome, answer
 
 WIT_INTERFACE = "greg:cognition@0.1.0"
@@ -97,6 +95,8 @@ def _import_wasmtime() -> tuple[Any | None, str | None]:
 
 
 def _allowed_import(module_name: str, name: str) -> bool:
+    from foundry.systems.wasm import HOST_ALLOWED_IMPORTS
+
     return (module_name, name) in HOST_ALLOWED_IMPORTS or (module_name, "*") in HOST_ALLOWED_IMPORTS
 
 
@@ -259,44 +259,19 @@ def execute_capsule(
     if any(m == "wasi_snapshot_preview1" for m, _ in declared):
         store.set_wasi(wt.WasiConfig())  # empty: no preopens, env, args, or stdio
         linker.define_wasi()
-    instance = linker.instantiate(store, module)
-    fn = instance.exports(store)[export_name]
-    fuel_before = int(store.get_fuel())
-
-    try:
-        raw_val = fn(store, *args)
-        fuel_after = int(store.get_fuel())
-        fuel_used = fuel_before - fuel_after
-        metabolic_score = p_succ - penalty_c * (fuel_used / fuel_budget)
-        return {
-            "status": "ANSWER",
-            "trapped": False,
-            "trap_reason": "NONE",
-            "result": int(raw_val),
-            "fuel_used": int(fuel_used),
-            "fuel_budget": int(fuel_budget),
-            "metabolic_score": float(metabolic_score),
-            "p_succ": float(p_succ),
-            "penalty_c": float(penalty_c),
-            "wasm_sha256": actual_sha,
-            "interface": WIT_INTERFACE,
-            "parallel_compilation_disabled": True,
-            "authority_created": False,
-            "wasmtime_version": str(ver),
-        }
-    except wt.Trap as exc:
+    def _trap_result(exc: Exception, fuel_before_val: int) -> dict[str, Any]:
         msg = str(exc).splitlines()[0]
         is_oof = int(store.get_fuel()) == 0 or "fuel" in msg.lower()
         trap_tag = "OUT_OF_FUEL" if is_oof else "WASM_TRAP"
-        fuel_used = fuel_budget if is_oof else (fuel_before - int(store.get_fuel()))
+        fuel_used_val = fuel_budget if is_oof else (fuel_before_val - int(store.get_fuel()))
         return {
             "status": "UNKNOWN",
             "trapped": True,
             "trap_reason": trap_tag,
             "result": None,
-            "fuel_used": int(fuel_used),
+            "fuel_used": int(fuel_used_val),
             "fuel_budget": int(fuel_budget),
-            "metabolic_score": float(0.0 - penalty_c * (fuel_used / fuel_budget)),
+            "metabolic_score": float(0.0 - penalty_c * (fuel_used_val / fuel_budget)),
             "p_succ": float(p_succ),
             "penalty_c": float(penalty_c),
             "wasm_sha256": actual_sha,
@@ -306,6 +281,87 @@ def execute_capsule(
             "wasmtime_version": str(ver),
             "message": msg,
         }
+
+    inst_fuel_before = int(store.get_fuel())
+    try:
+        instance = linker.instantiate(store, module)
+    except wt.Trap as exc:
+        return _trap_result(exc, inst_fuel_before)
+    except (wt.WasmtimeError, TypeError) as exc:
+        return {
+            "status": "ABSTAIN",
+            "reason": f"INVALID_WASM_INSTANTIATION: {str(exc).splitlines()[0]}",
+            "missing": ["instantiable WebAssembly module"],
+            "authority_created": False,
+        }
+
+    try:
+        exports = instance.exports(store)
+        if export_name not in exports:
+            return {
+                "status": "ABSTAIN",
+                "reason": f"MISSING_EXPORT: {export_name}",
+                "missing": [f"export {export_name!r} in WebAssembly module"],
+                "authority_created": False,
+            }
+        fn = exports[export_name]
+    except (KeyError, TypeError, wt.WasmtimeError) as exc:
+        return {
+            "status": "ABSTAIN",
+            "reason": f"EXPORT_LOOKUP_FAILED: {str(exc).splitlines()[0]}",
+            "missing": [f"export {export_name!r} in WebAssembly module"],
+            "authority_created": False,
+        }
+
+    if not isinstance(fn, wt.Func):
+        return {
+            "status": "ABSTAIN",
+            "reason": f"EXPORT_NOT_FUNCTION: {export_name}",
+            "missing": [f"callable function export {export_name!r}"],
+            "authority_created": False,
+        }
+
+    fuel_before = int(store.get_fuel())
+
+    try:
+        raw_val = fn(store, *args)
+    except wt.Trap as exc:
+        return _trap_result(exc, fuel_before)
+    except (KeyError, TypeError, wt.WasmtimeError) as exc:
+        return {
+            "status": "ABSTAIN",
+            "reason": f"EXPORT_CALL_FAILED: {str(exc).splitlines()[0]}",
+            "missing": [f"matching signature for export {export_name!r}"],
+            "authority_created": False,
+        }
+
+    if type(raw_val) is not int:
+        return {
+            "status": "ABSTAIN",
+            "reason": f"INVALID_RETURN_TYPE: expected int, got {type(raw_val).__name__}",
+            "missing": ["exact int return value from WebAssembly export"],
+            "authority_created": False,
+        }
+
+    fuel_after = int(store.get_fuel())
+    fuel_used = fuel_before - fuel_after
+    metabolic_score = p_succ - penalty_c * (fuel_used / fuel_budget)
+    return {
+        "status": "ANSWER",
+        "trapped": False,
+        "trap_reason": "NONE",
+        "result": raw_val,
+        "fuel_used": int(fuel_used),
+        "fuel_budget": int(fuel_budget),
+        "metabolic_score": float(metabolic_score),
+        "p_succ": float(p_succ),
+        "penalty_c": float(penalty_c),
+        "wasm_sha256": actual_sha,
+        "interface": WIT_INTERFACE,
+        "parallel_compilation_disabled": True,
+        "authority_created": False,
+        "wasmtime_version": str(ver),
+    }
 
 
 def solve_wasm_capsule(data: dict[str, Any], budget: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -419,13 +475,31 @@ def verify_wasm_capsule(data: dict[str, Any], output: Any, cert: Any) -> dict[st
     if any(m == "wasi_snapshot_preview1" for m, _ in declared):
         store.set_wasi(wt.WasiConfig())
         linker.define_wasi()
-    inst = linker.instantiate(store, mod)
-    fn = inst.exports(store)[export_name]
-    before = int(store.get_fuel())
     try:
-        val = int(fn(store, *args))
+        inst = linker.instantiate(store, mod)
     except wt.Trap:
         return {"executed_without_trap": False}
+    except (wt.WasmtimeError, TypeError):
+        return {"module_instantiated": False}
+    try:
+        exports = inst.exports(store)
+        if export_name not in exports:
+            return {"export_present": False}
+        fn = exports[export_name]
+    except (KeyError, TypeError, wt.WasmtimeError):
+        return {"export_present": False}
+    if not isinstance(fn, wt.Func):
+        return {"export_callable": False}
+    before = int(store.get_fuel())
+    try:
+        raw_val = fn(store, *args)
+    except wt.Trap:
+        return {"executed_without_trap": False}
+    except (KeyError, TypeError, wt.WasmtimeError):
+        return {"export_callable": False}
+    if type(raw_val) is not int:
+        return {"return_type_int": False}
+    val = raw_val
     used = before - int(store.get_fuel())
     ps = float(manifest["p_succ"])
     pc = float(manifest["penalty_c"])
@@ -450,6 +524,8 @@ def verify_wasm_capsule(data: dict[str, Any], output: Any, cert: Any) -> dict[st
         "authority_created_false": type(output["authority_created"]) is bool and output["authority_created"] is False,
         "wasmtime_version_exact": type(output["wasmtime_version"]) is str and output["wasmtime_version"] == str(ver),
     }
+    if isinstance(cert, dict) and "authority_created" in cert:
+        checks["no_authority_created"] = cert["authority_created"] is False
     return checks
 
 

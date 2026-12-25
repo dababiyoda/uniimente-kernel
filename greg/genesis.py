@@ -3226,6 +3226,8 @@ def build_dgm_stepping_stone(
     recombination_tags: tuple[str, ...] | list[str] = (),
     repo: str = "uniimente-kernel",
     disposition: str = "CANARY_LOCAL_TESTED",
+    evidence_tier: str = "LOCAL_TESTED",
+    attach_stage: str = "CANARY",
     archived_utc: str | None = None,
 ) -> dict:
     """Build a ``MECHANISM_ALCHEMY_CATALOG.json``-compatible stepping-stone dict without mutating disk."""
@@ -3251,8 +3253,8 @@ def build_dgm_stepping_stone(
         "perf": float(perf),
         "num_children": num_children,
         "dgm_novelty_score": score,
-        "evidence_tier": "LOCAL_TESTED",
-        "attach_stage": "CANARY",
+        "evidence_tier": evidence_tier,
+        "attach_stage": attach_stage,
         "authority_ceiling": "NONE",
         "authority_created": False,
     }
@@ -3281,6 +3283,532 @@ def append_dgm_stepping_stone(catalog_path: Path, entry: dict) -> dict:
     return dict(entry)
 
 
+_L4_SAFE_BUILTINS: dict[str, object] = {
+    "abs": abs,
+    "all": all,
+    "any": any,
+    "bool": bool,
+    "bytes": bytes,
+    "chr": chr,
+    "complex": complex,
+    "dict": dict,
+    "divmod": divmod,
+    "enumerate": enumerate,
+    "filter": filter,
+    "float": float,
+    "frozenset": frozenset,
+    "hex": hex,
+    "int": int,
+    "isinstance": isinstance,
+    "len": len,
+    "list": list,
+    "map": map,
+    "max": max,
+    "min": min,
+    "oct": oct,
+    "ord": ord,
+    "pow": pow,
+    "range": range,
+    "repr": repr,
+    "reversed": reversed,
+    "round": round,
+    "set": set,
+    "slice": slice,
+    "sorted": sorted,
+    "str": str,
+    "sum": sum,
+    "tuple": tuple,
+    "zip": zip,
+}
+
+_L4_SAFE_METHODS: dict[type, frozenset[str]] = {
+    str: frozenset({
+        "lower", "upper", "title", "capitalize", "strip", "lstrip", "rstrip",
+        "split", "rsplit", "splitlines", "join", "replace", "startswith", "endswith",
+        "find", "rfind", "count", "isdigit", "isalpha", "isalnum", "isspace",
+    }),
+    list: frozenset({"append", "extend", "pop", "insert", "copy", "count", "index", "reverse", "sort"}),
+    tuple: frozenset({"count", "index"}),
+    dict: frozenset({"get", "keys", "values", "items", "copy", "update", "pop", "setdefault"}),
+    set: frozenset({"add", "discard", "copy", "union", "intersection", "difference", "issubset", "issuperset"}),
+    frozenset: frozenset({"copy", "union", "intersection", "difference", "issubset", "issuperset"}),
+}
+
+_L4_PURE_DATA_TYPES = (type(None), bool, int, float, str, bytes, tuple, list, dict, set, frozenset)
+
+
+def _validate_caller_fn_binding(caller_fn, entry_def, program_analysis) -> str | None:
+    """Reject untrusted caller-supplied callables carrying forbidden sinks, unsafe closures, or arity drift."""
+    import types
+
+    if caller_fn is None:
+        return None
+    if not callable(caller_fn):
+        return "caller_fn_not_callable"
+    code = getattr(caller_fn, "__code__", None)
+    if code is None:
+        return "caller_fn_uninspectable"
+    forbidden = (
+        program_analysis.FORBIDDEN_SINKS
+        | program_analysis.FORBIDDEN_DUNDER_ATTRS
+        | program_analysis.FORBIDDEN_INTROSPECTION_ATTRS
+        | program_analysis.FORBIDDEN_IMPORTS
+    )
+    pending = [code]
+    seen_ids: set[int] = set()
+    while pending:
+        cur = pending.pop()
+        if id(cur) in seen_ids:
+            continue
+        seen_ids.add(id(cur))
+        for name in cur.co_names:
+            if name in forbidden:
+                return f"caller_fn_forbidden_name:{name}"
+        for const in cur.co_consts:
+            if isinstance(const, types.CodeType):
+                pending.append(const)
+    closure = getattr(caller_fn, "__closure__", None)
+    if closure:
+        for cell in closure:
+            try:
+                val = cell.cell_contents
+            except ValueError:
+                return "caller_fn_empty_closure"
+            if not isinstance(val, _L4_PURE_DATA_TYPES):
+                return "caller_fn_unsafe_closure"
+    def_pos = len(entry_def.args.posonlyargs) + len(entry_def.args.args)
+    def_kw = len(entry_def.args.kwonlyargs)
+    if not (code.co_flags & 0x04) and not entry_def.args.vararg:
+        if code.co_argcount != def_pos:
+            return "caller_fn_arity_mismatch"
+    if not (code.co_flags & 0x08) and not entry_def.args.kwarg:
+        if code.co_kwonlyargcount != def_kw:
+            return "caller_fn_arity_mismatch"
+    return None
+
+
+def _compile_audited_source(source: str, program_analysis, *, preferred_name: str | None = None, max_steps: int = 10_000, max_depth: int = 32):
+    """Build a pure-AST callable strictly bound to audited ``source`` (zero exec/eval/compile)."""
+    import ast
+    import operator
+    import types
+
+    if not isinstance(source, str) or not source.strip():
+        return None, None, "source_empty"
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None, None, "source_syntax_error"
+
+    env_base: dict[str, object] = dict(_L4_SAFE_BUILTINS)
+    funcs: dict[str, ast.FunctionDef] = {}
+    top_defs: list[ast.FunctionDef] = []
+
+    class _ReturnSignal(Exception):
+        def __init__(self, value):
+            self.value = value
+
+    class _BreakSignal(Exception):
+        pass
+
+    class _ContinueSignal(Exception):
+        pass
+
+    def _safe_module_ns(mod_name: str):
+        allowed = program_analysis.ALLOWED_MODULE_ATTRS.get(mod_name)
+        if allowed is None:
+            raise ValueError(f"disallowed import {mod_name!r}")
+        if mod_name == "math":
+            import math as _m
+        elif mod_name == "cmath":
+            import cmath as _m
+        elif mod_name == "statistics":
+            import statistics as _m
+        elif mod_name == "fractions":
+            import fractions as _m
+        elif mod_name == "decimal":
+            import decimal as _m
+        elif mod_name == "numbers":
+            import numbers as _m
+        elif mod_name == "itertools":
+            import itertools as _m
+        elif mod_name == "functools":
+            import functools as _m
+        elif mod_name == "collections":
+            import collections as _m
+        elif mod_name == "heapq":
+            import heapq as _m
+        elif mod_name == "bisect":
+            import bisect as _m
+        elif mod_name == "typing":
+            import typing as _m
+        elif mod_name == "dataclasses":
+            import dataclasses as _m
+        elif mod_name == "enum":
+            import enum as _m
+        elif mod_name == "re":
+            import re as _m
+        elif mod_name == "json":
+            import json as _m
+        elif mod_name == "copy":
+            import copy as _m
+        elif mod_name == "hashlib":
+            import hashlib as _m
+        elif mod_name == "hmac":
+            import hmac as _m
+        elif mod_name == "struct":
+            import struct as _m
+        elif mod_name == "abc":
+            import abc as _m
+        elif mod_name == "array":
+            import array as _m
+        elif mod_name == "string":
+            import string as _m
+        else:
+            raise ValueError(f"disallowed import {mod_name!r}")
+        attrs = {k: getattr(_m, k) for k in allowed if hasattr(_m, k)}
+        return types.SimpleNamespace(**attrs)
+
+    bin_ops = {
+        ast.Add: operator.add,
+        ast.Sub: operator.sub,
+        ast.Mult: operator.mul,
+        ast.Div: operator.truediv,
+        ast.FloorDiv: operator.floordiv,
+        ast.Mod: operator.mod,
+        ast.BitOr: operator.or_,
+        ast.BitAnd: operator.and_,
+        ast.BitXor: operator.xor,
+        ast.RShift: operator.rshift,
+    }
+    cmp_ops = {
+        ast.Eq: operator.eq,
+        ast.NotEq: operator.ne,
+        ast.Lt: operator.lt,
+        ast.LtE: operator.le,
+        ast.Gt: operator.gt,
+        ast.GtE: operator.ge,
+        ast.In: lambda a, b: a in b,
+        ast.NotIn: lambda a, b: a not in b,
+        ast.Is: operator.is_,
+        ast.IsNot: operator.is_not,
+    }
+
+    def _bind_target(target, value, scope: dict[str, object], budget: list[int], depth: int) -> None:
+        if isinstance(target, ast.Name):
+            if target.id.startswith("__") and target.id.endswith("__"):
+                raise ValueError("dunder assignment refused")
+            scope[target.id] = value
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            items = list(value)
+            if len(items) != len(target.elts):
+                raise ValueError("unpack length mismatch")
+            for sub_t, sub_v in zip(target.elts, items):
+                _bind_target(sub_t, sub_v, scope, budget, depth)
+        elif isinstance(target, ast.Subscript):
+            container = _eval_expr(target.value, scope, budget, depth)
+            key = _eval_expr(target.slice, scope, budget, depth)
+            container[key] = value
+        else:
+            raise ValueError(f"unsupported assignment target {type(target).__name__}")
+
+    def _tick(budget: list[int]) -> None:
+        budget[0] -= 1
+        if budget[0] < 0:
+            raise ValueError("ast_step_budget_exceeded")
+
+    def _call_ast_fn(fdef: ast.FunctionDef, args: tuple, kwargs: dict, budget: list[int], depth: int):
+        if depth > max_depth:
+            raise ValueError("ast_recursion_limit_exceeded")
+        local: dict[str, object] = {}
+        pos_args = list(fdef.args.posonlyargs) + list(fdef.args.args)
+        defaults = list(fdef.args.defaults)
+        default_offset = len(pos_args) - len(defaults)
+        for idx, arg_node in enumerate(pos_args):
+            if idx < len(args):
+                local[arg_node.arg] = args[idx]
+            elif arg_node.arg in kwargs:
+                local[arg_node.arg] = kwargs.pop(arg_node.arg)
+            elif idx >= default_offset:
+                local[arg_node.arg] = _eval_expr(defaults[idx - default_offset], env_base, budget, depth + 1)
+            else:
+                raise TypeError(f"missing argument {arg_node.arg!r}")
+        if fdef.args.vararg is not None:
+            local[fdef.args.vararg.arg] = args[len(pos_args):]
+        elif len(args) > len(pos_args):
+            raise TypeError("too many positional arguments")
+        for kw_node, kw_def in zip(fdef.args.kwonlyargs, fdef.args.kw_defaults):
+            if kw_node.arg in kwargs:
+                local[kw_node.arg] = kwargs.pop(kw_node.arg)
+            elif kw_def is not None:
+                local[kw_node.arg] = _eval_expr(kw_def, env_base, budget, depth + 1)
+            else:
+                raise TypeError(f"missing keyword argument {kw_node.arg!r}")
+        if fdef.args.kwarg is not None:
+            local[fdef.args.kwarg.arg] = dict(kwargs)
+        elif kwargs:
+            raise TypeError(f"unexpected keyword argument {next(iter(kwargs))!r}")
+        try:
+            _exec_block(fdef.body, local, budget, depth + 1)
+        except _ReturnSignal as sig:
+            return sig.value
+        return None
+
+    def _eval_expr(node, scope: dict[str, object], budget: list[int], depth: int):
+        _tick(budget)
+        if isinstance(node, ast.Constant):
+            return node.value
+        if isinstance(node, ast.Name):
+            if node.id in scope:
+                return scope[node.id]
+            if node.id in funcs:
+                target_def = funcs[node.id]
+                return lambda *a, **kw: _call_ast_fn(target_def, a, kw, budget, depth)
+            if node.id in env_base:
+                return env_base[node.id]
+            raise NameError(f"unknown name {node.id!r}")
+        if isinstance(node, ast.Tuple):
+            return tuple(_eval_expr(e, scope, budget, depth) for e in node.elts)
+        if isinstance(node, ast.List):
+            return [_eval_expr(e, scope, budget, depth) for e in node.elts]
+        if isinstance(node, ast.Set):
+            return {_eval_expr(e, scope, budget, depth) for e in node.elts}
+        if isinstance(node, ast.Dict):
+            return {
+                _eval_expr(k, scope, budget, depth): _eval_expr(v, scope, budget, depth)
+                for k, v in zip(node.keys, node.values)
+                if k is not None
+            }
+        if isinstance(node, ast.UnaryOp):
+            operand = _eval_expr(node.operand, scope, budget, depth)
+            if isinstance(node.op, ast.UAdd):
+                return +operand
+            if isinstance(node.op, ast.USub):
+                return -operand
+            if isinstance(node.op, ast.Not):
+                return not operand
+            if isinstance(node.op, ast.Invert):
+                return ~operand
+            raise ValueError(f"unsupported unary op {type(node.op).__name__}")
+        if isinstance(node, ast.BinOp):
+            left = _eval_expr(node.left, scope, budget, depth)
+            right = _eval_expr(node.right, scope, budget, depth)
+            if isinstance(node.op, ast.Pow):
+                if isinstance(right, (int, float)) and abs(right) > 1000:
+                    raise ValueError("exponent bound exceeded")
+                return left ** right
+            if isinstance(node.op, ast.LShift):
+                if isinstance(right, int) and right > 1024:
+                    raise ValueError("shift bound exceeded")
+                return left << right
+            op_fn = bin_ops.get(type(node.op))
+            if op_fn is None:
+                raise ValueError(f"unsupported binary op {type(node.op).__name__}")
+            return op_fn(left, right)
+        if isinstance(node, ast.BoolOp):
+            if isinstance(node.op, ast.And):
+                val = True
+                for item in node.values:
+                    val = _eval_expr(item, scope, budget, depth)
+                    if not val:
+                        return val
+                return val
+            val = False
+            for item in node.values:
+                val = _eval_expr(item, scope, budget, depth)
+                if val:
+                    return val
+            return val
+        if isinstance(node, ast.Compare):
+            left = _eval_expr(node.left, scope, budget, depth)
+            for op, comp in zip(node.ops, node.comparators):
+                right = _eval_expr(comp, scope, budget, depth)
+                if not cmp_ops[type(op)](left, right):
+                    return False
+                left = right
+            return True
+        if isinstance(node, ast.IfExp):
+            cond = _eval_expr(node.test, scope, budget, depth)
+            return _eval_expr(node.body if cond else node.orelse, scope, budget, depth)
+        if isinstance(node, ast.Subscript):
+            container = _eval_expr(node.value, scope, budget, depth)
+            if isinstance(node.slice, ast.Slice):
+                lo = None if node.slice.lower is None else _eval_expr(node.slice.lower, scope, budget, depth)
+                hi = None if node.slice.upper is None else _eval_expr(node.slice.upper, scope, budget, depth)
+                st = None if node.slice.step is None else _eval_expr(node.slice.step, scope, budget, depth)
+                return container[slice(lo, hi, st)]
+            return container[_eval_expr(node.slice, scope, budget, depth)]
+        if isinstance(node, ast.JoinedStr):
+            return "".join(str(_eval_expr(v, scope, budget, depth)) for v in node.values)
+        if isinstance(node, ast.FormattedValue):
+            return str(_eval_expr(node.value, scope, budget, depth))
+        if isinstance(node, ast.Attribute):
+            if node.attr.startswith("__") and node.attr.endswith("__"):
+                raise ValueError("dunder attribute access refused")
+            obj = _eval_expr(node.value, scope, budget, depth)
+            if isinstance(obj, types.SimpleNamespace):
+                return getattr(obj, node.attr)
+            allowed_methods = _L4_SAFE_METHODS.get(type(obj))
+            if allowed_methods is not None and node.attr in allowed_methods:
+                return getattr(obj, node.attr)
+            raise ValueError(f"disallowed attribute access {node.attr!r}")
+        if isinstance(node, ast.Call):
+            fn_obj = _eval_expr(node.func, scope, budget, depth)
+            if not callable(fn_obj):
+                raise ValueError("non-callable target")
+            call_args = [_eval_expr(a, scope, budget, depth) for a in node.args]
+            call_kw = {}
+            for kw in node.keywords:
+                if kw.arg is None:
+                    raise ValueError("kwargs unpacking unsupported")
+                call_kw[kw.arg] = _eval_expr(kw.value, scope, budget, depth)
+            return fn_obj(*call_args, **call_kw)
+        if isinstance(node, (ast.ListComp, ast.SetComp)):
+            res_items = []
+            def _run_gen(idx: int, cur_scope: dict[str, object]) -> None:
+                if idx == len(node.generators):
+                    res_items.append(_eval_expr(node.elt, cur_scope, budget, depth))
+                    return
+                gen = node.generators[idx]
+                for item in _eval_expr(gen.iter, cur_scope, budget, depth):
+                    _tick(budget)
+                    nxt_scope = dict(cur_scope)
+                    _bind_target(gen.target, item, nxt_scope, budget, depth)
+                    if all(_eval_expr(cond, nxt_scope, budget, depth) for cond in gen.ifs):
+                        _run_gen(idx + 1, nxt_scope)
+            _run_gen(0, scope)
+            return set(res_items) if isinstance(node, ast.SetComp) else res_items
+        if isinstance(node, ast.DictComp):
+            res_dict = {}
+            def _run_dgen(idx: int, cur_scope: dict[str, object]) -> None:
+                if idx == len(node.generators):
+                    k = _eval_expr(node.key, cur_scope, budget, depth)
+                    v = _eval_expr(node.value, cur_scope, budget, depth)
+                    res_dict[k] = v
+                    return
+                gen = node.generators[idx]
+                for item in _eval_expr(gen.iter, cur_scope, budget, depth):
+                    _tick(budget)
+                    nxt_scope = dict(cur_scope)
+                    _bind_target(gen.target, item, nxt_scope, budget, depth)
+                    if all(_eval_expr(cond, nxt_scope, budget, depth) for cond in gen.ifs):
+                        _run_dgen(idx + 1, nxt_scope)
+            _run_dgen(0, scope)
+            return res_dict
+        raise ValueError(f"unsupported expression {type(node).__name__}")
+
+    def _exec_block(stmts: list, scope: dict[str, object], budget: list[int], depth: int) -> None:
+        for stmt in stmts:
+            _tick(budget)
+            if isinstance(stmt, ast.Return):
+                val = None if stmt.value is None else _eval_expr(stmt.value, scope, budget, depth)
+                raise _ReturnSignal(val)
+            if isinstance(stmt, ast.Assign):
+                val = _eval_expr(stmt.value, scope, budget, depth)
+                for tgt in stmt.targets:
+                    _bind_target(tgt, val, scope, budget, depth)
+            elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+                val = _eval_expr(stmt.value, scope, budget, depth)
+                _bind_target(stmt.target, val, scope, budget, depth)
+            elif isinstance(stmt, ast.AugAssign):
+                cur_val = _eval_expr(stmt.target, scope, budget, depth)
+                rhs_val = _eval_expr(stmt.value, scope, budget, depth)
+                op_fn = bin_ops.get(type(stmt.op))
+                if op_fn is None:
+                    raise ValueError(f"unsupported augassign {type(stmt.op).__name__}")
+                _bind_target(stmt.target, op_fn(cur_val, rhs_val), scope, budget, depth)
+            elif isinstance(stmt, ast.If):
+                branch = stmt.body if _eval_expr(stmt.test, scope, budget, depth) else stmt.orelse
+                _exec_block(branch, scope, budget, depth)
+            elif isinstance(stmt, ast.For):
+                for item in _eval_expr(stmt.iter, scope, budget, depth):
+                    _tick(budget)
+                    _bind_target(stmt.target, item, scope, budget, depth)
+                    try:
+                        _exec_block(stmt.body, scope, budget, depth)
+                    except _ContinueSignal:
+                        continue
+                    except _BreakSignal:
+                        break
+                else:
+                    _exec_block(stmt.orelse, scope, budget, depth)
+            elif isinstance(stmt, ast.While):
+                while _eval_expr(stmt.test, scope, budget, depth):
+                    _tick(budget)
+                    try:
+                        _exec_block(stmt.body, scope, budget, depth)
+                    except _ContinueSignal:
+                        continue
+                    except _BreakSignal:
+                        break
+                else:
+                    _exec_block(stmt.orelse, scope, budget, depth)
+            elif isinstance(stmt, ast.Break):
+                raise _BreakSignal()
+            elif isinstance(stmt, ast.Continue):
+                raise _ContinueSignal()
+            elif isinstance(stmt, ast.Pass):
+                continue
+            elif isinstance(stmt, ast.Expr):
+                _eval_expr(stmt.value, scope, budget, depth)
+            else:
+                raise ValueError(f"unsupported statement {type(stmt).__name__}")
+
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                try:
+                    ns = _safe_module_ns(alias.name)
+                except ValueError:
+                    return None, None, f"disallowed_import:{alias.name}"
+                env_base[alias.asname or alias.name.split(".")[0]] = ns
+        elif isinstance(node, ast.ImportFrom):
+            if node.level or not node.module:
+                return None, None, "relative_import_disallowed"
+            allowed = program_analysis.ALLOWED_MODULE_ATTRS.get(node.module)
+            if allowed is None:
+                return None, None, f"disallowed_import:{node.module}"
+            ns = _safe_module_ns(node.module)
+            for alias in node.names:
+                if alias.name == "*" or alias.name not in allowed or not hasattr(ns, alias.name):
+                    return None, None, f"disallowed_import_attr:{node.module}.{alias.name}"
+                env_base[alias.asname or alias.name] = getattr(ns, alias.name)
+        elif isinstance(node, ast.FunctionDef):
+            funcs[node.name] = node
+            top_defs.append(node)
+        elif isinstance(node, ast.Assign):
+            try:
+                init_budget = [max_steps]
+                val = _eval_expr(node.value, env_base, init_budget, 0)
+                for tgt in node.targets:
+                    _bind_target(tgt, val, env_base, init_budget, 0)
+            except Exception as exc:
+                return None, None, f"module_assign_error:{type(exc).__name__}"
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            try:
+                init_budget = [max_steps]
+                val = _eval_expr(node.value, env_base, init_budget, 0)
+                _bind_target(node.target, val, env_base, init_budget, 0)
+            except Exception as exc:
+                return None, None, f"module_assign_error:{type(exc).__name__}"
+        elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            continue
+        else:
+            return None, None, f"unsupported_top_level:{type(node).__name__}"
+
+    if not top_defs:
+        return None, None, "source_has_no_entrypoint"
+    entry_def = funcs.get(preferred_name) if preferred_name else None
+    if entry_def is None:
+        entry_def = top_defs[-1]
+
+    def _bound_fn(*args, **kwargs):
+        return _call_ast_fn(entry_def, args, kwargs, [max_steps], 0)
+
+    _bound_fn.__name__ = entry_def.name
+    return _bound_fn, entry_def, None
+
+
 def _run_case_call(fn, case_input):
     if isinstance(case_input, dict) and "args" in case_input and isinstance(case_input["args"], (list, tuple)):
         return fn(*case_input["args"], **(case_input.get("kwargs") or {}))
@@ -3295,6 +3823,10 @@ def _check_held_out_and_forged(
 ) -> tuple[bool, list[str], list[dict]]:
     reasons: list[str] = []
     details: list[dict] = []
+    if not held_out_cases:
+        reasons.append("held_out_cases must be non-empty")
+    if not forged_cases:
+        reasons.append("forged_cases must be non-empty")
     for idx, case in enumerate(held_out_cases):
         try:
             got = _run_case_call(candidate_fn, case["input"])
@@ -3332,7 +3864,7 @@ def _check_held_out_and_forged(
 def evaluate_l4_synthesis_gate(
     *,
     source: str,
-    candidate_fn,
+    candidate_fn=None,
     held_out_cases: list[dict] | tuple[dict, ...],
     forged_cases: list[dict] | tuple[dict, ...] = (),
     verify_fn=None,
@@ -3354,9 +3886,11 @@ def evaluate_l4_synthesis_gate(
     """``4A-Drift-Reversible`` L4 synthesis gate.
 
     Order:
-      1. Test ``#570`` rejected builds first (``$0.00`` reuse cost).
+      1. Test ``#570`` rejected builds first (``$0.00`` reuse cost), bound to audited ``source``.
       2. Run ``greg.cognition.program_analysis.gate_l4_candidate(...)``.
-      3. Run held-out cases and forged-answer refutation.
+      3. Compile and execute strictly from audited ``source`` via pure-AST evaluator against
+         non-empty ``held_out_cases`` and non-empty ``forged_cases`` (never executing decoupled
+         caller-supplied ``candidate_fn`` or ``prior_fn``).
       4. Compute DGM novelty stepping-stone dict (without mutating repo catalog).
       5. Attach strictly at ``CANARY`` (``LOCAL_TESTED``, ``authority_ceiling="NONE"``,
          ``authority_created=False``); default routing requires Proof-of-Superiority.
@@ -3369,14 +3903,25 @@ def evaluate_l4_synthesis_gate(
     # 1. #570 rejected-build zero-cost reuse check first.
     reused_from = None
     reused_source_sha = None
+    bound_to_source = False
     for prior in earlier_builds:
         prior_src = prior.get("source")
         prior_fn = prior.get("fn")
-        if not isinstance(prior_src, str) or not callable(prior_fn):
+        if not isinstance(prior_src, str):
+            continue
+        prior_name = getattr(prior_fn, "__name__", None) if callable(prior_fn) else None
+        if prior_name == "<lambda>":
+            prior_name = None
+        prior_compiled, prior_def, prior_bind_err = _compile_audited_source(
+            prior_src, program_analysis, preferred_name=prior_name
+        )
+        if prior_bind_err is not None or prior_compiled is None or prior_def is None:
+            continue
+        if _validate_caller_fn_binding(prior_fn, prior_def, program_analysis) is not None:
             continue
         prior_pa = program_analysis.gate_l4_candidate(
             prior_src,
-            fn=prior_fn if (input_spec and relations) else None,
+            fn=prior_compiled if (input_spec and relations) else None,
             input_spec=input_spec,
             relations=relations,
             taint_sources=taint_sources,
@@ -3386,20 +3931,34 @@ def evaluate_l4_synthesis_gate(
         )
         if not prior_pa.get("passed"):
             continue
-        prior_ok, _, _ = _check_held_out_and_forged(prior_fn, held_out_cases, forged_cases, verify_fn=verify_fn)
+        prior_ok, _, prior_details = _check_held_out_and_forged(
+            prior_compiled, held_out_cases, forged_cases, verify_fn=verify_fn
+        )
         if prior_ok:
             reused_from = str(prior.get("deficit_id") or prior.get("id") or "earlier_build")
             reused_source_sha = "sha256:" + hashlib.sha256(prior_src.encode("utf-8")).hexdigest()
             pa_result = prior_pa
-            case_ok, case_reasons, case_details = True, [], []
+            case_ok, case_reasons, case_details = True, [], prior_details
             active_sha = reused_source_sha
             cost_usd = 0.0
+            bound_to_source = True
             break
     else:
+        cand_name = getattr(candidate_fn, "__name__", None) if callable(candidate_fn) else None
+        if cand_name == "<lambda>":
+            cand_name = None
+        compiled_fn, entry_def, bind_err = _compile_audited_source(
+            source, program_analysis, preferred_name=cand_name
+        )
+        caller_err = (
+            _validate_caller_fn_binding(candidate_fn, entry_def, program_analysis)
+            if (bind_err is None and entry_def is not None)
+            else None
+        )
         # 2. Static AST / taint / interval / recursion / metamorphic-fuzz gate (#26).
         pa_result = program_analysis.gate_l4_candidate(
             source,
-            fn=candidate_fn if (input_spec and relations) else None,
+            fn=compiled_fn if (compiled_fn is not None and caller_err is None and input_spec and relations) else None,
             input_spec=input_spec,
             relations=relations,
             taint_sources=taint_sources,
@@ -3407,10 +3966,20 @@ def evaluate_l4_synthesis_gate(
             seed=seed,
             trials=trials,
         )
-        # 3. Held-out cases & forged-answer refutation.
-        case_ok, case_reasons, case_details = _check_held_out_and_forged(
-            candidate_fn, held_out_cases, forged_cases, verify_fn=verify_fn
-        )
+        # 3. Held-out cases & forged-answer refutation executed strictly against audited source.
+        case_reasons = []
+        case_details = []
+        if bind_err is not None or compiled_fn is None:
+            case_ok = False
+            case_reasons.append(bind_err or "source_compile_failed")
+        elif caller_err is not None:
+            case_ok = False
+            case_reasons.append(caller_err)
+        else:
+            bound_to_source = True
+            case_ok, case_reasons, case_details = _check_held_out_and_forged(
+                compiled_fn, held_out_cases, forged_cases, verify_fn=verify_fn
+            )
         active_sha = source_sha
         cost_usd = None
 
@@ -3429,11 +3998,14 @@ def evaluate_l4_synthesis_gate(
         parent_ids=parent_ids,
         recombination_tags=recombination_tags,
         disposition="CANARY_LOCAL_TESTED" if passed else "REJECTED_NEGATIVE_RESULT",
+        evidence_tier="LOCAL_TESTED" if passed else "REJECTED",
+        attach_stage="CANARY" if passed else "REJECTED",
     )
     return {
         "passed": passed,
         "deficit_id": deficit_id,
         "source_sha256": active_sha,
+        "bound_to_source": bound_to_source,
         "reused_from": reused_from,
         "cost_usd": cost_usd,
         "attach_stage": "CANARY" if passed else "REJECTED",

@@ -415,8 +415,8 @@ def test_symbiosoup_stage_b_64_seeds_reticulate_dag_and_honest_inconclusive():
     before_bytes = catalog_path.read_bytes()
 
     # Multi-parent DAG fusion check.
-    parent_a = {"id": "lin_a", "tape": bytes([1, 2, 3, 4] * 8), "generation": 1, "ancestry_dag": {"lin_a": ["root_0"]}}
-    parent_b = {"id": "lin_b", "tape": bytes([5, 6, 7, 8] * 8), "generation": 2, "ancestry_dag": {"lin_b": ["root_1"]}}
+    parent_a = {"id": "lin_a", "tape": bytes([1, 2, 3, 4] * 8), "generation": 1, "ancestry_dag": {"root_0": [], "lin_a": ["root_0"]}}
+    parent_b = {"id": "lin_b", "tape": bytes([5, 6, 7, 8] * 8), "generation": 2, "ancestry_dag": {"root_1": [], "lin_b": ["root_1"]}}
     child = ss.symbiogenesis(parent_a, parent_b, node_id="lin_ab")
     assert child["parents"] == ["lin_a", "lin_b"]
     assert child["generation"] == 3
@@ -447,3 +447,195 @@ def test_symbiosoup_stage_b_64_seeds_reticulate_dag_and_honest_inconclusive():
     assert any("cubff_parity_verified is not True" in c for c in stage_a["checks"])
     # Repo catalog must remain completely untouched.
     assert catalog_path.read_bytes() == before_bytes
+
+
+def test_iter2_wasm_stdlib_import_cert_authority_and_export_guards():
+    import base64
+    import subprocess
+    import wasmtime
+
+    # Stdlib-only python -S -B import must succeed without jsonschema.
+    proc = subprocess.run(
+        [sys.executable, "-S", "-B", "-c", "import greg.cognition.genomes.wasm_metabolism_genome"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+    # Forged cert["authority_created"] = True must be rejected by verify_wasm_capsule.
+    cap = wasm_metabolism.build_capsule("add_loop", fuel_budget=5_000)
+    data = {"wasm_b64": cap["wasm_b64"], "manifest": cap["manifest"], "export_name": "add_loop", "args": [5]}
+    out = wasm_metabolism.solve(data, {})
+    forged_cert = dict(out["certificate"], authority_created=True)
+    ver = wasm_metabolism.verify(data, out["output"], forged_cert)
+    assert ver.get("no_authority_created") is False
+    assert not all(ver.values())
+
+    def _mk_cap(wat: str, export_name: str, params: list[str], result: str | None = "i32"):
+        wb = bytes(wasmtime.wat2wasm(wat))
+        manifest = {
+            "interface": wasm_metabolism.WIT_INTERFACE,
+            "exports": {export_name: {"params": params, "result": result}},
+            "imports": [],
+            "wasm_sha256": hashlib.sha256(wb).hexdigest(),
+            "fuel_budget": 1_000,
+            "penalty_c": 0.1,
+            "p_succ": 1.0,
+        }
+        return wb, manifest
+
+    # Missing export -> clean ABSTAIN / export_present=False.
+    wb_ok, m_missing = _mk_cap('(module (func (export "real") (result i32) (i32.const 1)))', "ghost", [])
+    assert wasm_metabolism.execute_capsule(wb_ok, m_missing, "ghost", [])["status"] == "ABSTAIN"
+    assert wasm_metabolism.verify(
+        {"wasm_b64": base64.b64encode(wb_ok).decode(), "manifest": m_missing, "export_name": "ghost", "args": []},
+        out["output"],
+        out["certificate"],
+    ) == {"export_present": False}
+
+    # Export is Memory (not Func) -> clean ABSTAIN / export_callable=False.
+    wb_mem, m_mem = _mk_cap('(module (memory (export "mem") 1))', "mem", [])
+    assert wasm_metabolism.execute_capsule(wb_mem, m_mem, "mem", [])["status"] == "ABSTAIN"
+    assert wasm_metabolism.verify(
+        {"wasm_b64": base64.b64encode(wb_mem).decode(), "manifest": m_mem, "export_name": "mem", "args": []},
+        out["output"],
+        out["certificate"],
+    ) == {"export_callable": False}
+
+    # Wrong manifest arity -> clean ABSTAIN.
+    wb_ar, m_ar = _mk_cap('(module (func (export "f") (param i32) (result i32) (local.get 0)))', "f", ["i32", "i32"])
+    assert wasm_metabolism.execute_capsule(wb_ar, m_ar, "f", [1, 2])["status"] == "ABSTAIN"
+
+    # Void return -> clean ABSTAIN (never TypeError).
+    wb_void, m_void = _mk_cap('(module (func (export "v")))', "v", [], result=None)
+    assert wasm_metabolism.execute_capsule(wb_void, m_void, "v", [])["status"] == "ABSTAIN"
+    assert wasm_metabolism.verify(
+        {"wasm_b64": base64.b64encode(wb_void).decode(), "manifest": m_void, "export_name": "v", "args": []},
+        out["output"],
+        out["certificate"],
+    ) == {"return_type_int": False}
+
+    # f64 return -> rejected cleanly (no silent float -> int truncation).
+    wb_f64, m_f64 = _mk_cap('(module (func (export "f") (result f64) (f64.const 3.9)))', "f", [], result="f64")
+    f64_res = wasm_metabolism.execute_capsule(wb_f64, m_f64, "f", [])
+    assert f64_res["status"] == "ABSTAIN"
+    assert "INVALID_RETURN_TYPE" in f64_res["reason"]
+
+    # Instantiation start-function trap -> clean UNKNOWN.
+    wb_start, m_start = _mk_cap('(module (func $boom (unreachable)) (start $boom) (func (export "f") (result i32) (i32.const 1)))', "f", [])
+    start_res = wasm_metabolism.execute_capsule(wb_start, m_start, "f", [])
+    assert start_res["status"] == "UNKNOWN" and start_res["trapped"] is True and start_res["authority_created"] is False
+
+
+def test_iter2_difflogic_all_16_op_names_match_bitmask_truth_table():
+    def _expected_name(op_id: int) -> str:
+        t = tuple((op_id >> (2 * a + b)) & 1 for a in (0, 1) for b in (0, 1))
+        mapping = {
+            (0, 0, 0, 0): "FALSE",
+            (1, 0, 0, 0): "NOR",
+            (0, 1, 0, 0): "NOT_A_AND_B",
+            (1, 1, 0, 0): "NOT_A",
+            (0, 0, 1, 0): "A_AND_NOT_B",
+            (1, 0, 1, 0): "NOT_B",
+            (0, 1, 1, 0): "XOR",
+            (1, 1, 1, 0): "NAND",
+            (0, 0, 0, 1): "AND",
+            (1, 0, 0, 1): "XNOR",
+            (0, 1, 0, 1): "B",
+            (1, 1, 0, 1): "NOT_A_OR_B",
+            (0, 0, 1, 1): "A",
+            (1, 0, 1, 1): "A_OR_NOT_B",
+            (0, 1, 1, 1): "OR",
+            (1, 1, 1, 1): "TRUE",
+        }
+        return mapping[t]
+
+    assert {k: difflogic.OP_NAMES[k] for k in range(16)} == {k: _expected_name(k) for k in range(16)}
+    # NOT(x0) | x1 -> (a=0,b=0)->1, (a=0,b=1)->1, (a=1,b=0)->0, (a=1,b=1)->1 -> op 11 NOT_A_OR_B.
+    # Remember difflogic input_masks: bit 0 is x0 (a in gate [0, 1, op]), bit 1 is x1 (b in gate [0, 1, op]).
+    # r=0 (x0=0,x1=0)->1, r=1 (x0=1,x1=0)->0, r=2 (x0=0,x1=1)->1, r=3 (x0=1,x1=1)->1.
+    out = difflogic.solve({"n_vars": 2, "target_bits": [1, 0, 1, 1]}, {})
+    assert out["status"] == "ANSWER"
+    assert out["certificate"]["op_names"] == ["NOT_A_OR_B"]
+    assert all(difflogic.verify({"n_vars": 2, "target_bits": [1, 0, 1, 1]}, out["output"], out["certificate"]).values())
+
+    # Single-variable negation shortcut uses op 3 (NOT_A), never op 5 (NOT_B).
+    neg = difflogic.solve({"n_vars": 1, "target_bits": [1, 0]}, {})
+    assert neg["status"] == "ANSWER" and neg["output"]["gates"] == [[0, 0, 3]]
+    assert neg["certificate"]["op_names"] == ["NOT_A"]
+
+
+def test_iter2_fast_weights_augmented_lstsq_conditioning_and_guards():
+    import math
+    import numpy as np
+
+    rng = np.random.default_rng(302)
+    verified_high_cond = 0
+    for target_gram_cond in (1e9, 1e10, 1e11, 5e11):
+        u, _ = np.linalg.qr(rng.standard_normal((12, 4)))
+        v, _ = np.linalg.qr(rng.standard_normal((4, 4)))
+        s_max = 10.0
+        lam = 1e-6
+        s_min_sq = (s_max ** 2 + lam) / target_gram_cond - lam
+        s_min = math.sqrt(max(s_min_sq, 1e-12))
+        svals = np.geomspace(s_max, s_min, 4)
+        X = u @ np.diag(svals) @ v.T
+        w0 = np.ones((4, 1), dtype=np.float64)
+        Y = X @ (w0 + 1e-4)
+        data = {
+            "X": X.tolist(),
+            "Y": Y.tolist(),
+            "W_0": w0.tolist(),
+            "lam": lam,
+            "novelty_threshold": 0.5,
+            "max_slots": 8,
+            "max_anchor_drift": 0.5,
+        }
+        out = fast_weights.solve(data, {})
+        assert out["status"] == "ANSWER", (target_gram_cond, out)
+        checks = fast_weights.verify(data, out["output"], out["certificate"])
+        assert all(checks.values()), (target_gram_cond, checks)
+        verified_high_cond += 1
+    assert verified_high_cond == 4
+
+    # Direct verify_fast_weights on collinear / cond > MAX_COND returns {"gram_conditioned": False}, never crashes.
+    collinear = {
+        "X": [[1.0, 2.0], [2.0, 4.0], [3.0, 6.0]],
+        "Y": [[1.0], [2.0], [3.0]],
+        "W_0": [[1.0], [1.0]],
+        "lam": 1e-18,
+    }
+    assert fast_weights.solve(collinear, {})["status"] == "UNKNOWN"
+    good_out, _ = fast_weights.instance(0)
+    ans = fast_weights.solve(good_out, {})
+    dummy_out = dict(
+        ans["output"],
+        weights=[[1.0], [1.0]],
+    )
+    assert fast_weights.verify(collinear, dummy_out, {}) == {"gram_conditioned": False}
+
+
+def test_iter2_symbiogenesis_rejects_cycles_collisions_and_missing_parents():
+    tape = bytes([1, 2, 3, 4] * 4)
+    # Dangling/missing parent.
+    bad_missing_a = {"id": "A", "tape": tape, "ancestry_dag": {"A": ["GHOST_MISSING"]}}
+    clean_b = {"id": "B", "tape": tape, "ancestry_dag": {"B": []}}
+    with pytest.raises(ValueError, match="missing parent"):
+        ss.symbiogenesis(bad_missing_a, clean_b, node_id="C")
+
+    # Input DAG cycle.
+    cyc_a = {"id": "A", "tape": tape, "ancestry_dag": {"A": ["X"], "X": ["A"]}}
+    with pytest.raises(ValueError, match="cycle"):
+        ss.symbiogenesis(cyc_a, clean_b, node_id="C")
+
+    # Self-cycle via node_id == id_a.
+    clean_a = {"id": "A", "tape": tape, "ancestry_dag": {"A": []}}
+    with pytest.raises(ValueError, match="colliding or self-referencing"):
+        ss.symbiogenesis(clean_a, clean_b, node_id="A")
+
+    # Colliding node_id already present in merged_dag.
+    rooted_a = {"id": "A", "tape": tape, "ancestry_dag": {"ROOT": [], "A": ["ROOT"]}}
+    with pytest.raises(ValueError, match="colliding or self-referencing"):
+        ss.symbiogenesis(rooted_a, clean_b, node_id="ROOT")
+

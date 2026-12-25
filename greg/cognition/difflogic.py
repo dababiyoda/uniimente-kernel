@@ -29,18 +29,18 @@ INTELLIGENCE_ID = "basal.difflogic.uint64_circuit"
 OP_NAMES = {
     0: "FALSE",
     1: "NOR",
-    2: "A_AND_NOT_B",
-    3: "NOT_B",
-    4: "NOT_A_AND_B",
-    5: "NOT_A",
+    2: "NOT_A_AND_B",
+    3: "NOT_A",
+    4: "A_AND_NOT_B",
+    5: "NOT_B",
     6: "XOR",
     7: "NAND",
     8: "AND",
     9: "XNOR",
     10: "B",
-    11: "A_OR_NOT_B",
+    11: "NOT_A_OR_B",
     12: "A",
-    13: "NOT_A_OR_B",
+    13: "A_OR_NOT_B",
     14: "OR",
     15: "TRUE",
 }
@@ -255,7 +255,7 @@ def _relax_search(
         if input_masks[i] == tgt_mask:
             return [[i, i, 12]], n_vars, 0  # A
         if ((~input_masks[i]) & full_mask) == tgt_mask:
-            return [[i, i, 5]], n_vars, 0  # NOT_A
+            return [[i, i, 3]], n_vars, 0  # NOT_A
     if tgt_mask == 0:
         return [[0, 0, 0]], n_vars, 0
     if tgt_mask == full_mask:
@@ -618,7 +618,7 @@ def competitor(data: dict[str, Any]) -> dict[str, Any] | None:
     # Build inverted input wires lazily.
     inv_wire: dict[int, int] = {}
     for i in range(n_vars):
-        gates.append([i, i, 5])  # NOT i
+        gates.append([i, i, 3])  # NOT_A (NOT i)
         inv_wire[i] = n_vars + len(gates) - 1
     minterms: list[int] = []
     for r, b in enumerate(bits):

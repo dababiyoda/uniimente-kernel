@@ -133,31 +133,29 @@ def _run(params: dict, ctx: InvocationContext, action: str) -> dict:
     request = {"draft": str(draft), "action": action, "mission_id": ctx.mission_id, "grant_id": ctx.grant_id,
                "content_type": params.get("content_type", "reply"), **_daleobanks_grant(params)}
     argv = [str(python), "-c", SCRIPT]
-    if ctx.egress is None:
-        proc = subprocess.run(argv, input=json.dumps(request), capture_output=True, text=True, cwd=root, env=env,
-                              timeout=120)
-    else:
-        proc = _behind_door(argv, request, env, ctx, root=root, ledger_dir=ledger.parent, draft=draft)
+    expected_keys = ("ethics", "critic", "firewall") if action == "verify" else ("kill_switch_armed", "results", "ethics", "critic")
     o_hat = efference.predict_post_state(
         "daleobanks",
         action,
         {"mission_id": ctx.mission_id, "content_type": params.get("content_type", "reply"), "action": action},
         consequence_class="external_contact" if action == "publish" else "read_only",
-        expected_keys=("ethics", "critic", "firewall") if action == "verify" else ("kill_switch_armed", "results"),
+        expected_keys=expected_keys,
     )
+    if ctx.egress is None:
+        proc = subprocess.run(argv, input=json.dumps(request), capture_output=True, text=True, cwd=root, env=env,
+                              timeout=120)
+    else:
+        proc = _behind_door(argv, request, env, ctx, root=root, ledger_dir=ledger.parent, draft=draft)
     if proc.returncode:
         raise CapabilityError("DALEOBANKS refused or failed: " + (proc.stderr or proc.stdout)[-400:])
-    lines = proc.stdout.strip().splitlines()
-    try:
-        parsed = json.loads(lines[-1])
-    except (json.JSONDecodeError, IndexError) as exc:
-        latched = efference.verify_post_state(o_hat, proc.stdout, force_guard=True)
+
+    def _emit_latch_and_raise(verification: dict, cause: BaseException | None = None) -> None:
         if ctx.journal is not None and ctx.mission_id:
             efference.record_efference_pair(
                 ctx.journal,
                 mission_id=ctx.mission_id,
                 o_hat=o_hat,
-                verification=latched,
+                verification=verification,
                 key_prefix=[ctx.mission_id, "daleobanks", action, ctx.grant_id or "no-grant", o_hat["prediction_id"]],
             )
             ctx.journal.record(
@@ -168,17 +166,40 @@ def _run(params: dict, ctx: InvocationContext, action: str) -> dict:
                     "action": action,
                     "latch_code": efference.EFFERENCE_UNREADABLE_LATCH,
                     "prediction_id": o_hat["prediction_id"],
-                    "reason": latched["reason"],
+                    "reason": verification["reason"],
                     "retry_allowed": False,
                     "authority_created": False,
                 },
                 key=[ctx.mission_id, "daleobanks", action, ctx.grant_id or "no-grant", o_hat["prediction_id"], "latch"],
             )
-        raise CapabilityError(
-            f"DALEOBANKS produced unreadable output ({efference.EFFERENCE_UNREADABLE_LATCH})"
-        ) from exc
+        msg = f"DALEOBANKS produced unreadable output ({efference.EFFERENCE_UNREADABLE_LATCH})"
+        if cause is not None:
+            raise CapabilityError(msg) from cause
+        raise CapabilityError(msg)
+
+    lines = proc.stdout.strip().splitlines()
+    try:
+        parsed = json.loads(lines[-1])
+    except (json.JSONDecodeError, IndexError) as exc:
+        latched = efference.verify_post_state(o_hat, proc.stdout, force_guard=True)
+        _emit_latch_and_raise(latched, cause=exc)
+
+    res = efference.verify_post_state(o_hat, parsed, force_guard=True)
+    if not res["latched"]:
+        if not isinstance(parsed, dict):
+            res = efference.verify_post_state(o_hat, {"efference_unreadable": True, "reason": "expected mapping"}, force_guard=True)
+        else:
+            dict_keys = ("ethics", "critic", "firewall") if action == "verify" else ("results", "ethics", "critic")
+            bad_keys = [k for k in dict_keys if not isinstance(parsed.get(k), dict)]
+            if bad_keys:
+                res = efference.verify_post_state(
+                    o_hat,
+                    {"efference_unreadable": True, "reason": f"non-mapping fields: {bad_keys}"},
+                    force_guard=True,
+                )
+    if res["latched"]:
+        _emit_latch_and_raise(res)
     if ctx.journal is not None and ctx.mission_id:
-        res = efference.verify_post_state(o_hat, parsed, force_guard=(action == "publish"))
         efference.record_efference_pair(
             ctx.journal,
             mission_id=ctx.mission_id,
@@ -290,7 +311,7 @@ def publish(params: dict, ctx: InvocationContext) -> dict:
         "publish",
         {"mission_id": ctx.mission_id, "grant_id": ctx.grant_id, "content_type": params.get("content_type", "reply")},
         consequence_class="external_contact",
-        expected_keys=("kill_switch_armed", "results"),
+        expected_keys=("kill_switch_armed", "results", "ethics", "critic"),
     )
     result = _run(params, ctx, "publish")
     live = {k: v for k, v in result.get("results", {}).items() if not v["dry_run"]}

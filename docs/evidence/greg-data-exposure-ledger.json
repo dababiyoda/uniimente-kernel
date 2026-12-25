@@ -300,14 +300,14 @@
  "counts": {
   "by_lineage": {
    "#158": 406,
-   "#179": 140,
+   "#179": 148,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
    "admission held-out": 158,
    "canary": 1,
-   "dev": 324,
+   "dev": 332,
    "held-out": 75,
    "review-pilot": 14,
    "train": 9
@@ -319,7 +319,7 @@
    "admission held-out / #179": 52,
    "canary / #158": 1,
    "dev / #158": 260,
-   "dev / #179": 41,
+   "dev / #179": 49,
    "dev / both": 23,
    "held-out / #158": 13,
    "held-out / #179": 43,
@@ -328,7 +328,7 @@
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 588,
+  "exposures": 596,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -26910,6 +26910,269 @@
   },
   {
    "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     170
+    ],
+    "path": "tests/unit/test_genomes_scientific_a.py",
+    "sha256": "sha256:c3baa3e0cddf35a7171f8259a7e5914930999b5e59b88e303dc1a2be5c80bbfc"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "key": "item.instance",
+    "kind": "code",
+    "resolved": false,
+    "why": "receiver not resolved statically"
+   },
+   "id": "#179|tests/unit/test_genomes_scientific_a.py|dev|-|?:item.instance:170",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "?:item.instance:170",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     199
+    ],
+    "path": "tests/unit/test_genomes_scientific_a.py",
+    "sha256": "sha256:c3baa3e0cddf35a7171f8259a7e5914930999b5e59b88e303dc1a2be5c80bbfc"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:49032a016cae14fa9e1c094164364504771e0ffcc2f84bacf8512020e60195ef",
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.dynamical_queueing:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.dynamical_queueing",
+    "module_file_sha256": "sha256:d024999cd69a6678c0c223bfa5fbe9b74b0e0a8df0b5d57fb9dd5ba8b5883c11",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_genomes_scientific_a.py|dev|-|greg.cognition.genomes.dynamical_queueing:instance:199",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.dynamical_queueing:instance:199",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     396
+    ],
+    "path": "tests/unit/test_genomes_scientific_a.py",
+    "sha256": "sha256:c3baa3e0cddf35a7171f8259a7e5914930999b5e59b88e303dc1a2be5c80bbfc"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:6389e76da467d4008b51f3287c40dd4da6dad58434c2ae10808ec2626c7fc044",
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.info_theory:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.info_theory",
+    "module_file_sha256": "sha256:2485da3ba5a770abf61a94e46c05c7a7f12bd1db4f90f75c4086ec14e7e59f1c",
+    "prng": [
+     "Random(21000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_genomes_scientific_a.py|dev|-|greg.cognition.genomes.info_theory:instance:396",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.info_theory:instance:396",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     197,
+     241
+    ],
+    "path": "tests/unit/test_genomes_scientific_a.py",
+    "sha256": "sha256:c3baa3e0cddf35a7171f8259a7e5914930999b5e59b88e303dc1a2be5c80bbfc"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:d26135fc5f3189ad2862e7300b1fd35a9524be0e8a6d1e177ee737e11723a33f",
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.symbolic_law:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.symbolic_law",
+    "module_file_sha256": "sha256:dd37a4d88ba8f40aca09fe3e6e486e8b9bbc8bec063afdd1ff83c4711fee5d6e",
+    "prng": [
+     "Random(19000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_genomes_scientific_a.py|dev|-|greg.cognition.genomes.symbolic_law:instance:197",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.symbolic_law:instance:197",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     198,
+     425,
+     440
+    ],
+    "path": "tests/unit/test_genomes_scientific_a.py",
+    "sha256": "sha256:c3baa3e0cddf35a7171f8259a7e5914930999b5e59b88e303dc1a2be5c80bbfc"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:ba250c07bcee46adc3fd50e93effc634dfa92749b36f8006a8a817263826d839",
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.topology_transport:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.topology_transport",
+    "module_file_sha256": "sha256:7f859425fb70ab79973fd187bde7db58c772b16f8a10faa1cac97df5b9e1ea61",
+    "prng": [
+     "Random(22000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_genomes_scientific_a.py|dev|-|greg.cognition.genomes.topology_transport:instance:198",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 2,
+   "part": "greg.cognition.genomes.topology_transport:instance:198",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     1
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     123
+    ],
+    "path": "tests/unit/test_genomes_scientific_b.py",
+    "sha256": "sha256:0ed85957fb7368d9ff04bd881b63b5520021acb8903725e26e6b83291570ab8d"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "key": "item.instance",
+    "kind": "code",
+    "resolved": false,
+    "why": "receiver not resolved statically"
+   },
+   "id": "#179|tests/unit/test_genomes_scientific_b.py|dev|-|?:item.instance:123",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "?:item.instance:123",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
     "commit": "e968b32516ba13dc89ce1020d1da325add21fe10",
     "line_commits": [
      "e968b32516ba13dc89ce1020d1da325add21fe10"
@@ -28789,6 +29052,84 @@
    "looked_at_basis": "a test asserts on these instances",
    "n": 1,
    "part": "?:item.instance:48",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     151
+    ],
+    "path": "tests/unit/test_polyintelligence_wave2_patterns.py",
+    "sha256": "sha256:dfe1b5d9a352fb1ae221a12391f4aaae8788a7acde74500ad4c2dce68b1b2a08"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "key": "exe.instance",
+    "kind": "code",
+    "resolved": false,
+    "why": "receiver not resolved statically"
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave2_patterns.py|dev|-|?:exe.instance:151",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "?:exe.instance:151",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     161
+    ],
+    "path": "tests/unit/test_polyintelligence_wave2_patterns.py",
+    "sha256": "sha256:dfe1b5d9a352fb1ae221a12391f4aaae8788a7acde74500ad4c2dce68b1b2a08"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "key": "exe.instance",
+    "kind": "code",
+    "resolved": false,
+    "why": "receiver not resolved statically"
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave2_patterns.py|dev|-|?:exe.instance:161",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "?:exe.instance:161",
    "present_in": [],
    "program": "test fixture",
    "role": "dev",

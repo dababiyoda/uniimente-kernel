@@ -294,6 +294,16 @@ def genome_generators(commit: str) -> dict:
         if parsed is None:
             continue
         aliases = _import_aliases(parsed[1], module.rpartition(".")[0])
+        bound_families = {}
+        for stmt in parsed[1].body:
+            if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call):
+                fam = next((k.value.value for k in stmt.value.keywords
+                            if k.arg == "family" and isinstance(k.value, ast.Constant)
+                            and isinstance(k.value.value, str)), None)
+                if fam:
+                    for tgt in stmt.targets:
+                        if isinstance(tgt, ast.Name):
+                            bound_families[tgt.id] = fam
         for node in ast.walk(parsed[1]):
             if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "Executable"):
                 continue
@@ -301,6 +311,10 @@ def genome_generators(commit: str) -> dict:
             family = next((k.value.value for sub in ast.walk(node) if isinstance(sub, ast.Call)
                            for k in sub.keywords if k.arg == "family" and isinstance(k.value, ast.Constant)
                            and isinstance(k.value.value, str)), None)
+            if not family:
+                garg = next((k.value for k in node.keywords if k.arg == "genome"), None)
+                if isinstance(garg, ast.Name):
+                    family = bound_families.get(garg.id)
             target = None if inst is None else _target(inst, aliases, module)
             if family and target:
                 out[family] = target

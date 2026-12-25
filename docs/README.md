@@ -21,6 +21,7 @@ and whether its work is finished, use the newest
 |---|---|
 | `FOUNDER_EFFECT_COMPILER.md` | Controlling interpretation rule (INTENT-0030): preserve the effect, do not literalize the metaphor |
 | `FOUNDER_INTENT_LEDGER.md` | Every founder intent, newest first, with lifecycle state |
+| `FOUNDER_CANONICAL_ALIGNMENT.md` | Public Dec 24, 2026 canonical founder alignment summary (supersedes conflicting legacy fragments without deleting history) |
 | `intent/` | Individual intent records (`INTENT-*.json`/`.md`) and verbatim sources (`intent/sources/`) |
 | `RECURSIVE_COLLABORATION_PROTOCOL.md` | Five review roles, alternatives, exactly two strengthening passes |
 | `UNIIMENTE_FINAL_BUILD_ORDER.md` | Preservation and integration order (with its 2026-09-11 and 2026-09-30 corrections at the top) |

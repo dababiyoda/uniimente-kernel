@@ -1,0 +1,28 @@
+id: WO-0004
+title: 'Fix 3 residual STOP termination bugs and restore #542 macOS supervisor record'
+milestone: Wave-2-Core-Trunk
+lane: core
+station: S1
+repo: dababiyoda/uniimente-kernel
+base_ref: claude/greg-full-machine-completion-whgiee
+branch: ''
+owned_paths:
+- greg/body.py
+- greg/workers.py
+- greg/genesis.py
+- tests/unit/test_greg_stopping.py
+- acceptance/missions.json
+alchemy_checked:
+- ALC-kernel-seed-stop-551
+- ALC-kernel-seed-mac-542
+authority_tier: Standard
+author_session: ''
+red_team_session: ''
+verifier_session: ''
+product_delta: Guarantees owned children, blocked turns, and background builds terminate
+  cleanly on founder STOP without killing sibling processes or reporting false confirmation.
+acceptance_commands:
+- python -m pytest -sv tests/unit/test_greg_stopping.py
+- python verifier/v2/verify.py
+updated_utc: '2026-12-24T15:56:00Z'
+expires_utc: ''

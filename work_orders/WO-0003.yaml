@@ -1,0 +1,28 @@
+id: WO-0003
+title: Sync AGENTS/CLAUDE/GEMINI across all 14 repos and run zero-deletion PR archival
+milestone: Wave-1-Factory-OS
+lane: factory
+station: S1
+repo: dababiyoda/all-14-repos
+base_ref: main # NOTE: build-your-own-x uses default branch master (not main)
+branch: ''
+owned_paths: []
+alchemy_checked:
+- ALC-kernel-seed-align-556
+- ALC-kernel-seed-witness-166
+authority_tier: Standard
+author_session: ''
+red_team_session: ''
+verifier_session: ''
+product_delta: >-
+  Eliminates conflicting legacy entry contracts across all 14 repos (build-your-own-x
+  uses default branch master, not main; remaining 13 use main) and archives git-verified
+  contained PRs under annotated archive/lineage/* tags (treated as permanent under
+  zero-deletion policy; ruleset 30362853 does not yet cover refs/tags/archive/lineage/*).
+  Part 1 complete (2026-12-24):
+  50 uniimente-kernel PRs archived & closed (catalog 6 -> 55, #166 seed updated in
+  place, 0 remaining contained). Part 2 (13-repo sync) and #554 refresh pending.
+acceptance_commands:
+- python scripts/alchemy_archive.py --repo dababiyoda/uniimente-kernel
+updated_utc: '2026-12-24T16:22:10Z'
+expires_utc: ''

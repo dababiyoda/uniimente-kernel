@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import threading
@@ -357,3 +358,56 @@ def test_every_bound_fits_inside_the_directives_sixty_seconds():
                + stopping.CONFIRM_SECONDS)
     assert orderly < stopping.FORCED_EXIT_SECONDS < stopping.LIMIT_SECONDS == 60
     assert stopping.TURN_SECONDS + stopping.OWN_STOP_SECONDS + stopping.TERMINATE_SECONDS < orderly
+
+
+def test_empty_local_stop_file_exits_cleanly_and_confirms_stopped(tmp_path):
+    """End-to-end regression (#578): greg stop --local writes an empty STOP file; greg run must exit 0 and confirm."""
+    home = tmp_path / "body"
+    env = {**os.environ, "PYTHONSAFEPATH": "1", "PYTHONPATH": str(Path(__file__).resolve().parents[2])}
+
+    def greg(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([sys.executable, "-P", "-m", "greg", "--home", str(home), *args],
+                              capture_output=True, text=True, timeout=60, env=env)
+
+    assert greg("init").returncode == 0
+    proc = subprocess.Popen([sys.executable, "-P", "-m", "greg", "--home", str(home), "run"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+    try:
+        hb = body_module.Layout(home).heartbeat
+        stop_file = body_module.Layout(home).stop_file
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                out, err = proc.communicate(timeout=5)
+                raise AssertionError(f"greg run exited early ({proc.returncode}): {out}\n{err}")
+            if hb.exists():
+                try:
+                    if json.loads(hb.read_text()).get("state") == "RUNNING":
+                        break
+                except ValueError:
+                    pass
+            time.sleep(0.05)
+        else:
+            raise AssertionError("heartbeat did not reach RUNNING within 30s")
+
+        stop_res = greg("stop", "--local")
+        assert stop_res.returncode == 0, stop_res.stderr
+        assert stop_file.stat().st_size == 0
+        out, err = proc.communicate(timeout=30)
+        assert proc.returncode == 0, f"greg run exited {proc.returncode}:\n{out}\n{err}"
+        assert "AssertionError" not in err
+
+        merged = json.loads(stop_file.read_text())
+        assert merged["reason"] and merged["enforcement"]["confirmed"] is True, merged
+        hb_data = json.loads(hb.read_text())
+        assert hb_data["state"] == "STOPPED", hb_data
+        st_res = greg("status")
+        assert st_res.returncode == 0, st_res.stderr
+        st = json.loads(st_res.stdout)
+        assert st["background"]["state"] == "STOPPED", st["background"]
+        assert st["presence"]["state"] == "STOPPED", st["presence"]
+        assert st["last_stop"]["confirmed"] is True, st["last_stop"]
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=10)

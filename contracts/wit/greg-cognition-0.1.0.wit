@@ -1,0 +1,76 @@
+// SCAFFOLDED SPECIFICATION ONLY — Backcast Gate F1 (`docs/cortex/POLYINTELLIGENCE_BACKCAST_GPS.md`).
+// NOT compiled, linked, or executed by `foundry/systems/wasm.py` (which runs `wasmtime 49.0.0`
+// core WebAssembly modules only, paired with WIT-shaped JSON manifests in
+// `greg/cognition/wasm_metabolism.py`).
+//
+// Invariant: internal cognitive execution NEVER creates external authority.
+// `authority-created` MUST always be `false`. Zero ambient filesystem, network, clock, or
+// policy imports are granted inside this world.
+
+package greg:cognition@0.1.0;
+
+interface capsule-runtime {
+    /// Mirrors Python uppercase abstention states:
+    /// NONE | DEPENDENCY_UNAVAILABLE | TRANSLATION_DRIFT_ABSTAIN | UNRESOLVED_ABSTAIN | OUT_OF_FUEL
+    enum abstention-state {
+        none,
+        dependency-unavailable,
+        translation-drift-abstain,
+        unresolved-abstain,
+        out-of-fuel,
+    }
+
+    record capsule-manifest {
+        interface-tag: string,
+        export-name: string,
+        wasm-sha256: string,
+        fuel-budget: u64,
+        p-succ: f64,
+        penalty-c: f64,
+        parallel-compilation-disabled: bool,
+    }
+
+    record capsule-result {
+        value: option<s32>,
+        fuel-used: u64,
+        fuel-budget: u64,
+        metabolic-score: f64,
+        trapped: bool,
+        abstention: abstention-state,
+        wasm-sha256: string,
+        /// Structurally always false; capsules cannot mint authority.
+        authority-created: bool,
+    }
+
+    record cognitive-receipt {
+        problem-id: string,
+        geometry-tag: string,
+        method: string,
+        method-version: string,
+        input-digest: string,
+        abstention: abstention-state,
+        fuel-used: u64,
+        latency-ms: f64,
+        money-cost-usd: f64,
+        formal-validity: string,
+        empirical-validity: string,
+        /// Structurally always false; receipts never grant consequence authority.
+        authority-created: bool,
+    }
+
+    execute-capsule: func(
+        wasm-bytes: list<u8>,
+        manifest: capsule-manifest,
+        args: list<s32>,
+    ) -> result<capsule-result, abstention-state>;
+
+    verify-capsule: func(
+        wasm-bytes: list<u8>,
+        manifest: capsule-manifest,
+        claimed: capsule-result,
+    ) -> bool;
+}
+
+world cognition-capsule {
+    export capsule-runtime;
+}

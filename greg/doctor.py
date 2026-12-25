@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import ipaddress
+import os
 from pathlib import Path
 import platform
 import shutil
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 # Present inside ChromeOS's Linux (Crostini) container; informational, never an identity claim.
 CROSTINI_MARKERS = ("/dev/.cros_milestone", "/opt/google/cros-containers")
@@ -141,6 +144,124 @@ def engines() -> dict:
                     "installs one (the founder-run installer does, unless --no-engines)"}
 
 
+# Optional substrates are separate from the 5 ENGINE_USES engines and never affect Body 1 readiness.
+OPTIONAL_SUBSTRATE_USES = {
+    "wasmtime": {
+        "serves": ["cognition.wasm_metabolism: fuel-metered core .wasm capsules (WIT F1 scaffold)"],
+        "missing_abstention": "DEPENDENCY_UNAVAILABLE",
+    },
+    "brotli": {
+        "serves": ["developmental.symbiosoup_stage_b: high-order entropy H_HO compression"],
+        "missing_abstention": "lz77_huffman_fallback",
+    },
+}
+
+COGNITIVE_ENGINE_ROLE_SOCKETS = (
+    "formalizer_A",
+    "backtranslator_B",
+    "semantic_sourced",
+    "hypothesis_inventor",
+    "orbit_translator",
+)
+
+
+def optional_substrates() -> dict:
+    """Installed metadata report for optional runtime substrates (never accesses ``wasmtime.__version__``)."""
+    from greg import mechanisms
+    rows = []
+    for name, spec in OPTIONAL_SUBSTRATE_USES.items():
+        dist = mechanisms.installed(name)
+        rows.append({
+            "distribution": name,
+            "installed": dist is not None,
+            "version": dist.version if dist else None,
+            "license": mechanisms.license_of(dist) if dist else None,
+            "serves": list(spec["serves"]),
+            "missing_abstention": spec["missing_abstention"],
+        })
+    missing = [r["distribution"] for r in rows if not r["installed"]]
+    return {
+        "present": len(rows) - len(missing),
+        "total": len(rows),
+        "missing": missing,
+        "substrates": rows,
+        "note": "not prerequisites: missing optional substrates trigger explicit abstention or deterministic "
+                "fallback without blocking Body 1; GREG never installs wheels",
+    }
+
+
+def _is_loopback_endpoint(raw_url: str) -> bool:
+    """Return True iff ``raw_url`` is an http(s) URL pointing strictly to loopback (no network probe)."""
+    try:
+        parsed = urlsplit(raw_url)
+    except ValueError:
+        return False
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower().rstrip(".")
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _sanitize_endpoint(raw_url: str) -> str:
+    """Strip any userinfo/query/fragment before echoing a configured endpoint in doctor output."""
+    try:
+        parsed = urlsplit(raw_url)
+        host = parsed.hostname or ""
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        netloc = f"{host}:{parsed.port}" if parsed.port else host
+        return f"{parsed.scheme}://{netloc}{parsed.path}"
+    except ValueError:
+        return "<invalid-url>"
+
+
+def cognitive_engine_sockets() -> dict:
+    """Stdlib-only loopback engine socket configuration check (zero network probes, zero cloud fallback)."""
+    raw_endpoint = (os.environ.get("LLM_BASE_URL") or "").strip()
+    model_name = (os.environ.get("LLM_MODEL") or "").strip() or None
+    if not raw_endpoint:
+        status = "ENGINE_UNAVAILABLE"
+        configured = False
+        loopback_ok = None
+        endpoint_display = None
+        reason = "no loopback endpoint configured (LLM_BASE_URL unset)"
+    elif _is_loopback_endpoint(raw_endpoint):
+        status = "CONFIGURED_UNPROBED"
+        configured = True
+        loopback_ok = True
+        endpoint_display = _sanitize_endpoint(raw_endpoint)
+        reason = "loopback endpoint configured; not probed by read-only doctor"
+    else:
+        status = "ENGINE_UNAVAILABLE"
+        configured = False
+        loopback_ok = False
+        endpoint_display = _sanitize_endpoint(raw_endpoint)
+        reason = "non-loopback endpoint rejected by loopback-only policy; zero silent cloud fallback"
+    return {
+        "status": status,
+        "configured": configured,
+        "endpoint": endpoint_display,
+        "loopback_endpoint": loopback_ok,
+        "model_env": model_name,
+        "policy": "loopback_only_zero_silent_cloud_fallback",
+        "zero_silent_cloud_fallback": True,
+        "network_probed": False,
+        "roles": list(COGNITIVE_ENGINE_ROLE_SOCKETS),
+        "sockets": [
+            {"socket_id": f"socket.{role}", "role": role, "status": status}
+            for role in COGNITIVE_ENGINE_ROLE_SOCKETS
+        ],
+        "reason": reason,
+        "note": "not prerequisites: zero network probes performed; unconfigured or non-loopback sockets fail "
+                "closed as ENGINE_UNAVAILABLE (UNRESOLVED_ABSTAIN) with zero silent cloud fallback",
+    }
+
+
 def worker_isolation() -> dict:
     """Whether this host can confine coding workers and their acceptance tests (bubblewrap namespaces).
 
@@ -225,6 +346,8 @@ def chromebook() -> dict:
             "crostini_detected": is_crostini(),
             "embodiment": embodiment(),
             "engines": engines(),
+            "optional_substrates": optional_substrates(),
+            "cognitive_engine_sockets": cognitive_engine_sockets(),
             "worker_isolation": worker_isolation(),
             "acceptance_isolation": acceptance_isolation(),
             "confined_egress": confined_egress(),

@@ -97,6 +97,7 @@
     "contracts/venture-cell-charter.schema.json",
     "contracts/wire-opportunity-packet.schema.json",
     "contracts/wire-venture-assessment.schema.json",
+    "contracts/wit/greg-cognition-0.1.0.wit",
     "contracts/workflow-execution.schema.json",
     "cortex/README.md",
     "cortex/__init__.py",

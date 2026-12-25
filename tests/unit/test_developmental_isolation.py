@@ -1,7 +1,7 @@
 """Developmental & Mind Frontier isolation — enforced at runtime in a confined child process.
 
 Complements ``tests/unit/test_developmental_inertness.py`` by asserting:
-1. Neither ``developmental`` nor ``greg.mind_frontier.verify_symbiosoup_stage_a``
+1. Neither ``developmental`` nor ``scripts.mind_frontier.verify_symbiosoup_stage_a``
    imports any ``KERNEL_MODULES`` OR ``policy.consequence_gate``, ``greg.body``,
    ``greg.authority``, ``greg.founder``, ``greg.app`` under ``sys.addaudithook`` +
    ``RLIMIT_FSIZE=0`` + ``RLIMIT_CPU=120`` + ``RLIMIT_NPROC=0``.
@@ -82,7 +82,7 @@ CHILD = textwrap.dedent(
 
     sys.path.insert(0, "__REPO_ROOT__")
 
-    from greg.mind_frontier import verify_symbiosoup_stage_a
+    from scripts.mind_frontier import verify_symbiosoup_stage_a
 
     res = verify_symbiosoup_stage_a(
         candidate_metrics={
@@ -142,7 +142,7 @@ def test_stage_a_verifier_isolated_from_kernel_and_body_modules():
 
 
 def test_nomination_refuses_non_held_out_and_authority_requests():
-    from greg.mind_frontier import verify_symbiosoup_stage_a
+    from scripts.mind_frontier import verify_symbiosoup_stage_a
 
     for bad in (
         {"split": "train", "in_sample_used": False, "live_authority": False, "gate_access": False, "seed_count": 60, "cubff_parity_verified": True},

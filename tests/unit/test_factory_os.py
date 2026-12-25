@@ -2959,7 +2959,11 @@ def test_private_leaks_allowlists_exact_non_secret_lines_only(tmp_path: Path):
     # Modifying one byte on the allowlisted line or moving it to another file must still fail.
     cli_copy = tmp_path / "greg/cli.py"
     cli_copy.parent.mkdir(parents=True)
-    orig_line = (ROOT / "greg/cli.py").read_text(encoding="utf-8").splitlines()[398]
+    orig_line = next(
+        line
+        for line in (ROOT / "greg/cli.py").read_text(encoding="utf-8").splitlines()
+        if "BEGIN ENCRYPTED PRIVATE KEY" in line
+    )
     cli_copy.write_text(orig_line + "  # tampered\n", encoding="utf-8")
     assert any("private_key_block" in f for f in check_private_leaks.scan_paths(tmp_path, ["greg/cli.py"]))
 

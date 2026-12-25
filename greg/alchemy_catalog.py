@@ -1,7 +1,7 @@
 """Pure-stdlib read-only reader for the zero-deletion Mechanism Alchemy Catalog.
 
 Single shared loader used by ``scripts/alchemy_search.py``, ``greg/sleep_compute.py``,
-``greg/genesis.py``, and ``greg/mind_frontier.py`` so catalog lookup logic lives in
+``greg/genesis.py``, and ``scripts/mind_frontier.py`` so catalog lookup logic lives in
 exactly one place and never creates or widens runtime authority.
 """
 from __future__ import annotations

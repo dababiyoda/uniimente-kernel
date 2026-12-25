@@ -36,7 +36,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from capital.metabolism import allocate_regenerative, evaluate_organ
-from greg import autonomy, computer_use, funnel_morphogenesis, grading, sleep_compute
+from greg import computer_use, funnel_morphogenesis, grading, sleep_compute
 from greg.body import Body, init_body, send_signed, status as body_status
 from greg.founder import generate_founder_key, key_id, load_founder_key
 from greg.journal import sha256_json
@@ -333,8 +333,9 @@ def run_whole_organism_dry_run(
                 now=ts,
                 quality_floor=quality_floor,
             )
-            verified_before = autonomy._verified_founder_grades(body.journal)
-            blockers_before = autonomy._journal_graduation_blockers(
+            from greg import autonomy as _grad_mod
+            verified_before = _grad_mod._verified_founder_grades(body.journal)
+            blockers_before = _grad_mod._journal_graduation_blockers(
                 body.journal,
                 {
                     "subject": "RESEARCH-IN",
@@ -639,14 +640,14 @@ def run_whole_organism_dry_run(
             )
             body.tick()
 
-            verified_after = autonomy._verified_founder_grades(body.journal)
+            verified_after = _grad_mod._verified_founder_grades(body.journal)
             verified_verdicts = {e.payload["item_id"]: e.payload["verdict"] for e in verified_after}
-            cell_tkey = autonomy.tuple_key(cell["tuple"])
+            cell_tkey = _grad_mod.tuple_key(cell["tuple"])
             cell_stage = next(
                 (
                     str(g.get("stage", "SHADOW"))
                     for g in grading.desk_snapshot(body.journal).get("graduations", [])
-                    if autonomy.tuple_key(g.get("tuple", {})) == cell_tkey
+                    if _grad_mod.tuple_key(g.get("tuple", {})) == cell_tkey
                 ),
                 "SHADOW",
             )

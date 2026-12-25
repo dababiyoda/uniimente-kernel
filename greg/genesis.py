@@ -2234,18 +2234,41 @@ class Genesis:
                             key=[deficit_id, route, result, capability_id])
 
     def _note_alchemy_catalog(self, deficit_id: str, query: str, *, limit: int = 5) -> list[dict]:
-        """Read-only Mechanism Alchemy Catalog lookup emitted as an advisory route note.
+        """Read-only Mechanism Alchemy Catalog lookup emitted as advisory metadata.
 
-        Never attaches a capability, never executes catalog code, and never widens authority.
+        Recorded as ``genesis.alchemy_advice`` (never via ``_route()``) so it does not
+        alter the ``genesis.route`` resolution order. Never attaches a capability,
+        never executes catalog code, and never widens authority.
         """
         from greg.alchemy_catalog import DEFAULT_CATALOG_PATH, search_catalog
 
         hits = search_catalog(DEFAULT_CATALOG_PATH, query, limit=limit)
         if not hits:
-            self._route(deficit_id, "alchemy_catalog", "none", None)
+            self.journal.record(
+                "genesis.alchemy_advice",
+                {
+                    "deficit_id": deficit_id,
+                    "source": "alchemy_catalog",
+                    "result": "none",
+                    "capability_id": None,
+                    "authority_created": False,
+                },
+                key=[deficit_id, "alchemy_catalog", "none"],
+            )
             return []
         ids = ",".join(str(hit.get("id", "unknown")) for hit in hits[:limit])
-        self._route(deficit_id, "alchemy_catalog", f"advisory candidates (no authority): {ids}", None)
+        result = f"advisory candidates (no authority): {ids}"
+        self.journal.record(
+            "genesis.alchemy_advice",
+            {
+                "deficit_id": deficit_id,
+                "source": "alchemy_catalog",
+                "result": result,
+                "capability_id": None,
+                "authority_created": False,
+            },
+            key=[deficit_id, "alchemy_catalog", result],
+        )
         return hits
 
     def _replay_text(self, repair: dict | None):
@@ -2530,8 +2553,8 @@ class Genesis:
     def _builder_route(self, mission, function, deficit_id, now, contract=None, repair=None, offered=None):
         """Commission the residual capability against the founder-frozen contract, verify, register."""
         if not any(
-            e.payload.get("deficit_id") == deficit_id and e.payload.get("route") == "alchemy_catalog"
-            for e in self.journal.replay("genesis.route")
+            e.payload.get("deficit_id") == deficit_id and e.payload.get("source") == "alchemy_catalog"
+            for e in self.journal.replay("genesis.alchemy_advice")
         ):
             self._note_alchemy_catalog(deficit_id, function)
         if self._form_only:

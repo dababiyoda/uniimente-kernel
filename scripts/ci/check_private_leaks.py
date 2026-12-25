@@ -41,7 +41,7 @@ SECRET_PATTERNS = (
 ALLOWLISTED_NON_SECRET_LINE_HASHES: frozenset[tuple[str, str, str]] = frozenset({
     # greg/chromebook/install.sh:439 — PEM header comparison against encrypted key prefix
     ("greg/chromebook/install.sh", "private_key_block", "db4b65d12b8d2834e7e636ef480904a7717e755b46bd976b73c7e2792d352e84"),
-    # greg/cli.py:399 — startswith() check for encrypted private key header
+    # greg/cli.py:400 — startswith() check for encrypted private key header
     ("greg/cli.py", "private_key_block", "09c2a82b2ce502ddef7f836d848a02559bbda659584bdf8e4836f98fa1fcf638"),
     # tests/integration/test_greg_confined_egress.py:335 — synthetic fixture token
     ("tests/integration/test_greg_confined_egress.py", "github_pat", "d710fc5d34a677ea6b7b16b0392c82ad1970d195c7857106999d6943b98eb2c7"),

@@ -300,14 +300,14 @@
  "counts": {
   "by_lineage": {
    "#158": 406,
-   "#179": 159,
+   "#179": 162,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
    "admission held-out": 158,
    "canary": 1,
-   "dev": 343,
+   "dev": 346,
    "held-out": 75,
    "review-pilot": 14,
    "train": 9
@@ -319,7 +319,7 @@
    "admission held-out / #179": 52,
    "canary / #158": 1,
    "dev / #158": 260,
-   "dev / #179": 60,
+   "dev / #179": 63,
    "dev / both": 23,
    "held-out / #158": 13,
    "held-out / #179": 43,
@@ -328,7 +328,7 @@
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 607,
+  "exposures": 610,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -29624,6 +29624,145 @@
    "looked_at_basis": "a test asserts on these instances",
    "n": 1,
    "part": "greg.cognition.hyperdimensional:instance:168",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "0e0fe094d5ae3af68191364747275cf5ce4f1f88",
+    "line_commits": [
+     "0e0fe094d5ae3af68191364747275cf5ce4f1f88"
+    ],
+    "lines": [
+     734
+    ],
+    "path": "tests/unit/test_w5_coupling_evolution.py",
+    "sha256": "sha256:f751ea885897414af1606eda7751c8a1a942ade7018c26bc36cf91d08448064b"
+   },
+   "exposure_commit": "0e0fe094d5ae3af68191364747275cf5ce4f1f88",
+   "family": "basal_bandit",
+   "generator": {
+    "code_sha256": "sha256:c79574a0d11573ca1a1b3c5df9a2c1a0a42bb2012756bc5b3084c881af85ad37",
+    "commit": "0e0fe094d5ae3af68191364747275cf5ce4f1f88",
+    "delegates": [],
+    "function": "bandit_instance",
+    "key": "greg.cognition.genomes.basal:bandit_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.basal",
+    "module_file_sha256": "sha256:804167013205ae07eea6590c49f04180421531816368089bc96472f70bc0d5a1",
+    "prng": [
+     "Random(<seed>)"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_w5_coupling_evolution.py|dev|basal_bandit|greg.cognition.genomes.basal:bandit_instance:734",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.basal:bandit_instance:734",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "0e0fe094d5ae3af68191364747275cf5ce4f1f88",
+    "line_commits": [
+     "0e0fe094d5ae3af68191364747275cf5ce4f1f88"
+    ],
+    "lines": [
+     739
+    ],
+    "path": "tests/unit/test_w5_coupling_evolution.py",
+    "sha256": "sha256:f751ea885897414af1606eda7751c8a1a942ade7018c26bc36cf91d08448064b"
+   },
+   "exposure_commit": "0e0fe094d5ae3af68191364747275cf5ce4f1f88",
+   "family": "collective_quorum",
+   "generator": {
+    "code_sha256": "sha256:1f158e5531806a3ea585919eb87f8f625a4e3908b19001bf5e1c7c0389a05211",
+    "commit": "0e0fe094d5ae3af68191364747275cf5ce4f1f88",
+    "delegates": [
+     "quorum_mixed_panel_instance",
+     "quorum_wrong_faction_instance"
+    ],
+    "function": "quorum_instance",
+    "key": "greg.cognition.genomes.collective:quorum_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.collective",
+    "module_file_sha256": "sha256:96707c27263f393460483aad5ee39c5efac214c23de0e9498741f0bc3cff3fbb",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_w5_coupling_evolution.py|dev|collective_quorum|greg.cognition.genomes.collective:quorum_instance:739",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.collective:quorum_instance:739",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "0e0fe094d5ae3af68191364747275cf5ce4f1f88",
+    "line_commits": [
+     "0e0fe094d5ae3af68191364747275cf5ce4f1f88"
+    ],
+    "lines": [
+     746
+    ],
+    "path": "tests/unit/test_w5_coupling_evolution.py",
+    "sha256": "sha256:f751ea885897414af1606eda7751c8a1a942ade7018c26bc36cf91d08448064b"
+   },
+   "exposure_commit": "0e0fe094d5ae3af68191364747275cf5ce4f1f88",
+   "family": "decision_preposterior",
+   "generator": {
+    "code_sha256": "sha256:6aee6ecc95a9c0ff5d0dc4cced58c7708fe9d508e1b6a66cb659a427dc68a071",
+    "commit": "0e0fe094d5ae3af68191364747275cf5ce4f1f88",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.decision:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.decision",
+    "module_file_sha256": "sha256:e085f8c78aaa600fbed5962b6e438ea72dbc0060bcf8526ec2fc7b6c3ad0472e",
+    "prng": [
+     "Random(<seed>)"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_w5_coupling_evolution.py|dev|decision_preposterior|greg.cognition.genomes.decision:instance:746",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.decision:instance:746",
    "present_in": [],
    "program": "test fixture",
    "role": "dev",

@@ -1029,11 +1029,8 @@ def apply_graduation(journal, body: dict, command_digest: str, *, envelope: dict
         for e in journal.replay(ev_kind)
         if _event_tuple_key(e.payload) == tkey
         and (
-            (ev_kind == "grading.drift_detected"
-             and (not (e.payload.get("subject") or e.payload.get("organ"))
-                  or organ_name(e.payload.get("subject") or e.payload["organ"]) == organ))
-            or (ev_kind == "autonomy.regressed"
-                and (not e.payload.get("subject") or organ_name(e.payload["subject"]) == organ))
+            ev_kind == "grading.drift_detected"
+            or (not e.payload.get("subject") or organ_name(e.payload["subject"]) == organ)
         )
     ]
     if bad_events:

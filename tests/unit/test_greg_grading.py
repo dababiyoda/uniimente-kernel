@@ -1145,6 +1145,8 @@ def test_drift_on_one_organ_does_not_block_other_organs_graduation_on_same_tuple
             body.apply(sign_command(
                 key, "AUTONOMY_GRADUATE", _grad_payload(subject="organ:wmi"), body_id=body_id, now=clock()
             ))
+        # A fresh graduation for organ:daleobanks signed AFTER WMI's reject still applies on the same tuple.
+        clock.advance(1.0)
         res_d = body.apply(sign_command(
             key, "AUTONOMY_GRADUATE",
             _grad_payload(subject="organ:daleobanks", target_stage="SUPERVISED_CANARY", target_a_level=5),

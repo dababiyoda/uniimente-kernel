@@ -199,31 +199,41 @@ class SocketBinding:
                 self.timeout_seconds,
                 self.max_tokens,
             )
+        elif self.origin == "explicit_adapter" and not self.is_metered:
+            # Unmetered explicit adapters must stay loopback-only; remote endpoints require
+            # is_metered=True so invoke() enforces VOI + metabolic budget gates (6.2i).
+            _validate_loopback_endpoint(
+                self.endpoint,
+                self.model_name,
+                self.timeout_seconds,
+                self.max_tokens,
+                allow_root_path=True,
+            )
 
 
 def _extract_provider_text(provider: Any, system_prompt: str, user_payload: str) -> tuple[str, dict[str, str]]:
     """Invoke a fresh, zero-history call on LocalModelClient, OllamaRoute, or callable double."""
+    def _clean_meta(res: Mapping[str, Any]) -> dict[str, str]:
+        meta: dict[str, str] = {}
+        served = res.get("served_model")
+        if isinstance(served, str) and served.strip():
+            meta["served_model"] = served.strip()
+        dig = res.get("model_digest")
+        if isinstance(dig, str) and dig.strip():
+            meta["model_digest"] = dig.strip()
+        return meta
+
     if isinstance(provider, LocalModelClient):
         return provider.complete(system_prompt, user_payload), {}
     if hasattr(provider, "complete") and callable(provider.complete):
         res = provider.complete(system_prompt, user_payload)
         if isinstance(res, dict):
-            meta = {}
-            if res.get("served_model"):
-                meta["served_model"] = str(res["served_model"])
-            if res.get("model_digest"):
-                meta["model_digest"] = str(res["model_digest"])
-            return str(res.get("text", "")), meta
+            return str(res.get("text", "")), _clean_meta(res)
         return str(res), {}
     if callable(provider):
         res = provider(system_prompt, user_payload)
         if isinstance(res, dict) and "text" in res and set(res) <= _OLLAMA_DICT_KEYS:
-            meta = {}
-            if res.get("served_model"):
-                meta["served_model"] = str(res["served_model"])
-            if res.get("model_digest"):
-                meta["model_digest"] = str(res["model_digest"])
-            return str(res["text"]), meta
+            return str(res["text"]), _clean_meta(res)
         if isinstance(res, (dict, list)):
             return canonical(res), {}
         return str(res), {}
@@ -362,7 +372,12 @@ class CognitiveEngineSocket:
             except (TypeError, ValueError) as exc:
                 return self._unavailable(f"invalid JSON completion: {exc}", started)
 
-        digest_or_tag = meta.get("model_digest") or self.binding.weights_digest_or_tag
+        raw_meta_digest = meta.get("model_digest")
+        digest_or_tag = (
+            raw_meta_digest.strip()
+            if isinstance(raw_meta_digest, str) and raw_meta_digest.strip()
+            else self.binding.weights_digest_or_tag.strip()
+        )
         norm_fam = _norm_family(self.binding.model_family)
         deps = tuple(sorted(set(self.binding.shared_dependencies) | {
             f"engine:{self.binding.engine_id}",
@@ -722,7 +737,7 @@ def _find_forbidden_keys(obj: Any, forbidden: frozenset[str], *, _depth: int = 0
     found: set[str] = set()
     if isinstance(obj, Mapping):
         for k, v in obj.items():
-            if isinstance(k, str) and k in forbidden:
+            if isinstance(k, str) and k.lower() in forbidden:
                 found.add(k)
             found.update(_find_forbidden_keys(v, forbidden, _depth=_depth + 1))
     elif isinstance(obj, (list, tuple)):
@@ -785,20 +800,50 @@ class BlindBacktranslatorBTestDouble:
 
 # -- Speed-3 Append-Only JSONL Distillation Corpus Export --------------------
 
+_DISTILL_REJECTED_STATES = _CERT_REJECTED_STATES | frozenset({"REJECTED", "FAILED"})
+
+
+def _assert_no_symlink_chain(target: Path) -> None:
+    if target.is_symlink():
+        raise CognitionError(f"refusing to access distillation corpus through symlink: {target}")
+    for parent in target.parents:
+        if parent.is_symlink():
+            raise CognitionError(f"refusing to access distillation corpus through symlinked parent directory: {parent}")
+
+
 def _validate_winning_certificate(
     verified_winning_trace: Mapping[str, Any],
     proof_certificate: Mapping[str, Any],
 ) -> None:
+    if not isinstance(verified_winning_trace, Mapping) or not isinstance(proof_certificate, Mapping):
+        raise CognitionError("distillation winning trace and proof certificate must be mappings")
     if verified_winning_trace.get("authority_created") not in (None, False):
         raise CognitionError("distillation winning trace cannot claim authority_created")
     if proof_certificate.get("authority_created") not in (None, False):
         raise CognitionError("distillation proof certificate cannot claim authority_created")
+    for label, obj in (("verified_winning_trace", verified_winning_trace), ("proof_certificate", proof_certificate)):
+        exec_auth = obj.get("execution_authority")
+        if exec_auth not in (None, "none"):
+            raise CognitionError(f"{label} cannot claim execution_authority={exec_auth!r}")
+        if obj.get("verified") is False:
+            raise CognitionError(f"refusing to export {label} with verified=False")
+        if obj.get("refuted") is True:
+            raise CognitionError(f"refusing to export {label} with refuted=True")
+        if obj.get("blocking") is True:
+            raise CognitionError(f"refusing to export {label} with blocking=True")
+    win_states = [
+        str(verified_winning_trace.get(k)).strip().upper()
+        for k in ("status", "verdict", "abstention_state")
+        if verified_winning_trace.get(k) is not None
+    ]
+    if any(s in _DISTILL_REJECTED_STATES for s in win_states):
+        raise CognitionError(f"refusing to export refuted/rejected/unverified winning trace: {win_states}")
     states = [
         str(proof_certificate.get(k)).strip().upper()
         for k in ("status", "verdict", "abstention_state")
         if proof_certificate.get(k) is not None
     ]
-    if any(s in _CERT_REJECTED_STATES for s in states):
+    if any(s in _DISTILL_REJECTED_STATES for s in states):
         raise CognitionError(f"refusing to export refuted/unverified certificate as winning trace: {states}")
     positive = any(s in _CERT_ACCEPTED_STATES for s in states) or proof_certificate.get("verified") is True
     if not positive:
@@ -830,9 +875,11 @@ def export_distillation_tuple(
     }
     strict_data(record)
     target = Path(path)
-    if target.is_symlink():
-        raise CognitionError(f"refusing to append distillation tuple through symlink: {target}")
+    _assert_no_symlink_chain(target)
     target.parent.mkdir(parents=True, exist_ok=True)
+    # Re-check resolved path after mkdir in case an ancestor turned into a symlink.
+    if os.path.realpath(target.parent) != str(target.parent.resolve(strict=True)):
+        raise CognitionError(f"refusing to append distillation tuple through redirected parent directory: {target.parent}")
     # ensure_ascii=True escapes \u2028/\u2029/\x85 so JSONL lines can never split unexpectedly.
     line = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False) + "\n"
     flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
@@ -847,8 +894,7 @@ def export_distillation_tuple(
 
 def load_distillation_corpus(path: Path | str) -> list[dict[str, Any]]:
     target = Path(path)
-    if target.is_symlink():
-        raise CognitionError(f"refusing to read distillation corpus through symlink: {target}")
+    _assert_no_symlink_chain(target)
     if not target.is_file():
         return []
     rows = []

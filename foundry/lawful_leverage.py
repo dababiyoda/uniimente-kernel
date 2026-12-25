@@ -1222,12 +1222,20 @@ def decision_brief(report: dict) -> dict | None:
 VARIANT_SUFFIXES = (":staged", ":on_trigger", ":consented")
 
 
-def base_candidate_id(candidate_id: str) -> str:
+def base_candidate_id(candidate_id: str | None) -> str:
     """Strip only known lawful_leverage mutation variant suffixes (never arbitrary ':' prefixes)."""
-    for suffix in VARIANT_SUFFIXES:
-        if candidate_id.endswith(suffix):
-            return candidate_id[: -len(suffix)]
-    return candidate_id
+    if not isinstance(candidate_id, str):
+        return ""
+    cur = candidate_id
+    changed = True
+    while changed:
+        changed = False
+        for suffix in VARIANT_SUFFIXES:
+            if cur.endswith(suffix):
+                cur = cur[: -len(suffix)]
+                changed = True
+                break
+    return cur
 
 
 def legal_review_packets(report: dict) -> list[dict]:

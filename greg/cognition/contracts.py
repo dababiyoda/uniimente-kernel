@@ -547,6 +547,13 @@ class CognitiveReceipt:
             body_for_hash = {k: v for k, v in projected.items() if k != "receipt_id"}
             if projected.get("receipt_id") != cortex_digest(body_for_hash):
                 raise CognitionError("cortex receipt content address mismatch")
+            inner_blocking = bool((projected.get("verifier") or {}).get("blocking"))
+            inner_disp = (projected.get("disposition") or {}).get("kind")
+            if inner_blocking and inner_disp == "recommend":
+                raise CognitionError("cortex receipt cannot pair verifier.blocking=True with disposition=recommend")
+            outer_verdict = self.evaluator_result.get("verdict") if isinstance(self.evaluator_result, dict) else None
+            if (self.abstention_state == "REFUTED" or outer_verdict == "REFUTED") and inner_disp == "recommend":
+                raise CognitionError("outer REFUTED receipt cannot emit inner cortex disposition=recommend")
             return projected
 
         state_map = {
@@ -601,6 +608,10 @@ class CognitiveReceipt:
             raise CognitionError("money_cost must be a finite non-negative number")
         if isinstance(self.latency, bool) or not isinstance(self.latency, (int, float)) or not math.isfinite(self.latency) or self.latency < 0:
             raise CognitionError("latency must be a finite non-negative number")
+        if not isinstance(self.compute_cost, dict):
+            raise CognitionError("compute_cost must be a dict")
+        money_val = 0.0 if self.money_cost == 0 else float(self.money_cost)
+        latency_val = 0.0 if self.latency == 0 else float(self.latency)
         # Reject NaN/Inf anywhere inside uncertainty even when "statement" is truthy (V9).
         canonical(self.uncertainty)
         canonical(self.output)
@@ -615,9 +626,15 @@ class CognitiveReceipt:
         findings = deepcopy(raw_findings) if isinstance(raw_findings, list) else []
         raw_checks = self.evaluator_result.get("checks")
         if isinstance(raw_checks, dict):
-            existing_failed = {f.get("detail") for f in findings if isinstance(f, dict) and f.get("kind") == "native_check_failed"}
+            existing_crit_failed = {
+                f.get("detail")
+                for f in findings
+                if isinstance(f, dict)
+                and f.get("kind") == "native_check_failed"
+                and f.get("severity") == "critical"
+            }
             for cname, ok in raw_checks.items():
-                if ok is False and str(cname) not in existing_failed:
+                if ok is not True and str(cname) not in existing_crit_failed:
                     findings.append({
                         "severity": "critical",
                         "kind": "native_check_failed",
@@ -634,27 +651,45 @@ class CognitiveReceipt:
         independence = deepcopy(raw_indep) if isinstance(raw_indep, dict) else {
             "note": str(raw_indep or "greg native verifier"),
         }
-        human_authority = self.epistemic_class in (
-            "normative", "legal", "institutional_acceptance", "unknown", "unresolved"
+        cv = ConsequenceVector(**self.consequence_vector)
+        geom = ProblemGeometry(**self.geometry)
+        human_authority = (
+            self.epistemic_class in (
+                "normative", "legal", "institutional_acceptance", "unknown", "unresolved"
+            )
+            or geom.legal_content
+            or geom.rights_impact
+            or geom.human_value_content
         )
+        eval_shared = self.evaluator_result.get("shared_dependencies")
         verdict_ok = verdict in ("STRUCTURALLY_VERIFIED", "VERIFIED")
-        formal_bad = self.formal_validity in ("UNKNOWN", "REFUTED", "CONTESTED")
-        if blocking or self.abstention_state in (
+        formal_bad = self.formal_validity not in ("VALID_CONDITIONAL_ON_MODEL", "NOT_APPLICABLE")
+        if blocking or cv.prohibited or self.abstention_state in (
             "REFUTED", "PROHIBITED", "ABSTAIN", "UNKNOWN", "UNIDENTIFIED",
             "CAPABILITY_DEFICIT", "EVIDENCE_EXPIRED", "FORMALIZATION_INCOMPLETE",
             "NO_QUORUM", "WORLD_UNVERIFIED",
         ):
             disp_kind = "abstain"
-            disp_next = "resolve missing information or independent verification before acting"
+            disp_next = "resolve missing information, prohibited consequence, or independent verification before acting"
         elif self.abstention_state == "HUMAN_REVIEW_REQUIRED" or human_authority or self.consequence_class in ("financial", "irreversible"):
             disp_kind = "handoff"
             disp_next = "route to legitimate human or institutional review"
-        elif self.consequence_class == "external_contact":
-            disp_kind = "bounded_test"
-            disp_next = "external_contact requires bounded test or human review; no authority created"
         elif self.abstention_state == "NONE" and verdict_ok and not formal_bad:
-            disp_kind = "recommend"
-            disp_next = "subject to existing kernel gate; no authority created"
+            has_correlated = (
+                (isinstance(eval_shared, dict) and bool(eval_shared.get("correlated_model_family")))
+                or independence.get("correlated_model_family") is True
+                or any(isinstance(f, dict) and f.get("kind") == "correlated_model_family" for f in findings)
+            )
+            dual_certified = self.evaluator_result.get("dual_solver_certified") is True
+            if self.consequence_class == "external_contact":
+                disp_kind = "bounded_test"
+                disp_next = "external_contact requires bounded test or human review; no authority created"
+            elif has_correlated and not dual_certified:
+                disp_kind = "bounded_test"
+                disp_next = "correlated model family requires dual-solver certification before recommend"
+            else:
+                disp_kind = "recommend"
+                disp_next = "subject to existing kernel gate; no authority created"
         else:
             disp_kind = "abstain"
             disp_next = "resolve missing information or independent verification before acting"
@@ -686,7 +721,6 @@ class CognitiveReceipt:
             else cortex_digest({"input_digest": self.input_digest})
         )
         shared_deps = {}
-        eval_shared = self.evaluator_result.get("shared_dependencies")
         if isinstance(eval_shared, dict):
             shared_deps.update(deepcopy(eval_shared))
         if self.model_provenance is not None:
@@ -730,7 +764,7 @@ class CognitiveReceipt:
             "geometry": deepcopy(self.geometry),
             "eligibility": [{
                 "key": route_key,
-                "eligible": self.abstention_state not in ("CAPABILITY_DEFICIT", "PROHIBITED"),
+                "eligible": self.abstention_state not in ("CAPABILITY_DEFICIT", "PROHIBITED") and not cv.prohibited,
                 "may_recommend": disp_kind == "recommend",
                 "reasons": list(missing_info) if disp_kind != "recommend" else [],
             }],
@@ -760,8 +794,8 @@ class CognitiveReceipt:
             "ranking": None,
             "shared_dependencies": shared_deps,
             "expenditure": {
-                "usd": float(self.money_cost),
-                "seconds": float(self.latency),
+                "usd": money_val,
+                "seconds": latency_val,
                 "model_calls": model_calls,
                 "solver_calls": solver_calls,
             },

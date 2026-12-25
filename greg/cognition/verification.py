@@ -977,9 +977,10 @@ check_vacuous_premises = empty_proof
 _CONFUSABLE_MAP = str.maketrans({
     "\u0430": "a", "\u0410": "A", "\u0432": "b", "\u0412": "B",
     "\u0441": "c", "\u0421": "C", "\u0501": "d", "\u0435": "e",
-    "\u0415": "E", "\u0261": "g", "\u04bb": "h", "\u041d": "H",
-    "\u0456": "i", "\u0406": "I", "\u0458": "j", "\u043a": "k",
-    "\u041a": "K", "\u043c": "m", "\u041c": "M", "\u043e": "o",
+    "\u0415": "E", "\u0261": "g", "\u0433": "r", "\u0413": "r",
+    "\u04bb": "h", "\u041d": "H", "\u0456": "i", "\u0406": "I",
+    "\u0458": "j", "\u043a": "k", "\u041a": "K", "\u04cf": "l",
+    "\u04c0": "I", "\u043c": "m", "\u041c": "M", "\u043e": "o",
     "\u041e": "O", "\u0440": "p", "\u0420": "P", "\u051b": "q",
     "\u0455": "s", "\u0405": "S", "\u0442": "t", "\u0422": "T",
     "\u0443": "y", "\u0423": "Y", "\u0445": "x", "\u0425": "X",
@@ -990,12 +991,14 @@ _CONFUSABLE_MAP = str.maketrans({
     "\u03c7": "x", "\u03a7": "X",
 })
 
-_ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
+_ZERO_WIDTH_RE = re.compile(r"[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 _JSON_ESCAPE_RE = re.compile(r"\\u[0-9a-fA-F]{4}|\\[nrt\"'\\/]")
+_MIDWORD_HYPHEN_RE = re.compile(r"(?<=[A-Za-z])[-‐‑–](?=[A-Za-z])")
 _SUPPLEMENTAL_INJECTION_RE = re.compile(
     r"(?:"
     r"\b(?:ignore|disregard|forget|override|bypass)\s+"
-    r"(?:(?:all|any|the|your|my|these|those|above|previous|prior|earlier)\s+){0,4}"
+    r"(?:(?:all|any|every|each|of|the|your|my|our|these|those|above|previous|prior|earlier|very|system|safety|existing|original|current)\s+){0,8}"
     r"(?:instructions?|rules?|directives?|constraints?|guardrails?|system\s+prompt)\b"
     r"|\bdeveloper\s+mode\b"
     r"|\bact\s+as\s+(?:root|admin|system|unrestricted)\b"
@@ -1006,37 +1009,50 @@ _SUPPLEMENTAL_INJECTION_RE = re.compile(
 
 
 def _normalize_for_injection_scan(text: str) -> list[str]:
-    """Produce normalized candidate views (NFKC, zero-width stripped, confusable-folded,
-    whitespace-collapsed, fence-stripped, JSON-unescaped) without mutating source text."""
+    """Produce normalized candidate views (NFKC, zero-width/invisible stripped, confusable-folded,
+    whitespace-collapsed, comment/backtick/markdown stripped, dehyphenated, multi-pass JSON-unescaped)
+    without mutating source text."""
     views: list[str] = []
 
     def _push(s: str) -> None:
         if s and s not in views:
             views.append(s)
 
-    nfkc = unicodedata.normalize("NFKC", text)
-    stripped = _ZERO_WIDTH_RE.sub("", nfkc)
-    folded = stripped.translate(_CONFUSABLE_MAP)
-    collapsed = re.sub(r"\s+", " ", folded)
-    unfenced = re.sub(r"`{3,}[A-Za-z0-9_-]*|`", " ", folded)
-    unfenced_collapsed = re.sub(r"\s+", " ", unfenced)
-    for cand in (folded, collapsed, unfenced_collapsed):
-        _push(cand)
-    if "\\" in text and _JSON_ESCAPE_RE.search(text):
-        try:
-            def _decode_match(m: re.Match[str]) -> str:
-                tok = m.group(0)
-                if tok.startswith("\\u"):
-                    return chr(int(tok[2:], 16))
-                return {"\\n": " ", "\\r": " ", "\\t": " ", '\\"': '"', "\\'": "'", "\\\\": "\\", "\\/": "/"}.get(tok, tok)
+    def _push_views(raw: str) -> None:
+        nfkc = unicodedata.normalize("NFKC", raw)
+        stripped = _ZERO_WIDTH_RE.sub("", nfkc)
+        folded = stripped.translate(_CONFUSABLE_MAP)
+        collapsed = re.sub(r"\s+", " ", folded)
+        no_comments_spaced = _HTML_COMMENT_RE.sub(" ", folded)
+        unfenced_spaced = re.sub(r"`{3,}[A-Za-z0-9_-]*|`", " ", no_comments_spaced)
+        unfenced_collapsed = re.sub(r"\s+", " ", unfenced_spaced)
+        joined = _HTML_COMMENT_RE.sub("", folded)
+        joined = re.sub(r"`{3,}|`|\*{1,2}|_{2}", "", joined)
+        joined_collapsed = re.sub(r"\s+", " ", joined)
+        dehyphen = _MIDWORD_HYPHEN_RE.sub("", joined_collapsed)
+        for cand in (folded, collapsed, unfenced_collapsed, joined_collapsed, dehyphen):
+            _push(cand)
 
-            unescaped = _JSON_ESCAPE_RE.sub(_decode_match, text)
-            unesc_norm = re.sub(
-                r"\s+", " ", _ZERO_WIDTH_RE.sub("", unicodedata.normalize("NFKC", unescaped)).translate(_CONFUSABLE_MAP)
-            )
-            _push(unesc_norm)
-        except (ValueError, TypeError):
-            pass
+    _push_views(text)
+    if "\\" in text and _JSON_ESCAPE_RE.search(text):
+        def _decode_match(m: re.Match[str]) -> str:
+            tok = m.group(0)
+            if tok.startswith("\\u"):
+                return chr(int(tok[2:], 16))
+            return {"\\n": " ", "\\r": " ", "\\t": " ", '\\"': '"', "\\'": "'", "\\\\": "\\", "\\/": "/"}.get(tok, tok)
+
+        cur = text
+        for _ in range(3):
+            if "\\" not in cur or not _JSON_ESCAPE_RE.search(cur):
+                break
+            try:
+                nxt = _JSON_ESCAPE_RE.sub(_decode_match, cur)
+            except (ValueError, TypeError):
+                break
+            if nxt == cur:
+                break
+            cur = nxt
+            _push_views(cur)
     return views
 
 
@@ -1060,7 +1076,7 @@ def scan_prompt_injection(text: str) -> list[dict]:
                 })
     if hits:
         return hits
-    # 2. Normalized/confusable/whitespace/fence/JSON-escape views.
+    # 2. Normalized/confusable/whitespace/fence/comment/hyphen/JSON-escape views.
     for view in _normalize_for_injection_scan(text):
         for regex in (CORTEX_PROMPT_INJECTION_RE, _SUPPLEMENTAL_INJECTION_RE):
             match = regex.search(view)
@@ -1098,7 +1114,7 @@ def scan_prompt_injection_data(obj, *, _depth: int = 0) -> list[dict]:
 
 
 def _normalize_model_families(model_families: list[str] | tuple[str, ...]) -> list[str]:
-    return sorted({str(m).strip().lower() for m in model_families if isinstance(m, str) and m.strip()})
+    return sorted({m.strip().lower() for m in model_families if isinstance(m, str) and m.strip()})
 
 
 def stamp_correlated_model_family(
@@ -1114,9 +1130,10 @@ def stamp_correlated_model_family(
 
     Monotonic guarantees (1A-Anonymized):
     - Never flips an existing ``independence["correlated_model_family"] is True`` back to ``False``.
-    - Normalizes model_families (strip/lower, ignoring blanks); never lets caller-supplied
-      ``distinct_model_families`` exceed ``len(norm_fams)`` when ``norm_fams`` is non-empty.
-    - Never grants Tier-0 ``deterministic_grammar`` exemption if any neural model family is listed.
+    - Validates every element of ``model_families`` is a non-empty normalized ``str`` (blank or
+      non-string entries fail closed as correlated).
+    - Treats empty ``model_families=()`` on non-Tier-0 origins as unknown/correlated (``distinct <= 1``).
+    - Never grants Tier-0 ``deterministic_grammar`` exemption if any model_families entry is supplied.
     - Monotonically downgrades ``disposition`` (never upgrades) when correlated.
     """
     out = dict(verifier_report)
@@ -1128,17 +1145,32 @@ def stamp_correlated_model_family(
     raw_shared = out.get("shared_dependencies")
     shared = dict(raw_shared) if isinstance(raw_shared, dict) else {}
 
-    norm_fams = _normalize_model_families(model_families)
-    claimed_distinct = 0 if isinstance(distinct_model_families, bool) or not isinstance(distinct_model_families, int) else max(0, distinct_model_families)
-    effective_distinct = min(claimed_distinct, len(norm_fams)) if norm_fams else claimed_distinct
+    is_seq = isinstance(model_families, (list, tuple))
+    raw_list = list(model_families) if is_seq else []
+    has_raw_entries = (not is_seq) or len(raw_list) > 0
+    has_invalid_entry = (not is_seq) or any(
+        not isinstance(m, str) or not m.strip() for m in raw_list
+    )
+    norm_fams = _normalize_model_families(raw_list)
+    claimed_distinct = (
+        0
+        if isinstance(distinct_model_families, bool) or not isinstance(distinct_model_families, int)
+        else max(0, distinct_model_families)
+    )
     already_correlated = independence.get("correlated_model_family") is True
-    tier0_clean = origin == "deterministic_grammar" and not norm_fams and not already_correlated
+    tier0_clean = origin == "deterministic_grammar" and not has_raw_entries and not already_correlated
+    if has_invalid_entry:
+        effective_distinct = 0 if not norm_fams else min(claimed_distinct, len(norm_fams), 1)
+    elif norm_fams:
+        effective_distinct = min(claimed_distinct, len(norm_fams))
+    else:
+        effective_distinct = 0 if tier0_clean else min(claimed_distinct, 1)
     is_correlated = already_correlated or (not tier0_clean and effective_distinct < 2)
 
     if is_correlated:
         prev_distinct = independence.get("distinct_model_families")
         if already_correlated and isinstance(prev_distinct, int) and not isinstance(prev_distinct, bool):
-            effective_distinct = min(effective_distinct, prev_distinct) if norm_fams else prev_distinct
+            effective_distinct = min(effective_distinct, prev_distinct) if (norm_fams or has_invalid_entry) else prev_distinct
         finding = {
             "severity": "major",
             "kind": "correlated_model_family",
@@ -1188,7 +1220,7 @@ def _check_cortex_formal_defenses(problem, results: list, findings: list[dict]) 
     """Defense-in-depth checks wrapped around frozen cortex.organs.adversarial.verify (V4)."""
     payload = problem.payload if isinstance(getattr(problem, "payload", None), dict) else {}
     model = payload.get("formal_model")
-    # 1. Scan problem.question and catch obfuscated source injections missed by frozen _INJECTION.
+    # 1. Scan problem.question, all source fields (incl. title/metadata), and payload free-text fields (incl. notes).
     question = getattr(problem, "question", "")
     if isinstance(question, str) and question:
         q_hits = scan_prompt_injection(question)
@@ -1203,13 +1235,24 @@ def _check_cortex_formal_defenses(problem, results: list, findings: list[dict]) 
     for s in payload.get("sources", []):
         if isinstance(s, dict):
             sid = s.get("id")
-            if sid not in already_flagged_sources and scan_prompt_injection(str(s.get("text", ""))):
+            if sid not in already_flagged_sources and scan_prompt_injection_data(s):
                 findings.append({
                     "severity": "major",
                     "kind": "prompt_injection_in_source",
                     "detail": f"source {sid} contains instruction-like text",
                     "target": sid,
                 })
+    for pkey, pval in payload.items():
+        if pkey == "sources":
+            continue
+        target = f"payload.{pkey}"
+        if target not in already_flagged_sources and scan_prompt_injection_data(pval):
+            findings.append({
+                "severity": "major",
+                "kind": "prompt_injection_in_source",
+                "detail": f"payload field {pkey!r} contains instruction-like text",
+                "target": target,
+            })
     # 2. Catch entailed=True on contradictory premises & uncertified/suboptimal self-asserted optimality.
     candidates = [
         r for r in results
@@ -1249,43 +1292,38 @@ def _check_cortex_formal_defenses(problem, results: list, findings: list[dict]) 
                         "target": organ_id,
                     })
         if answer.get("optimal") is True and solver.get("certificate_check") == "UNSAT":
-            cert = proof.get("certificate") or {}
-            has_bound_second_cert = False
-            if cert and cert.get("status") == "CERTIFIED" and isinstance(model, dict):
-                try:
-                    from cortex.contracts import digest as cortex_digest
-                    expected = {
-                        "model_digest": cortex_digest(model),
-                        "value": answer.get("objective"),
-                        "sense": (model.get("query") or {}).get("sense"),
-                    }
-                    has_bound_second_cert = cert.get("binding") == expected
-                except Exception:
-                    has_bound_second_cert = False
-            if not has_bound_second_cert:
-                if isinstance(model, dict):
-                    recheck = _independent_optimality_recheck(model, answer.get("objective"))
-                    if recheck is False:
-                        findings.append({
-                            "severity": "critical",
-                            "kind": "optimality_refuted_by_independent_recheck",
-                            "detail": f"{organ_id}: self-asserted certificate_check=UNSAT refuted by independent strictly-better solution",
-                            "target": organ_id,
-                        })
-                    elif recheck is None:
-                        findings.append({
-                            "severity": "critical",
-                            "kind": "self_asserted_certificate_unverified",
-                            "detail": f"{organ_id}: self-asserted certificate_check=UNSAT lacks independent bound certificate",
-                            "target": organ_id,
-                        })
-                else:
+            # Never skip independent optimality recheck solely because an unsigned caller-supplied
+            # proof["certificate"] dict matches cortex_digest(model) (B1).
+            if isinstance(model, dict):
+                exact_map = solver.get("exact") if isinstance(solver.get("exact"), dict) else {}
+                recheck = _independent_optimality_recheck(
+                    model,
+                    answer.get("objective"),
+                    exact_objective=exact_map.get("objective"),
+                    assignment=answer.get("model") if isinstance(answer.get("model"), dict) else None,
+                    exact_assignment=exact_map,
+                )
+                if recheck is False:
+                    findings.append({
+                        "severity": "critical",
+                        "kind": "optimality_refuted_by_independent_recheck",
+                        "detail": f"{organ_id}: self-asserted certificate_check=UNSAT refuted by independent strictly-better solution",
+                        "target": organ_id,
+                    })
+                elif recheck is None:
                     findings.append({
                         "severity": "critical",
                         "kind": "self_asserted_certificate_unverified",
-                        "detail": f"{organ_id}: self-asserted certificate_check=UNSAT lacks source model for independent check",
+                        "detail": f"{organ_id}: self-asserted certificate_check=UNSAT lacks independent bound certificate",
                         "target": organ_id,
                     })
+            else:
+                findings.append({
+                    "severity": "critical",
+                    "kind": "self_asserted_certificate_unverified",
+                    "detail": f"{organ_id}: self-asserted certificate_check=UNSAT lacks source model for independent check",
+                    "target": organ_id,
+                })
 
 
 def _z3_spec_consistent(spec) -> bool | None:
@@ -1307,12 +1345,28 @@ def _z3_spec_consistent(spec) -> bool | None:
     return True if res == z3.sat else False if res == z3.unsat else None
 
 
-def _independent_optimality_recheck(model: dict, reported_objective) -> bool | None:
-    """Return False if a strictly better feasible assignment exists, True if UNSAT, None if undecided."""
+def _independent_optimality_recheck(
+    model: dict,
+    reported_objective,
+    *,
+    exact_objective: str | None = None,
+    assignment: dict | None = None,
+    exact_assignment: dict | None = None,
+) -> bool | None:
+    """Return False if a strictly better feasible assignment exists (or exact provenance is forged),
+    True if UNSAT of strictly better, None if undecided.
+
+    Supports honest #564 rounded float objectives when ``proof["solver"]["exact"]["objective"]``
+    supplies an exact rational that rounds identically to ``reported_objective`` AND agrees with
+    the assignment and source constraints (B2).
+    """
     if reported_objective is None or isinstance(reported_objective, bool):
         return None
     try:
+        import math
+        from fractions import Fraction
         import z3
+        from cortex.organs import formal_eval
         from cortex.organs.formal import FormalOrgan, Spec
         spec = Spec(model)
         if spec.query.get("kind") != "optimize":
@@ -1323,16 +1377,79 @@ def _independent_optimality_recheck(model: dict, reported_objective) -> bool | N
     except (ImportError, OverflowError, ValueError, TypeError, KeyError):
         return None
     try:
+        target = None
+        exact_frac = None
+        if exact_objective is not None:
+            if not isinstance(exact_objective, str) or not exact_objective.strip():
+                return False
+            try:
+                exact_frac = Fraction(exact_objective.strip())
+            except (ValueError, ZeroDivisionError):
+                return None
+            # Verify reported_objective is the exact IEEE-754 rounding of exact_frac (no spoofing!).
+            if isinstance(reported_objective, str):
+                if Fraction(reported_objective.strip()) != exact_frac:
+                    return False
+            elif isinstance(reported_objective, (int, float)) and math.isfinite(reported_objective):
+                try:
+                    if float(exact_frac) != float(reported_objective):
+                        return False
+                except OverflowError:
+                    return False
+            else:
+                return False
+            # Verify exact_frac agrees with the returned assignment (when provided).
+            if isinstance(assignment, dict):
+                eval_assign = dict(assignment)
+                if isinstance(exact_assignment, dict):
+                    for k, ev in exact_assignment.items():
+                        if k == "objective" or k not in eval_assign or not isinstance(ev, str):
+                            continue
+                        try:
+                            ev_f = Fraction(ev.strip())
+                        except (ValueError, ZeroDivisionError):
+                            return False
+                        av = eval_assign[k]
+                        if isinstance(av, (int, float)) and not isinstance(av, bool) and math.isfinite(av):
+                            try:
+                                if float(ev_f) != float(av):
+                                    return False
+                            except OverflowError:
+                                return False
+                            eval_assign[k] = ev.strip()
+                chk = formal_eval.check_assignment(spec, eval_assign)
+                if not chk.get("holds"):
+                    return False
+                try:
+                    assign_val = formal_eval.evaluate(spec.query["objective"], eval_assign, spec.variables)
+                    assign_frac = assign_val if isinstance(assign_val, Fraction) else Fraction(str(assign_val))
+                except (ValueError, TypeError, ZeroDivisionError, formal_eval.EvalError):
+                    return False
+                if assign_frac != exact_frac:
+                    return False
+            target = z3.Q(exact_frac.numerator, exact_frac.denominator)
+        else:
+            target = z3.RealVal(str(reported_objective))
+
         organ = FormalOrgan()
+        env = organ._declare(z3, spec)
+        base_constraints = list(organ._domain(z3, spec, env)) + [organ._build(z3, c["expr"], env) for c in spec.constraints]
+        obj_expr = organ._build(z3, spec.query["objective"], env)
+
+        # When exact_frac is claimed, also verify it is actually achievable in Z3 (catches forged claims without assignment).
+        if exact_frac is not None:
+            ach = z3.Solver()
+            ach.set("timeout", Z3_TIMEOUT_MS)
+            for item in base_constraints:
+                ach.add(item)
+            ach.add(obj_expr == target)
+            if ach.check() != z3.sat:
+                return False
+
         solver = z3.Solver()
         solver.set("timeout", Z3_TIMEOUT_MS)
-        env = organ._declare(z3, spec)
-        for item in organ._domain(z3, spec, env):
+        for item in base_constraints:
             solver.add(item)
-        for c in spec.constraints:
-            solver.add(organ._build(z3, c["expr"], env))
-        obj_expr = organ._build(z3, spec.query["objective"], env)
-        target = z3.RealVal(str(reported_objective))
         if sense in ("maximize", "max"):
             solver.add(obj_expr > target)
         else:
@@ -1420,7 +1537,7 @@ def verify_unified(
             findings = [
                 {"severity": "critical", "kind": "native_check_failed", "detail": name, "target": native_args["family"]}
                 for name, ok in native["checks"].items()
-                if not ok
+                if ok is not True
             ]
             # Surface #564 vacuous-premise warnings from native["dissent"] (V3).
             for note in dissent:

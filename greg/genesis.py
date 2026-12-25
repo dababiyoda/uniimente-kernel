@@ -2570,7 +2570,16 @@ class Genesis:
         reused, taught = None, []
         needs = {e.payload["deficit_id"] for e in self.journal.replay("deficit.opened")
                  if e.payload["function"] == function}
-        has_earlier = any(e.payload.get("deficit_id") in needs for e in self.journal.replay("genesis.built"))
+        already_registered = {e.payload["manifest"].get("provenance", {}).get("source_sha256")
+                              for e in self.journal.replay("capability.registered")}
+        already_rejected = {(e.payload["deficit_id"], e.payload["capability_id"])
+                            for e in self.journal.replay("genesis.verified") if not e.payload["passed"]}
+        has_earlier = any(
+            e.payload.get("deficit_id") in needs
+            and e.payload.get("source_sha256") not in already_registered
+            and (e.payload.get("deficit_id"), f"built:{e.payload.get('source_sha256')}") in already_rejected
+            for e in self.journal.replay("genesis.built")
+        )
         if not pending and not ready and used < 2 and has_earlier:
             self.store.mkdir(parents=True, exist_ok=True)
             try:

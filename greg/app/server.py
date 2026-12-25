@@ -91,8 +91,107 @@ def _pid_alive(pid: Any) -> bool:
     return True
 
 
-def _greg_run_pid_alive(pid: Any, body_dir: Path) -> bool:
-    """Return True iff ``pid`` is a live ``greg run`` process belonging to ``body_dir``."""
+_PY_FLAG_WITH_ARG = frozenset({"-W", "-X"})
+_PY_END_OPTS = frozenset({"-c", "-"})
+
+
+def _read_proc_environ(proc_dir: Path) -> dict[str, str] | None:
+    try:
+        raw_env = (proc_dir / "environ").read_bytes()
+    except OSError:
+        return None
+    env: dict[str, str] = {}
+    for entry in raw_env.split(b"\x00"):
+        if not entry or b"=" not in entry:
+            continue
+        k, v = entry.split(b"=", 1)
+        env[k.decode("utf-8", errors="replace")] = v.decode("utf-8", errors="replace")
+    return env
+
+
+def _resolve_proc_path(raw: str, proc_dir: Path, proc_env: dict[str, str] | None) -> Path | None:
+    if raw == "~" or raw.startswith("~/"):
+        proc_home = proc_env.get("HOME") if proc_env is not None else None
+        if proc_home:
+            expanded = Path(proc_home) if raw == "~" else Path(proc_home) / raw[2:]
+        else:
+            expanded = Path(raw).expanduser()
+    elif raw.startswith("~"):
+        expanded = Path(raw).expanduser()
+    else:
+        expanded = Path(raw)
+    if not expanded.is_absolute():
+        try:
+            cwd = Path(os.readlink(proc_dir / "cwd"))
+        except OSError:
+            return None
+        expanded = cwd / expanded
+    try:
+        return expanded.resolve()
+    except OSError:
+        return None
+
+
+def _parse_greg_run_argv(argv: list[str]) -> tuple[bool, str | None]:
+    """Return ``(is_greg_run, home_arg_or_None)`` for a process argv list."""
+    if not argv:
+        return False, None
+    start_idx: int | None = None
+    exe_name = Path(argv[0]).name
+    if exe_name == "greg":
+        start_idx = 1
+    elif exe_name.startswith(("python", "pypy")):
+        i = 1
+        while i < len(argv):
+            tok = argv[i]
+            if tok == "-m":
+                if i + 1 < len(argv) and argv[i + 1] == "greg":
+                    start_idx = i + 2
+                break
+            if tok.startswith("-m") and len(tok) > 2:
+                if tok[2:] == "greg":
+                    start_idx = i + 1
+                break
+            if tok in _PY_END_OPTS:
+                break
+            if tok in _PY_FLAG_WITH_ARG:
+                i += 2
+                continue
+            if tok.startswith("-"):
+                i += 1
+                continue
+            if Path(tok).name == "greg":
+                start_idx = i + 1
+            break
+    if start_idx is None:
+        return False, None
+    home_arg: str | None = None
+    subcmd: str | None = None
+    j = start_idx
+    while j < len(argv):
+        tok = argv[j]
+        if tok == "--home" and j + 1 < len(argv):
+            home_arg = argv[j + 1]
+            j += 2
+            continue
+        if tok.startswith("--home="):
+            home_arg = tok.split("=", 1)[1]
+            j += 1
+            continue
+        if tok == "--":
+            if j + 1 < len(argv):
+                subcmd = argv[j + 1]
+            break
+        if tok.startswith("-"):
+            j += 1
+            continue
+        subcmd = tok
+        break
+    return subcmd == "run", home_arg
+
+
+def _greg_run_pid_alive(pid: Any, body_dir: Path, *, heartbeat_pid: Any = None) -> bool:
+    """Return True iff ``pid`` is a live ``greg ... run`` process belonging to ``body_dir``."""
     if type(pid) is not int or pid <= 0:
         return False
     if sys.platform.startswith("linux"):
@@ -107,32 +206,28 @@ def _greg_run_pid_alive(pid: Any, body_dir: Path) -> bool:
         except (OSError, ValueError, IndexError):
             return False
         argv = [part.decode("utf-8", errors="replace") for part in raw_cmd.split(b"\x00") if part]
-        if not argv or "run" not in argv:
-            return False
-        is_greg = False
-        for i, arg in enumerate(argv):
-            base = Path(arg).name
-            if base == "greg":
-                is_greg = True
-                break
-            if arg == "-m" and i + 1 < len(argv) and argv[i + 1] == "greg":
-                is_greg = True
-                break
-        if not is_greg:
+        is_greg_run, home_arg = _parse_greg_run_argv(argv)
+        if not is_greg_run:
             return False
         target_resolved = body_dir.expanduser().resolve()
-        for i, arg in enumerate(argv):
-            if arg == "--home" and i + 1 < len(argv):
-                try:
-                    return Path(argv[i + 1]).expanduser().resolve() == target_resolved
-                except OSError:
-                    return False
-            if arg.startswith("--home="):
-                try:
-                    return Path(arg.split("=", 1)[1]).expanduser().resolve() == target_resolved
-                except OSError:
-                    return False
-        return False
+        proc_env = _read_proc_environ(proc_dir)
+        allow_hb_fallback = heartbeat_pid is not None and pid == heartbeat_pid
+        if home_arg is not None:
+            resolved = _resolve_proc_path(home_arg, proc_dir, proc_env)
+            if resolved is None:
+                return allow_hb_fallback
+            return resolved == target_resolved
+        if proc_env is None:
+            return allow_hb_fallback
+        if "GREG_HOME" in proc_env:
+            candidate = proc_env["GREG_HOME"]
+        else:
+            proc_home = proc_env.get("HOME") or str(Path.home())
+            candidate = str(Path(proc_home) / ".uniimente" / "greg")
+        resolved = _resolve_proc_path(candidate, proc_dir, proc_env)
+        if resolved is None:
+            return allow_hb_fallback
+        return resolved == target_resolved
     return _pid_alive(pid)
 
 
@@ -659,13 +754,13 @@ class GregAppState:
         if self.layout.config.is_symlink() or self.layout.ledger.is_symlink():
             raise GregAppError(HTTPStatus.FORBIDDEN, "Body config or ledger is a symlink; refusing setup")
         sup_alive, sup_pid = self._is_supervised_alive()
-        st = self._read_body_status()
-        hb = self._read_heartbeat(st)
-        hb_alive = _greg_run_pid_alive(hb.get("pid") if isinstance(hb, dict) else None, self.body_dir)
-        if sup_alive or (_body_state(st) == "RUNNING" and hb_alive):
+        hb = self._read_heartbeat_file()
+        hb_pid = hb.get("pid") if isinstance(hb, dict) else None
+        hb_alive = _greg_run_pid_alive(hb_pid, self.body_dir, heartbeat_pid=hb_pid)
+        if sup_alive or hb_alive:
             raise GregAppError(
                 HTTPStatus.CONFLICT,
-                f"greg run is currently running (pid={sup_pid or (hb or {}).get('pid')}); stop it before setup",
+                f"greg run is currently running (pid={sup_pid or hb_pid}); stop it before setup",
             )
         self._ensure_body_initialized()
         pub_hex = founder_public_bytes(key.public_key()).hex().lower()
@@ -695,13 +790,13 @@ class GregAppState:
         del key
         with self.lock:
             sup_alive, sup_pid = self._is_supervised_alive()
-            st = self._read_body_status()
-            hb = self._read_heartbeat(st)
-            hb_alive = _greg_run_pid_alive(hb.get("pid") if isinstance(hb, dict) else None, self.body_dir)
-            if sup_alive or (_body_state(st) == "RUNNING" and hb_alive):
+            hb = self._read_heartbeat_file()
+            hb_pid = hb.get("pid") if isinstance(hb, dict) else None
+            hb_alive = _greg_run_pid_alive(hb_pid, self.body_dir, heartbeat_pid=hb_pid)
+            if sup_alive or hb_alive:
                 raise GregAppError(
                     HTTPStatus.CONFLICT,
-                    f"greg run holds the ledger lock (pid={sup_pid or (hb or {}).get('pid')}); press Master STOP before seeding dry-run desk items",
+                    f"greg run holds the ledger lock (pid={sup_pid or hb_pid}); press Master STOP before seeding dry-run desk items",
                 )
             now_dt = self._now()
             seed_specs = (
@@ -744,6 +839,17 @@ class GregAppState:
             return body_status(self.body_dir)
         except Exception as exc:
             return {"body_id": None, "state": "UNAVAILABLE", "error": f"{type(exc).__name__}: {exc}", "heartbeat": None}
+
+    def _read_heartbeat_file(self) -> dict[str, Any] | None:
+        """Read ``heartbeat.json`` directly in O(1) without opening or scanning the ledger."""
+        hb_path = self.layout.heartbeat
+        if not hb_path.is_file() or hb_path.is_symlink():
+            return None
+        try:
+            data = json.loads(hb_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, json.JSONDecodeError):
+            return None
+        return data if isinstance(data, dict) else None
 
     def _read_heartbeat(self, st: dict[str, Any]) -> dict[str, Any] | None:
         bg = st.get("background")
@@ -880,7 +986,7 @@ class GregAppState:
         bstate = _body_state(st)
         hb = self._read_heartbeat(st)
         hb_pid = hb.get("pid") if isinstance(hb, dict) else None
-        hb_alive = _greg_run_pid_alive(hb_pid, self.body_dir)
+        hb_alive = _greg_run_pid_alive(hb_pid, self.body_dir, heartbeat_pid=hb_pid)
         sup_alive, sup_pid = self._is_supervised_alive()
         stopped = self.is_stopped()
         running = (not stopped) and (bstate == "RUNNING") and hb_alive
@@ -1320,26 +1426,17 @@ class GregAppState:
     def master_stop(self) -> tuple[int, dict[str, Any]]:
         """Lock-free priority STOP. Never acquires ``self.lock``.
 
-        Waits for the Body's own STOP enforcement result (never prematurely SIGKILLs at 5s)
-        and returns ``confirmed=True`` ONLY if the Body exited cleanly, confirmed stopped,
-        and no snapshotted descendant children remain alive.
+        Writes ``STOP`` FIRST before any ledger/status read, signals any supervised
+        process immediately, monitors ``heartbeat.json`` + ``/proc`` in O(1), and
+        reads full Body status only after exit (or deadline) to confirm the Body's
+        own STOP enforcement record. Returns ``confirmed=True`` ONLY if the Body
+        exited cleanly, confirmed stopped, and no snapshotted descendant children
+        remain alive.
         """
         started = time.monotonic()
         self._stopped_event.set()
         with self._stop_lock:
             now_iso = self._now().isoformat().replace("+00:00", "Z")
-            st_before = self._read_body_status()
-            hb_before = self._read_heartbeat(st_before)
-            hb_pid_before = hb_before.get("pid") if isinstance(hb_before, dict) else None
-            sup_was_alive, sup_pid_before = self._is_supervised_alive()
-            ext_was_running = _body_state(st_before) == "RUNNING" and _greg_run_pid_alive(hb_pid_before, self.body_dir)
-            was_running = sup_was_alive or ext_was_running
-            seen_desc: dict[tuple[int, str], str] = {}
-            if sup_pid_before is not None:
-                seen_desc.update(_collect_descendants(sup_pid_before))
-            if ext_was_running and hb_pid_before is not None:
-                seen_desc.update(_collect_descendants(hb_pid_before))
-
             stop_payload = {
                 "reason": "Turnkey App Master STOP",
                 "at": now_iso,
@@ -1347,6 +1444,51 @@ class GregAppState:
                 "clear_with": "authorize resume with founder --key (or: greg run --clear-stop)",
             }
             _atomic_write_text(self.layout.stop_file, json.dumps(stop_payload, indent=2, sort_keys=True) + "\n")
+
+            hb_before = self._read_heartbeat_file()
+            hb_pid_before = hb_before.get("pid") if isinstance(hb_before, dict) else None
+            hb_state_before = str(hb_before.get("state") or "UNKNOWN") if isinstance(hb_before, dict) else "NEVER_STARTED"
+            sup_was_alive, sup_pid_before = self._is_supervised_alive()
+            ext_hb_alive_before = _greg_run_pid_alive(hb_pid_before, self.body_dir, heartbeat_pid=hb_pid_before)
+            ext_was_running = ext_hb_alive_before and (hb_pid_before != sup_pid_before)
+            was_running = sup_was_alive or ext_hb_alive_before
+            seen_desc: dict[tuple[int, str], str] = {}
+            if sup_pid_before is not None:
+                seen_desc.update(_collect_descendants(sup_pid_before))
+            if ext_was_running and hb_pid_before is not None:
+                seen_desc.update(_collect_descendants(hb_pid_before))
+
+            stop_res = self._stop_supervised_proc()
+            supervised_rc = stop_res["rc"]
+            supervised_exited = bool(stop_res["exited"])
+            forced_kill = bool(stop_res["forced_kill"])
+
+            verify_budget = max(self.stop_verify_timeout_s, self.stop_grace_s if was_running and not sup_was_alive else 0.0)
+            deadline = time.monotonic() + verify_budget
+            hb_pid = hb_pid_before
+            hb_alive = ext_hb_alive_before
+            hb_state = hb_state_before
+            while True:
+                if ext_was_running and hb_pid_before is not None:
+                    seen_desc.update(_collect_descendants(hb_pid_before))
+                hb = self._read_heartbeat_file()
+                if hb is not None:
+                    hb_state = str(hb.get("state") or "UNKNOWN")
+                    hb_pid = hb.get("pid")
+                else:
+                    hb_state = "NEVER_STARTED" if not self.layout.config.exists() else "UNKNOWN"
+                    hb_pid = None
+                hb_alive = _greg_run_pid_alive(hb_pid, self.body_dir, heartbeat_pid=hb_pid)
+                if not was_running:
+                    if not hb_alive:
+                        break
+                elif forced_kill:
+                    break
+                elif hb_state == "STOPPED" and not hb_alive:
+                    break
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.1)
 
             signed_stop_sent = False
             if self.key is not None and self.layout.config.is_file() and self.layout.ledger.is_file():
@@ -1357,45 +1499,30 @@ class GregAppState:
                 except Exception:
                     signed_stop_sent = False
 
-            stop_res = self._stop_supervised_proc()
-            supervised_rc = stop_res["rc"]
-            supervised_exited = bool(stop_res["exited"])
-            forced_kill = bool(stop_res["forced_kill"])
-
-            verify_budget = max(self.stop_verify_timeout_s, self.stop_grace_s if was_running and not sup_was_alive else 0.0)
-            deadline = time.monotonic() + verify_budget
-            bstate = "UNKNOWN"
-            hb_pid = None
-            hb_alive = False
-            body_last_stop: dict[str, Any] | None = None
-            body_confirmed = False
-            while True:
-                if ext_was_running and hb_pid_before is not None:
-                    seen_desc.update(_collect_descendants(hb_pid_before))
-                st = self._read_body_status()
-                bstate = _body_state(st)
-                hb = self._read_heartbeat(st)
-                hb_pid = hb.get("pid") if isinstance(hb, dict) else None
-                hb_alive = _greg_run_pid_alive(hb_pid, self.body_dir)
-                raw_ls = st.get("last_stop")
-                body_last_stop = raw_ls if isinstance(raw_ls, dict) else None
-                if not was_running:
-                    body_confirmed = bstate != "RUNNING" and not hb_alive
-                    break
-                if forced_kill:
-                    body_confirmed = False
-                    break
-                if (
-                    bstate == "STOPPED"
-                    and not hb_alive
-                    and body_last_stop is not None
-                    and body_last_stop.get("confirmed") is not None
-                ):
-                    body_confirmed = bool(body_last_stop.get("confirmed") is True)
-                    break
-                if time.monotonic() >= deadline:
-                    break
-                time.sleep(0.1)
+            st = self._read_body_status()
+            bstate = _body_state(st)
+            hb_st = self._read_heartbeat(st)
+            if isinstance(hb_st, dict):
+                hb_pid = hb_st.get("pid")
+                hb_alive = _greg_run_pid_alive(hb_pid, self.body_dir, heartbeat_pid=hb_pid)
+            if ext_was_running and _greg_run_pid_alive(hb_pid_before, self.body_dir, heartbeat_pid=hb_pid_before):
+                hb_alive = True
+                if hb_pid is None:
+                    hb_pid = hb_pid_before
+            raw_ls = st.get("last_stop")
+            body_last_stop = raw_ls if isinstance(raw_ls, dict) else None
+            if not was_running:
+                body_confirmed = (bstate != "RUNNING") and (not hb_alive)
+            elif forced_kill or hb_alive:
+                body_confirmed = False
+            elif (
+                bstate == "STOPPED"
+                and body_last_stop is not None
+                and body_last_stop.get("confirmed") is not None
+            ):
+                body_confirmed = bool(body_last_stop.get("confirmed") is True)
+            else:
+                body_confirmed = False
 
             surviving_children = sorted(set(stop_res["surviving_children"]) | set(_alive_snapshots(seen_desc)))
             elapsed = round(time.monotonic() - started, 4)
@@ -1414,6 +1541,10 @@ class GregAppState:
                             not_confirmed.append(s_item)
                 elif not forced_kill:
                     not_confirmed.append(f"body_stop_not_confirmed_state_{bstate}_pid_{hb_pid}")
+                if hb_alive:
+                    alive_tag = f"body_heartbeat_still_{bstate}_pid_{hb_pid}"
+                    if alive_tag not in not_confirmed:
+                        not_confirmed.append(alive_tag)
             elif not was_running and not body_confirmed:
                 not_confirmed.append(f"body_heartbeat_still_{bstate}_pid_{hb_pid}")
             confirmed = supervised_exited and (not forced_kill) and body_confirmed and (not surviving_children)

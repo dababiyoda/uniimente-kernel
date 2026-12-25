@@ -1586,3 +1586,240 @@ def test_r7_sleep_unenrolled_empty_folder_stop_race_lock_research_in_and_minors(
         real_srv.server_close()
         real_st.close()
 
+
+def test_r9_master_stop_writes_stop_file_and_signals_before_reading_status(tmp_path: Path):
+    """#584#8054295405 Must-Fix #1: STOP file is written and supervised child stops before _read_body_status() runs."""
+    import subprocess
+    import sys
+
+    body_dir = tmp_path / "r9_order_body"
+    init_body(body_dir, read_roots=[str(body_dir)], dry_run_lock=True)
+    with Body(body_dir, clock=lambda: FIXED_NOW) as body:
+        for i in range(400):
+            body.journal.record("telemetry.note", {"i": i}, key=f"r9-{i}")
+
+    srv, st = create_app_server(body_dir=body_dir, host="127.0.0.1", port=0, tick_seconds=0.5, start_timeout_s=15.0)
+    try:
+        # Part A: slow _read_body_status() MUST NOT block STOP file creation and is called exactly once.
+        orig_read = st._read_body_status
+        read_times: list[float] = []
+        stop_exists_at_read: list[bool] = []
+
+        def _slow_read() -> dict[str, Any]:
+            stop_exists_at_read.append(stop_file.is_file())
+            read_times.append(time.monotonic())
+            time.sleep(1.0)
+            return orig_read()
+
+        st._read_body_status = _slow_read
+        stop_file = body_dir / "STOP"
+        t0 = time.monotonic()
+        seen: dict[str, float] = {}
+        done = threading.Event()
+
+        def _watch() -> None:
+            while not done.is_set():
+                if stop_file.is_file():
+                    seen["stop_file_at"] = time.monotonic()
+                    return
+                time.sleep(0.002)
+
+        wt = threading.Thread(target=_watch, daemon=True)
+        wt.start()
+        try:
+            code, rec = st.master_stop()
+        finally:
+            done.set()
+            wt.join(timeout=2.0)
+        assert code == 200 and rec["confirmed"] is True
+        assert "stop_file_at" in seen
+        assert len(read_times) == 1
+        assert stop_exists_at_read == [True]
+        assert seen["stop_file_at"] - t0 < 0.35
+
+        # Part B: supervised real greg run MUST receive STOP & exit BEFORE slow _read_body_status() is entered.
+        stop_file.unlink(missing_ok=True)
+        st._stop_state_path.unlink(missing_ok=True)
+        st._stopped_event.clear()
+        st.last_stop = None
+        st._read_body_status = orig_read
+        snap_on = st.turn_on()
+        assert snap_on["running"] is True
+        child_pid = snap_on["pid"]
+        assert isinstance(child_pid, int)
+
+        read_times_b: list[float] = []
+        child_dead_at_read: list[bool] = []
+        stop_file_exists_at_read: list[bool] = []
+
+        def _slow_read_b() -> dict[str, Any]:
+            read_times_b.append(time.monotonic())
+            stop_file_exists_at_read.append(stop_file.is_file())
+            try:
+                os.kill(child_pid, 0)
+                child_dead_at_read.append(False)
+            except ProcessLookupError:
+                child_dead_at_read.append(True)
+            time.sleep(0.5)
+            return orig_read()
+
+        st._read_body_status = _slow_read_b
+        code_b, rec_b = st.master_stop()
+        assert code_b == 200 and rec_b["confirmed"] is True
+        assert len(read_times_b) == 1
+        assert stop_file_exists_at_read == [True]
+        assert child_dead_at_read == [True]
+    finally:
+        srv.server_close()
+        st.close()
+
+
+def test_r9_greg_run_pid_matching_plain_relative_default_and_paused(tmp_path: Path, monkeypatch):
+    """#584#8054295405 Must-Fix #2: recognize plain greg run (GREG_HOME / default home), relative --home, and PAUSED/SIGSTOP."""
+    import signal
+    import subprocess
+    import sys
+    import greg.app.server as app_server_mod
+
+    # Negative argv controls (pure parser checks — zero side effects).
+    assert app_server_mod._parse_greg_run_argv(["python3", "-m", "greg", "--home", "/tmp/run", "status"]) == (False, "/tmp/run")
+    assert app_server_mod._parse_greg_run_argv(["python3", "-c", "greg run"]) == (False, None)
+    assert app_server_mod._parse_greg_run_argv(["cat", "/tmp/greg", "run"]) == (False, None)
+    assert app_server_mod._parse_greg_run_argv(["/venv/bin/greg", "run"]) == (True, None)
+    assert app_server_mod._parse_greg_run_argv(["python3", "/venv/bin/greg", "--home", "./b", "run"]) == (True, "./b")
+    assert app_server_mod._parse_greg_run_argv(["python3", "-B", "-W", "ignore", "-m", "greg", "--home=./b", "run"]) == (True, "./b")
+    assert app_server_mod._parse_greg_run_argv(["python3", "-mgreg", "run"]) == (True, None)
+
+    def _wait_hb(bdir: Path, pid: int, timeout: float = 15.0) -> dict[str, Any]:
+        hb_path = bdir / "heartbeat.json"
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if hb_path.is_file():
+                try:
+                    data = json.loads(hb_path.read_text(encoding="utf-8"))
+                    if data.get("pid") == pid:
+                        return data
+                except (OSError, json.JSONDecodeError):
+                    pass
+            time.sleep(0.1)
+        raise AssertionError(f"timed out waiting for heartbeat of pid={pid} in {bdir}")
+
+    parent = tmp_path / "parent"
+    parent.mkdir()
+    other_dir = parent / "other_body"
+    init_body(other_dir, read_roots=[str(other_dir)], dry_run_lock=True)
+    with Body(other_dir, clock=lambda: FIXED_NOW):
+        pass
+
+    cases = [
+        ("relative_home", "rel_home", ["--home", "./rel_home", "run", "--tick-seconds", "0.5"], {}, False, False, 60.0),
+        ("greg_home_plain", "env_plain", ["run", "--tick-seconds", "0.5"], {"GREG_HOME": "ABS"}, False, False, 60.0),
+        ("greg_home_relative", "env_rel", ["run", "--tick-seconds", "0.5"], {"GREG_HOME": "./env_rel"}, False, False, 60.0),
+        ("default_home_plain", "default_home", ["run", "--tick-seconds", "0.5"], {"HOME": "FAKE_HOME"}, False, False, 60.0),
+        ("pause_file_plain", "paused_plain", ["run", "--tick-seconds", "0.5"], {"GREG_HOME": "ABS"}, True, False, 60.0),
+        ("abs_home_pause_file", "abs_paused", ["--home", "ABS", "run", "--tick-seconds", "0.5"], {}, True, False, 60.0),
+        ("sigstop_plain", "sigstop_plain", ["run", "--tick-seconds", "0.5"], {"GREG_HOME": "ABS"}, False, True, 0.8),
+        ("sigstop_pause_file", "sigstop_paused", ["run", "--tick-seconds", "0.5"], {"GREG_HOME": "ABS"}, True, True, 0.8),
+    ]
+
+    for name, sub, args, extra_env, use_pause, use_sigstop, grace in cases:
+        if name == "default_home_plain":
+            fake_home = parent / "fake_home"
+            bdir = fake_home / ".uniimente" / "greg"
+        else:
+            fake_home = None
+            bdir = parent / sub
+        init_body(bdir, read_roots=[str(bdir)], dry_run_lock=True)
+        with Body(bdir, clock=lambda: FIXED_NOW):
+            pass
+        if use_pause:
+            (bdir / "PAUSE").write_text("paused\n", encoding="utf-8")
+        env = dict(os.environ)
+        env.pop("GREG_HOME", None)
+        env["GREG_LIVE"] = "false"
+        env["LIVE"] = "false"
+        env["PYTHONPATH"] = str(ROOT)
+        for k, v in extra_env.items():
+            if v == "ABS":
+                env[k] = str(bdir)
+            elif v == "FAKE_HOME":
+                env[k] = str(fake_home)
+            else:
+                env[k] = v
+        resolved_args = [str(bdir) if a == "ABS" else a for a in args]
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "greg", *resolved_args],
+            cwd=str(parent),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        srv = None
+        st = None
+        try:
+            hb = _wait_hb(bdir, proc.pid)
+            assert app_server_mod._greg_run_pid_alive(proc.pid, bdir) is True, name
+            # Wrong-home negative control: even with forged heartbeat_pid, another body MUST NOT match!
+            assert app_server_mod._greg_run_pid_alive(proc.pid, other_dir, heartbeat_pid=proc.pid) is False, name
+
+            if name == "greg_home_plain":
+                # Unreadable /proc/PID/environ fallback accepts ONLY when heartbeat_pid matches this greg run.
+                with monkeypatch.context() as mp:
+                    mp.setattr(app_server_mod, "_read_proc_environ", lambda _p: None)
+                    assert app_server_mod._greg_run_pid_alive(proc.pid, bdir) is False
+                    assert app_server_mod._greg_run_pid_alive(proc.pid, bdir, heartbeat_pid=proc.pid) is True
+                    assert app_server_mod._greg_run_pid_alive(os.getpid(), bdir, heartbeat_pid=os.getpid()) is False
+
+            if use_sigstop:
+                os.kill(proc.pid, signal.SIGSTOP)
+                time.sleep(0.15)
+                assert app_server_mod._greg_run_pid_alive(proc.pid, bdir) is True, name
+
+            srv, st = create_app_server(
+                body_dir=bdir,
+                host="127.0.0.1",
+                port=0,
+                stop_grace_s=grace,
+                stop_verify_timeout_s=0.8,
+            )
+            snap = st.status_snapshot()
+            assert snap["heartbeat_pid_alive"] is True, (name, snap)
+            if use_pause:
+                assert snap["body_state"] == "PAUSED", (name, snap)
+            else:
+                assert snap["running"] is True and snap["pid"] == proc.pid, (name, snap)
+
+            code, rec = st.master_stop()
+            if use_sigstop:
+                assert code == 503, (name, code, rec)
+                assert rec["confirmed"] is False, (name, rec)
+                assert rec["heartbeat_pid_alive"] is True, (name, rec)
+                assert any(f"pid_{proc.pid}" in x for x in rec["not_confirmed"]), (name, rec)
+                assert proc.poll() is None, (name, "expected SIGSTOP process still alive")
+            else:
+                assert code == 200, (name, code, rec)
+                assert rec["confirmed"] is True, (name, rec)
+                assert rec["heartbeat_pid_alive"] is False, (name, rec)
+                assert proc.wait(timeout=3) == 0 or proc.poll() is not None, name
+                assert hb["pid"] == proc.pid
+        finally:
+            if use_sigstop:
+                try:
+                    os.kill(proc.pid, signal.SIGCONT)
+                except OSError:
+                    pass
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=2)
+            if srv is not None:
+                srv.server_close()
+            if st is not None:
+                st.close()
+
+

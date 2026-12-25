@@ -70,6 +70,13 @@ _CONTESTED_WM_STATUSES = frozenset({"CONTESTED", "MISSING_DATA", "UNRESOLVED_ABS
 _RESOLVED_CONTRADICTION_STATUSES = frozenset({"RESOLVED_BY_EVIDENCE", "SUPERSEDED"})
 _FAILED_NODE_STATUSES = frozenset({"ERROR", "BINDING_FAILED", "FAILED"})
 _REFUTED_VERDICTS = frozenset({"REFUTED", "CONTRADICTED", "FAIL", "FAILED"})
+_REFUTED_OUTPUT_VERDICTS = _REFUTED_VERDICTS | frozenset({
+    "UNSAFE",
+    "VIOLATED",
+    "VIOLATION",
+    "COUNTEREXAMPLE",
+    "NOT_PROVED",
+})
 _NON_VERIFIED_VERDICTS = frozenset({"NOT_RUN", "UNVERIFIED", "ABSTAIN", "INCONCLUSIVE", "UNKNOWN"})
 _ABSTAIN_OUTCOME_STATES = frozenset({"ABSTAIN", "ABSTAINED", "ERROR", "FAILED", "REFUTED", "CONTRADICTED"})
 _DISPOSITION_RANK = {"abstain": 0, "handoff": 1, "bounded_test": 2, "recommend": 3}
@@ -541,11 +548,19 @@ def _candidate_from_dict(raw: Any) -> OrganelleCandidate:
             f"declarative verification candidate {raw['node_id']!r} must use a canonical verification "
             f"operation (got {op!r})"
         )
+    cap_id = None if raw.get("capability_id") is None else _require_str(raw.get("capability_id"), "capability_id")
+    if cap_id is not None and op in OPERATIONS:
+        canonical_cap = f"cognition.{OPERATIONS[op][0]}"
+        if cap_id != canonical_cap:
+            raise CognitionError(
+                f"declarative candidate {raw['node_id']!r} cannot alias operation {op!r} "
+                f"to capability_id={cap_id!r} (expected {canonical_cap!r})"
+            )
     return OrganelleCandidate(
         node_id=raw["node_id"],
         stage_kind=stage_kind,
         operation_or_fn=op,
-        capability_id=raw.get("capability_id"),
+        capability_id=cap_id,
         inputs=raw.get("inputs", ()),
         expected_evsi=raw.get("expected_evsi", 0.0),
         estimated_cost=raw.get("estimated_cost"),
@@ -559,15 +574,29 @@ def _candidate_from_dict(raw: Any) -> OrganelleCandidate:
 
 
 def _resolve_candidate_capability(candidate: OrganelleCandidate, registry: Any) -> str | None:
-    if candidate.capability_id is not None:
-        return candidate.capability_id
     if type(candidate.operation_or_fn) is str:
+        fam_entry = OPERATIONS.get(candidate.operation_or_fn)
+        if fam_entry is not None:
+            canonical_cap = f"cognition.{fam_entry[0]}"
+            if candidate.capability_id is not None and candidate.capability_id != canonical_cap:
+                raise CognitionError(
+                    f"candidate {candidate.node_id!r} cannot alias operation {candidate.operation_or_fn!r} "
+                    f"to capability_id={candidate.capability_id!r} (expected {canonical_cap!r})"
+                )
+            if candidate.capability_id is not None:
+                return candidate.capability_id
+            manifests = getattr(registry, "manifests", None) if registry is not None else None
+            if isinstance(manifests, Mapping) and candidate.operation_or_fn in manifests:
+                return candidate.operation_or_fn
+            return canonical_cap
+        if candidate.capability_id is not None:
+            return candidate.capability_id
         manifests = getattr(registry, "manifests", None) if registry is not None else None
         if isinstance(manifests, Mapping) and candidate.operation_or_fn in manifests:
             return candidate.operation_or_fn
-        fam_entry = OPERATIONS.get(candidate.operation_or_fn)
-        if fam_entry is not None:
-            return f"cognition.{fam_entry[0]}"
+        return None
+    if candidate.capability_id is not None:
+        return candidate.capability_id
     return None
 
 
@@ -1089,11 +1118,12 @@ class AdaptiveEconomyController:
                 verification_unavailable = True
                 continue
             if c.node_id in declarative_ids and halted_for_declarative:
-                if (planned_ver_compute + est_ver_compute) > self.config.verification_reserve_compute:
+                total_decl_compute = self.compute_used_verification + planned_ver_compute + est_ver_compute
+                if total_decl_compute > self.config.verification_reserve_compute:
                     self.reserve_protected = False
                     self.reserve_breach_reason = (
                         f"verification_reserve_exceeded: declarative verification node {c.node_id!r} "
-                        f"({planned_ver_compute + est_ver_compute:.6f}) exceeds verification reserve compute "
+                        f"({total_decl_compute:.6f}) exceeds verification reserve compute "
                         f"({self.config.verification_reserve_compute:.6f}) under {self.stopped_early_reason or 'ALGEDONIC_BYPASS'}"
                     )
                     self._record_skip(
@@ -1105,11 +1135,12 @@ class AdaptiveEconomyController:
                     )
                     verification_unavailable = True
                     continue
-                if (planned_ver_seconds + est_ver_seconds) > self.config.verification_reserve_seconds:
+                total_decl_seconds = self.seconds_used_verification + planned_ver_seconds + est_ver_seconds
+                if total_decl_seconds > self.config.verification_reserve_seconds:
                     self.reserve_protected = False
                     self.reserve_breach_reason = (
                         f"verification_reserve_exceeded: declarative verification node {c.node_id!r} "
-                        f"({planned_ver_seconds + est_ver_seconds:.6f}s) exceeds verification reserve seconds "
+                        f"({total_decl_seconds:.6f}s) exceeds verification reserve seconds "
                         f"({self.config.verification_reserve_seconds:.6f}s) under {self.stopped_early_reason or 'ALGEDONIC_BYPASS'}"
                     )
                     self._record_skip(
@@ -1779,6 +1810,16 @@ def run_adaptive_substrate(
             return True
         return False
 
+    def _verify_output_is_refuted(out: Mapping[str, Any]) -> bool:
+        out_payload = out.get("output")
+        if not isinstance(out_payload, Mapping):
+            return False
+        if _norm_upper_str(out_payload.get("verdict")) in _REFUTED_OUTPUT_VERDICTS:
+            return True
+        if out_payload.get("safe") is False or out_payload.get("typable") is False:
+            return True
+        return False
+
     def _node_abstention_detail(out: Mapping[str, Any]) -> tuple[str | None, list[Any]]:
         missing_vals: list[Any] = []
         raw_miss = out.get("missing_information")
@@ -1835,7 +1876,7 @@ def run_adaptive_substrate(
                     executed_non_verify_count += 1
                 node_out = per_out.get(nid)
                 if isinstance(node_out, Mapping):
-                    if _node_is_refuted(node_out):
+                    if _node_is_refuted(node_out) or (is_ver and _verify_output_is_refuted(node_out)):
                         any_refuted = True
                         if is_ver:
                             verify_refuted = True

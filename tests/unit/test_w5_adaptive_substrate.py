@@ -1943,3 +1943,546 @@ def test_iter3_rev2_2_mutant_gap_assertions():
     assert out_m10["epistemic_state"] == "CONTRADICTED"
     assert out_m10["disposition"] == "abstain"
     assert len(out_m10["dissent"]) >= 1
+
+
+# ------------------------------------------------------------------ 22. B4: nested negative output verdicts (is_ver=True only)
+def test_iter4_b4_verify_nested_negative_output_verdicts():
+    cls_rec = {"route_key": "scheduling_assignment", "disposition": "recommend"}
+    base_reg = cortex.registry_view()
+    fake_reg = _fake_registry()
+
+    class _UsableOverlayRegistry:
+        def __init__(self, inner, allow):
+            self._inner = inner
+            self.manifests = inner.manifests
+            self._allow = frozenset(allow)
+
+        def usable(self, cap_id: str):
+            if cap_id in self._allow:
+                return True, "available"
+            return self._inner.usable(cap_id)
+
+        def __getattr__(self, name: str):
+            return getattr(self._inner, name)
+
+    overlay = _UsableOverlayRegistry(base_reg, {"cognition.temporal_check", "cognition.program_analysis"})
+    temporal_bad = {
+        "states": ["s0", "s1"],
+        "initial": ["s0"],
+        "transitions": {"s0": ["s1"], "s1": ["s1"]},
+        "labels": {"s0": [], "s1": ["bad"]},
+        "formula": {"op": "G", "arg": {"op": "not", "arg": "bad"}},
+    }
+    temporal_ok = {
+        "states": ["s0", "s1"],
+        "initial": ["s0"],
+        "transitions": {"s0": ["s1"], "s1": ["s1"]},
+        "labels": {"s0": [], "s1": ["ok"]},
+        "formula": {"op": "G", "arg": {"op": "not", "arg": "bad"}},
+    }
+    prog_bad = {"source": "import os\nos.system('ls')\n"}
+    prog_ok = {"source": "def add(a, b):\n    return a + b\n"}
+
+    # Real cortex.reason() outputs for model_check_temporal (VIOLATED) and analyze_program_safety (safe=False).
+    out_temp_bad = run_adaptive_substrate(
+        {
+            "problem_id": "b4-real-temporal-violated",
+            "candidate_nodes": [
+                {"node_id": "s1", "operation": "calculate", "expected_evsi": 0.5},
+                {"node_id": "v1", "operation": "model_check_temporal", "role": "verify", "stage_kind": "verify"},
+            ],
+            "s1": {"expression": "2 + 2"},
+            "v1": temporal_bad,
+        },
+        classification=cls_rec,
+        registry=overlay,
+    )
+    assert out_temp_bad["receipt"]["per_node_outputs"]["v1"]["output"]["verdict"] == "VIOLATED"
+    assert out_temp_bad["status"] == "CONTRADICTED"
+    assert out_temp_bad["abstention_state"] == "REFUTED"
+    assert out_temp_bad["epistemic_state"] == "CONTRADICTED"
+    assert out_temp_bad["disposition"] == "abstain"
+
+    out_temp_ok = run_adaptive_substrate(
+        {
+            "problem_id": "b4-real-temporal-satisfied",
+            "candidate_nodes": [
+                {"node_id": "s1", "operation": "calculate", "expected_evsi": 0.5},
+                {"node_id": "v1", "operation": "model_check_temporal", "role": "verify", "stage_kind": "verify"},
+            ],
+            "s1": {"expression": "2 + 2"},
+            "v1": temporal_ok,
+        },
+        classification=cls_rec,
+        registry=overlay,
+    )
+    assert out_temp_ok["receipt"]["per_node_outputs"]["v1"]["output"]["verdict"] == "SATISFIED"
+    assert out_temp_ok["status"] == "ANSWERED"
+    assert out_temp_ok["epistemic_state"] == "SUPPORTED"
+    assert out_temp_ok["disposition"] == "recommend"
+
+    out_prog_bad = run_adaptive_substrate(
+        {
+            "problem_id": "b4-real-program-unsafe",
+            "candidate_nodes": [
+                {"node_id": "s1", "operation": "calculate", "expected_evsi": 0.5},
+                {"node_id": "v1", "operation": "analyze_program_safety", "role": "verify", "stage_kind": "verify"},
+            ],
+            "s1": {"expression": "2 + 2"},
+            "v1": prog_bad,
+        },
+        classification=cls_rec,
+        registry=overlay,
+    )
+    assert out_prog_bad["receipt"]["per_node_outputs"]["v1"]["output"]["safe"] is False
+    assert out_prog_bad["status"] == "CONTRADICTED"
+    assert out_prog_bad["abstention_state"] == "REFUTED"
+    assert out_prog_bad["epistemic_state"] == "CONTRADICTED"
+    assert out_prog_bad["disposition"] == "abstain"
+
+    out_prog_ok = run_adaptive_substrate(
+        {
+            "problem_id": "b4-real-program-safe",
+            "candidate_nodes": [
+                {"node_id": "s1", "operation": "calculate", "expected_evsi": 0.5},
+                {"node_id": "v1", "operation": "analyze_program_safety", "role": "verify", "stage_kind": "verify"},
+            ],
+            "s1": {"expression": "2 + 2"},
+            "v1": prog_ok,
+        },
+        classification=cls_rec,
+        registry=overlay,
+    )
+    assert out_prog_ok["receipt"]["per_node_outputs"]["v1"]["output"]["safe"] is True
+    assert out_prog_ok["status"] == "ANSWERED"
+    assert out_prog_ok["epistemic_state"] == "SUPPORTED"
+    assert out_prog_ok["disposition"] == "recommend"
+
+    # Non-verify primary solver query (is_ver=False) returning safe=False stays ANSWERED / SUPPORTED / recommend.
+    out_primary_prog = run_adaptive_substrate(
+        {
+            "problem_id": "b4-primary-program-unsafe",
+            "candidate_nodes": [{"node_id": "s1", "operation": "analyze_program_safety", "expected_evsi": 0.5}],
+            "s1": prog_bad,
+        },
+        classification=cls_rec,
+        registry=overlay,
+    )
+    assert out_primary_prog["receipt"]["per_node_outputs"]["s1"]["output"]["safe"] is False
+    assert out_primary_prog["status"] == "ANSWERED"
+    assert out_primary_prog["epistemic_state"] == "SUPPORTED"
+    assert out_primary_prog["disposition"] == "recommend"
+
+    # Real constraints UNSAT stays a verified satisfiability answer (NOT a refutation).
+    out_unsat = run_adaptive_substrate(
+        {
+            "problem_id": "b4-constraints-unsat",
+            "candidate_nodes": [
+                {"node_id": "s1", "operation": "calculate", "expected_evsi": 0.5},
+                {"node_id": "v1", "operation": "constraints", "role": "verify", "stage_kind": "verify"},
+            ],
+            "s1": {"expression": "2 + 2"},
+            "v1": {
+                "variables": {"x": [0, 5]},
+                "constraints": [{"coefficients": {"x": 1}, "op": ">", "rhs": 10}],
+            },
+        },
+        classification=cls_rec,
+        registry=base_reg,
+    )
+    assert out_unsat["receipt"]["per_node_outputs"]["v1"]["output"]["solver_status"] == "UNSAT"
+    assert out_unsat["status"] == "ANSWERED"
+    assert out_unsat["epistemic_state"] == "SUPPORTED"
+    assert out_unsat["disposition"] == "recommend"
+
+    # All exact sibling negative output shapes from _VERIFY_OPERATIONS on is_ver=True.
+    wrapped_refuted = (
+        ("model_check_safety_unsafe", {"verdict": "UNSAFE"}),
+        ("model_check_liveness_violated", {"verdict": "VIOLATED"}),
+        ("mechanism_ic_ir_violation", {"verdict": "VIOLATION"}),
+        ("model_check_temporal_norm", {"verdict": "  violated "}),
+        ("infer_principal_type_false", {"typable": False}),
+        ("analyze_program_safety_false", {"safe": False}),
+        ("property_counterexample", {"verdict": "COUNTEREXAMPLE"}),
+        ("prove_clausal_not_proved", {"verdict": "NOT_PROVED"}),
+        ("prove_clausal_not_proved_norm", {"verdict": " not_proved "}),
+        ("nested_refuted", {"verdict": "REFUTED"}),
+        ("nested_contradicted", {"verdict": "CONTRADICTED"}),
+        ("nested_fail", {"verdict": "FAIL"}),
+        ("nested_failed", {"verdict": "FAILED"}),
+    )
+    for label, inner_out in wrapped_refuted:
+        out_ref = run_adaptive_substrate(
+            {"problem_id": label},
+            classification=cls_rec,
+            registry=fake_reg,
+            candidates=[
+                OrganelleCandidate("s1", "solve", lambda ctx: {"output": 42}, expected_evsi=1.0),
+                OrganelleCandidate(
+                    "v1",
+                    "verify",
+                    lambda ctx, p=inner_out: {
+                        "outcome_state": "ANSWERED_WITHIN_SCOPE",
+                        "abstention_state": "NONE",
+                        "evaluator_result": {"verdict": "STRUCTURALLY_VERIFIED"},
+                        "output": dict(p),
+                    },
+                    role="verify",
+                ),
+            ],
+        )
+        assert out_ref["status"] == "CONTRADICTED", (label, out_ref)
+        assert out_ref["abstention_state"] == "REFUTED", (label, out_ref)
+        assert out_ref["epistemic_state"] == "CONTRADICTED", (label, out_ref)
+        assert out_ref["disposition"] == "abstain", (label, out_ref)
+
+    # Positive outputs and non-bool safe/typable values on is_ver=True stay ANSWERED / SUPPORTED / recommend.
+    for label, inner_ok in (
+        ("mc_safe", {"verdict": "SAFE"}),
+        ("live_holds", {"verdict": "HOLDS"}),
+        ("temp_satisfied", {"verdict": "SATISFIED"}),
+        ("prove_proved", {"verdict": "PROVED"}),
+        ("prop_proven", {"verdict": "NO_COUNTEREXAMPLE_PROVEN"}),
+        ("prog_safe_true", {"safe": True}),
+        ("type_typable_true", {"typable": True}),
+        ("safe_nonbool_zero", {"safe": 0}),
+        ("typable_nonbool_str", {"typable": "false"}),
+    ):
+        out_pos = run_adaptive_substrate(
+            {"problem_id": label},
+            classification=cls_rec,
+            registry=fake_reg,
+            candidates=[
+                OrganelleCandidate("s1", "solve", lambda ctx: {"output": 42}, expected_evsi=1.0),
+                OrganelleCandidate(
+                    "v1",
+                    "verify",
+                    lambda ctx, p=inner_ok: {
+                        "outcome_state": "ANSWERED_WITHIN_SCOPE",
+                        "abstention_state": "NONE",
+                        "evaluator_result": {"verdict": "STRUCTURALLY_VERIFIED"},
+                        "output": dict(p),
+                    },
+                    role="verify",
+                ),
+            ],
+        )
+        assert out_pos["status"] == "ANSWERED", (label, out_pos)
+        assert out_pos["epistemic_state"] == "SUPPORTED", (label, out_pos)
+        assert out_pos["disposition"] == "recommend", (label, out_pos)
+
+    # Non-verify callable returning negative nested output flags stays ANSWERED / SUPPORTED / recommend.
+    out_nonver = run_adaptive_substrate(
+        {"problem_id": "b4-nonver-nested-negative"},
+        classification=cls_rec,
+        registry=fake_reg,
+        candidates=[
+            OrganelleCandidate(
+                "s1",
+                "solve",
+                lambda ctx: {
+                    "outcome_state": "ANSWERED_WITHIN_SCOPE",
+                    "abstention_state": "NONE",
+                    "evaluator_result": {"verdict": "STRUCTURALLY_VERIFIED"},
+                    "output": {"verdict": "VIOLATED", "safe": False, "typable": False},
+                },
+                expected_evsi=1.0,
+            ),
+        ],
+    )
+    assert out_nonver["status"] == "ANSWERED"
+    assert out_nonver["epistemic_state"] == "SUPPORTED"
+    assert out_nonver["disposition"] == "recommend"
+
+
+# ------------------------------------------------------------------ 23. M3: cross-call declarative reserve & M4: capability aliasing
+def test_iter4_m3_cross_call_declarative_reserve_and_m4_capability_aliasing():
+    reg = cortex.registry_view()
+    cls_rec = {"route_key": "scheduling_assignment", "disposition": "recommend"}
+
+    # M3 compute: 15.0 + 15.0 > 20.0 rejected on call 2 under stop_requested=True and latch.
+    for trigger_label, sig_kwargs in (
+        ("stop", {"stop_requested": True}),
+        ("latch", {"efference_residual": {"latched": True}}),
+    ):
+        ctrl_c = AdaptiveEconomyController(
+            AdaptiveEconomyConfig(total_compute_units=100.0, verification_reserve_compute=20.0)
+        )
+        ctrl_c.assess_signals(**sig_kwargs)
+        v1 = OrganelleCandidate("v1", "verify", "constraints", estimated_compute_units=15.0, role="verify")
+        v2 = OrganelleCandidate("v2", "verify", "constraints", estimated_compute_units=15.0, role="verify")
+        sel1, sk1, _, vu1 = ctrl_c.select_organelles([v1], registry=reg, declarative_ids=frozenset({"v1", "v2"}))
+        assert [c.node_id for c in sel1] == ["v1"], trigger_label
+        assert sk1 == [] and vu1 is False
+        ctrl_c.record_execution(
+            {"node_receipts": [{"node_id": "v1", "status": "EXECUTED", "latency_ms": 0.0}]},
+            verify_node_ids=frozenset({"v1"}),
+        )
+        assert ctrl_c.compute_used_verification == 15.0
+        sel2, sk2, _, vu2 = ctrl_c.select_organelles([v2], registry=reg, declarative_ids=frozenset({"v1", "v2"}))
+        assert sel2 == [], trigger_label
+        assert vu2 is True
+        assert ctrl_c.reserve_protected is False
+        assert ctrl_c.total_budget_exceeded is False
+        assert sk2[0]["reason"] == "verification_reserve_exceeded"
+
+    # M3 compute exact zero-slack boundary: 15.0 + 5.0 == 20.0 allowed.
+    ctrl_ce = AdaptiveEconomyController(
+        AdaptiveEconomyConfig(total_compute_units=100.0, verification_reserve_compute=20.0)
+    )
+    ctrl_ce.assess_signals(stop_requested=True)
+    vc1 = OrganelleCandidate("v1", "verify", "constraints", estimated_compute_units=15.0, role="verify")
+    vc2 = OrganelleCandidate("v2", "verify", "constraints", estimated_compute_units=5.0, role="verify")
+    assert [c.node_id for c in ctrl_ce.select_organelles([vc1], registry=reg, declarative_ids=frozenset({"v1", "v2"}))[0]] == ["v1"]
+    ctrl_ce.record_execution(
+        {"node_receipts": [{"node_id": "v1", "status": "EXECUTED", "latency_ms": 0.0}]},
+        verify_node_ids=frozenset({"v1"}),
+    )
+    sel_ce2, sk_ce2, _, vu_ce2 = ctrl_ce.select_organelles([vc2], registry=reg, declarative_ids=frozenset({"v1", "v2"}))
+    assert [c.node_id for c in sel_ce2] == ["v2"]
+    assert sk_ce2 == [] and vu_ce2 is False and ctrl_ce.reserve_protected is True
+
+    # M3 seconds: 0.7 + 0.7 > 1.0 rejected on call 2; 0.5 + 0.5 == 1.0 allowed.
+    ctrl_s = AdaptiveEconomyController(
+        AdaptiveEconomyConfig(total_budget_seconds=5.0, verification_reserve_seconds=1.0)
+    )
+    ctrl_s.assess_signals(stop_requested=True)
+    vs1 = OrganelleCandidate("v1", "verify", "constraints", estimated_cost=CognitiveCost(latency_ms=700.0), role="verify")
+    vs2 = OrganelleCandidate("v2", "verify", "constraints", estimated_cost=CognitiveCost(latency_ms=700.0), role="verify")
+    assert [c.node_id for c in ctrl_s.select_organelles([vs1], registry=reg, declarative_ids=frozenset({"v1", "v2"}))[0]] == ["v1"]
+    ctrl_s.record_execution(
+        {"node_receipts": [{"node_id": "v1", "status": "EXECUTED", "latency_ms": 700.0}]},
+        verify_node_ids=frozenset({"v1"}),
+    )
+    assert math.isclose(ctrl_s.seconds_used_verification, 0.7)
+    s_sel2, s_sk2, _, s_vu2 = ctrl_s.select_organelles([vs2], registry=reg, declarative_ids=frozenset({"v1", "v2"}))
+    assert s_sel2 == [] and s_vu2 is True
+    assert ctrl_s.reserve_protected is False
+    assert ctrl_s.total_budget_exceeded is False
+    assert s_sk2[0]["reason"] == "verification_reserve_exceeded"
+
+    ctrl_se = AdaptiveEconomyController(
+        AdaptiveEconomyConfig(total_budget_seconds=5.0, verification_reserve_seconds=1.0)
+    )
+    ctrl_se.assess_signals(stop_requested=True)
+    vse1 = OrganelleCandidate("v1", "verify", "constraints", estimated_cost=CognitiveCost(latency_ms=500.0), role="verify")
+    vse2 = OrganelleCandidate("v2", "verify", "constraints", estimated_cost=CognitiveCost(latency_ms=500.0), role="verify")
+    assert [c.node_id for c in ctrl_se.select_organelles([vse1], registry=reg, declarative_ids=frozenset({"v1", "v2"}))[0]] == ["v1"]
+    ctrl_se.record_execution(
+        {"node_receipts": [{"node_id": "v1", "status": "EXECUTED", "latency_ms": 500.0}]},
+        verify_node_ids=frozenset({"v1"}),
+    )
+    se_sel2, se_sk2, _, se_vu2 = ctrl_se.select_organelles([vse2], registry=reg, declarative_ids=frozenset({"v1", "v2"}))
+    assert [c.node_id for c in se_sel2] == ["v2"]
+    assert se_sk2 == [] and se_vu2 is False and ctrl_se.reserve_protected is True
+
+    # M4: cross-capability aliasing rejected with CognitionError (declarative & Python candidate).
+    for bad_node in (
+        {"node_id": "v1", "operation": "model_check_safety", "capability_id": "cognition.exact", "role": "verify", "stage_kind": "verify"},
+        {"node_id": "v2", "operation": "constraints", "capability_id": "cognition.exact", "role": "verify", "stage_kind": "verify"},
+        {"node_id": "s1", "operation": "calculate", "capability_id": "cognition.formal"},
+    ):
+        with pytest.raises(CognitionError, match="cannot alias operation"):
+            run_adaptive_substrate(
+                {"problem_id": f"m4-alias-{bad_node['node_id']}", "candidate_nodes": [bad_node]},
+                classification=cls_rec,
+                registry=reg,
+            )
+
+    with pytest.raises(CognitionError, match="cannot alias operation"):
+        AdaptiveEconomyController().select_organelles(
+            [OrganelleCandidate("v1", "verify", "model_check_safety", capability_id="cognition.exact", role="verify")],
+            registry=reg,
+        )
+
+    # Matching canonical capability_id continues working cleanly.
+    out_match = run_adaptive_substrate(
+        {
+            "problem_id": "m4-canonical-match",
+            "candidate_nodes": [
+                {"node_id": "s1", "operation": "calculate", "capability_id": "cognition.exact", "expected_evsi": 0.5},
+                {"node_id": "v1", "operation": "constraints", "capability_id": "cognition.formal", "role": "verify", "stage_kind": "verify"},
+            ],
+            "s1": {"expression": "2 + 2"},
+            "v1": {"variables": {"x": [0, 5]}, "constraints": [{"coefficients": {"x": 1}, "op": "<=", "rhs": 4}]},
+        },
+        classification=cls_rec,
+        registry=reg,
+    )
+    assert out_match["status"] == "ANSWERED"
+    assert out_match["epistemic_state"] == "SUPPORTED"
+    assert out_match["disposition"] == "recommend"
+
+
+# ------------------------------------------------------------------ 24. w5_3_rev3_2 minor mutant gaps (I3_13, I3_33, I3_38, I3_41)
+def test_iter4_rev3_2_minor_mutant_gaps_closed():
+    cls_rec = {"route_key": "scheduling_assignment", "disposition": "recommend"}
+    fake_reg = _fake_registry()
+    reg = cortex.registry_view()
+
+    # I3_13: lowercase/padded evaluator_result.verdict="  not_run " fails closed.
+    out_i3_13 = run_adaptive_substrate(
+        {"problem_id": "i3-13-ev-lower-not-run"},
+        classification=cls_rec,
+        registry=fake_reg,
+        candidates=[
+            OrganelleCandidate("s1", "solve", lambda ctx: {"output": 42}, expected_evsi=1.0),
+            OrganelleCandidate("v1", "verify", lambda ctx: {"evaluator_result": {"verdict": "  not_run "}}, role="verify"),
+        ],
+    )
+    assert out_i3_13["status"] == "ABSTAIN"
+    assert out_i3_13["abstention_state"] == "NOT_RUN"
+    assert out_i3_13["epistemic_state"] == "UNRESOLVED_ABSTAIN"
+    assert out_i3_13["disposition"] == "abstain"
+
+    # I3_33: declarative verify reserve exceeded under EFFERENCE_UNREADABLE_LATCH (compute & seconds).
+    for label, node_extra in (
+        ("compute", {"estimated_compute_units": 99.0}),
+        ("seconds", {"estimated_cost": {"latency_ms": 2000.0}}),
+    ):
+        out_i3_33 = run_adaptive_substrate(
+            {
+                "problem_id": f"i3-33-latch-{label}",
+                "efference_residual": {"latched": True},
+                "economy_config": {
+                    "total_compute_units": 100.0,
+                    "verification_reserve_compute": 20.0,
+                    "total_budget_seconds": 5.0,
+                    "verification_reserve_seconds": 1.0,
+                },
+                "candidate_nodes": [
+                    {"node_id": "v_big", "role": "verify", "stage_kind": "verify", "operation": "constraints", **node_extra}
+                ],
+            },
+            classification=cls_rec,
+            registry=reg,
+        )
+        assert out_i3_33["status"] == "ABSTAIN", (label, out_i3_33)
+        assert out_i3_33["abstention_state"] == "RESERVE_BREACHED", (label, out_i3_33)
+        assert out_i3_33["epistemic_state"] == "UNRESOLVED_ABSTAIN", (label, out_i3_33)
+        assert out_i3_33["disposition"] == "abstain", (label, out_i3_33)
+        assert out_i3_33["telemetry"]["activated_nodes"] == [], (label, out_i3_33)
+        assert out_i3_33["telemetry"]["reserve_protected"] is False, (label, out_i3_33)
+        assert out_i3_33["telemetry"]["total_budget_exceeded"] is False, (label, out_i3_33)
+
+    # I3_38: non-declarative Python OrganelleCandidate verifier > reserve stays allowed under stop_requested=True,
+    # while declarative expansion_candidates verify nodes are validated and enforced when in declarative_ids.
+    ctrl_i3_38 = AdaptiveEconomyController(
+        AdaptiveEconomyConfig(total_compute_units=100.0, verification_reserve_compute=20.0)
+    )
+    ctrl_i3_38.assess_signals(stop_requested=True)
+    sel_py, skip_py, _, vu_py = ctrl_i3_38.select_organelles(
+        [OrganelleCandidate("v50", "verify", lambda ctx: {"ok": True}, estimated_compute_units=50.0, role="verify")],
+        registry=fake_reg,
+    )
+    assert vu_py is False
+    assert [c.node_id for c in sel_py] == ["v50"]
+    assert skip_py == []
+
+    out_i3_38_py = run_adaptive_substrate(
+        {
+            "problem_id": "i3-38-py-ver-50-stop",
+            "stop_requested": True,
+            "economy_config": {"total_compute_units": 100.0, "verification_reserve_compute": 20.0},
+        },
+        classification=cls_rec,
+        registry=fake_reg,
+        candidates=[OrganelleCandidate("v50", "verify", lambda ctx: {"ok": True}, estimated_compute_units=50.0, role="verify")],
+    )
+    assert out_i3_38_py["status"] == "HALTED"
+    assert out_i3_38_py["abstention_state"] == "ALGEDONIC_BYPASS"
+    assert out_i3_38_py["disposition"] == "handoff"
+    assert out_i3_38_py["telemetry"]["activated_nodes"] == ["v50"]
+    assert out_i3_38_py["telemetry"]["compute_used"] == 50.0
+    assert out_i3_38_py["telemetry"]["reserve_protected"] is True
+
+    # Declarative expansion_candidates verify node: invalid alias rejected & reserve enforced under declarative_ids.
+    with pytest.raises(CognitionError, match="cannot alias operation"):
+        run_adaptive_substrate(
+            {
+                "problem_id": "i3-38-exp-alias",
+                "expansion_candidates": [
+                    {"node_id": "v_exp", "operation": "model_check_safety", "capability_id": "cognition.exact", "role": "verify", "stage_kind": "verify"}
+                ],
+            },
+            classification=cls_rec,
+            registry=reg,
+            candidates=[OrganelleCandidate("m1", "solve", lambda ctx: {"output": 1}, expected_evsi=1.0)],
+        )
+
+    out_i3_38_exp = run_adaptive_substrate(
+        {
+            "problem_id": "i3-38-exp-reserve",
+            "economy_config": {"total_compute_units": 100.0, "verification_reserve_compute": 20.0, "initial_exploration_fraction": 0.4},
+            "expansion_candidates": [
+                {"node_id": "m3", "operation": "calculate", "expected_evsi": 0.5},
+                {"node_id": "v_exp", "role": "verify", "stage_kind": "verify", "operation": "constraints", "estimated_compute_units": 99.0},
+            ],
+            "m3": {"expression": "2 + 2"},
+        },
+        classification=cls_rec,
+        registry=reg,
+        candidates=[
+            OrganelleCandidate("m1", "solve", lambda ctx: {"output": 1, "claim_value": 1}, expected_evsi=1.0),
+            OrganelleCandidate("m2", "explore", lambda ctx: {"output": 2, "claim_value": 2}, expected_evsi=1.0),
+        ],
+    )
+    assert out_i3_38_exp["rounds"] == 1
+    assert [s["action"] for s in out_i3_38_exp["signal_history"]] == ["HOLD", "EXPAND"]
+    assert out_i3_38_exp["status"] == "ABSTAIN"
+    assert out_i3_38_exp["abstention_state"] == "RESERVE_BREACHED"
+    assert "v_exp" not in out_i3_38_exp["telemetry"]["activated_nodes"]
+
+    ctrl_exp_decl = AdaptiveEconomyController(
+        AdaptiveEconomyConfig(total_compute_units=100.0, verification_reserve_compute=20.0)
+    )
+    ctrl_exp_decl.assess_signals(stop_requested=True)
+    sel_exp_d, skip_exp_d, _, vu_exp_d = ctrl_exp_decl.select_organelles(
+        [OrganelleCandidate("v_exp", "verify", "constraints", estimated_compute_units=25.0, role="verify")],
+        registry=reg,
+        declarative_ids=frozenset({"v_exp"}),
+    )
+    assert sel_exp_d == [] and vu_exp_d is True
+    assert ctrl_exp_decl.reserve_protected is False
+    assert ctrl_exp_decl.total_budget_exceeded is False
+    assert skip_exp_d[0]["reason"] == "verification_reserve_exceeded"
+
+    # I3_41: slow_dom is individually feasible under rem_total_s=5.0 yet violates rem_total_s - required_seconds_floor (3.0),
+    # so Step 2 must skip slow_dom BEFORE Step 3 dominance pruning so fast_opt is preserved.
+    ctrl_i3_41 = AdaptiveEconomyController(
+        AdaptiveEconomyConfig(total_budget_seconds=5.0, verification_reserve_seconds=1.0, initial_exploration_fraction=1.0)
+    )
+    sel_41, skip_41, _, vu_41 = ctrl_i3_41.select_organelles(
+        [
+            OrganelleCandidate("v_req", "verify", lambda ctx: {"ok": True}, estimated_cost=CognitiveCost(latency_ms=3000.0), role="verify"),
+            OrganelleCandidate(
+                "slow_dom",
+                "explore",
+                lambda ctx: {"ok": True},
+                expected_evsi=10.0,
+                estimated_cost=CognitiveCost(cpu_seconds=0.0, latency_ms=3500.0),
+                estimated_compute_units=1.0,
+                dominance_group="g",
+            ),
+            OrganelleCandidate(
+                "fast_opt",
+                "explore",
+                lambda ctx: {"ok": True},
+                expected_evsi=9.0,
+                estimated_cost=CognitiveCost(cpu_seconds=50.0, latency_ms=500.0),
+                estimated_compute_units=2.0,
+                dominance_group="g",
+            ),
+        ],
+        registry=fake_reg,
+    )
+    assert vu_41 is False
+    assert [c.node_id for c in sel_41] == ["v_req", "fast_opt"]
+    assert skip_41 == [
+        {
+            "node_id": "slow_dom",
+            "reason": "verification_reserve_protected",
+            "estimated_seconds": 3.5,
+            "required_seconds_floor": 3.0,
+        }
+    ]

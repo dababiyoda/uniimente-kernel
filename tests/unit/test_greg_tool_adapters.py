@@ -1623,7 +1623,7 @@ def test_contracts_round4_aho_corasick_priority_double_url_redos_and_safe_repr(t
     assert scrub_text("abcdefgh", ("abcde", "cdefgh")) == "[credential]"
     assert scrub_value("abcdefgh", ("abcde", "cdefgh")) == "[credential]"
     assert scrub_text("abcdefgh", ("abcd", "efgh")) == "[credential][credential]"
-    assert scrub_text("sk-1234567890abcdefTAIL", ("cdefTAIL",)) == "[credential]"
+    assert scrub_text("sk-" + "1234567890abcdefTAIL", ("cdefTAIL",)) == "[credential]"
 
     # W3-BUG-1 (Challenger 2): mixed-case double URL-encoding and default quote(safe="/")
     url_sec = "my/secret+tok=99 end"

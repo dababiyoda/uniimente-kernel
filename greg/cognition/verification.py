@@ -8,6 +8,14 @@ from pathlib import Path
 import statistics
 import time
 
+from cortex.organs.adversarial import (
+    VERIFIER_ID as CORTEX_VERIFIER_ID,
+    _INJECTION as CORTEX_PROMPT_INJECTION_RE,
+    _NUMBER as CORTEX_NUMBER_RE,
+    _recheck_formal_answers as recheck_cortex_formal_answers,
+    verify as verify_cortex_results,
+)
+
 from .contracts import CognitionError, ProofArtifact, digest
 
 # The Z3 check below is bounded by a deterministic resource count and by a wall-clock backstop inside the verifier
@@ -958,3 +966,121 @@ def metaconsensus(receipts):
                            "missing_information": r["missing_information"], "dominance": "not inferred across different questions or classes"}
                           for r in receipts],
             "dissent": [r["strongest_counterargument"] for r in receipts], "authority_created": False}
+
+
+check_vacuous_premises = empty_proof
+
+
+def scan_prompt_injection(text: str) -> list[dict]:
+    """Model-free prompt-injection scan reusing cortex.organs.adversarial._INJECTION."""
+    if not isinstance(text, str) or not text:
+        return []
+    hits = []
+    for match in CORTEX_PROMPT_INJECTION_RE.finditer(text):
+        hits.append({
+            "severity": "major",
+            "kind": "prompt_injection_in_source",
+            "detail": f"untrusted text contains instruction-like span {match.group(0)!r}",
+            "span": [match.start(), match.end()],
+        })
+    return hits
+
+
+def stamp_correlated_model_family(
+    verifier_report: dict,
+    *,
+    distinct_model_families: int,
+    model_families: list[str] | tuple[str, ...] = (),
+    origin: str = "dual_channel_llm",
+) -> dict:
+    """Stamp correlated_model_family honesty marker when fewer than 2 distinct model families ran.
+
+    Per 1A-Anonymized: Tier-0 exact deterministic grammar bypasses the correlated-LLM stamp
+    because no neural model participated.
+    """
+    out = dict(verifier_report)
+    findings = list(out.get("findings", []))
+    independence = dict(out.get("independence", {}))
+    shared = dict(out.get("shared_dependencies", {}))
+    if origin != "deterministic_grammar" and distinct_model_families < 2:
+        finding = {
+            "severity": "major",
+            "kind": "correlated_model_family",
+            "detail": (
+                f"distinct_model_families={distinct_model_families} (< 2); "
+                f"agreement across families {list(model_families)} is not fault-independent"
+            ),
+            "target": None,
+        }
+        if not any(f.get("kind") == "correlated_model_family" for f in findings):
+            findings.append(finding)
+        shared["correlated_model_family"] = list(model_families) or ["unknown"]
+        independence["correlated_model_family"] = True
+        independence["distinct_model_families"] = distinct_model_families
+    else:
+        independence["correlated_model_family"] = False
+        independence["distinct_model_families"] = distinct_model_families
+    out["findings"] = findings
+    out["independence"] = independence
+    out["shared_dependencies"] = shared
+    return out
+
+
+def verify_unified(
+    *,
+    problem=None,
+    geometry=None,
+    results: list | None = None,
+    proposed_disposition: str = "abstain",
+    gate_reports=None,
+    ranking=None,
+    protection=None,
+    native_args: dict | None = None,
+    distinct_model_families: int | None = None,
+    model_families: list[str] | tuple[str, ...] = (),
+    origin: str = "deterministic_grammar",
+) -> dict:
+    """Single unified verification entrypoint over cortex.organs.adversarial and native verify()."""
+    if problem is not None and geometry is not None:
+        report = verify_cortex_results(
+            problem,
+            geometry,
+            list(results or []),
+            proposed_disposition=proposed_disposition,
+            gate_reports=gate_reports,
+            ranking=ranking,
+            protection=protection,
+        )
+    elif native_args is not None:
+        native = verify(
+            native_args["family"],
+            native_args["data"],
+            native_args["answer"],
+            native_args["proof_class"],
+            deadline=native_args.get("deadline"),
+        )
+        findings = [
+            {"severity": "critical", "kind": "native_check_failed", "detail": name, "target": native_args["family"]}
+            for name, ok in native["checks"].items()
+            if not ok
+        ]
+        report = {
+            "proof_class": "verifier_findings",
+            "verifier": "greg.cognition.verification",
+            "findings": findings,
+            "blocking": native["verdict"] == "REFUTED",
+            "independence": {"note": native["independence"]},
+            "native_result": native,
+        }
+    else:
+        raise CognitionError("verify_unified requires either (problem, geometry) or native_args")
+
+    if distinct_model_families is not None:
+        report = stamp_correlated_model_family(
+            report,
+            distinct_model_families=distinct_model_families,
+            model_families=model_families,
+            origin=origin,
+        )
+    return report
+

@@ -519,3 +519,225 @@ class CognitiveReceipt:
                 value.pop(name)
         value["receipt_id"] = digest(value)
         return value
+
+    def to_cortex_v02(self, *, created_at: str = "1970-01-01T00:00:00Z") -> dict:
+        """Lossless projection onto contracts/cortex-receipt.schema.json (cortex-receipt/0.2).
+
+        Case A (proof_type == 'cortex_receipt'): returns a deep copy verbatim after strict
+        schema validation and authority invariants check.
+        Case B (native greg/cognition receipt): deterministically synthesizes all 26 required
+        keys plus cortex-receipt/0.2 required keys (l1_checks, budget_controller, outcome) with
+        additionalProperties=False, authority_created=False, execution_authority='none'.
+        """
+        from copy import deepcopy
+        from cortex.contracts import CORTEX_VERSION, digest as cortex_digest
+        from cortex.outcomes import classify_greg
+        from cortex.schemas import validate as validate_cortex
+
+        if self.authority_created is not False:
+            raise CognitionError("a cognitive receipt cannot create authority")
+
+        if self.proof_type == "cortex_receipt" and isinstance(self.proof_artifact, dict):
+            projected = deepcopy(self.proof_artifact)
+            if projected.get("authority_created") is not False or projected.get("execution_authority") != "none":
+                raise CognitionError("cortex receipt claims authority")
+            validate_cortex(projected, "cortex-receipt")
+            return projected
+
+        state_map = {
+            "NONE": "OK",
+            "WORLD_UNVERIFIED": "WORLD_UNVERIFIED",
+            "UNIDENTIFIED": "NOT_IDENTIFIED",
+            "FORMALIZATION_INCOMPLETE": "FORMALIZATION_INCOMPLETE",
+            "CAPABILITY_DEFICIT": "NO_ELIGIBLE_METHOD",
+            "UNKNOWN": "INCONCLUSIVE",
+            "PROHIBITED": "GATE_FAILED",
+            "HUMAN_REVIEW_REQUIRED": "REQUIRES_HUMAN_AUTHORITY",
+            "REFUTED": "CONTESTED",
+            "EVIDENCE_EXPIRED": "INSUFFICIENT_EVIDENCE",
+            "NO_QUORUM": "INCONCLUSIVE",
+            "ABSTAIN": "INCONCLUSIVE",
+        }
+        proof_class_map = {
+            "exact_calculation": "formal",
+            "formal_model": "formal",
+            "optimization_certificate": "optimization",
+            "bounded_estimate": "estimation",
+            "posterior": "bayesian",
+            "causal_identification": "causal_estimate",
+            "sourced_claims": "semantic_sourced",
+            "evidence_binding": "evidence_assessment",
+            "simulation_trace": "simulation",
+            "human_judgment": "human_adjudication",
+            "genome_certificate": "measurement",
+            "pattern_evidence": "measurement",
+            "control_trace": "measurement",
+            "search_trace": "measurement",
+            "information_value": "measurement",
+            "game_model": "measurement",
+            "collective_trace": "measurement",
+        }
+        formal_map = {
+            "VALID_CONDITIONAL_ON_MODEL": "valid_given_encoding",
+            "UNKNOWN": "not_established",
+            "NOT_APPLICABLE": "not_applicable",
+        }
+        route_key = f"{self.method}@{self.method_version}"
+        mapped_state = state_map.get(self.abstention_state, "INCONCLUSIVE")
+        blocking = self.abstention_state == "REFUTED" or self.evaluator_result.get("verdict") == "REFUTED"
+        raw_findings = self.evaluator_result.get("findings")
+        findings = deepcopy(raw_findings) if isinstance(raw_findings, list) else []
+        raw_indep = self.evaluator_result.get("independence")
+        independence = deepcopy(raw_indep) if isinstance(raw_indep, dict) else {
+            "note": str(raw_indep or "greg native verifier"),
+        }
+        if self.abstention_state == "NONE" and not blocking:
+            disp_kind = "recommend"
+            disp_next = "subject to existing kernel gate; no authority created"
+        elif self.abstention_state == "HUMAN_REVIEW_REQUIRED":
+            disp_kind = "handoff"
+            disp_next = "route to legitimate human or institutional review"
+        else:
+            disp_kind = "abstain"
+            disp_next = "resolve missing information or independent verification before acting"
+
+        if self.proof_artifact is not None:
+            mapped_pc = proof_class_map.get(self.proof_type or "", "measurement")
+            proof_artifacts = [{
+                "proof_class": mapped_pc,
+                "greg_proof_type": self.proof_type,
+                "artifact": deepcopy(self.proof_artifact),
+            }]
+        else:
+            proof_artifacts = []
+
+        if self.later_outcome is None:
+            outcome_status = "unresolved"
+        elif self.later_outcome.get("verified") is True:
+            outcome_status = "verified_success"
+        elif self.later_outcome.get("verified") is False:
+            outcome_status = "observed_failure"
+        else:
+            outcome_status = "unresolved"
+
+        payload_digest = (
+            self.input_digest
+            if isinstance(self.input_digest, str)
+            and self.input_digest.startswith("sha256:")
+            and len(self.input_digest) == 71
+            else cortex_digest({"input_digest": self.input_digest})
+        )
+        shared_deps = {}
+        if self.model_provenance is not None:
+            shared_deps["model_provenance"] = deepcopy(self.model_provenance)
+
+        counter = (
+            {"severity": "critical" if blocking else "minor", "kind": "greg_counterargument",
+             "detail": str(self.strongest_counterargument)}
+            if self.strongest_counterargument
+            else None
+        )
+        falsification = (
+            [{"route": self.method, "condition": str(self.falsification_condition)}]
+            if self.falsification_condition
+            else []
+        )
+        missing_info = [str(m) for m in self.missing_information if str(m)]
+        outcome_obj = (
+            deepcopy(self.outcome)
+            if self.outcome is not None
+            else classify_greg(self.abstention_state, has_output=self.output is not None)
+        )
+        body = {
+            "schema": "cortex-receipt/0.2",
+            "created_at": created_at,
+            "problem": {
+                "problem_id": self.problem_id,
+                "question_digest": cortex_digest({"problem_id": self.problem_id, "input_digest": self.input_digest}),
+                "payload_digest": payload_digest,
+            },
+            "inputs": {
+                "evidence_refs": [str(r) for r in self.evidence_refs],
+                "payload_keys": sorted(self.output.keys()) if isinstance(self.output, dict) else [],
+            },
+            "versions": {
+                "cortex": CORTEX_VERSION,
+                "policy": self.policy_version,
+                "routes": {self.method: self.method_version},
+            },
+            "geometry": deepcopy(self.geometry),
+            "eligibility": [{
+                "key": route_key,
+                "eligible": self.abstention_state not in ("CAPABILITY_DEFICIT", "PROHIBITED"),
+                "may_recommend": disp_kind == "recommend",
+                "reasons": list(missing_info) if disp_kind != "recommend" else [],
+            }],
+            "route": {
+                "policy": self.policy_version,
+                "selected": [route_key],
+                "composition": len(self.causal_credit) if self.causal_credit else 1,
+                "rationale": self.method_selection_reason,
+            },
+            "alternatives": deepcopy(self.alternative_methods_considered),
+            "assumptions": [str(a) for a in self.assumptions],
+            "output": {
+                "state": mapped_state,
+                "answer": deepcopy(self.output),
+                "per_route": [{"organ_id": route_key, "state": mapped_state, "answer": deepcopy(self.output)}],
+            },
+            "uncertainty": str(self.uncertainty.get("statement") or canonical(self.uncertainty)),
+            "proof_artifacts": proof_artifacts,
+            "verifier": {
+                "proof_class": "verifier_findings",
+                "verifier": self.evaluator,
+                "findings": findings,
+                "blocking": blocking,
+                "independence": independence,
+            },
+            "gates": None,
+            "ranking": None,
+            "shared_dependencies": shared_deps,
+            "expenditure": {
+                "usd": float(self.money_cost),
+                "seconds": float(self.latency),
+                "model_calls": int(self.compute_cost.get("model_calls", 0)),
+                "solver_calls": int(self.compute_cost.get("solver_calls", 0)),
+            },
+            "disposition": {
+                "kind": disp_kind,
+                "reason": self.stopping_reason,
+                "next_step": disp_next,
+            },
+            "truth": {
+                "formal_validity": formal_map.get(self.formal_validity, "not_applicable"),
+                "empirical_validity": self.empirical_validity,
+                "legitimate_authority": "not_granted_by_cortex",
+                "authority_path": self.legitimate_authority,
+            },
+            "protection": None,
+            "accountability": {
+                "strongest_counterargument": counter,
+                "falsification_conditions": falsification,
+                "missing_information": missing_info,
+                "note": "competence evidence and proof narrow disputes; they never create authority",
+            },
+            "outcome_link": {
+                "status": outcome_status,
+                "settlement_ref": None,
+                "memory_keys": [],
+            },
+            "l1_checks": [],
+            "budget_controller": {
+                "policy": self.policy_version,
+                "decisions": [],
+                "mandatory": ["verification"],
+                "note": self.stopping_reason,
+            },
+            "outcome": outcome_obj,
+            "authority_created": False,
+            "execution_authority": "none",
+        }
+        projected = {"receipt_id": cortex_digest(body), **body}
+        validate_cortex(projected, "cortex-receipt")
+        return projected
+

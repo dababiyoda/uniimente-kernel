@@ -13,12 +13,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Area | Files | What it holds |
 |---|---:|---|
-| [`(top)`](#doctrine-orders-and-top-level-references) | 33 | Doctrine, orders and top-level references |
+| [`(top)`](#doctrine-orders-and-top-level-references) | 34 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 271 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 273 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
-| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 541 | Measured evidence (frozen runs, admissions, proofs) |
+| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 544 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 15 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 27 | Open-source mechanism harvest records |
@@ -28,7 +28,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`alchemy`](#alchemy) | 1 |  |
 | [`factory`](#factory) | 1 |  |
 | [`incidents`](#incidents) | 1 |  |
-| Elsewhere (`*.md`) | 92 | READMEs and notes beside code |
+| Elsewhere (`*.md`) | 94 | READMEs and notes beside code |
 
 ## Doctrine, orders and top-level references
 
@@ -62,7 +62,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`SR001_ADOPTION_DECISION.md`](SR001_ADOPTION_DECISION.md) |  | SR-001 adoption decision — 2026-09-09 |
 
-### Other (23)
+### Other (24)
 
 | File | Date | Title |
 |---|---|---|
@@ -77,6 +77,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`OPEN_SOURCE_STACK.md`](OPEN_SOURCE_STACK.md) |  | Egregore: open-source-first AI and software |
 | [`OPEN_SOURCE_RESEARCH_LINE.md`](OPEN_SOURCE_RESEARCH_LINE.md) |  | Open-source research and business draft assembly |
 | [`GREG_LOCAL_START.md`](GREG_LOCAL_START.md) |  | GREG local development loop |
+| [`GRADED_CYCLE.md`](GRADED_CYCLE.md) |  | The graded practice cycle |
 | [`GOAL_GRAVITY.md`](GOAL_GRAVITY.md) |  | Goal Gravity: authorized goals as persistent attractors |
 | [`FOUNDRY_OMNIMORPH_V1.md`](FOUNDRY_OMNIMORPH_V1.md) |  | Advantage Foundry and OMNIMORPH v1 |
 | [`FOUNDER_INTENT_LEDGER.md`](FOUNDER_INTENT_LEDGER.md) |  | Founder Intent Ledger |
@@ -362,12 +363,14 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/LINEAGE-AUDIT-20260930.json`](collaboration/LINEAGE-AUDIT-20260930.json) | 2026-09-30 |  |
 | [`collaboration/VALIDATION.md`](collaboration/VALIDATION.md) |  | Collaboration rollout validation |
 
-### Requirements and coverage (11)
+### Requirements and coverage (13)
 
 | File | Date | Title |
 |---|---|---|
 | [`collaboration/MIND-COVERAGE-2026-12-23.md`](collaboration/MIND-COVERAGE-2026-12-23.md) | 2026-12-23 | GREG Mind coverage, carried forward to 2026-12-23 |
 | [`collaboration/MIND-COVERAGE-2026-12-23.json`](collaboration/MIND-COVERAGE-2026-12-23.json) | 2026-12-23 |  |
+| [`collaboration/MIND-COVERAGE-2026-12-23-GRAVITY.md`](collaboration/MIND-COVERAGE-2026-12-23-GRAVITY.md) | 2026-12-23 | GREG Mind coverage, second step of 2026-12-23 |
+| [`collaboration/MIND-COVERAGE-2026-12-23-GRAVITY.json`](collaboration/MIND-COVERAGE-2026-12-23-GRAVITY.json) | 2026-12-23 |  |
 | [`collaboration/MIND-COVERAGE-2026-12-18.md`](collaboration/MIND-COVERAGE-2026-12-18.md) | 2026-12-18 | GREG Mind coverage, carried forward to 2026-12-18 |
 | [`collaboration/MIND-COVERAGE-2026-12-18.json`](collaboration/MIND-COVERAGE-2026-12-18.json) | 2026-12-18 |  |
 | [`collaboration/MIND-COVERAGE-2026-12-15.md`](collaboration/MIND-COVERAGE-2026-12-15.md) | 2026-12-15 | GREG Mind coverage, carried forward to 2026-12-15 |
@@ -558,6 +561,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Run or record | Files | Date | Title |
 |---|---:|---|---|
+| [`evidence/greg-mind-exercise/2026-12-23-gravity`](evidence/greg-mind-exercise/2026-12-23-gravity/README.md) | 3 | 2026-12-23 | The Mind used on GREG's integration bottleneck, second run of 2026-12-23 |
 | [`evidence/greg-mind-exercise/2026-12-23`](evidence/greg-mind-exercise/2026-12-23/README.md) | 3 | 2026-12-23 | The Mind exercised on GREG's own CI bottleneck, 2026-12-23 |
 | [`evidence/greg-genome-admission/2026-12-18-v11`](evidence/greg-genome-admission/2026-12-18-v11/README.md) | 5 | 2026-12-18 | Genome admission v11: the coverage-gap wave (2026-12-18) |
 | [`evidence/organ-observer-2026-12-15/pass-after.log`](evidence/organ-observer-2026-12-15/pass-after.log) | 1 | 2026-12-15 |  |
@@ -1142,6 +1146,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`tests/evidence/append-only-witness-20261014/results.md`](../tests/evidence/append-only-witness-20261014/results.md) | Append-only witness — evidence (2026-10-14) |
 | [`tests/evidence/cognition-residual-2026-10-13/README.md`](../tests/evidence/cognition-residual-2026-10-13/README.md) | Residual cognition safeguards — 2026-10-13 |
 | [`tests/evidence/cortex-seed-v0.2.3/README.md`](../tests/evidence/cortex-seed-v0.2.3/README.md) | Cortex 0.2.3: optimality proofs are bound, and only a conclusive engine confirms |
+| [`tests/evidence/cortex-seed-v0.2.4/README.md`](../tests/evidence/cortex-seed-v0.2.4/README.md) | Cortex 0.2.4: what the formal engines may conclude |
 | [`tests/evidence/cross-organ-mission-20261014/results.md`](../tests/evidence/cross-organ-mission-20261014/results.md) | Cross-organ mission — evidence (2026-10-14) |
 | [`tests/evidence/delegated-rehearsal-2026-11-22/RESULTS.md`](../tests/evidence/delegated-rehearsal-2026-11-22/RESULTS.md) | Delegated rehearsal, 2026-11-22: current GREG, improved GREG, and Claude |
 | [`tests/evidence/goal-gravity-20261013/README.md`](../tests/evidence/goal-gravity-20261013/README.md) | Evidence bundle: Goal Gravity (INTENT-20261013-GOAL-GRAVITY) |
@@ -1158,6 +1163,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`tests/evidence/venture-case-convergence-2026-10-15/README.md`](../tests/evidence/venture-case-convergence-2026-10-15/README.md) | Section 16 venture case on the converged Mind — 2026-10-15 |
 | [`tests/evidence/venture-case-convergence-2026-10-15/memo-observational.md`](../tests/evidence/venture-case-convergence-2026-10-15/memo-observational.md) | Venture assessment — Does the accessible source corpus justify building a custom proof-to-settlement substrate now? |
 | [`tests/evidence/venture-case-convergence-2026-10-15/memo-randomized.md`](../tests/evidence/venture-case-convergence-2026-10-15/memo-randomized.md) | Venture assessment — Does the accessible source corpus justify building a custom proof-to-settlement substrate now? |
+| [`tests/fixtures/graded_cycle_signals/README.md`](../tests/fixtures/graded_cycle_signals/README.md) | SYNTHETIC signals |
 | [`tools/README.md`](../tools/README.md) | tools/ |
 | [`tools/collaboration_protocol/README.md`](../tools/collaboration_protocol/README.md) | tools/collaboration_protocol/ |
 | [`tools/redteam/README.md`](../tools/redteam/README.md) | tools/redteam/ |

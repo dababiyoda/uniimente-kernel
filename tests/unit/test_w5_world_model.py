@@ -347,8 +347,48 @@ def test_multi_model_isolation_and_mid_write_crash_healing() -> None:
     assert complete.incomplete_versions == ()
     assert len(complete.by_id[vc.version_id].contradictions) == 1
 
-    # Simulate crash after writing forked world_model.version (missing world_model.invalidated).
+    # Simulate crash after writing forked world_model.version (missing world_model.invalidated)
+    # on a contradiction-free root so missing_ctrs does NOT mask missing world_model.invalidated (M18).
+    clean_staging = _make_journal()
+    v_clean = record_version(clean_staging, "wm-inv-crash", framing_id="f1", facts=facts, causal_edges=edges)
+    new_price_clean = make_fact("price", unit={"USD": 1, "tCO2e": -1}, status="SUPPORTED", value=61.0, provenance=(ref,))
+    fork_clean = apply_fact_change(clean_staging, "wm-inv-crash", "price", new_price_clean, parent_version_id=v_clean.version_id)
+    inv_crash_journal = _make_journal()
+    for ev_id_copy in (v_clean.event_id, fork_clean["version_event_id"]):
+        ev_copy = clean_staging.spine.latest(ev_id_copy)
+        assert ev_copy is not None
+        inv_crash_journal.spine.emit(Event(
+            type=ev_copy.type, source=SOURCE, actor=inv_crash_journal.actor, legal_principal=PRINCIPAL,
+            event_id=ev_copy.event_id, payload=dict(ev_copy.payload), causal_parent=ev_copy.causal_parent,
+        ))
+    partial_clean = replay_world_model(inv_crash_journal, "wm-inv-crash")
+    assert partial_clean.by_id[fork_clean["version"].version_id].contradictions == ()
+    assert partial_clean.incomplete_versions == (fork_clean["version"].version_id,)
+
+    # Forking off an incomplete parent (missing invalidation event) must fail closed.
+    with pytest.raises(WorldModelIntegrityError, match="incomplete parent"):
+        apply_fact_change(
+            inv_crash_journal, "wm-inv-crash", "volume",
+            make_fact("volume", unit={"tCO2e": 1}, status="SUPPORTED", value=120.0, provenance=(ref,)),
+            parent_version_id=fork_clean["version"].version_id,
+        )
+
+    apply_fact_change(inv_crash_journal, "wm-inv-crash", "price", new_price_clean, parent_version_id=v_clean.version_id)
+    healed_clean = replay_world_model(inv_crash_journal, "wm-inv-crash")
+    assert healed_clean.incomplete_versions == ()
+    assert len(healed_clean.invalidations_by_version[fork_clean["version"].version_id]) == 1
+
+    # Also verify forking off a missing-contradiction incomplete parent fails closed (cannot drop open ctr).
     new_price = make_fact("price", unit={"USD": 1, "tCO2e": -1}, status="SUPPORTED", value=60.0, provenance=(ref,))
+    ctr_drop_journal = _make_journal()
+    ctr_drop_journal.spine.emit(Event(
+        type=ver_ev.type, source=SOURCE, actor=ctr_drop_journal.actor, legal_principal=PRINCIPAL,
+        event_id=ver_ev.event_id, payload=dict(ver_ev.payload),
+    ))
+    with pytest.raises(WorldModelIntegrityError, match="incomplete parent"):
+        apply_fact_change(ctr_drop_journal, "wm-crash", "price", new_price, parent_version_id=vc.version_id)
+
+    # Healing forked version whose parent vc is complete succeeds.
     fork_res = apply_fact_change(staging, "wm-crash", "price", new_price, parent_version_id=vc.version_id)
     fork_ver_ev = staging.spine.latest(fork_res["version_event_id"])
     assert fork_ver_ev is not None
@@ -916,3 +956,642 @@ def test_verify_provenance_canary_leak_and_pure_stdlib_imports() -> None:
         text=True,
     ).strip()
     assert probe == "", f"unexpected heavy imports loaded: {probe}"
+
+
+# ---------------------------------------------------------------------------
+# 9. Iter 2 Hardening: canary generator, contradiction immutability,
+#    full replay validation, truth/vacuity invariants, anti-laundering & diffs
+# ---------------------------------------------------------------------------
+
+
+def _re_sign_version(payload: dict[str, object]) -> dict[str, object]:
+    body = {k: v for k, v in payload.items() if k != "version_digest"}
+    out = dict(body)
+    out["version_digest"] = digest(body)
+    return out
+
+
+def _emit_raw(journal: Journal, event_type: str, event_id: str, payload: dict[str, object], *, causal_parent: str | None = None) -> None:
+    journal.spine.emit(
+        Event(
+            type=f"greg.{event_type}",
+            source=SOURCE,
+            actor=journal.actor,
+            legal_principal=PRINCIPAL,
+            event_id=event_id,
+            payload=payload,
+            causal_parent=causal_parent,
+        )
+    )
+
+
+def test_generator_private_secrets_and_non_str_entries_blocked() -> None:
+    secret = "CANARY_GEN_SECRET_88211"
+    ref = _primary_ref()
+    facts, edges = _pricing_model_facts(ref)
+
+    ctr_secret = make_contradiction(
+        fact_keys=("price",),
+        kind="VALUE_CONFLICT",
+        description=f"dispute leaks {secret}",
+        positions=(
+            ContradictionPosition(label="a", value=40.0, unit={"USD": 1, "tCO2e": -1}, provenance=(ref,)),
+            ContradictionPosition(label="b", value=65.0, unit={"USD": 1, "tCO2e": -1}, provenance=(ref,)),
+        ),
+    )
+
+    j1 = _make_journal()
+    with pytest.raises(CanaryLeakError):
+        record_version(
+            j1, "wm-gen-ctr", framing_id="f1", facts=facts, causal_edges=edges,
+            contradictions=(ctr_secret,), private_secrets=(s for s in [secret]),
+        )
+    assert j1.replay("world_model.") == []
+
+    # Generator secret in apply_fact_change reason (also kills M19_drop_inv_preview_canary).
+    j2 = _make_journal()
+    v0 = record_version(j2, "wm-gen-rsn", framing_id="f1", facts=facts, causal_edges=edges)
+    before = len(j2.replay("world_model."))
+    new_price = make_fact("price", unit={"USD": 1, "tCO2e": -1}, status="SUPPORTED", value=52.0, provenance=(ref,))
+    with pytest.raises(CanaryLeakError):
+        apply_fact_change(
+            j2, "wm-gen-rsn", "price", new_price,
+            parent_version_id=v0.version_id, reason=f"secret={secret}",
+            private_secrets=(s for s in [secret]),
+        )
+    assert len(j2.replay("world_model.")) == before
+
+    # Generator secret in apply_fact_change contradictions.
+    with pytest.raises(CanaryLeakError):
+        apply_fact_change(
+            j2, "wm-gen-rsn", "price", new_price,
+            parent_version_id=v0.version_id, contradictions=(ctr_secret,),
+            private_secrets=(s for s in [secret]),
+        )
+    assert len(j2.replay("world_model.")) == before
+
+    class _StrSub(str):
+        pass
+
+    for bad_secrets in (secret, b"sec", bytearray(b"sec"), 123, [123], [b"sec"], [_StrSub("sec")]):
+        with pytest.raises(WorldModelError):
+            record_version(j1, "wm-bad-sec", framing_id="f1", facts=facts, private_secrets=bad_secrets)  # type: ignore[arg-type]
+
+
+def test_resolved_contradictions_immutability_and_unit_ctr_collision() -> None:
+    j = _make_journal()
+    ref = _primary_ref()
+    facts, edges = _pricing_model_facts(ref)
+    ctr = _two_position_contradiction("price", severity="critical")
+    v0 = record_version(j, "wm-imm-ctr", framing_id="f1", facts=facts, causal_edges=edges, contradictions=(ctr,))
+    new_price = make_fact("price", unit={"USD": 1, "tCO2e": -1}, status="SUPPORTED", value=50.0, provenance=(ref,))
+
+    # Tampering each immutable field on resolved_contradictions must fail closed.
+    bad_variants = [
+        ContradictionRecord(
+            contradiction_id=ctr.contradiction_id, fact_keys=("volume",), kind=ctr.kind,
+            description=ctr.description, positions=ctr.positions, severity=ctr.severity,
+            resolution_status="SUPERSEDED", resolution_note="tampered keys",
+        ),
+        ContradictionRecord(
+            contradiction_id=ctr.contradiction_id, fact_keys=ctr.fact_keys, kind="ASSUMPTION_CONFLICT",
+            description=ctr.description, positions=ctr.positions, severity=ctr.severity,
+            resolution_status="SUPERSEDED", resolution_note="tampered kind",
+        ),
+        ContradictionRecord(
+            contradiction_id=ctr.contradiction_id, fact_keys=ctr.fact_keys, kind=ctr.kind,
+            description="rewritten harmless conflict", positions=ctr.positions, severity=ctr.severity,
+            resolution_status="SUPERSEDED", resolution_note="tampered desc",
+        ),
+        ContradictionRecord(
+            contradiction_id=ctr.contradiction_id, fact_keys=ctr.fact_keys, kind=ctr.kind,
+            description=ctr.description,
+            positions=(
+                ContradictionPosition(label="broker_a", value=40, unit={"USD": 1, "tCO2e": -1}, provenance=(ctr.positions[0].provenance[0],)),
+                ctr.positions[1],
+            ),
+            severity=ctr.severity,
+            resolution_status="SUPERSEDED", resolution_note="int-vs-float value tamper",
+        ),
+        ContradictionRecord(
+            contradiction_id=ctr.contradiction_id, fact_keys=ctr.fact_keys, kind=ctr.kind,
+            description=ctr.description, positions=ctr.positions, severity="minor",
+            resolution_status="SUPERSEDED", resolution_note="tampered severity",
+        ),
+    ]
+    for bad_rc in bad_variants:
+        with pytest.raises(WorldModelError, match="immutable parent fields"):
+            apply_fact_change(
+                j, "wm-imm-ctr", "price", new_price,
+                parent_version_id=v0.version_id, resolved_contradictions=(bad_rc,),
+            )
+
+    # Duplicate and unknown resolved_contradictions refused.
+    good_rc = resolve_contradiction(
+        ctr, resolution_status="RESOLVED_BY_EVIDENCE",
+        resolution_note="invoice settled", resolution_evidence_refs=("inv:1",),
+    )
+    with pytest.raises(WorldModelError, match="duplicate resolved"):
+        apply_fact_change(
+            j, "wm-imm-ctr", "price", new_price,
+            parent_version_id=v0.version_id, resolved_contradictions=(good_rc, good_rc),
+        )
+    unknown_rc = make_contradiction(
+        fact_keys=("price",), kind="VALUE_CONFLICT", description="unknown",
+        positions=ctr.positions, resolution_status="SUPERSEDED", resolution_note="n/a",
+    )
+    with pytest.raises(WorldModelError, match="unknown contradiction_id"):
+        apply_fact_change(
+            j, "wm-imm-ctr", "price", new_price,
+            parent_version_id=v0.version_id, resolved_contradictions=(unknown_rc,),
+        )
+
+    # Valid resolution succeeds; re-resolving an already-resolved parent contradiction fails closed.
+    r1 = apply_fact_change(
+        j, "wm-imm-ctr", "price", new_price,
+        parent_version_id=v0.version_id, resolved_contradictions=(good_rc,),
+    )
+    re_res = resolve_contradiction(good_rc, resolution_status="SUPERSEDED", resolution_note="overwrite history")
+    with pytest.raises(WorldModelError, match="already resolved"):
+        apply_fact_change(
+            j, "wm-imm-ctr", "volume",
+            make_fact("volume", unit={"tCO2e": 1}, status="SUPPORTED", value=110.0, provenance=(ref,)),
+            parent_version_id=r1["version"].version_id, resolved_contradictions=(re_res,),
+        )
+
+    # Auto-generated unit_ctr collision with caller-supplied contradiction raises WorldModelError.
+    j_u = _make_journal()
+    vu = record_version(j_u, "wm-unit-col", framing_id="f1", facts=facts, causal_edges=edges)
+    old_price = vu.fact_map["price"]
+    eur_price = make_fact("price", unit={"EUR": 1, "tCO2e": -1}, status="SUPPORTED", value=42.0, provenance=(ref,))
+    predicted_unit_ctr = make_contradiction(
+        fact_keys=("price",),
+        kind="UNIT_MISMATCH",
+        description='unit changed for price: {"USD":1,"tCO2e":-1} -> {"EUR":1,"tCO2e":-1}',
+        positions=(
+            ContradictionPosition(
+                label=f"parent:{vu.version_id}", value=old_price.value, unit=old_price.unit,
+                uncertainty_interval=old_price.uncertainty_interval, provenance=old_price.provenance,
+                source_version_id=vu.version_id,
+            ),
+            ContradictionPosition(
+                label="updated_fact", value=eur_price.value, unit=eur_price.unit,
+                uncertainty_interval=eur_price.uncertainty_interval, provenance=eur_price.provenance,
+            ),
+        ),
+        severity="material",
+    )
+    colliding = ContradictionRecord(
+        contradiction_id=predicted_unit_ctr.contradiction_id,
+        fact_keys=("price",), kind="ASSUMPTION_CONFLICT", description="caller collision",
+        positions=ctr.positions, severity="minor",
+    )
+    with pytest.raises(WorldModelError, match="collides"):
+        apply_fact_change(
+            j_u, "wm-unit-col", "price", eur_price,
+            parent_version_id=vu.version_id, allow_unit_change=True, contradictions=(colliding,),
+        )
+
+
+def test_replay_recomputes_metrics_bounds_keys_order_invalidations_and_cycles() -> None:
+    ref_syn = _syn_ref()
+    syn_facts, syn_edges = _pricing_model_facts(ref_syn)
+    j_syn = _make_journal()
+    v_syn = record_version(j_syn, "wm-rep", framing_id="f1", facts=syn_facts, causal_edges=syn_edges)
+    base_ev = j_syn.spine.latest(v_syn.event_id)
+    assert base_ev is not None
+    base_p = dict(base_ev.payload)
+
+    def _expect_replay_err(payload: dict[str, object], match: str) -> None:
+        jt = _make_journal()
+        _emit_raw(jt, VERSION_EVENT_KIND, fact_id(VERSION_EVENT_KIND, ["wm-rep", str(payload["version_id"])]), _re_sign_version(payload))
+        with pytest.raises(WorldModelIntegrityError, match=match):
+            replay_world_model(jt, "wm-rep")
+
+    # Forged externally_verified / has_synthetic_provenance / evidence_grounded / model_status / truth_note.
+    _expect_replay_err({**base_p, "has_synthetic_provenance": False, "evidence_grounded": True, "externally_verified": True}, "mismatch")
+    _expect_replay_err({**base_p, "model_status": "CONTESTED"}, "mismatch")
+    _expect_replay_err({**base_p, "truth_note": "PROVEN EMPIRICAL TRUTH"}, "truth_note")
+    _expect_replay_err({**base_p, "extra_field": 1}, "key mismatch")
+
+    # Extra key on nested fact.
+    bad_fact = dict(base_p["facts"][0])
+    bad_fact["extra"] = True
+    _expect_replay_err({**base_p, "facts": [bad_fact, *base_p["facts"][1:]]}, "key mismatch")
+
+    # Unsorted facts / edges / disagreements / invalidated_nodes mismatch.
+    _expect_replay_err({**base_p, "facts": list(reversed(base_p["facts"]))}, "sorted")
+    _expect_replay_err({**base_p, "causal_edges": list(reversed(base_p["causal_edges"]))}, "sorted")
+    _expect_replay_err({**base_p, "disagreements_with": ["v-b", "v-a"]}, "sorted")
+    _expect_replay_err({**base_p, "contradiction_ids": ["ctr-b", "ctr-a"]}, "sorted")
+    _expect_replay_err({**base_p, "invalidated_nodes": ["revenue"]}, "invalidated_nodes mismatch")
+    _expect_replay_err({**base_p, "changed_fact_key": "price"}, "root version")
+    _expect_replay_err({**base_p, "newly_invalidated_nodes": ["revenue"]}, "newly_invalidated_nodes")
+    _expect_replay_err({**base_p, "parent_version_id": base_p["version_id"]}, "own parent")
+
+    # MAX_* caps on replay.
+    _expect_replay_err({**base_p, "assumptions": [f"a{i}" for i in range(65)]}, "MAX_ASSUMPTIONS")
+    _expect_replay_err({**base_p, "disagreements_with": [f"d-{i:03d}" for i in range(65)]}, "MAX_DISAGREEMENTS")
+    _expect_replay_err({**base_p, "contradiction_ids": [f"ctr-{i:03d}" for i in range(257)]}, "MAX_CONTRADICTIONS")
+    extra_facts = []
+    for i in range(257):
+        fk = f"f_{i:03d}"
+        extra_facts.append(make_fact(fk, unit={}, status="MISSING_DATA").to_dict())
+    _expect_replay_err({**base_p, "facts": extra_facts, "causal_edges": []}, "MAX_FACTS")
+
+    # UNIT_MISMATCH forged internal_consistency=True rejected on replay.
+    bad_u_facts = [
+        base_p["facts"][0],
+        base_p["facts"][1],
+        {**base_p["facts"][2], "unit": {"hectare": 1}},
+    ]
+    _expect_replay_err({**base_p, "facts": bad_u_facts, "internal_consistency": True, "consistency_findings": [], "model_status": "SUPPORTED"}, "mismatch")
+
+    # truth_note enforced even when missing_ctrs is non-empty.
+    ctr1 = _two_position_contradiction("price")
+    ctr2 = make_contradiction(
+        fact_keys=("volume",), kind="VALUE_CONFLICT", description="vol conflict",
+        positions=(
+            ContradictionPosition(label="v1", value=90.0, unit={"tCO2e": 1}, provenance=(_primary_ref(),)),
+            ContradictionPosition(label="v2", value=110.0, unit={"tCO2e": 1}, provenance=(_primary_ref(),)),
+        ),
+    )
+    j_c = _make_journal()
+    vc = record_version(j_c, "wm-ctr-chk", framing_id="f1", facts=syn_facts, causal_edges=syn_edges, contradictions=(ctr1, ctr2))
+    vc_ev = j_c.spine.latest(vc.event_id)
+    assert vc_ev is not None
+    j_tn = _make_journal()
+    _emit_raw(j_tn, VERSION_EVENT_KIND, vc_ev.event_id, _re_sign_version({**vc_ev.payload, "truth_note": "fake note"}))
+    with pytest.raises(WorldModelIntegrityError, match="truth_note"):
+        replay_world_model(j_tn, "wm-ctr-chk")
+
+    # 1-of-2 crash still validates present contradiction's schema & authority_created=False.
+    c1_ev = j_c.spine.latest(fact_id(CONTRADICTION_EVENT_KIND, ["wm-ctr-chk", vc.version_id, ctr1.contradiction_id]))
+    assert c1_ev is not None
+    j_1of2_ok = _make_journal()
+    _emit_raw(j_1of2_ok, VERSION_EVENT_KIND, vc_ev.event_id, dict(vc_ev.payload))
+    _emit_raw(j_1of2_ok, CONTRADICTION_EVENT_KIND, c1_ev.event_id, dict(c1_ev.payload))
+    h_1of2 = replay_world_model(j_1of2_ok, "wm-ctr-chk")
+    assert h_1of2.incomplete_versions == (vc.version_id,)
+    j_1of2_bad = _make_journal()
+    _emit_raw(j_1of2_bad, VERSION_EVENT_KIND, vc_ev.event_id, dict(vc_ev.payload))
+    _emit_raw(j_1of2_bad, CONTRADICTION_EVENT_KIND, c1_ev.event_id, {**c1_ev.payload, "extra": 1})
+    with pytest.raises(WorldModelIntegrityError, match="key mismatch"):
+        replay_world_model(j_1of2_bad, "wm-ctr-chk")
+    j_1of2_auth = _make_journal()
+    _emit_raw(j_1of2_auth, VERSION_EVENT_KIND, vc_ev.event_id, dict(vc_ev.payload))
+    _emit_raw(j_1of2_auth, CONTRADICTION_EVENT_KIND, c1_ev.event_id, {**c1_ev.payload, "authority_created": True})
+    with pytest.raises(WorldModelIntegrityError, match="authority_created"):
+        replay_world_model(j_1of2_auth, "wm-ctr-chk")
+
+    # Unexpected extra contradiction event (kills M09) and unknown fact_keys (kills M23).
+    j_extra_ctr = _make_journal()
+    _emit_raw(j_extra_ctr, VERSION_EVENT_KIND, base_ev.event_id, dict(base_ev.payload))
+    extra_cp = {"schema_version": "world-model/1", "world_model_id": "wm-rep", "version_id": v_syn.version_id, **ctr1.to_dict(), "authority_created": False}
+    _emit_raw(j_extra_ctr, CONTRADICTION_EVENT_KIND, fact_id(CONTRADICTION_EVENT_KIND, ["wm-rep", v_syn.version_id, ctr1.contradiction_id]), extra_cp)
+    with pytest.raises(WorldModelIntegrityError, match="unexpected contradiction"):
+        replay_world_model(j_extra_ctr, "wm-rep")
+
+    bad_fk_ctr = make_contradiction(
+        fact_keys=("nonexistent",), kind="VALUE_CONFLICT", description="bad fk",
+        positions=ctr1.positions,
+    )
+    j_bad_fk = _make_journal()
+    bad_fk_p = _re_sign_version({
+        **base_p,
+        "contradiction_ids": [bad_fk_ctr.contradiction_id],
+        "contradictions_digest": digest([bad_fk_ctr.to_dict()]),
+    })
+    _emit_raw(j_bad_fk, VERSION_EVENT_KIND, base_ev.event_id, bad_fk_p)
+    _emit_raw(
+        j_bad_fk, CONTRADICTION_EVENT_KIND,
+        fact_id(CONTRADICTION_EVENT_KIND, ["wm-rep", v_syn.version_id, bad_fk_ctr.contradiction_id]),
+        {"schema_version": "world-model/1", "world_model_id": "wm-rep", "version_id": v_syn.version_id, **bad_fk_ctr.to_dict(), "authority_created": False},
+    )
+    with pytest.raises(WorldModelIntegrityError, match="unknown fact key"):
+        replay_world_model(j_bad_fk, "wm-rep")
+
+    # Orphan contradiction (kills M07) and orphan invalidation (kills M08).
+    j_orph = _make_journal()
+    _emit_raw(
+        j_orph, CONTRADICTION_EVENT_KIND,
+        fact_id(CONTRADICTION_EVENT_KIND, ["wm-orph", "v-orph-c", ctr1.contradiction_id]),
+        {"schema_version": "world-model/1", "world_model_id": "wm-orph", "version_id": "v-orph-c", **ctr1.to_dict(), "authority_created": False},
+    )
+    _emit_raw(
+        j_orph, INVALIDATED_EVENT_KIND,
+        fact_id(INVALIDATED_EVENT_KIND, ["wm-orph", "v-orph-i", "price"]),
+        {
+            "schema_version": "world-model/1", "world_model_id": "wm-orph", "version_id": "v-orph-i",
+            "parent_version_id": "v-p", "changed_fact_key": "price",
+            "old_fact_digest": None, "new_fact_digest": "sha256:" + "0" * 64,
+            "newly_invalidated_nodes": [], "invalidated_nodes": [], "unaffected_nodes": [],
+            "reason": "orphan", "authority_created": False,
+        },
+    )
+    assert replay_world_model(j_orph, "wm-orph").incomplete_versions == ("v-orph-c", "v-orph-i")
+
+    # Companion world_model.invalidated tamper matrix & root/extra invalidation checks.
+    j_inv = _make_journal()
+    ref_p = _primary_ref()
+    pf, pe = _pricing_model_facts(ref_p)
+    vp = record_version(j_inv, "wm-inv", framing_id="f1", facts=pf, causal_edges=pe)
+    res_f = apply_fact_change(
+        j_inv, "wm-inv", "price",
+        make_fact("price", unit={"USD": 1, "tCO2e": -1}, status="SUPPORTED", value=55.0, provenance=(ref_p,)),
+        parent_version_id=vp.version_id,
+    )
+    vp_ev = j_inv.spine.latest(vp.event_id)
+    vf_ev = j_inv.spine.latest(res_f["version_event_id"])
+    iv_ev = j_inv.spine.latest(res_f["invalidated_event_id"])
+    assert vp_ev is not None and vf_ev is not None and iv_ev is not None
+
+    inv_tampers = [
+        ("parent_version_id", "wrong-parent", "parent_version_id mismatch"),
+        ("newly_invalidated_nodes", [], "newly_invalidated_nodes mismatch"),
+        ("invalidated_nodes", [], "invalidated_nodes mismatch"),
+        ("old_fact_digest", "sha256:" + "f" * 64, "old_fact_digest mismatch"),
+        ("new_fact_digest", "sha256:" + "e" * 64, "new_fact_digest mismatch"),
+        ("unaffected_nodes", [], "unaffected_nodes mismatch"),
+        ("extra", 1, "key mismatch"),
+    ]
+    for k, val, msg in inv_tampers:
+        jt = _make_journal()
+        _emit_raw(jt, VERSION_EVENT_KIND, vp_ev.event_id, dict(vp_ev.payload))
+        _emit_raw(jt, VERSION_EVENT_KIND, vf_ev.event_id, dict(vf_ev.payload))
+        _emit_raw(jt, INVALIDATED_EVENT_KIND, iv_ev.event_id, {**iv_ev.payload, k: val})
+        with pytest.raises(WorldModelIntegrityError, match=msg):
+            replay_world_model(jt, "wm-inv")
+
+    # Root version carrying an invalidation event rejected.
+    j_root_inv = _make_journal()
+    _emit_raw(j_root_inv, VERSION_EVENT_KIND, vp_ev.event_id, dict(vp_ev.payload))
+    _emit_raw(
+        j_root_inv, INVALIDATED_EVENT_KIND,
+        fact_id(INVALIDATED_EVENT_KIND, ["wm-inv", vp.version_id, "price"]),
+        {**iv_ev.payload, "version_id": vp.version_id},
+    )
+    with pytest.raises(WorldModelIntegrityError, match="unexpected world_model.invalidated"):
+        replay_world_model(j_root_inv, "wm-inv")
+
+    # Extra invalidation event with wrong changed_fact_key on fork rejected.
+    j_extra_inv = _make_journal()
+    _emit_raw(j_extra_inv, VERSION_EVENT_KIND, vp_ev.event_id, dict(vp_ev.payload))
+    _emit_raw(j_extra_inv, VERSION_EVENT_KIND, vf_ev.event_id, dict(vf_ev.payload))
+    _emit_raw(j_extra_inv, INVALIDATED_EVENT_KIND, iv_ev.event_id, dict(iv_ev.payload))
+    _emit_raw(
+        j_extra_inv, INVALIDATED_EVENT_KIND,
+        fact_id(INVALIDATED_EVENT_KIND, ["wm-inv", res_f["version"].version_id, "volume"]),
+        {**iv_ev.payload, "changed_fact_key": "volume"},
+    )
+    with pytest.raises(WorldModelIntegrityError, match="unexpected invalidation"):
+        replay_world_model(j_extra_inv, "wm-inv")
+
+    # Self-parent rejected even with validate_refs=False; 2-node parent cycle rejected on replay.
+    j_cyc = _make_journal()
+    with pytest.raises(WorldModelError, match="own parent"):
+        record_version(j_cyc, "wm-cyc", framing_id="f1", facts=pf, causal_edges=pe, version_id="v-self", parent_version_id="v-self", validate_refs=False)
+    va = record_version(j_cyc, "wm-cyc", framing_id="f1", facts=pf, causal_edges=pe, version_id="v-a", parent_version_id="v-b", validate_refs=False)
+    record_version(j_cyc, "wm-cyc", framing_id="f2", facts=pf, causal_edges=pe, version_id="v-b", parent_version_id=va.version_id, validate_refs=False)
+    with pytest.raises(WorldModelIntegrityError, match="parent cycle"):
+        replay_world_model(j_cyc, "wm-cyc")
+    with pytest.raises(WorldModelIntegrityError, match="parent cycle"):
+        apply_fact_change(j_cyc, "wm-cyc", "price", make_fact("price", unit={"USD": 1, "tCO2e": -1}, status="SUPPORTED", value=99.0, provenance=(ref_p,)))
+
+
+def test_verification_status_vacuity_expiry_and_unit_mismatch_hardening() -> None:
+    j = _make_journal()
+    ver_ref = _primary_ref(
+        "doc:audit-ok", "audited", externally_verified=True,
+        verification_ref="aud-9", expires_at="2027-01-01T00:00:00Z",
+    )
+    syn_ref = _syn_ref()
+
+    # Empty model -> MISSING_DATA (never SUPPORTED), vacuous require_grounded_values fails closed.
+    v_empty = record_version(j, "wm-vac", framing_id="empty", facts=())
+    assert v_empty.model_status == "MISSING_DATA"
+    assert v_empty.evidence_grounded is False
+    assert v_empty.externally_verified is False
+    empty_rg = require_grounded_values(v_empty, strict=False)
+    assert empty_rg["ok"] is False and empty_rg["missing"] == {"__required__": "NO_REQUIRED_FACTS"}
+    with pytest.raises(MissingDataError):
+        require_grounded_values(v_empty, strict=True)
+
+    # All optional facts (kills M01, M02, chal_2 M17/M23).
+    f_opt = make_fact("opt", unit={}, status="SUPPORTED", value=1.0, provenance=(ver_ref,), required=False)
+    v_opt = record_version(j, "wm-vac", framing_id="all-opt", facts=(f_opt,), as_of="2026-12-25T00:00:00Z")
+    assert v_opt.evidence_grounded is False
+    assert v_opt.externally_verified is False
+    assert require_grounded_values(v_opt, strict=False)["missing"] == {"__required__": "NO_REQUIRED_FACTS"}
+    with pytest.raises(MissingDataError):
+        require_grounded_values(v_opt, strict=True)
+
+    # Required CONTRADICTED and CONTESTED facts block both evidence_grounded and externally_verified.
+    f_req_ctr = make_fact("p", unit={}, status="CONTRADICTED", value=1.0, provenance=(ver_ref,))
+    v_rc = record_version(j, "wm-vac", framing_id="req-ctr", facts=(f_req_ctr,), as_of="2026-12-25T00:00:00Z")
+    assert v_rc.model_status == "CONTRADICTED"
+    assert v_rc.evidence_grounded is False and v_rc.externally_verified is False
+
+    f_req_con = make_fact("p", unit={}, status="CONTESTED", value=1.0, provenance=(ver_ref,))
+    v_rn = record_version(j, "wm-vac", framing_id="req-con", facts=(f_req_con,), as_of="2026-12-25T00:00:00Z")
+    assert v_rn.model_status == "CONTESTED"
+    assert v_rn.evidence_grounded is False and v_rn.externally_verified is False
+
+    # Optional CONTRADICTED / CONTESTED facts alongside required verified fact block externally_verified.
+    f_req_ok = make_fact("ok", unit={}, status="SUPPORTED", value=1.0, provenance=(ver_ref,), required=True)
+    f_opt_ctr = make_fact("bad", unit={}, status="CONTRADICTED", value=2.0, provenance=(syn_ref,), required=False)
+    v_mix = record_version(j, "wm-vac", framing_id="opt-ctr", facts=(f_req_ok, f_opt_ctr), as_of="2026-12-25T00:00:00Z")
+    assert v_mix.model_status == "CONTRADICTED"
+    assert v_mix.has_synthetic_provenance is True
+    assert v_mix.externally_verified is False
+
+    f_opt_con = make_fact("c", unit={}, status="CONTESTED", value=2.0, provenance=(ver_ref,), required=False)
+    v_mix2 = record_version(j, "wm-vac", framing_id="opt-con", facts=(f_req_ok, f_opt_con), as_of="2026-12-25T00:00:00Z")
+    assert v_mix2.model_status == "CONTESTED"
+    assert v_mix2.externally_verified is False
+
+    # Mixed primary(externally_verified=True) + synthetic on same required fact (kills M04).
+    f_req_mix = make_fact("mx", unit={}, status="SUPPORTED", value=1.0, provenance=(ver_ref, syn_ref), required=True)
+    v_rmix = record_version(j, "wm-vac", framing_id="req-mix-syn", facts=(f_req_mix,), as_of="2026-12-25T00:00:00Z")
+    assert v_rmix.has_synthetic_provenance is True
+    assert v_rmix.evidence_grounded is True
+    assert v_rmix.externally_verified is False
+
+    # Exact expiry boundary expires_at == as_of is expired (kills M06).
+    v_eq_exp = record_version(j, "wm-vac", framing_id="eq-exp", facts=(f_req_ok,), as_of="2027-01-01T00:00:00Z")
+    assert v_eq_exp.evidence_grounded is False and v_eq_exp.externally_verified is False
+
+    # Non-empty invalidated_nodes blocks externally_verified and sets UNRESOLVED_ABSTAIN (kills M03, M21).
+    pf, pe = _pricing_model_facts(ver_ref)
+    vp = record_version(j, "wm-inv-ev", framing_id="base", facts=pf, causal_edges=pe, as_of="2026-12-25T00:00:00Z")
+    assert vp.externally_verified is True and vp.model_status == "SUPPORTED"
+    r_inv = apply_fact_change(
+        j, "wm-inv-ev", "price",
+        make_fact("price", unit={"USD": 1, "tCO2e": -1}, status="SUPPORTED", value=48.0, provenance=(ver_ref,)),
+    )
+    assert r_inv["version"].invalidated_nodes == ("revenue",)
+    assert r_inv["version"].externally_verified is False
+    assert r_inv["version"].model_status == "UNRESOLVED_ABSTAIN"
+
+    # UNIT_MISMATCH with strict_units=False blocks externally_verified (kills M20).
+    bad_u = [pf[0], pf[1], make_fact("revenue", unit={"hectare": 1}, status="SUPPORTED", value=4500.0, formula_term="price*volume", provenance=(ver_ref,))]
+    v_bu = record_version(j, "wm-vac", framing_id="unit-mm", facts=bad_u, causal_edges=pe, strict_units=False, as_of="2026-12-25T00:00:00Z")
+    assert v_bu.internal_consistency is False
+    assert v_bu.externally_verified is False
+    assert v_bu.model_status == "UNRESOLVED_ABSTAIN"
+
+    # Open material contradiction on primary-verified model blocks consistency, grounded, ext_ver.
+    v_mctr = record_version(
+        j, "wm-vac", framing_id="mat-ctr", facts=pf, causal_edges=pe,
+        contradictions=(_two_position_contradiction("price", severity="material"),),
+        as_of="2026-12-25T00:00:00Z",
+    )
+    assert v_mctr.internal_consistency is False
+    assert v_mctr.model_status == "CONTRADICTED"
+    assert v_mctr.evidence_grounded is False
+    assert v_mctr.externally_verified is False
+
+    # verify_provenance_against_sources fails closed on empty provenance.
+    no_prov_fact = make_fact("u", unit={}, status="MISSING_DATA")
+    vp_res = verify_provenance_against_sources(no_prov_fact, {"doc:a": "text"})
+    assert vp_res["ok"] is False and vp_res["checks"][0]["error"] == "NO_PROVENANCE"
+
+
+def test_str_subclass_regex_newline_synthetic_variants_and_unit_dim_cap() -> None:
+    class _EvilSyntheticStr(str):
+        def startswith(self, prefix: object, start: int = 0, end: int | None = None) -> bool:
+            return False
+
+        def __eq__(self, other: object) -> bool:
+            return False if other == SYNTHETIC_SOURCE_PREFIX else super().__eq__(other)
+
+        def __hash__(self) -> int:
+            return super().__hash__()
+
+    with pytest.raises(WorldModelError):
+        ProvenanceRef(_EvilSyntheticStr("SYNTHETIC_CASE_STUDY:launder"), "q", source_quality="primary", externally_verified=True, verification_ref="v1")
+    with pytest.raises(WorldModelError):
+        normalize_unit({_EvilSyntheticStr("USD"): 1})
+    with pytest.raises(WorldModelError):
+        make_fact(_EvilSyntheticStr("price"), unit={}, status="MISSING_DATA")
+
+    # Trailing newline rejected across ID_RE, FACT_KEY_RE, DIGEST_RE.
+    ref = _primary_ref()
+    with pytest.raises(WorldModelError):
+        ProvenanceRef("doc:1", "q", source_digest="sha256:" + "a" * 64 + "\n")
+    with pytest.raises(WorldModelError):
+        make_fact("price\n", unit={}, status="MISSING_DATA")
+    j = _make_journal()
+    f_ok = make_fact("price", unit={}, status="SUPPORTED", value=10, provenance=(ref,))
+    for kw in ({"world_model_id": "wm-nl\n"}, {"framing_id": "f1\n"}, {"version_id": "v1\n"}):
+        with pytest.raises(WorldModelError):
+            record_version(
+                j, kw.get("world_model_id", "wm-nl"),
+                framing_id=kw.get("framing_id", "f1"),
+                version_id=kw.get("version_id"),
+                facts=(f_ok,),
+            )
+
+    # Synthetic laundering variants rejected with primary and accepted with synthetic.
+    variants = (
+        "synthetic_case_study",
+        "synthetic_case_study:foo",
+        "Synthetic_Case_Study:regen",
+        "SYNTHETIC_CASE_STUDY/regen",
+        "SYNTHETIC_CASE_STUDY_regen",
+        "SYNTHETIC_CASE_STUDY-regen",
+        "SYNTHETIC_CASE_STUDY regen",
+        "SYNTHETIC_CASE_STUDY :regen",
+        "doc:SYNTHETIC_CASE_STUDY:regen",
+        "file:///data/SYNTHETIC_CASE_STUDY.json",
+        "\u0421YNTHETIC_CASE_STUDY:regen",
+        "SYNTHETI\u0421_\u0421ASE_STUDY:regen",
+        "SYNTHETIC\u200b_CASE_STUDY:regen",
+        "SYNTHETIC_CASE_STUDY\u200b",
+        "SYNTHETIC_CASE_STUDY\u200b:foo",
+        "\uff33\uff39\uff2e\uff34\uff28\uff25\uff34\uff29\uff23\uff3f\uff23\uff21\uff33\uff25\uff3f\uff33\uff34\uff35\uff24\uff39:x",
+    )
+    for vref in variants:
+        with pytest.raises(WorldModelError, match="synthetic"):
+            ProvenanceRef(vref, "q", source_quality="primary", externally_verified=True, verification_ref="v1")
+        assert ProvenanceRef(vref, "q", source_quality="synthetic").source_quality == "synthetic"
+
+    # MAX_UNIT_DIMS enforced BEFORE stripping zero exponents.
+    with pytest.raises(WorldModelError, match="too many unit dimensions"):
+        normalize_unit({f"d{i}": 0 for i in range(17)})
+    with pytest.raises(WorldModelError, match="too many unit dimensions"):
+        normalize_unit({f"d{i}": 0 for i in range(5000)})
+
+
+def test_noop_metadata_diffs_sensitivity_downgrade_and_compare_versions_details() -> None:
+    j = _make_journal()
+    ref = _primary_ref()
+    ref2 = _primary_ref("doc:edge-2", "updated causal study")
+    facts, edges = _pricing_model_facts(ref)
+    v0 = record_version(
+        j, "wm-meta", framing_id="f0", facts=facts, causal_edges=edges,
+        assumptions=("a0",), as_of="2026-12-25T00:00:00Z", sensitivity="restricted",
+    )
+    v_peer = record_version(j, "wm-meta", framing_id="peer", facts=facts, causal_edges=edges)
+    same_price = v0.fact_map["price"]
+
+    # Sensitivity downgrade blocked (restricted -> public), including on unchanged fact.
+    with pytest.raises(WorldModelError, match="downgrade sensitivity"):
+        apply_fact_change(j, "wm-meta", "price", same_price, parent_version_id=v0.version_id, sensitivity="public")
+
+    # No-op metadata diffs must fork (kills M11, M12, M13, M14).
+    for kwargs in (
+        {"as_of": "2026-12-26T00:00:00Z"},
+        {"framing_id": "f-new"},
+        {"assumptions": ("a1",)},
+        {"disagreements_with": (v_peer.version_id,)},
+    ):
+        res = apply_fact_change(j, "wm-meta", "price", same_price, parent_version_id=v0.version_id, **kwargs)
+        assert res["changed"] is True and res["version_forked"] is True
+
+    # compare_versions detects int-vs-float and int-vs-bool (kills M24) and edge sign/strength/provenance.
+    f_int = make_fact("v", unit={}, status="SUPPORTED", value=45, provenance=(ref,))
+    f_flt = make_fact("v", unit={}, status="SUPPORTED", value=45.0, provenance=(ref,))
+    f_one = make_fact("b", unit={}, status="SUPPORTED", value=1, provenance=(ref,))
+    f_true = make_fact("b", unit={}, status="SUPPORTED", value=True, provenance=(ref,))
+    f_t = make_fact("t", unit={}, status="SUPPORTED", value=1, provenance=(ref,))
+
+    va = record_version(
+        j, "wm-cmp", framing_id="a", facts=(f_int, f_one, f_t),
+        causal_edges=(CausalEdge("v", "t", "m", sign="positive", strength="high", provenance=(ref,)),),
+    )
+    vb = record_version(
+        j, "wm-cmp", framing_id="b", facts=(f_flt, f_true, f_t),
+        causal_edges=(CausalEdge("v", "t", "m", sign="negative", strength="low", provenance=(ref2,)),),
+    )
+    diff = compare_versions(va, vb)
+    assert "v" in diff["value_divergences"]
+    assert "b" in diff["value_divergences"]
+    assert len(diff["edge_diffs"]["only_in_a"]) == 1
+    assert len(diff["edge_diffs"]["only_in_b"]) == 1
+    assert diff["edge_diffs"]["only_in_a"][0]["sign"] == "positive"
+    assert diff["edge_diffs"]["only_in_b"][0]["sign"] == "negative"
+    assert diff["edge_diffs"]["only_in_a"][0]["strength"] == "high"
+    assert diff["edge_diffs"]["only_in_b"][0]["strength"] == "low"
+
+    # Edge provenance-only change is detected.
+    va_p = record_version(
+        j, "wm-cmp-p", framing_id="a", facts=(f_int, f_t),
+        causal_edges=(CausalEdge("v", "t", "m", sign="positive", strength="high", provenance=(ref,)),),
+    )
+    vb_p = record_version(
+        j, "wm-cmp-p", framing_id="b", facts=(f_int, f_t),
+        causal_edges=(CausalEdge("v", "t", "m", sign="positive", strength="high", provenance=(ref2,)),),
+    )
+    diff_p = compare_versions(va_p, vb_p)
+    assert len(diff_p["edge_diffs"]["only_in_a"]) == 1
+    assert len(diff_p["edge_diffs"]["only_in_b"]) == 1
+
+    # Sensitivity upgrade on unchanged fact forks with higher sensitivity.
+    v_int = record_version(j, "wm-sens-up", framing_id="f0", facts=facts, causal_edges=edges, sensitivity="internal")
+    r_up = apply_fact_change(
+        j, "wm-sens-up", "price", v_int.fact_map["price"],
+        parent_version_id=v_int.version_id, sensitivity="restricted",
+    )
+    assert r_up["changed"] is True
+    assert j.spine.latest(r_up["version_event_id"]).sensitivity == "restricted"  # type: ignore[union-attr]

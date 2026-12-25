@@ -27,6 +27,7 @@ import math
 import re
 from types import MappingProxyType
 from typing import Any
+import unicodedata
 
 from events.spine import EventError, SENSITIVITY
 from greg.cognition.contracts import CognitionError, canonical, digest
@@ -52,10 +53,164 @@ MAX_ID_CHARS = 128
 MAX_TEXT_CHARS = 4000
 MAX_UNIT_DIMS = 16
 
-ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
-FACT_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*\Z")
+FACT_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
+DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}\Z")
 SYNTHETIC_SOURCE_PREFIX = "SYNTHETIC_CASE_STUDY"
+
+_NON_ALNUM_RUN_RE = re.compile(r"[^a-z0-9]+")
+_CONFUSABLE_DICT: dict[int, str] = {
+    # Cyrillic lowercase lookalikes
+    ord("\u0430"): "a",
+    ord("\u0432"): "b",
+    ord("\u0435"): "e",
+    ord("\u043a"): "k",
+    ord("\u043c"): "m",
+    ord("\u043d"): "h",
+    ord("\u043e"): "o",
+    ord("\u0440"): "p",
+    ord("\u0441"): "c",
+    ord("\u0442"): "t",
+    ord("\u0443"): "y",
+    ord("\u0445"): "x",
+    ord("\u0455"): "s",
+    ord("\u0456"): "i",
+    # Cyrillic uppercase lookalikes
+    ord("\u0405"): "S",
+    ord("\u0406"): "I",
+    ord("\u0410"): "A",
+    ord("\u0412"): "B",
+    ord("\u0415"): "E",
+    ord("\u041a"): "K",
+    ord("\u041c"): "M",
+    ord("\u041d"): "H",
+    ord("\u041e"): "O",
+    ord("\u0420"): "P",
+    ord("\u0421"): "C",
+    ord("\u0422"): "T",
+    ord("\u0423"): "Y",
+    ord("\u0425"): "X",
+    # Greek uppercase/lowercase lookalikes
+    ord("\u0391"): "A",
+    ord("\u0392"): "B",
+    ord("\u0395"): "E",
+    ord("\u0396"): "Z",
+    ord("\u0397"): "H",
+    ord("\u0399"): "I",
+    ord("\u039a"): "K",
+    ord("\u039c"): "M",
+    ord("\u039d"): "N",
+    ord("\u039f"): "O",
+    ord("\u03a1"): "P",
+    ord("\u03a4"): "T",
+    ord("\u03a5"): "Y",
+    ord("\u03a7"): "X",
+    ord("\u03b1"): "a",
+    ord("\u03b5"): "e",
+    ord("\u03b7"): "h",
+    ord("\u03b9"): "i",
+    ord("\u03ba"): "k",
+    ord("\u03bd"): "v",
+    ord("\u03bf"): "o",
+    ord("\u03c1"): "p",
+    ord("\u03c4"): "t",
+    ord("\u03c5"): "u",
+    ord("\u03c7"): "x",
+}
+_CONFUSABLE_MAP = str.maketrans(_CONFUSABLE_DICT)
+_CYRILLIC_ES_AS_S_MAP = str.maketrans({**_CONFUSABLE_DICT, ord("\u0421"): "S", ord("\u0441"): "s"})
+
+_PROVENANCE_EXACT_KEYS = frozenset({
+    "source_ref",
+    "quote",
+    "span_start",
+    "span_end",
+    "source_digest",
+    "source_quality",
+    "externally_verified",
+    "verification_ref",
+    "expires_at",
+})
+_INTERVAL_EXACT_KEYS = frozenset({"low", "high", "confidence", "method"})
+_FACT_EXACT_KEYS = frozenset({
+    "fact_key",
+    "unit",
+    "status",
+    "value",
+    "uncertainty_interval",
+    "provenance",
+    "unit_label",
+    "required",
+    "formula_term",
+    "notes",
+    "validity",
+})
+_EDGE_EXACT_KEYS = frozenset({"source", "target", "mechanism", "sign", "strength", "provenance"})
+_POSITION_EXACT_KEYS = frozenset({
+    "label",
+    "value",
+    "unit",
+    "uncertainty_interval",
+    "provenance",
+    "source_version_id",
+})
+_CONTRADICTION_EXACT_KEYS = frozenset({
+    "schema_version",
+    "world_model_id",
+    "version_id",
+    "contradiction_id",
+    "fact_keys",
+    "kind",
+    "description",
+    "positions",
+    "severity",
+    "resolution_status",
+    "resolution_note",
+    "resolution_evidence_refs",
+    "authority_created",
+})
+_INVALIDATION_EXACT_KEYS = frozenset({
+    "schema_version",
+    "world_model_id",
+    "version_id",
+    "parent_version_id",
+    "changed_fact_key",
+    "old_fact_digest",
+    "new_fact_digest",
+    "newly_invalidated_nodes",
+    "invalidated_nodes",
+    "unaffected_nodes",
+    "reason",
+    "authority_created",
+})
+_VERSION_EXACT_KEYS = frozenset({
+    "schema_version",
+    "world_model_id",
+    "version_id",
+    "parent_version_id",
+    "framing_id",
+    "assumptions",
+    "disagreements_with",
+    "facts",
+    "causal_edges",
+    "contradiction_ids",
+    "contradictions_digest",
+    "invalidated_nodes",
+    "newly_invalidated_nodes",
+    "changed_fact_key",
+    "internal_consistency",
+    "consistency_findings",
+    "provenance_complete",
+    "evidence_grounded",
+    "has_synthetic_provenance",
+    "externally_verified",
+    "has_unresolved_missing",
+    "model_status",
+    "truth_note",
+    "as_of",
+    "version_digest",
+    "authority_created",
+})
 
 _UNSET = object()
 
@@ -143,13 +298,13 @@ _EDGE_SIGN_VALUES = frozenset(m.value for m in EdgeSign)
 
 
 def _require_id(value: Any, label: str, *, exc: type[WorldModelError] = WorldModelError) -> str:
-    if not isinstance(value, str) or not value or len(value) > MAX_ID_CHARS or not ID_RE.match(value):
+    if type(value) is not str or not value or len(value) > MAX_ID_CHARS or not ID_RE.fullmatch(value):
         raise exc(f"invalid {label}: must match {ID_RE.pattern} (1..{MAX_ID_CHARS} chars)")
     return value
 
 
 def _require_fact_key(value: Any, label: str = "fact_key", *, exc: type[WorldModelError] = WorldModelError) -> str:
-    if not isinstance(value, str) or not value or len(value) > 64 or not FACT_KEY_RE.match(value):
+    if type(value) is not str or not value or len(value) > 64 or not FACT_KEY_RE.fullmatch(value):
         raise exc(f"invalid {label}: must match {FACT_KEY_RE.pattern} (1..64 chars)")
     return value
 
@@ -161,7 +316,7 @@ def _require_nonempty_str(
     max_len: int = MAX_TEXT_CHARS,
     exc: type[WorldModelError] = WorldModelError,
 ) -> str:
-    if not isinstance(value, str) or not value.strip() or len(value) > max_len:
+    if type(value) is not str or not value.strip() or len(value) > max_len:
         raise exc(f"invalid {label}: non-empty string up to {max_len} chars required")
     return value
 
@@ -173,7 +328,7 @@ def _require_bounded_str(
     max_len: int = MAX_TEXT_CHARS,
     exc: type[WorldModelError] = WorldModelError,
 ) -> str:
-    if not isinstance(value, str) or len(value) > max_len:
+    if type(value) is not str or len(value) > max_len:
         raise exc(f"invalid {label}: string up to {max_len} chars required")
     return value
 
@@ -217,7 +372,7 @@ def _require_scalar_value(value: Any, label: str = "value", *, exc: type[WorldMo
 
 
 def _parse_iso_aware(value: Any, label: str, *, exc: type[WorldModelError] = WorldModelError) -> datetime:
-    if not isinstance(value, str) or not value or value.strip() != value or len(value) > 64:
+    if type(value) is not str or not value or value.strip() != value or len(value) > 64:
         raise exc(f"invalid {label}: offset-aware ISO-8601 timestamp string required")
     normalized = value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value
     try:
@@ -230,16 +385,33 @@ def _parse_iso_aware(value: Any, label: str, *, exc: type[WorldModelError] = Wor
 
 
 def _is_synthetic_source_ref(source_ref: str) -> bool:
-    return source_ref == SYNTHETIC_SOURCE_PREFIX or source_ref.startswith(SYNTHETIC_SOURCE_PREFIX + ":")
+    nfkc = unicodedata.normalize("NFKC", source_ref)
+    cleaned = "".join(
+        " " if ch == "\u00a0" else ch
+        for ch in nfkc
+        if unicodedata.category(ch) != "Cf"
+    )
+    folded = cleaned.translate(_CONFUSABLE_MAP).casefold()
+    normalized = _NON_ALNUM_RUN_RE.sub("_", folded).strip("_")
+    if "synthetic_case_study" in normalized:
+        return True
+    if "\u0421" in cleaned or "\u0441" in cleaned:
+        alt_folded = cleaned.translate(_CYRILLIC_ES_AS_S_MAP).casefold()
+        alt_normalized = _NON_ALNUM_RUN_RE.sub("_", alt_folded).strip("_")
+        if "synthetic_case_study" in alt_normalized:
+            return True
+    return False
 
 
 def normalize_unit(unit: Mapping[str, int]) -> dict[str, int]:
     """Normalize and validate a dimensional exponent map via ``symbolic_law.term_unit``."""
     if not isinstance(unit, Mapping):
         raise WorldModelError("unit must be an explicit Mapping[str, int] (None rejected)")
+    if len(unit) > MAX_UNIT_DIMS:
+        raise WorldModelError(f"too many unit dimensions: {len(unit)} > {MAX_UNIT_DIMS}")
     raw: dict[str, int] = {}
     for k, v in unit.items():
-        if not isinstance(k, str) or not k or k.strip() != k or len(k) > 64:
+        if type(k) is not str or not k or k.strip() != k or len(k) > 64:
             raise WorldModelError(f"invalid unit dimension key: {k!r}")
         if type(v) is not int:
             raise WorldModelError(f"invalid unit exponent for {k!r}: strict int required (bool rejected)")
@@ -259,12 +431,14 @@ def _normalize_unit_tuple(unit: Any, *, exc: type[WorldModelError] = WorldModelE
     if isinstance(unit, Mapping):
         mapping = unit
     elif isinstance(unit, tuple):
+        if len(unit) > MAX_UNIT_DIMS:
+            raise exc(f"too many unit dimensions: {len(unit)} > {MAX_UNIT_DIMS}")
         mapping = {}
         for item in unit:
             if not isinstance(item, tuple) or len(item) != 2:
                 raise exc(f"invalid unit pair: {item!r}")
             k, v = item
-            if not isinstance(k, str):
+            if type(k) is not str:
                 raise exc(f"invalid unit dimension key: {k!r}")
             if k in mapping:
                 raise exc(f"duplicate unit dimension key: {k!r}")
@@ -280,10 +454,20 @@ def _normalize_unit_tuple(unit: Any, *, exc: type[WorldModelError] = WorldModelE
     return tuple(sorted(norm.items()))
 
 
-def _guard_private_secrets(payload: Any, private_secrets: Iterable[str], *, context: str) -> None:
-    if isinstance(private_secrets, (str, bytes)):
+def _materialize_secrets(private_secrets: Iterable[str]) -> tuple[str, ...]:
+    if isinstance(private_secrets, (str, bytes, bytearray)) or not isinstance(private_secrets, Iterable):
         raise WorldModelError("private_secrets must be an iterable of secret strings, not a bare string")
-    secrets = tuple(s for s in private_secrets if s)
+    out: list[str] = []
+    for s in private_secrets:
+        if type(s) is not str:
+            raise WorldModelError("private_secrets entries must be exact str")
+        if s:
+            out.append(s)
+    return tuple(out)
+
+
+def _guard_private_secrets(payload: Any, private_secrets: Iterable[str], *, context: str) -> None:
+    secrets = _materialize_secrets(private_secrets)
     if not secrets:
         return
     # Lazy import only when caller supplies non-empty secrets (2A-Sealed-Tripwire).
@@ -319,7 +503,7 @@ def _check_value_against_interval(
 def _validate_enum(value: Any, allowed: frozenset[str], label: str, *, exc: type[WorldModelError] = WorldModelError) -> str:
     if isinstance(value, Enum):
         value = value.value
-    if not isinstance(value, str) or value not in allowed:
+    if type(value) is not str or value not in allowed:
         raise exc(f"invalid {label}: {value!r} not in {sorted(allowed)}")
     return value
 
@@ -372,11 +556,11 @@ class ProvenanceRef:
         is_syn = _is_synthetic_source_ref(source_ref)
         if is_syn and sq != SourceQuality.SYNTHETIC.value:
             raise WorldModelError(
-                f"source_ref {source_ref!r} starting with {SYNTHETIC_SOURCE_PREFIX} must use source_quality='synthetic'"
+                f"source_ref {source_ref!r} referencing {SYNTHETIC_SOURCE_PREFIX} must use source_quality='synthetic'"
             )
         if sq == SourceQuality.SYNTHETIC.value and not is_syn:
             raise WorldModelError(
-                f"source_quality='synthetic' requires source_ref equal to or prefixed with '{SYNTHETIC_SOURCE_PREFIX}:'"
+                f"source_quality='synthetic' requires source_ref referencing '{SYNTHETIC_SOURCE_PREFIX}'"
             )
 
         if (self.span_start is None) != (self.span_end is None):
@@ -392,7 +576,7 @@ class ProvenanceRef:
                 )
 
         if self.source_digest is not None:
-            if not isinstance(self.source_digest, str) or not DIGEST_RE.match(self.source_digest):
+            if type(self.source_digest) is not str or not DIGEST_RE.fullmatch(self.source_digest):
                 raise WorldModelError("source_digest must match sha256:<64 lowercase hex>")
 
         ev = _require_bool(self.externally_verified, "externally_verified")
@@ -755,17 +939,17 @@ class InvalidationRecord:
     authority_created: bool = False
 
     def __post_init__(self) -> None:
-        if self.schema_version != SCHEMA_VERSION:
+        if type(self.schema_version) is not str or self.schema_version != SCHEMA_VERSION:
             raise WorldModelIntegrityError(f"unexpected invalidation schema_version: {self.schema_version!r}")
         _require_id(self.world_model_id, "world_model_id", exc=WorldModelIntegrityError)
         _require_id(self.version_id, "version_id", exc=WorldModelIntegrityError)
         _require_id(self.parent_version_id, "parent_version_id", exc=WorldModelIntegrityError)
         _require_fact_key(self.changed_fact_key, "changed_fact_key", exc=WorldModelIntegrityError)
         if self.old_fact_digest is not None and (
-            not isinstance(self.old_fact_digest, str) or not DIGEST_RE.match(self.old_fact_digest)
+            type(self.old_fact_digest) is not str or not DIGEST_RE.fullmatch(self.old_fact_digest)
         ):
             raise WorldModelIntegrityError("invalid old_fact_digest")
-        if not isinstance(self.new_fact_digest, str) or not DIGEST_RE.match(self.new_fact_digest):
+        if type(self.new_fact_digest) is not str or not DIGEST_RE.fullmatch(self.new_fact_digest):
             raise WorldModelIntegrityError("invalid new_fact_digest")
         _require_nonempty_str(self.reason, "reason", max_len=MAX_TEXT_CHARS, exc=WorldModelIntegrityError)
         if self.authority_created is not False:
@@ -823,6 +1007,8 @@ class WorldModelVersion:
     def __post_init__(self) -> None:
         if self.authority_created is not False:
             raise WorldModelIntegrityError("authority_created must be strictly False")
+        if self.parent_version_id is not None and self.version_id == self.parent_version_id:
+            raise WorldModelError("version cannot be its own parent")
         if self.version_id in self.disagreements_with:
             raise WorldModelError("version cannot list itself in disagreements_with")
 
@@ -1150,9 +1336,35 @@ def _evaluate_model_metrics(
         for f in required_facts
     )
 
+    if not facts:
+        model_status = FactStatus.MISSING_DATA.value
+    elif open_material_or_critical or any(f.status == FactStatus.CONTRADICTED.value for f in facts):
+        model_status = FactStatus.CONTRADICTED.value
+    elif any(
+        f.status == FactStatus.MISSING_DATA.value or (f.value is None and f.uncertainty_interval is None)
+        for f in required_facts
+    ):
+        model_status = FactStatus.MISSING_DATA.value
+    elif (
+        not internal_consistency
+        or any(f.status == FactStatus.UNRESOLVED_ABSTAIN.value for f in required_facts)
+        or bool(invalidated_nodes)
+    ):
+        model_status = FactStatus.UNRESOLVED_ABSTAIN.value
+    elif open_minor or any(f.status == FactStatus.CONTESTED.value for f in facts):
+        model_status = FactStatus.CONTESTED.value
+    else:
+        model_status = FactStatus.SUPPORTED.value
+
+    required_conflicted = any(
+        f.status in (FactStatus.CONTRADICTED.value, FactStatus.CONTESTED.value)
+        for f in required_facts
+    )
     evidence_grounded = (
         bool(required_facts)
         and not has_unresolved_missing
+        and not required_conflicted
+        and not open_material_or_critical
         and all(
             len(f.provenance) >= 1
             and any(
@@ -1171,10 +1383,12 @@ def _evaluate_model_metrics(
     )
     externally_verified = (
         bool(required_facts)
+        and model_status == FactStatus.SUPPORTED.value
         and internal_consistency
         and not has_unresolved_missing
         and not invalidated_nodes
         and not required_has_synthetic
+        and not any(f.status in (FactStatus.CONTRADICTED.value, FactStatus.CONTESTED.value) for f in facts)
         and all(c.resolution_status != ResolutionStatus.OPEN.value for c in contradictions)
         and all(
             any(
@@ -1187,24 +1401,6 @@ def _evaluate_model_metrics(
             for f in required_facts
         )
     )
-
-    if open_material_or_critical or any(f.status == FactStatus.CONTRADICTED.value for f in facts):
-        model_status = FactStatus.CONTRADICTED.value
-    elif any(
-        f.status == FactStatus.MISSING_DATA.value or (f.value is None and f.uncertainty_interval is None)
-        for f in required_facts
-    ):
-        model_status = FactStatus.MISSING_DATA.value
-    elif (
-        not internal_consistency
-        or any(f.status == FactStatus.UNRESOLVED_ABSTAIN.value for f in required_facts)
-        or bool(invalidated_nodes)
-    ):
-        model_status = FactStatus.UNRESOLVED_ABSTAIN.value
-    elif open_minor or any(f.status == FactStatus.CONTESTED.value for f in facts):
-        model_status = FactStatus.CONTESTED.value
-    else:
-        model_status = FactStatus.SUPPORTED.value
 
     return {
         "internal_consistency": internal_consistency,
@@ -1324,9 +1520,10 @@ def _record_version_internal(
     _extra_precheck_payloads: Iterable[Any] = (),
     _parent_event_id_override: str | None = None,
 ) -> tuple[WorldModelVersion, Any, tuple[str, ...]]:
+    secrets_t = _materialize_secrets(private_secrets)
     wm_id = _require_id(world_model_id, "world_model_id")
     fr_id = _require_id(framing_id, "framing_id")
-    if sensitivity not in SENSITIVITY:
+    if type(sensitivity) is not str or sensitivity not in SENSITIVITY:
         raise WorldModelError(f"invalid sensitivity: {sensitivity!r} not in {SENSITIVITY}")
     if parent_version_id is not None:
         _require_id(parent_version_id, "parent_version_id")
@@ -1336,6 +1533,8 @@ def _record_version_internal(
         _parse_iso_aware(as_of, "as_of")
     if version_id is not None:
         _require_id(version_id, "version_id")
+    if version_id is not None and parent_version_id is not None and version_id == parent_version_id:
+        raise WorldModelError("version cannot be its own parent")
 
     fact_list = list(facts)
     if len(fact_list) > MAX_FACTS:
@@ -1419,6 +1618,8 @@ def _record_version_internal(
     )
     _check_json_finite(semantic_body)
     resolved_vid = version_id if version_id is not None else f"wm-{digest(semantic_body)[7:19]}"
+    if parent_version_id is not None and resolved_vid == parent_version_id:
+        raise WorldModelError("version cannot be its own parent")
     if resolved_vid in disagreements_t:
         raise WorldModelError("version cannot list itself in disagreements_with")
 
@@ -1428,7 +1629,7 @@ def _record_version_internal(
 
     ctr_payloads = [_contradiction_payload(wm_id, resolved_vid, c) for c in ctrs_sorted]
     for payload in [version_payload, *ctr_payloads, *_extra_precheck_payloads]:
-        _guard_private_secrets(payload, private_secrets, context=VERSION_EVENT_KIND)
+        _guard_private_secrets(payload, secrets_t, context=VERSION_EVENT_KIND)
 
     effective_causal_parent = causal_parent if causal_parent is not None else parent_ev_id
     version_ev = journal.record(
@@ -1553,6 +1754,7 @@ def apply_fact_change(
     private_secrets: Iterable[str] = (),
 ) -> dict[str, Any]:
     """Fork a new world-model version on a fact change and invalidate only downstream nodes."""
+    secrets_t = _materialize_secrets(private_secrets)
     wm_id = _require_id(world_model_id, "world_model_id")
     fk = _require_fact_key(fact_key, "fact_key")
     if not isinstance(new_fact, WorldFact):
@@ -1574,11 +1776,20 @@ def apply_fact_change(
             raise WorldModelError(f"unknown parent_version_id: {parent_version_id!r}")
         parent = by_id[parent_version_id]
     else:
+        if not history.heads:
+            raise WorldModelIntegrityError(
+                f"world model {wm_id!r} has no head versions (possible parent cycle)"
+            )
         if len(history.heads) > 1:
             raise WorldModelError(
                 f"ambiguous parent version; multiple competing heads exist: {list(history.heads)}"
             )
         parent = by_id[history.heads[0]]
+
+    if parent.version_id in history.incomplete_versions:
+        raise WorldModelIntegrityError(
+            f"cannot fork from incomplete parent version {parent.version_id!r}"
+        )
 
     old_fact = parent.fact_map.get(fk)
     if old_fact is None and not allow_new:
@@ -1594,9 +1805,14 @@ def apply_fact_change(
     eff_as_of = parent.as_of if as_of is _UNSET else as_of
     if eff_as_of is not None:
         _parse_iso_aware(eff_as_of, "as_of")
-    eff_sensitivity = (
-        _find_event_sensitivity(journal, parent.event_id) if sensitivity is None else sensitivity
-    )
+    parent_sensitivity = _find_event_sensitivity(journal, parent.event_id)
+    eff_sensitivity = parent_sensitivity if sensitivity is None else sensitivity
+    if type(eff_sensitivity) is not str or eff_sensitivity not in SENSITIVITY:
+        raise WorldModelError(f"invalid sensitivity: {eff_sensitivity!r} not in {SENSITIVITY}")
+    if SENSITIVITY.index(eff_sensitivity) < SENSITIVITY.index(parent_sensitivity):
+        raise WorldModelError(
+            f"cannot downgrade sensitivity from {parent_sensitivity!r} to {eff_sensitivity!r}"
+        )
 
     new_ctrs = list(contradictions)
     res_ctrs = list(resolved_contradictions)
@@ -1613,6 +1829,7 @@ def apply_fact_change(
         and eff_assumptions == parent.assumptions
         and eff_disagreements == parent.disagreements_with
         and eff_as_of == parent.as_of
+        and eff_sensitivity == parent_sensitivity
     ):
         return {
             "changed": False,
@@ -1631,18 +1848,36 @@ def apply_fact_change(
         }
 
     # Contradiction inheritance: never silently drop open parent contradictions.
-    merged_ctrs: dict[str, ContradictionRecord] = {c.contradiction_id: c for c in parent.contradictions}
+    parent_ctrs_by_id: dict[str, ContradictionRecord] = {c.contradiction_id: c for c in parent.contradictions}
+    merged_ctrs: dict[str, ContradictionRecord] = dict(parent_ctrs_by_id)
     seen_resolved: set[str] = set()
     for rc in res_ctrs:
         if not isinstance(rc, ContradictionRecord):
             raise WorldModelError("resolved_contradictions items must be ContradictionRecord instances")
         if rc.contradiction_id in seen_resolved:
             raise WorldModelError(f"duplicate resolved contradiction_id: {rc.contradiction_id!r}")
-        if rc.contradiction_id not in merged_ctrs:
+        if rc.contradiction_id not in parent_ctrs_by_id:
             raise WorldModelError(f"cannot resolve unknown contradiction_id: {rc.contradiction_id!r}")
+        prev = parent_ctrs_by_id[rc.contradiction_id]
+        if prev.resolution_status != ResolutionStatus.OPEN.value:
+            raise WorldModelError(
+                f"contradiction {rc.contradiction_id!r} is already resolved ({prev.resolution_status})"
+            )
         if rc.resolution_status == ResolutionStatus.OPEN.value:
             raise WorldModelError(
                 f"resolved contradiction {rc.contradiction_id!r} cannot have resolution_status='OPEN'"
+            )
+        if (
+            rc.fact_keys != prev.fact_keys
+            or rc.kind != prev.kind
+            or rc.description != prev.description
+            or rc.severity != prev.severity
+            or canonical([p.to_dict() for p in rc.positions])
+            != canonical([p.to_dict() for p in prev.positions])
+        ):
+            raise WorldModelError(
+                f"resolved contradiction {rc.contradiction_id!r} must preserve immutable parent fields "
+                "(fact_keys, kind, description, positions, severity)"
             )
         seen_resolved.add(rc.contradiction_id)
         merged_ctrs[rc.contradiction_id] = rc
@@ -1686,6 +1921,11 @@ def apply_fact_change(
             positions=(old_pos, new_pos),
             severity=ContradictionSeverity.MATERIAL.value,
         )
+        if unit_ctr.contradiction_id in merged_ctrs:
+            raise WorldModelError(
+                f"auto-generated UNIT_MISMATCH contradiction_id {unit_ctr.contradiction_id!r} "
+                "collides with an existing contradiction"
+            )
         merged_ctrs[unit_ctr.contradiction_id] = unit_ctr
 
     # Minimal downstream BFS invalidation; heal fk if it was previously invalidated.
@@ -1741,13 +1981,13 @@ def apply_fact_change(
         validate_refs=True,
         as_of=eff_as_of,
         sensitivity=eff_sensitivity,
-        private_secrets=private_secrets,
+        private_secrets=secrets_t,
         _extra_precheck_payloads=(inv_preview,),
         _parent_event_id_override=parent.event_id,
     )
 
     inv_payload = {**inv_preview, "version_id": version_obj.version_id}
-    _guard_private_secrets(inv_payload, private_secrets, context=INVALIDATED_EVENT_KIND)
+    _guard_private_secrets(inv_payload, secrets_t, context=INVALIDATED_EVENT_KIND)
     inv_ev = journal.record(
         INVALIDATED_EVENT_KIND,
         inv_payload,
@@ -1773,20 +2013,31 @@ def apply_fact_change(
     }
 
 
+def _require_exact_keys(raw: dict[str, Any], expected: frozenset[str], label: str) -> None:
+    if any(type(k) is not str for k in raw):
+        raise WorldModelIntegrityError(f"{label} contains non-exact-str key")
+    keys = set(raw.keys())
+    if keys != expected:
+        missing = sorted(expected - keys)
+        extra = sorted(keys - expected)
+        raise WorldModelIntegrityError(f"{label} key mismatch: missing={missing} extra={extra}")
+
+
 def _provenance_from_dict(raw: Any) -> ProvenanceRef:
-    if not isinstance(raw, dict):
+    if type(raw) is not dict:
         raise WorldModelIntegrityError("provenance entry must be a dict")
+    _require_exact_keys(raw, _PROVENANCE_EXACT_KEYS, "provenance")
     try:
         return ProvenanceRef(
             source_ref=raw["source_ref"],
             quote=raw["quote"],
-            span_start=raw.get("span_start"),
-            span_end=raw.get("span_end"),
-            source_digest=raw.get("source_digest"),
-            source_quality=raw.get("source_quality", SourceQuality.UNVERIFIED.value),
-            externally_verified=raw.get("externally_verified", False),
-            verification_ref=raw.get("verification_ref"),
-            expires_at=raw.get("expires_at"),
+            span_start=raw["span_start"],
+            span_end=raw["span_end"],
+            source_digest=raw["source_digest"],
+            source_quality=raw["source_quality"],
+            externally_verified=raw["externally_verified"],
+            verification_ref=raw["verification_ref"],
+            expires_at=raw["expires_at"],
         )
     except (KeyError, WorldModelError) as err:
         raise WorldModelIntegrityError(f"corrupted ProvenanceRef in journal: {err}") from err
@@ -1795,41 +2046,43 @@ def _provenance_from_dict(raw: Any) -> ProvenanceRef:
 def _interval_from_dict(raw: Any) -> UncertaintyInterval | None:
     if raw is None:
         return None
-    if not isinstance(raw, dict):
+    if type(raw) is not dict:
         raise WorldModelIntegrityError("uncertainty_interval must be a dict or None")
+    _require_exact_keys(raw, _INTERVAL_EXACT_KEYS, "uncertainty_interval")
     try:
         return UncertaintyInterval(
             low=raw["low"],
             high=raw["high"],
-            confidence=raw.get("confidence"),
-            method=raw.get("method"),
+            confidence=raw["confidence"],
+            method=raw["method"],
         )
     except (KeyError, WorldModelError) as err:
         raise WorldModelIntegrityError(f"corrupted UncertaintyInterval in journal: {err}") from err
 
 
 def _fact_from_dict(raw: Any) -> WorldFact:
-    if not isinstance(raw, dict):
+    if type(raw) is not dict:
         raise WorldModelIntegrityError("fact entry must be a dict")
+    _require_exact_keys(raw, _FACT_EXACT_KEYS, "fact")
     try:
-        prov_raw = raw.get("provenance", ())
-        if not isinstance(prov_raw, list):
+        prov_raw = raw["provenance"]
+        if type(prov_raw) is not list:
             raise WorldModelIntegrityError("fact.provenance must be a list")
         prov = tuple(_provenance_from_dict(p) for p in prov_raw)
         unit_tuple = _normalize_unit_tuple(raw["unit"], exc=WorldModelIntegrityError)
-        interval = _interval_from_dict(raw.get("uncertainty_interval"))
+        interval = _interval_from_dict(raw["uncertainty_interval"])
         obj = object.__new__(WorldFact)
         object.__setattr__(obj, "fact_key", raw["fact_key"])
         object.__setattr__(obj, "unit", unit_tuple)
         object.__setattr__(obj, "status", raw["status"])
-        object.__setattr__(obj, "value", raw.get("value"))
+        object.__setattr__(obj, "value", raw["value"])
         object.__setattr__(obj, "uncertainty_interval", interval)
         object.__setattr__(obj, "provenance", prov)
-        object.__setattr__(obj, "unit_label", raw.get("unit_label"))
-        object.__setattr__(obj, "required", raw.get("required", True))
-        object.__setattr__(obj, "formula_term", raw.get("formula_term"))
-        object.__setattr__(obj, "notes", raw.get("notes", ""))
-        object.__setattr__(obj, "validity", raw.get("validity", NodeValidity.VALID.value))
+        object.__setattr__(obj, "unit_label", raw["unit_label"])
+        object.__setattr__(obj, "required", raw["required"])
+        object.__setattr__(obj, "formula_term", raw["formula_term"])
+        object.__setattr__(obj, "notes", raw["notes"])
+        object.__setattr__(obj, "validity", raw["validity"])
         obj._validate(allow_invalidated=True, exc=WorldModelIntegrityError)
         return obj
     except KeyError as err:
@@ -1837,19 +2090,20 @@ def _fact_from_dict(raw: Any) -> WorldFact:
 
 
 def _edge_from_dict(raw: Any) -> CausalEdge:
-    if not isinstance(raw, dict):
+    if type(raw) is not dict:
         raise WorldModelIntegrityError("causal_edge entry must be a dict")
+    _require_exact_keys(raw, _EDGE_EXACT_KEYS, "causal_edge")
     try:
-        prov_raw = raw.get("provenance", ())
-        if not isinstance(prov_raw, list):
+        prov_raw = raw["provenance"]
+        if type(prov_raw) is not list:
             raise WorldModelIntegrityError("edge.provenance must be a list")
         prov = tuple(_provenance_from_dict(p) for p in prov_raw)
         return CausalEdge(
             source=raw["source"],
             target=raw["target"],
             mechanism=raw["mechanism"],
-            sign=raw.get("sign", EdgeSign.UNKNOWN.value),
-            strength=raw.get("strength"),
+            sign=raw["sign"],
+            strength=raw["strength"],
             provenance=prov,
         )
     except (KeyError, WorldModelError) as err:
@@ -1857,22 +2111,23 @@ def _edge_from_dict(raw: Any) -> CausalEdge:
 
 
 def _position_from_dict(raw: Any) -> ContradictionPosition:
-    if not isinstance(raw, dict):
+    if type(raw) is not dict:
         raise WorldModelIntegrityError("contradiction position must be a dict")
+    _require_exact_keys(raw, _POSITION_EXACT_KEYS, "contradiction position")
     try:
-        prov_raw = raw.get("provenance", ())
-        if not isinstance(prov_raw, list):
+        prov_raw = raw["provenance"]
+        if type(prov_raw) is not list:
             raise WorldModelIntegrityError("position.provenance must be a list")
         prov = tuple(_provenance_from_dict(p) for p in prov_raw)
         unit_tuple = _normalize_unit_tuple(raw["unit"], exc=WorldModelIntegrityError)
-        interval = _interval_from_dict(raw.get("uncertainty_interval"))
+        interval = _interval_from_dict(raw["uncertainty_interval"])
         return ContradictionPosition(
             label=raw["label"],
-            value=raw.get("value"),
+            value=raw["value"],
             unit=unit_tuple,
             uncertainty_interval=interval,
             provenance=prov,
-            source_version_id=raw.get("source_version_id"),
+            source_version_id=raw["source_version_id"],
         )
     except (KeyError, WorldModelError) as err:
         raise WorldModelIntegrityError(f"corrupted ContradictionPosition in journal: {err}") from err
@@ -1880,59 +2135,82 @@ def _position_from_dict(raw: Any) -> ContradictionPosition:
 
 def _contradiction_from_dict(raw: dict[str, Any]) -> ContradictionRecord:
     try:
-        if raw.get("schema_version") != SCHEMA_VERSION:
-            raise WorldModelIntegrityError(f"unexpected contradiction schema_version: {raw.get('schema_version')!r}")
+        sv = raw.get("schema_version")
+        if type(sv) is not str or sv != SCHEMA_VERSION:
+            raise WorldModelIntegrityError(f"unexpected contradiction schema_version: {sv!r}")
         if raw.get("authority_created") is not False:
             raise WorldModelIntegrityError("contradiction authority_created must be strictly False")
+        _require_exact_keys(raw, _CONTRADICTION_EXACT_KEYS, "contradiction")
+        _require_id(raw["world_model_id"], "world_model_id", exc=WorldModelIntegrityError)
+        _require_id(raw["version_id"], "version_id", exc=WorldModelIntegrityError)
         fk_raw = raw["fact_keys"]
         pos_raw = raw["positions"]
-        refs_raw = raw.get("resolution_evidence_refs", [])
-        if not isinstance(fk_raw, list) or not isinstance(pos_raw, list) or not isinstance(refs_raw, list):
+        refs_raw = raw["resolution_evidence_refs"]
+        if type(fk_raw) is not list or type(pos_raw) is not list or type(refs_raw) is not list:
             raise WorldModelIntegrityError("contradiction list fields must be JSON lists")
         positions = tuple(_position_from_dict(p) for p in pos_raw)
-        return ContradictionRecord(
+        ctr = ContradictionRecord(
             contradiction_id=raw["contradiction_id"],
             fact_keys=tuple(fk_raw),
             kind=raw["kind"],
             description=raw["description"],
             positions=positions,
-            severity=raw.get("severity", ContradictionSeverity.MATERIAL.value),
-            resolution_status=raw.get("resolution_status", ResolutionStatus.OPEN.value),
-            resolution_note=raw.get("resolution_note"),
+            severity=raw["severity"],
+            resolution_status=raw["resolution_status"],
+            resolution_note=raw["resolution_note"],
             resolution_evidence_refs=tuple(refs_raw),
         )
+        if tuple(fk_raw) != ctr.fact_keys:
+            raise WorldModelIntegrityError("contradiction.fact_keys must be strictly sorted unique")
+        return ctr
     except (KeyError, WorldModelError) as err:
         raise WorldModelIntegrityError(f"corrupted ContradictionRecord in journal: {err}") from err
 
 
 def _invalidation_from_dict(raw: dict[str, Any], event_id: str) -> InvalidationRecord:
     try:
+        sv = raw.get("schema_version")
+        if type(sv) is not str or sv != SCHEMA_VERSION:
+            raise WorldModelIntegrityError(f"unexpected invalidation schema_version: {sv!r}")
         if raw.get("authority_created") is not False:
             raise WorldModelIntegrityError("invalidation authority_created must be strictly False")
+        _require_exact_keys(raw, _INVALIDATION_EXACT_KEYS, "invalidation")
         for list_field in ("newly_invalidated_nodes", "invalidated_nodes", "unaffected_nodes"):
             val = raw[list_field]
-            if not isinstance(val, list):
+            if type(val) is not list:
                 raise WorldModelIntegrityError(f"invalidation.{list_field} must be a list")
+        newly_inv_t = tuple(
+            _require_fact_key(k, "newly_invalidated_node", exc=WorldModelIntegrityError)
+            for k in raw["newly_invalidated_nodes"]
+        )
+        inv_nodes_t = tuple(
+            _require_fact_key(k, "invalidated_node", exc=WorldModelIntegrityError)
+            for k in raw["invalidated_nodes"]
+        )
+        unaffected_t = tuple(
+            _require_fact_key(k, "unaffected_node", exc=WorldModelIntegrityError)
+            for k in raw["unaffected_nodes"]
+        )
+        for field_name, vals in (
+            ("newly_invalidated_nodes", newly_inv_t),
+            ("invalidated_nodes", inv_nodes_t),
+            ("unaffected_nodes", unaffected_t),
+        ):
+            if vals != tuple(sorted(set(vals))):
+                raise WorldModelIntegrityError(
+                    f"invalidation.{field_name} must be strictly sorted unique fact keys"
+                )
         return InvalidationRecord(
             schema_version=raw["schema_version"],
             world_model_id=raw["world_model_id"],
             version_id=raw["version_id"],
             parent_version_id=raw["parent_version_id"],
             changed_fact_key=raw["changed_fact_key"],
-            old_fact_digest=raw.get("old_fact_digest"),
+            old_fact_digest=raw["old_fact_digest"],
             new_fact_digest=raw["new_fact_digest"],
-            newly_invalidated_nodes=tuple(
-                _require_fact_key(k, "newly_invalidated_node", exc=WorldModelIntegrityError)
-                for k in raw["newly_invalidated_nodes"]
-            ),
-            invalidated_nodes=tuple(
-                _require_fact_key(k, "invalidated_node", exc=WorldModelIntegrityError)
-                for k in raw["invalidated_nodes"]
-            ),
-            unaffected_nodes=tuple(
-                _require_fact_key(k, "unaffected_node", exc=WorldModelIntegrityError)
-                for k in raw["unaffected_nodes"]
-            ),
+            newly_invalidated_nodes=newly_inv_t,
+            invalidated_nodes=inv_nodes_t,
+            unaffected_nodes=unaffected_t,
             reason=raw["reason"],
             event_id=event_id,
             authority_created=raw["authority_created"],
@@ -1942,8 +2220,8 @@ def _invalidation_from_dict(raw: dict[str, Any], event_id: str) -> InvalidationR
 
 
 def _str_list(raw: Any, label: str) -> tuple[str, ...]:
-    if not isinstance(raw, list) or not all(isinstance(x, str) for x in raw):
-        raise WorldModelIntegrityError(f"{label} must be a list of strings")
+    if type(raw) is not list or not all(type(x) is str for x in raw):
+        raise WorldModelIntegrityError(f"{label} must be a list of exact strings")
     return tuple(raw)
 
 
@@ -1953,18 +2231,18 @@ def replay_world_model(journal: Journal, world_model_id: str) -> WorldModelHisto
     ignored_spoofed = 0
     version_events: list[tuple[str, dict[str, Any]]] = []
     ctrs_by_ver: dict[str, dict[str, ContradictionRecord]] = {}
-    invs_by_ver: dict[str, list[InvalidationRecord]] = {}
+    invs_by_ver: dict[str, dict[str, InvalidationRecord]] = {}
 
     for ev in journal.replay("world_model."):
         payload = ev.payload
-        if not isinstance(payload, dict):
+        if type(payload) is not dict:
             continue
-        if payload.get("world_model_id") != wm_id:
+        if type(payload.get("world_model_id")) is not str or payload.get("world_model_id") != wm_id:
             continue
 
         if ev.type == f"greg.{VERSION_EVENT_KIND}":
             vid = payload.get("version_id")
-            if not isinstance(vid, str) or ev.event_id != fact_id(VERSION_EVENT_KIND, [wm_id, vid]):
+            if type(vid) is not str or ev.event_id != fact_id(VERSION_EVENT_KIND, [wm_id, vid]):
                 ignored_spoofed += 1
                 continue
             version_events.append((ev.event_id, payload))
@@ -1973,8 +2251,8 @@ def replay_world_model(journal: Journal, world_model_id: str) -> WorldModelHisto
             vid = payload.get("version_id")
             cid = payload.get("contradiction_id")
             if (
-                not isinstance(vid, str)
-                or not isinstance(cid, str)
+                type(vid) is not str
+                or type(cid) is not str
                 or ev.event_id != fact_id(CONTRADICTION_EVENT_KIND, [wm_id, vid, cid])
             ):
                 ignored_spoofed += 1
@@ -1989,14 +2267,19 @@ def replay_world_model(journal: Journal, world_model_id: str) -> WorldModelHisto
             vid = payload.get("version_id")
             fk = payload.get("changed_fact_key")
             if (
-                not isinstance(vid, str)
-                or not isinstance(fk, str)
+                type(vid) is not str
+                or type(fk) is not str
                 or ev.event_id != fact_id(INVALIDATED_EVENT_KIND, [wm_id, vid, fk])
             ):
                 ignored_spoofed += 1
                 continue
             inv = _invalidation_from_dict(payload, ev.event_id)
-            invs_by_ver.setdefault(vid, []).append(inv)
+            inv_bucket = invs_by_ver.setdefault(vid, {})
+            if fk in inv_bucket:
+                raise WorldModelIntegrityError(
+                    f"duplicate invalidation event for fact {fk!r} in version {vid!r}"
+                )
+            inv_bucket[fk] = inv
 
     versions: list[WorldModelVersion] = []
     seen_vids: set[str] = set()
@@ -2005,10 +2288,9 @@ def replay_world_model(journal: Journal, world_model_id: str) -> WorldModelHisto
     final_invs_map: dict[str, tuple[InvalidationRecord, ...]] = {}
 
     for ev_id, payload in version_events:
-        if payload.get("schema_version") != SCHEMA_VERSION:
-            raise WorldModelIntegrityError(
-                f"unexpected version schema_version: {payload.get('schema_version')!r}"
-            )
+        sv = payload.get("schema_version")
+        if type(sv) is not str or sv != SCHEMA_VERSION:
+            raise WorldModelIntegrityError(f"unexpected version schema_version: {sv!r}")
         if payload.get("authority_created") is not False:
             raise WorldModelIntegrityError("version authority_created must be strictly False")
         vid = _require_id(payload.get("version_id"), "version_id", exc=WorldModelIntegrityError)
@@ -2017,7 +2299,7 @@ def replay_world_model(journal: Journal, world_model_id: str) -> WorldModelHisto
         seen_vids.add(vid)
 
         stored_digest = payload.get("version_digest")
-        if not isinstance(stored_digest, str) or not DIGEST_RE.match(stored_digest):
+        if type(stored_digest) is not str or not DIGEST_RE.fullmatch(stored_digest):
             raise WorldModelIntegrityError(f"invalid version_digest for {vid!r}")
         body_for_digest = {k: v for k, v in payload.items() if k != "version_digest"}
         try:
@@ -2029,62 +2311,77 @@ def replay_world_model(journal: Journal, world_model_id: str) -> WorldModelHisto
                 f"version_digest mismatch for {vid!r}: stored={stored_digest} computed={computed_digest}"
             )
 
-        required_fields = (
-            "parent_version_id",
-            "framing_id",
-            "assumptions",
-            "disagreements_with",
-            "facts",
-            "causal_edges",
-            "contradiction_ids",
-            "contradictions_digest",
-            "invalidated_nodes",
-            "newly_invalidated_nodes",
-            "changed_fact_key",
-            "internal_consistency",
-            "consistency_findings",
-            "provenance_complete",
-            "evidence_grounded",
-            "has_synthetic_provenance",
-            "externally_verified",
-            "has_unresolved_missing",
-            "model_status",
-            "truth_note",
-            "as_of",
-        )
-        for field_name in required_fields:
-            if field_name not in payload:
-                raise WorldModelIntegrityError(f"version {vid!r} missing required field {field_name!r}")
+        _require_exact_keys(payload, _VERSION_EXACT_KEYS, f"version {vid!r}")
 
         parent_vid = payload["parent_version_id"]
         if parent_vid is not None:
             _require_id(parent_vid, "parent_version_id", exc=WorldModelIntegrityError)
+            if parent_vid == vid:
+                raise WorldModelIntegrityError(f"version {vid!r} cannot be its own parent")
         fr_id = _require_id(payload["framing_id"], "framing_id", exc=WorldModelIntegrityError)
         assumptions_t = _str_list(payload["assumptions"], "assumptions")
+        if len(assumptions_t) > MAX_ASSUMPTIONS:
+            raise WorldModelIntegrityError(
+                f"version {vid!r} exceeds MAX_ASSUMPTIONS={MAX_ASSUMPTIONS}"
+            )
+        for a in assumptions_t:
+            _require_nonempty_str(a, "assumption", max_len=MAX_TEXT_CHARS, exc=WorldModelIntegrityError)
+        if len(set(assumptions_t)) != len(assumptions_t):
+            raise WorldModelIntegrityError(f"version {vid!r} contains duplicate assumptions")
+
         disagreements_t = _str_list(payload["disagreements_with"], "disagreements_with")
+        if len(disagreements_t) > MAX_DISAGREEMENTS:
+            raise WorldModelIntegrityError(
+                f"version {vid!r} exceeds MAX_DISAGREEMENTS={MAX_DISAGREEMENTS}"
+            )
+        for did in disagreements_t:
+            _require_id(did, "disagreements_with", exc=WorldModelIntegrityError)
+        if disagreements_t != tuple(sorted(set(disagreements_t))):
+            raise WorldModelIntegrityError(
+                f"version {vid!r} disagreements_with must be sorted unique version IDs"
+            )
         if vid in disagreements_t:
             raise WorldModelIntegrityError(f"version {vid!r} lists itself in disagreements_with")
 
         facts_raw = payload["facts"]
         edges_raw = payload["causal_edges"]
-        if not isinstance(facts_raw, list) or not isinstance(edges_raw, list):
+        if type(facts_raw) is not list or type(edges_raw) is not list:
             raise WorldModelIntegrityError(f"version {vid!r} facts and causal_edges must be lists")
+        if len(facts_raw) > MAX_FACTS:
+            raise WorldModelIntegrityError(f"version {vid!r} exceeds MAX_FACTS={MAX_FACTS}")
+        if len(edges_raw) > MAX_EDGES:
+            raise WorldModelIntegrityError(f"version {vid!r} exceeds MAX_EDGES={MAX_EDGES}")
+
         facts_t = tuple(_fact_from_dict(f) for f in facts_raw)
         fact_keys_seen = [f.fact_key for f in facts_t]
         if len(set(fact_keys_seen)) != len(fact_keys_seen):
             raise WorldModelIntegrityError(f"version {vid!r} contains duplicate fact_keys")
+        if fact_keys_seen != sorted(fact_keys_seen):
+            raise WorldModelIntegrityError(f"version {vid!r} facts must be sorted by fact_key")
         fact_map = {f.fact_key: f for f in facts_t}
+
         edges_t = tuple(_edge_from_dict(e) for e in edges_raw)
+        edge_sort_keys = [(e.source, e.target, e.mechanism) for e in edges_t]
+        if edge_sort_keys != sorted(edge_sort_keys):
+            raise WorldModelIntegrityError(f"version {vid!r} causal_edges must be canonically sorted")
         try:
             validate_dag(fact_map.keys(), edges_t)
         except WorldModelError as err:
             raise WorldModelIntegrityError(f"version {vid!r} invalid causal DAG: {err}") from err
 
         expected_ctr_ids = list(_str_list(payload["contradiction_ids"], "contradiction_ids"))
+        if len(expected_ctr_ids) > MAX_CONTRADICTIONS:
+            raise WorldModelIntegrityError(
+                f"version {vid!r} exceeds MAX_CONTRADICTIONS={MAX_CONTRADICTIONS}"
+            )
+        for cid in expected_ctr_ids:
+            _require_id(cid, "contradiction_id", exc=WorldModelIntegrityError)
         if len(set(expected_ctr_ids)) != len(expected_ctr_ids):
             raise WorldModelIntegrityError(f"version {vid!r} has duplicate contradiction_ids")
+        if expected_ctr_ids != sorted(expected_ctr_ids):
+            raise WorldModelIntegrityError(f"version {vid!r} contradiction_ids must be sorted")
         expected_ctr_digest = payload["contradictions_digest"]
-        if not isinstance(expected_ctr_digest, str) or not DIGEST_RE.match(expected_ctr_digest):
+        if type(expected_ctr_digest) is not str or not DIGEST_RE.fullmatch(expected_ctr_digest):
             raise WorldModelIntegrityError(f"version {vid!r} has invalid contradictions_digest")
 
         found_ctr_map = ctrs_by_ver.get(vid, {})
@@ -2111,21 +2408,48 @@ def replay_world_model(journal: Journal, world_model_id: str) -> WorldModelHisto
                     f"contradiction {c.contradiction_id!r} references unknown fact key in version {vid!r}"
                 )
 
-        inv_nodes_t = _str_list(payload["invalidated_nodes"], "invalidated_nodes")
+        inv_nodes_t = tuple(
+            _require_fact_key(k, "invalidated_node", exc=WorldModelIntegrityError)
+            for k in _str_list(payload["invalidated_nodes"], "invalidated_nodes")
+        )
+        if inv_nodes_t != tuple(sorted(set(inv_nodes_t))):
+            raise WorldModelIntegrityError(
+                f"version {vid!r} invalidated_nodes must be sorted unique fact keys"
+            )
         actual_inv_nodes = tuple(sorted(f.fact_key for f in facts_t if f.validity == NodeValidity.INVALIDATED.value))
         if inv_nodes_t != actual_inv_nodes:
             raise WorldModelIntegrityError(
                 f"version {vid!r} invalidated_nodes mismatch: stored={inv_nodes_t} facts={actual_inv_nodes}"
             )
-        newly_inv_t = _str_list(payload["newly_invalidated_nodes"], "newly_invalidated_nodes")
+        newly_inv_t = tuple(
+            _require_fact_key(k, "newly_invalidated_node", exc=WorldModelIntegrityError)
+            for k in _str_list(payload["newly_invalidated_nodes"], "newly_invalidated_nodes")
+        )
+        if newly_inv_t != tuple(sorted(set(newly_inv_t))):
+            raise WorldModelIntegrityError(
+                f"version {vid!r} newly_invalidated_nodes must be sorted unique fact keys"
+            )
         changed_fk = payload["changed_fact_key"]
         if changed_fk is not None:
             _require_fact_key(changed_fk, "changed_fact_key", exc=WorldModelIntegrityError)
-
-        ver_invs = tuple(invs_by_ver.get(vid, ()))
-        if parent_vid is not None and changed_fk is not None:
-            if not any(inv.changed_fact_key == changed_fk for inv in ver_invs):
-                incomplete.add(vid)
+            if parent_vid is None:
+                raise WorldModelIntegrityError(
+                    f"root version {vid!r} cannot specify changed_fact_key={changed_fk!r}"
+                )
+            if changed_fk not in fact_map:
+                raise WorldModelIntegrityError(
+                    f"version {vid!r} changed_fact_key {changed_fk!r} not in facts"
+                )
+            expected_newly = downstream_closure(edges_t, changed_fk)
+            if newly_inv_t != expected_newly:
+                raise WorldModelIntegrityError(
+                    f"version {vid!r} newly_invalidated_nodes mismatch: "
+                    f"stored={newly_inv_t} expected={expected_newly}"
+                )
+        elif newly_inv_t:
+            raise WorldModelIntegrityError(
+                f"version {vid!r} cannot specify newly_invalidated_nodes without changed_fact_key"
+            )
 
         as_of_val = payload["as_of"]
         if as_of_val is not None:
@@ -2146,9 +2470,39 @@ def replay_world_model(journal: Journal, world_model_id: str) -> WorldModelHisto
             payload["model_status"], _FACT_STATUS_VALUES, "model_status", exc=WorldModelIntegrityError
         )
         truth_note = _require_nonempty_str(payload["truth_note"], "truth_note", exc=WorldModelIntegrityError)
+        if truth_note != TRUTH_NOTE:
+            raise WorldModelIntegrityError(f"version {vid!r} truth_note mismatch")
+
+        if not missing_ctrs:
+            try:
+                recomputed = _evaluate_model_metrics(
+                    facts=facts_t,
+                    edges=edges_t,
+                    contradictions=ver_ctrs,
+                    invalidated_nodes=inv_nodes_t,
+                    strict_units=False,
+                    as_of=as_of_val,
+                )
+            except WorldModelError as err:
+                raise WorldModelIntegrityError(
+                    f"version {vid!r} metric recomputation failed: {err}"
+                ) from err
+            for metric_key, expected_val in recomputed.items():
+                if metric_key == "consistency_findings":
+                    if findings_t != expected_val:
+                        raise WorldModelIntegrityError(
+                            f"version {vid!r} consistency_findings mismatch: "
+                            f"stored={findings_t} computed={expected_val}"
+                        )
+                else:
+                    stored_val = payload[metric_key]
+                    if stored_val != expected_val or type(stored_val) is not type(expected_val):
+                        raise WorldModelIntegrityError(
+                            f"version {vid!r} metric {metric_key!r} mismatch: "
+                            f"stored={stored_val!r} computed={expected_val!r}"
+                        )
 
         final_ctrs_map[vid] = ver_ctrs
-        final_invs_map[vid] = ver_invs
         versions.append(
             WorldModelVersion(
                 schema_version=SCHEMA_VERSION,
@@ -2180,6 +2534,84 @@ def replay_world_model(journal: Journal, world_model_id: str) -> WorldModelHisto
             )
         )
 
+    by_id = {v.version_id: v for v in versions}
+
+    # Detect any parent_version_id cycles iteratively (self-parent or multi-node).
+    visit_state: dict[str, int] = {}
+    for start in sorted(by_id):
+        if visit_state.get(start, 0) != 0:
+            continue
+        path: list[str] = []
+        cur: str | None = start
+        while cur is not None and cur in by_id:
+            st = visit_state.get(cur, 0)
+            if st == 1:
+                raise WorldModelIntegrityError(f"version parent cycle detected involving {cur!r}")
+            if st == 2:
+                break
+            visit_state[cur] = 1
+            path.append(cur)
+            cur = by_id[cur].parent_version_id
+        for node in path:
+            visit_state[node] = 2
+
+    # Strictly cross-check companion world_model.invalidated events.
+    for v in versions:
+        inv_bucket = invs_by_ver.get(v.version_id, {})
+        ver_invs = tuple(inv_bucket[k] for k in sorted(inv_bucket))
+        if v.parent_version_id is None or v.changed_fact_key is None:
+            if ver_invs:
+                raise WorldModelIntegrityError(
+                    f"unexpected world_model.invalidated event(s) on version {v.version_id!r}"
+                )
+        else:
+            extra_invs = sorted(k for k in inv_bucket if k != v.changed_fact_key)
+            if extra_invs:
+                raise WorldModelIntegrityError(
+                    f"version {v.version_id!r} has unexpected invalidation event(s) for {extra_invs}"
+                )
+            inv = inv_bucket.get(v.changed_fact_key)
+            if inv is None:
+                incomplete.add(v.version_id)
+            else:
+                if inv.parent_version_id != v.parent_version_id:
+                    raise WorldModelIntegrityError(
+                        f"version {v.version_id!r} invalidation parent_version_id mismatch: "
+                        f"stored={inv.parent_version_id!r} expected={v.parent_version_id!r}"
+                    )
+                if inv.newly_invalidated_nodes != v.newly_invalidated_nodes:
+                    raise WorldModelIntegrityError(
+                        f"version {v.version_id!r} invalidation newly_invalidated_nodes mismatch"
+                    )
+                if inv.invalidated_nodes != v.invalidated_nodes:
+                    raise WorldModelIntegrityError(
+                        f"version {v.version_id!r} invalidation invalidated_nodes mismatch"
+                    )
+                v_fmap = v.fact_map
+                child_fact = v_fmap[v.changed_fact_key]
+                expected_new_digest = digest(_fact_semantic_dict(child_fact))
+                if inv.new_fact_digest != expected_new_digest:
+                    raise WorldModelIntegrityError(
+                        f"version {v.version_id!r} invalidation new_fact_digest mismatch"
+                    )
+                if v.parent_version_id in by_id:
+                    parent_fact = by_id[v.parent_version_id].fact_map.get(v.changed_fact_key)
+                    expected_old_digest = (
+                        digest(_fact_semantic_dict(parent_fact)) if parent_fact is not None else None
+                    )
+                    if inv.old_fact_digest != expected_old_digest:
+                        raise WorldModelIntegrityError(
+                            f"version {v.version_id!r} invalidation old_fact_digest mismatch"
+                        )
+                expected_unaffected = tuple(
+                    sorted(set(v_fmap) - {v.changed_fact_key} - set(v.invalidated_nodes))
+                )
+                if inv.unaffected_nodes != expected_unaffected:
+                    raise WorldModelIntegrityError(
+                        f"version {v.version_id!r} invalidation unaffected_nodes mismatch"
+                    )
+        final_invs_map[v.version_id] = ver_invs
+
     # Check orphan companion events whose version_id has no world_model.version event.
     all_orphan_ctrs = set(ctrs_by_ver) - seen_vids
     all_orphan_invs = set(invs_by_ver) - seen_vids
@@ -2189,7 +2621,8 @@ def replay_world_model(journal: Journal, world_model_id: str) -> WorldModelHisto
         bucket = ctrs_by_ver[vid]
         final_ctrs_map[vid] = tuple(bucket[cid] for cid in sorted(bucket))
     for vid in sorted(all_orphan_invs):
-        final_invs_map[vid] = tuple(invs_by_ver[vid])
+        bucket = invs_by_ver[vid]
+        final_invs_map[vid] = tuple(bucket[fk] for fk in sorted(bucket))
 
     children_lists: dict[str, list[str]] = {}
     parents_used: set[str] = set()
@@ -2269,8 +2702,23 @@ def compare_versions(version_a: WorldModelVersion, version_b: WorldModelVersion)
 
     set_aa = set(version_a.assumptions)
     set_ab = set(version_b.assumptions)
-    edge_keys_a = {(e.source, e.target, e.mechanism) for e in version_a.causal_edges}
-    edge_keys_b = {(e.source, e.target, e.mechanism) for e in version_b.causal_edges}
+    def _edge_cmp_key(e: CausalEdge) -> tuple[str, str, str, str, str | None, str]:
+        return (
+            e.source,
+            e.target,
+            e.mechanism,
+            e.sign,
+            e.strength,
+            canonical([p.to_dict() for p in e.provenance]),
+        )
+
+    def _edge_sort_key(k: tuple[str, str, str, str, str | None, str]) -> tuple[str, str, str, str, bool, str, str]:
+        return (k[0], k[1], k[2], k[3], k[4] is not None, k[4] or "", k[5])
+
+    edges_a_by_key = {_edge_cmp_key(e): e.to_dict() for e in version_a.causal_edges}
+    edges_b_by_key = {_edge_cmp_key(e): e.to_dict() for e in version_b.causal_edges}
+    only_a_edge_keys = sorted(set(edges_a_by_key) - set(edges_b_by_key), key=_edge_sort_key)
+    only_b_edge_keys = sorted(set(edges_b_by_key) - set(edges_a_by_key), key=_edge_sort_key)
     ctr_union = tuple(
         sorted(
             {c.contradiction_id for c in version_a.contradictions}
@@ -2294,8 +2742,8 @@ def compare_versions(version_a: WorldModelVersion, version_b: WorldModelVersion)
             "shared": tuple(a for a in version_a.assumptions if a in set_ab),
         },
         "edge_diffs": {
-            "only_in_a": tuple(sorted(edge_keys_a - edge_keys_b)),
-            "only_in_b": tuple(sorted(edge_keys_b - edge_keys_a)),
+            "only_in_a": tuple(edges_a_by_key[k] for k in only_a_edge_keys),
+            "only_in_b": tuple(edges_b_by_key[k] for k in only_b_edge_keys),
         },
         "model_status": {"a": version_a.model_status, "b": version_b.model_status},
         "contradiction_ids_union": ctr_union,
@@ -2323,6 +2771,9 @@ def require_grounded_values(
     fmap = version.fact_map
     grounded: list[str] = []
     missing: dict[str, str] = {}
+
+    if keys is None and not target_keys:
+        missing["__required__"] = "NO_REQUIRED_FACTS"
 
     for k in target_keys:
         fact = fmap.get(k)
@@ -2361,6 +2812,13 @@ def verify_provenance_against_sources(
         raise WorldModelError("fact must be a WorldFact instance")
     if not isinstance(sources, Mapping):
         raise WorldModelError("sources must be a Mapping[str, str]")
+    if not fact.provenance:
+        return {
+            "ok": False,
+            "fact_key": fact.fact_key,
+            "checks": ({"index": 0, "source_ref": None, "ok": False, "error": "NO_PROVENANCE"},),
+            "authority_created": False,
+        }
 
     checks: list[dict[str, Any]] = []
     all_ok = True
@@ -2371,7 +2829,7 @@ def verify_provenance_against_sources(
             checks.append({"index": idx, "source_ref": ref.source_ref, "ok": False, "error": "SOURCE_NOT_PROVIDED"})
             continue
         text = sources[ref.source_ref]
-        if not isinstance(text, str):
+        if type(text) is not str:
             all_ok = False
             checks.append({"index": idx, "source_ref": ref.source_ref, "ok": False, "error": "INVALID_SOURCE_TEXT"})
             continue

@@ -1,0 +1,43 @@
+id: WO-0018
+title: Adaptive VOI/EIG economy controller and opt-in router hook (W5-3)
+milestone: Wave-5-Adaptive-Intelligence
+lane: mind
+station: S2
+repo: dababiyoda/uniimente-kernel
+base_ref: feat/w5-2-world-model
+branch: feat/w5-3-adaptive-economy
+owned_paths:
+- greg/cognition/adaptive_substrate.py
+- greg/cognition/router.py
+- tests/unit/test_w5_adaptive_substrate.py
+- foundry/owned-source.json
+- work_orders/WO-0018.yaml
+alchemy_checked:
+- none-found:adaptive_substrate
+- none-found:VOI/EIG economy
+- ALC-kernel-seed-stop-551
+- ALC-kernel-polyintel-w1-pr578-stop-empty
+authority_tier: Standard
+author_session: w5-3-worker-1
+red_team_session: ''
+verifier_session: ''
+product_delta: Add greg/cognition/adaptive_substrate.py implementing AdaptiveEconomyConfig,
+  OrganelleCandidate, AdaptiveEconomyController, and run_adaptive_substrate() reusing
+  budget.evaluate_voi, composition.TissueDAG/run_tissue, efference Homeostatic/Latch
+  hooks, experimental_stopping BOED/SPRT, and W5-1 settlement superiority/bottleneck
+  metrics with duck-typed W5-2 world_model_signals support. Add strictly opt-in
+  adaptive=False hook in greg/cognition/router.py keeping simple deterministic paths
+  and fail-closed socket guards intact. Refresh foundry/owned-source.json for the
+  new module. Preserves LIVE=false, VEPMC==0, authority_created==False, and zero
+  founder-only or pr158 edits.
+acceptance_commands:
+- python -m pytest -q -p no:cacheprovider tests/unit/test_w5_adaptive_substrate.py tests/unit/test_polyintelligence_wave2_router.py tests/unit/test_polyintelligence_wave2_tissues.py tests/unit/test_greg_packaging.py tests/unit/test_factory_os.py tests/integration/test_polyintelligence_cortex_master.py
+- python -c "import json, subprocess; from foundry.systems import build; tracked=set(subprocess.check_output(['git','ls-files','--cached'],cwd=build.ROOT,text=True).splitlines()); expected=sorted(p.relative_to(build.ROOT).as_posix() for p in build._files(build.ROOT) if p.relative_to(build.ROOT).as_posix() in tracked); actual=json.loads((build.ROOT/'foundry/owned-source.json').read_text())['files']; assert actual==expected, (set(expected)-set(actual), set(actual)-set(expected))"
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_work_order_locks.py --verify-all --base-ref feat/w5-2-world-model --branch feat/w5-3-adaptive-economy --repo dababiyoda/uniimente-kernel
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_station_gate.py --verify-all --base-ref feat/w5-2-world-model --branch feat/w5-3-adaptive-economy --repo dababiyoda/uniimente-kernel --min-station S2
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_private_leaks.py --base-ref f5a8e12b
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_authority_singleton.py
+- python -m governance.integrity --check
+- python scripts/data_exposure_ledger.py --check
+updated_utc: '2026-12-25T20:54:17Z'
+expires_utc: '2026-12-26T20:54:18Z'

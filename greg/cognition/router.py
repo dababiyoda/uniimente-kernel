@@ -511,6 +511,42 @@ def _build_rich_geometry(raw: Mapping[str, Any] | None, **defaults) -> RichProbl
     return RichProblemGeometry(**merged)
 
 
+_STRUCTURED_ADAPTIVE_KEYS = frozenset({
+    "candidate_nodes", "constraints", "hypotheses", "experiments",
+    "world_model_signals", "subproblems", "adaptive_spec", "expansion_candidates",
+})
+_NON_ADAPTIVE_ROUTES = frozenset({
+    "human_value_legal", "exact_arithmetic", "symbolic_algebra", "convex_continuous_opt",
+})
+
+
+def _has_structured_adaptive_spec(request: Any) -> bool:
+    if not isinstance(request, Mapping):
+        return False
+    for key in _STRUCTURED_ADAPTIVE_KEYS:
+        val = request.get(key)
+        if key == "constraints":
+            if isinstance(val, (list, tuple)) and len(val) >= 2:
+                return True
+        elif isinstance(val, (list, tuple, set, Mapping)) and len(val) > 0:
+            return True
+    return False
+
+
+def _should_wake_adaptive_tissue(
+    route_key: str,
+    request: Any,
+    *,
+    ast_obj: Mapping[str, Any] | None = None,
+) -> bool:
+    if route_key in _NON_ADAPTIVE_ROUTES:
+        return False
+    if ast_obj is not None:
+        constraints = ast_obj.get("constraints") or []
+        return len(constraints) >= 2 or _has_structured_adaptive_spec(request)
+    return _has_structured_adaptive_spec(request)
+
+
 def route_geometry(geometry: RichProblemGeometry | Mapping[str, Any]) -> str:
     """Deterministically map a RichProblemGeometry onto one of the 22 canonical route keys."""
     g = geometry if isinstance(geometry, RichProblemGeometry) else _build_rich_geometry(geometry)
@@ -578,8 +614,11 @@ def classify_geometry(
     backtranslator: CognitiveEngineSocket | None = None,
     consequence_class: str = "read_only",
     live: bool = True,
+    adaptive: bool = False,
 ) -> GeometryClassification:
     """Classify structured requests (fast path) or raw NL prose into RichProblemGeometry + route."""
+    if type(adaptive) is not bool:
+        raise CognitionError("adaptive must be boolean")
     if consequence_class not in CONSEQUENCE_CLASSES:
         raise CognitionError(f"unknown consequence_class {consequence_class!r}")
 
@@ -676,7 +715,8 @@ def classify_geometry(
         return GeometryClassification(
             geometry=geom, route_key=route_key, primary_family=spec["family"],
             primary_operation=spec["operation"], challenger=spec.get("challenger"),
-            shortcut_used=bool(spec.get("shortcut", False)), wake_tissue=False,
+            shortcut_used=bool(spec.get("shortcut", False)),
+            wake_tissue=(adaptive and _should_wake_adaptive_tissue(route_key, request_or_text)),
             epistemic_state=epi, disposition=disp, origin="deterministic_classifier",
             abstention_state=abst, reasons=tuple(guard_reasons),
         )
@@ -832,7 +872,8 @@ def classify_geometry(
         return GeometryClassification(
             geometry=geom, route_key=route_key, primary_family=spec["family"],
             primary_operation=spec["operation"], challenger=spec.get("challenger"),
-            shortcut_used=bool(spec.get("shortcut", False)), wake_tissue=False,
+            shortcut_used=bool(spec.get("shortcut", False)),
+            wake_tissue=(adaptive and _should_wake_adaptive_tissue(route_key, request_or_text, ast_obj=t0.ast)),
             epistemic_state="SUPPORTED", disposition=disp,
             origin="deterministic_grammar", abstention_state="NONE",
             translation=t0.to_dict(), reasons=tuple([*disp_info["reasons"], *guard_reasons]),
@@ -888,7 +929,9 @@ def classify_geometry(
         return GeometryClassification(
             geometry=geom, route_key=route_key, primary_family=spec["family"],
             primary_operation=spec["operation"], challenger=spec.get("challenger"),
-            shortcut_used=False, wake_tissue=False, epistemic_state="SUPPORTED",
+            shortcut_used=False,
+            wake_tissue=(adaptive and _should_wake_adaptive_tissue(route_key, request_or_text, ast_obj=rev.ast)),
+            epistemic_state="SUPPORTED",
             disposition=disp, origin="dual_channel_llm", abstention_state="NONE",
             translation=rev.to_dict(), shared_dependencies=tuple(rev.shared_dependencies),
             verifier_findings=tuple(rev.verifier_findings), reasons=tuple(guard_reasons),
@@ -946,8 +989,12 @@ def route_and_solve(
     caller_window=None,
     shared_deadline=None,
     shared_compute_limit=None,
+    adaptive: bool = False,
+    economy_config: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Classify and execute a typed or raw-NL cognitive request through registry.usable() + cortex.reason()."""
+    if type(adaptive) is not bool:
+        raise CognitionError("adaptive must be boolean")
     from .cortex import reason as cortex_reason
 
     formalizer, backtranslator = _extract_sockets(engines)
@@ -957,7 +1004,7 @@ def route_and_solve(
 
     # Typed fast path delegates directly through cortex.reason().
     if isinstance(request, Mapping) and "operation" in request and "data" in request:
-        cls = classify_geometry(request, consequence_class=cc, live=live)
+        cls = classify_geometry(request, consequence_class=cc, live=live, adaptive=adaptive)
         cortex_req = dict(request)
         if "geometry" in cortex_req and cortex_req["geometry"] is not None:
             raw_g = cortex_req["geometry"]
@@ -999,8 +1046,45 @@ def route_and_solve(
 
     cls = classify_geometry(
         request, formalizer=formalizer, backtranslator=backtranslator,
-        consequence_class=cc, live=live,
+        consequence_class=cc, live=live, adaptive=adaptive,
     )
+    if (
+        adaptive
+        and cls.wake_tissue
+        and cls.route_key not in _NON_ADAPTIVE_ROUTES
+        and cls.origin != "abstain"
+        and (
+            cls.abstention_state == "NONE"
+            or (cls.origin == "deterministic_classifier" and cls.abstention_state == "CAPABILITY_DEFICIT")
+        )
+    ):
+        from .adaptive_substrate import run_adaptive_substrate
+        adaptive_req = request if isinstance(request, Mapping) else {"raw_text": request}
+        out = run_adaptive_substrate(
+            adaptive_req,
+            classification=cls.to_dict(),
+            registry=registry,
+            journal=journal,
+            model_config=model_config,
+            caller_window=caller_window,
+            shared_deadline=shared_deadline,
+            shared_compute_limit=shared_compute_limit,
+            economy_config=economy_config,
+        )
+        spec = GEOMETRY_ROUTES[cls.route_key]
+        is_prob = bool(spec.get("probabilistic", cls.primary_family in PROBABILISTIC_FAMILIES))
+        correlated = "correlated_model_family" in cls.shared_dependencies
+        guarded_disp, guard_reasons = _guard_disposition(
+            out["disposition"],
+            geometry=cls.geometry,
+            epistemic_state=out["epistemic_state"],
+            is_probabilistic=is_prob,
+            correlated=correlated,
+        )
+        out["disposition"] = guarded_disp
+        if guard_reasons:
+            out.setdefault("guard_reasons", []).extend(guard_reasons)
+        return out
     if cls.abstention_state != "NONE":
         return {
             "receipt": None,

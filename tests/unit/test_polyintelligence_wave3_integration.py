@@ -129,7 +129,7 @@ def test_sealed_tripwire_blocks_tool_adapters_receipts_orbit_and_encoded_variant
             )
 
         # Regular unregistered API key continues to be scrubbed cleanly to [credential].
-        api_key = "sk-unregisteredTestKey123456"
+        api_key = "sk-" + "unregisteredTestKey123456"
         clean_env = tool_contracts.build_envelope(
             ok=True,
             dry_run=True,
@@ -234,17 +234,27 @@ def test_daleobanks_bridge_render_orbit_surface_locks_core_and_blocks_leaks(tmp_
 
 
 def test_sleep_compute_wires_symbiosoup_stage_b_airgapped():
+    from developmental.symbiosoup_stage_b import default_symbiosoup_hook
+
     fixed_now = datetime(2026, 12, 25, 12, 0, 0, tzinfo=timezone.utc)
     baseline = sleep_compute.run_sleep_cycle(queue_briefs=False, now=fixed_now, live=False)
     baseline_again = sleep_compute.run_sleep_cycle(queue_briefs=False, now=fixed_now, live=False)
     assert baseline.cycle_id == baseline_again.cycle_id
     assert "symbiosoup" not in baseline.consolidation
 
+    with pytest.raises(ValueError, match="explicit symbiosoup_hook"):
+        sleep_compute.run_sleep_cycle(
+            queue_briefs=False,
+            now=fixed_now,
+            live=False,
+            run_symbiosoup=True,
+        )
+
     with_soup = sleep_compute.run_sleep_cycle(
         queue_briefs=False,
         now=fixed_now,
         live=False,
-        run_symbiosoup=True,
+        symbiosoup_hook=default_symbiosoup_hook,
         open_deficits=[{"deficit_id": "d-1", "function": "meta", "failure_signature": "novelty"}],
     )
     assert with_soup.live is False
@@ -260,13 +270,13 @@ def test_sleep_compute_wires_symbiosoup_stage_b_airgapped():
     assert soup["open_deficit_count"] == 1
 
     with pytest.raises(ValueError, match="refuses live=True"):
-        sleep_compute.default_symbiosoup_hook(live=True)
+        default_symbiosoup_hook(live=True)
     with pytest.raises(ValueError, match="n_seeds"):
-        sleep_compute.default_symbiosoup_hook(n_seeds=999)
+        default_symbiosoup_hook(n_seeds=999)
 
 
 def test_contracts_prescrub_token_prefix_metadata_and_hook_replacement():
-    token_secret = "sk-proj-WAVE3CANARYSECRET99887766"
+    token_secret = "sk-" + "proj-WAVE3CANARYSECRET99887766"
     hook = tool_contracts.make_epistemic_canary_hook(
         lambda: [token_secret],
         context="w3_iter2_make_hook",

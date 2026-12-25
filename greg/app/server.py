@@ -44,7 +44,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from capital.metabolism import allocate_regenerative, evaluate_organ
-from greg import autonomy, funnel_morphogenesis, grading, lab, sleep_compute
+from greg import funnel_morphogenesis, grading, lab, sleep_compute
 from greg.body import Layout, consumed_nonces, device_delegations, founder_keys, init_body, observe, send_signed, status as body_status
 from greg.tools import registry as tool_registry
 from greg.tools.research_in import ResearchInAdapter
@@ -1072,8 +1072,9 @@ class GregAppState:
         if "quality_floor" not in payload:
             raise ValueError("quality_floor is required for AUTONOMY_GRADUATE")
         _validate_quality_floor_strict(payload["quality_floor"])
+        from greg import autonomy as _grad_mod
         with observe(self.body_dir, actor="spiffe://uniimente.internal/greg/app-grad-reader") as journal:
-            autonomy.validate_graduation(payload, journal=journal)
+            _grad_mod.validate_graduation(payload, journal=journal)
         target = send_signed(self.body_dir, key, "AUTONOMY_GRADUATE", payload)
         return {
             "submitted": True,

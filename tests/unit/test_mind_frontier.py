@@ -1,4 +1,4 @@
-"""Unit tests for WS3.2 (alchemy catalog + genesis lookup) and WS3.3 (greg.mind_frontier)."""
+"""Unit tests for WS3.2 (alchemy catalog + genesis lookup) and WS3.3 (scripts.mind_frontier)."""
 from __future__ import annotations
 
 import copy
@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from greg.alchemy_catalog import DEFAULT_CATALOG_PATH, load_catalog_entries, search_catalog
-from greg.mind_frontier import (
+from scripts.mind_frontier import (
     PeerModelState,
     attach_forcing_functions,
     build_cognitive_forcing,
@@ -185,7 +185,7 @@ def test_stage_a_inconclusive_vs_50_seeds_verified_metrics():
     assert ok.status_tag == "STAGE_A_VERIFIED_NOT_AUTHORIZED"
 
 
-def test_genesis_emits_read_only_alchemy_advisory_route():
+def test_genesis_emits_read_only_alchemy_advisory_event():
     from greg.genesis import Genesis
 
     class _FakeJournal:
@@ -201,12 +201,14 @@ def test_genesis_emits_read_only_alchemy_advisory_route():
     assert hits and hits[0]["id"] == "ALC-supply-agent-skills-floor-guard"
     assert len(g.journal.events) == 1
     kind, payload, _ = g.journal.events[0]
-    assert kind == "genesis.route"
-    assert payload["route"] == "alchemy_catalog"
+    assert kind == "genesis.alchemy_advice"
+    assert payload["source"] == "alchemy_catalog"
     assert payload["capability_id"] is None
+    assert payload["authority_created"] is False
     assert "ALC-supply-agent-skills-floor-guard" in payload["result"]
 
     miss = g._note_alchemy_catalog("DEF-2", "xyzzyspoonnonexistent9999")
     assert miss == []
+    assert g.journal.events[1][0] == "genesis.alchemy_advice"
     assert g.journal.events[1][1]["result"] == "none"
     assert Path(DEFAULT_CATALOG_PATH).is_file()

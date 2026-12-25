@@ -671,7 +671,6 @@
     "greg/mechanisms.py",
     "greg/method_grant.py",
     "greg/metrics.py",
-    "greg/mind_frontier.py",
     "greg/mission_control.py",
     "greg/missions.py",
     "greg/model_child.py",

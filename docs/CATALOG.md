@@ -15,11 +15,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 34 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 273 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 275 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
-| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 544 | Measured evidence (frozen runs, admissions, proofs) |
-| [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
+| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 546 | Measured evidence (frozen runs, admissions, proofs) |
+| [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 80 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 15 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 27 | Open-source mechanism harvest records |
 | [`release`](#release-records) | 15 | Release records |
@@ -363,10 +363,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/LINEAGE-AUDIT-20260930.json`](collaboration/LINEAGE-AUDIT-20260930.json) | 2026-09-30 |  |
 | [`collaboration/VALIDATION.md`](collaboration/VALIDATION.md) |  | Collaboration rollout validation |
 
-### Requirements and coverage (13)
+### Requirements and coverage (15)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/MIND-COVERAGE-2026-12-25-WAVE4.md`](collaboration/MIND-COVERAGE-2026-12-25-WAVE4.md) | 2026-12-25 | GREG Mind coverage, Wave 4 delta of 2026-12-25 |
+| [`collaboration/MIND-COVERAGE-2026-12-25-WAVE4.json`](collaboration/MIND-COVERAGE-2026-12-25-WAVE4.json) | 2026-12-25 |  |
 | [`collaboration/MIND-COVERAGE-2026-12-23.md`](collaboration/MIND-COVERAGE-2026-12-23.md) | 2026-12-23 | GREG Mind coverage, carried forward to 2026-12-23 |
 | [`collaboration/MIND-COVERAGE-2026-12-23.json`](collaboration/MIND-COVERAGE-2026-12-23.json) | 2026-12-23 |  |
 | [`collaboration/MIND-COVERAGE-2026-12-23-GRAVITY.md`](collaboration/MIND-COVERAGE-2026-12-23-GRAVITY.md) | 2026-12-23 | GREG Mind coverage, second step of 2026-12-23 |
@@ -561,6 +563,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Run or record | Files | Date | Title |
 |---|---:|---|---|
+| [`evidence/greg-mind-exercise/2026-12-25-wave4`](evidence/greg-mind-exercise/2026-12-25-wave4/README.md) | 2 | 2026-12-25 | Wave 4 Layer 1 & Layer 2 Exercise Run (2026-12-25) |
 | [`evidence/greg-mind-exercise/2026-12-23-gravity`](evidence/greg-mind-exercise/2026-12-23-gravity/README.md) | 3 | 2026-12-23 | The Mind used on GREG's integration bottleneck, second run of 2026-12-23 |
 | [`evidence/greg-mind-exercise/2026-12-23`](evidence/greg-mind-exercise/2026-12-23/README.md) | 3 | 2026-12-23 | The Mind exercised on GREG's own CI bottleneck, 2026-12-23 |
 | [`evidence/greg-genome-admission/2026-12-18-v11`](evidence/greg-genome-admission/2026-12-18-v11/README.md) | 5 | 2026-12-18 | Genome admission v11: the coverage-gap wave (2026-12-18) |
@@ -870,7 +873,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`cortex/evidence/seed-genome/duplicates.json`](cortex/evidence/seed-genome/duplicates.json) |  |  |
 | [`cortex/evidence/seed-genome/authority.log`](cortex/evidence/seed-genome/authority.log) |  |  |
 
-### Other (18)
+### Other (19)
 
 | File | Date | Title |
 |---|---|---|
@@ -887,6 +890,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`cortex/SEED_EXPERIMENT_REPORT.md`](cortex/SEED_EXPERIMENT_REPORT.md) |  | GREG Polyintelligence Architecture — Seed Experiment v0.1: report |
 | [`cortex/SEED_CORTEX_PORT_0.2.2.md`](cortex/SEED_CORTEX_PORT_0.2.2.md) |  | Cortex 0.2.2: the Seed Cortex 0.1.6 repairs on GREG's path |
 | [`cortex/README.md`](cortex/README.md) |  | Polyintelligence Cortex — Seed Experiment |
+| [`cortex/POLYINTELLIGENCE_BACKCAST_GPS.md`](cortex/POLYINTELLIGENCE_BACKCAST_GPS.md) |  | Backcast GPS: GREG Polyintelligence Cortex — C0–C9 & Hardware Frontier F1–F4 |
 | [`cortex/INVENTION_DOSSIER.md`](cortex/INVENTION_DOSSIER.md) |  | Invention dossier: Proof-Carrying, Gate-First Polyintelligence Router |
 | [`cortex/GREG_SEED_GENOME_REPORT.md`](cortex/GREG_SEED_GENOME_REPORT.md) |  | GREG seed genome: the Competency Compiler on the mission path |
 | [`cortex/GREG_SEED_GENOME.md`](cortex/GREG_SEED_GENOME.md) |  | Seed Genome on the canonical GREG path |

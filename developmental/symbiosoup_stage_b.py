@@ -8,7 +8,7 @@ Upgrades the air-gapped developmental soup (``live=False``, ``authority_created=
     when ``brotli`` is unavailable.
   * ``>= 64`` deterministic seeds (clearing ``mind_frontier._MIN_SYMBIOSOUP_SEEDS = 50``)
     while honestly passing ``cubff_parity_verified=False`` to
-    ``greg.mind_frontier.verify_symbiosoup_stage_a()`` so it reports
+    ``scripts.mind_frontier.verify_symbiosoup_stage_a()`` so it reports
     ``passed=True, status_tag="INCONCLUSIVE"`` (zero fabricated CuBFF parity).
   * Reticulate symbiogenetic horizontal fusion ``symbiogenesis(tape_a, tape_b)``
     splicing complementary active functional segments and preserving full
@@ -527,7 +527,7 @@ def run_symbiosoup_stage_b(
     run_developmental_check: bool = True,
 ) -> dict[str, Any]:
     """Run air-gapped multi-seed SymbioSoup Stage B and invoke mind_frontier gate honestly."""
-    from greg.mind_frontier import verify_symbiosoup_stage_a
+    from scripts.mind_frontier import verify_symbiosoup_stage_a
 
     if type(n_seeds) is not int or n_seeds < 1:
         raise ValueError("n_seeds must be a positive int")
@@ -591,4 +591,45 @@ def run_symbiosoup_stage_b(
         "authority_created": False,
         "gate_access": False,
         "external_effects": 0,
+    }
+
+
+MAX_SYMBIOSOUP_SLEEP_SEEDS = 128
+
+
+def default_symbiosoup_hook(
+    *,
+    live: bool = False,
+    journal: Any = None,
+    now: datetime | None = None,
+    open_deficits: Sequence[Mapping[str, Any]] = (),
+    n_seeds: int = 64,
+    tape_len: int = 32,
+    pop_size: int = 16,
+    generations: int = 10,
+    force_fallback: bool = False,
+) -> dict[str, Any]:
+    """Air-gapped idle-tick SymbioSoup Stage B hook (``live=False``, ``authority_created=False``).
+
+    Relocated from ``greg/sleep_compute.py`` so ``greg/*.py`` holds zero imports of
+    ``developmental``. Pass explicitly via ``run_sleep_cycle(..., symbiosoup_hook=...)``.
+    """
+    del journal, now
+    if live:
+        raise ValueError("default_symbiosoup_hook refuses live=True")
+    if isinstance(n_seeds, bool) or not isinstance(n_seeds, int) or not (1 <= n_seeds <= MAX_SYMBIOSOUP_SLEEP_SEEDS):
+        raise ValueError(f"n_seeds must be an integer in [1, {MAX_SYMBIOSOUP_SLEEP_SEEDS}]")
+    res = run_symbiosoup_stage_b(
+        n_seeds=n_seeds,
+        tape_len=tape_len,
+        pop_size=pop_size,
+        generations=generations,
+        force_fallback=force_fallback,
+        run_developmental_check=True,
+    )
+    return {
+        **res,
+        "open_deficit_count": len(list(open_deficits or ())),
+        "live": False,
+        "authority_created": False,
     }

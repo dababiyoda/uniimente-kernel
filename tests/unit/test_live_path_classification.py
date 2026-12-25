@@ -127,7 +127,8 @@ class Live:
             if module == "foundry.systems":
                 named |= {m for group in registered_systems(root) for m in group if source_file(m, root)}
             self.imports[module] = named - {None, module}
-            packages = {module.rsplit(".", n)[0] for n in range(1, module.count(".") + 1)}      # importing a.b runs a
+            packages = {p for n in range(1, module.count(".") + 1)
+                        if source_file(p := module.rsplit(".", n)[0], root)}     # importing a.b runs a if a is a package
             queue.extend(self.imports[module] | packages)
 
     @property

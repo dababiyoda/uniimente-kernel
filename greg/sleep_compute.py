@@ -383,7 +383,10 @@ def run_sleep_cycle(
         )
     active_symbiosoup_hook = symbiosoup_hook
     if active_symbiosoup_hook is None and run_symbiosoup:
-        active_symbiosoup_hook = default_symbiosoup_hook
+        raise ValueError(
+            "run_symbiosoup=True requires an explicit symbiosoup_hook "
+            "(greg/sleep_compute.py does not import developmental directly)"
+        )
     if active_symbiosoup_hook is not None:
         hook_out = active_symbiosoup_hook(
             live=False,
@@ -870,47 +873,3 @@ def mine_friction_and_deficits(
         "deficit_leads": deficit_leads,
         "authority_created": False,
     }
-
-
-MAX_SYMBIOSOUP_SLEEP_SEEDS = 128
-
-
-def default_symbiosoup_hook(
-    *,
-    live: bool = False,
-    journal: Journal | None = None,
-    now: datetime | None = None,
-    open_deficits: Sequence[Mapping[str, Any]] = (),
-    n_seeds: int = 64,
-    tape_len: int = 32,
-    pop_size: int = 16,
-    generations: int = 10,
-    force_fallback: bool = False,
-) -> dict[str, Any]:
-    """Air-gapped idle-tick SymbioSoup Stage B hook (``live=False``, ``authority_created=False``).
-
-    Lazily imports ``developmental.symbiosoup_stage_b`` with a bounded seed budget and
-    preserves honest ``cubff_parity_verified=False`` -> ``INCONCLUSIVE`` reporting.
-    """
-    del journal, now
-    if live:
-        raise ValueError("default_symbiosoup_hook refuses live=True")
-    if isinstance(n_seeds, bool) or not isinstance(n_seeds, int) or not (1 <= n_seeds <= MAX_SYMBIOSOUP_SLEEP_SEEDS):
-        raise ValueError(f"n_seeds must be an integer in [1, {MAX_SYMBIOSOUP_SLEEP_SEEDS}]")
-    from developmental.symbiosoup_stage_b import run_symbiosoup_stage_b
-
-    res = run_symbiosoup_stage_b(
-        n_seeds=n_seeds,
-        tape_len=tape_len,
-        pop_size=pop_size,
-        generations=generations,
-        force_fallback=force_fallback,
-        run_developmental_check=True,
-    )
-    return {
-        **res,
-        "open_deficit_count": len(list(open_deficits or ())),
-        "live": False,
-        "authority_created": False,
-    }
-

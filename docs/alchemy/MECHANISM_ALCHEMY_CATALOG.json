@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "policy": "Zero-deletion Mechanism Alchemy Catalog. Never delete branches, experiments, or negative results.",
-  "updated_utc": "2026-12-25T02:20:00Z",
+  "updated_utc": "2026-12-25T17:45:54Z",
   "entries": [
     {
       "id": "ALC-kernel-seed-stop-551",
@@ -1783,6 +1783,77 @@
         "wave1"
       ],
       "archived_utc": "2026-12-25T02:20:00Z"
+    },
+    {
+      "id": "ALC-kernel-polyintel-p0-pr585-directive-ratchet",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 585,
+      "title": "Defer directive ratchet fixtures until execution (flips mutant #31 a met ask need not be covered to CAUGHT)",
+      "commit_sha": "3630faea38880d97534bb1a5c9fdf895e36307f4",
+      "archive_tag": "cherry_pick:25d772a905061d97ca0438f2f4957a4fcd440e23",
+      "disposition": "ABSORBED",
+      "carried_by": "feat/polyintelligence-cortex-master",
+      "recombination_tags": [
+        "directive-ratchet",
+        "mutant-31",
+        "pr585",
+        "phase0"
+      ],
+      "archived_utc": "2026-12-25T17:45:54Z"
+    },
+    {
+      "id": "ALC-kernel-polyintel-p0-pr584-wo0009-bare-digest",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 584,
+      "title": "Refuse bare-digest command.accepted records in Body.apply and _dispatch (WO-0009)",
+      "commit_sha": "1d96b00370d685169e1773ff74c032b11ed9076c",
+      "archive_tag": "cherry_pick:6528f0115693b1cf604d1d4598c9939e680381ff",
+      "disposition": "ABSORBED",
+      "carried_by": "feat/polyintelligence-cortex-master",
+      "recombination_tags": [
+        "wo-0009",
+        "command-accepted",
+        "body",
+        "pr584",
+        "phase0"
+      ],
+      "archived_utc": "2026-12-25T17:45:54Z"
+    },
+    {
+      "id": "ALC-kernel-polyintel-p0-pr584-split-tool-key-literal",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 584,
+      "title": "Split synthetic key literal in tests/unit/test_greg_tool_adapters.py:1626",
+      "commit_sha": "5b48d96f15b91b5b96701002e131e6471c5b7a49",
+      "archive_tag": "cherry_pick:e3275c911fb7cea71ddad332a16856781bcf3a7c",
+      "disposition": "ABSORBED",
+      "carried_by": "feat/polyintelligence-cortex-master",
+      "recombination_tags": [
+        "private-leaks",
+        "tool-adapters",
+        "pr584",
+        "phase0"
+      ],
+      "archived_utc": "2026-12-25T17:45:54Z"
+    },
+    {
+      "id": "ALC-kernel-polyintel-p0-pr584-68de88fc-nonfounder",
+      "repo": "dababiyoda/uniimente-kernel",
+      "pr_number": 584,
+      "title": "Partial non-founder hunks of #584@68de88fc: move greg/mind_frontier.py -> scripts/mind_frontier.py, genesis.alchemy_advice, local autonomy aliases, NOT_FOUNDER_INSTALL (skipped founder-only check_private_leaks.py, b0c9891c-dependent test_factory_os.py hunk, raw owned-source.json patch)",
+      "commit_sha": "68de88fc7e22cebdec01524f951b12e534d2e165",
+      "archive_tag": "lineage:68de88fc7e(non-founder-only)",
+      "disposition": "ABSORBED_SURGICAL",
+      "carried_by": "feat/polyintelligence-cortex-master",
+      "recombination_tags": [
+        "mind-frontier",
+        "genesis-alchemy-advice",
+        "developmental-isolation",
+        "pr584",
+        "partial",
+        "phase0"
+      ],
+      "archived_utc": "2026-12-25T17:45:54Z"
     }
   ]
 }

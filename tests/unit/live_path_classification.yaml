@@ -188,10 +188,12 @@ rows:
   - id: egregore.local_model
     class: ALTERNATE
     modules: [egregore.local_model]
-    importers: [cortex.organs.semantic, greg.cognition.worker]
+    importers: [cortex.organs.semantic, greg.cognition.engines, greg.cognition.worker]
     record: docs/collaboration/DEVELOPMENTAL-INHERITANCE-2026-09-30.json
     quote: '"id": "kernel.local_model_adapter", "lineage": [ "egregore/local_model.py" ]'
-    why: a second local-model transport, to converge onto greg.models (class REQUIRES_ADAPTATION there)
+    why: >-
+      a second local-model transport, to converge onto greg.models (class REQUIRES_ADAPTATION there);
+      greg.cognition.engines wraps LocalModelClient loopback-only with zero silent cloud fallback
 
   - id: omnimorph
     class: RESEARCH
@@ -204,10 +206,32 @@ rows:
   - id: developmental
     class: RESEARCH
     modules: [developmental, developmental.cdpe, developmental.contracts, developmental.mica]
-    importers: [greg.cognition.genomes.developmental]
+    importers: [greg.cognition.genomes.developmental, scripts.mind_frontier]
     record: docs/ARCHITECTURE.md
     quote: "| `developmental/` | sealed mechanism-research laboratory"
-    why: the repair genome builds its benchmark instances on the sealed lattice, inside one function
+    why: >-
+      the repair genome builds its benchmark instances on the sealed lattice, inside one function;
+      scripts.mind_frontier lazily probes developmental.cdpe for air-gapped Stage A inertness verification
+
+  - id: developmental.symbiosoup_stage_b
+    class: RESEARCH
+    modules: [developmental.symbiosoup_stage_b]
+    importers: [greg.cognition.unified_benchmark]
+    record: docs/ARCHITECTURE.md
+    quote: "| `developmental/` | sealed mechanism-research laboratory"
+    why: >-
+      air-gapped SymbioSoup Stage B (live=False, authority_created=False, cubff_parity_verified=False)
+      exercised by the unified-v1 benchmark suite; greg/sleep_compute.py no longer imports developmental directly
+
+  - id: scripts.mind_frontier
+    class: RESEARCH
+    modules: [scripts.mind_frontier]
+    importers: [developmental.symbiosoup_stage_b]
+    record: SECURITY.md
+    quote: "Developmental and `SymbioSoup` verification (`developmental/`, `scripts/mind_frontier.py`) remain air-gapped"
+    why: >-
+      air-gapped Stage A verifier and read-only alchemy/forcing-function helper moved out of greg/
+      so greg/ holds zero developmental imports
 
   - id: business
     class: CANONICAL

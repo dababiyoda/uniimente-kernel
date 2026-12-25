@@ -526,8 +526,16 @@ def _has_structured_adaptive_spec(request: Any) -> bool:
     for key in _STRUCTURED_ADAPTIVE_KEYS:
         val = request.get(key)
         if key == "constraints":
-            if isinstance(val, (list, tuple)) and len(val) >= 2:
-                return True
+            if isinstance(val, (list, tuple)):
+                non_blank = [c for c in val if not (isinstance(c, str) and not c.strip())]
+                if len(non_blank) >= 2:
+                    return True
+        elif key == "world_model_signals" and not isinstance(val, (list, tuple, set, Mapping)):
+            to_dict = getattr(val, "to_dict", None)
+            if callable(to_dict):
+                data = to_dict()
+                if isinstance(data, Mapping) and len(data) > 0:
+                    return True
         elif isinstance(val, (list, tuple, set, Mapping)) and len(val) > 0:
             return True
     return False
@@ -1074,13 +1082,22 @@ def route_and_solve(
         spec = GEOMETRY_ROUTES[cls.route_key]
         is_prob = bool(spec.get("probabilistic", cls.primary_family in PROBABILISTIC_FAMILIES))
         correlated = "correlated_model_family" in cls.shared_dependencies
+        pre_guard_disp = out["disposition"]
         guarded_disp, guard_reasons = _guard_disposition(
-            out["disposition"],
+            pre_guard_disp,
             geometry=cls.geometry,
             epistemic_state=out["epistemic_state"],
             is_probabilistic=is_prob,
             correlated=correlated,
         )
+        if (
+            out.get("abstention_state") in ("ALGEDONIC_BYPASS", "EFFERENCE_UNREADABLE_LATCH")
+            and pre_guard_disp == "handoff"
+        ):
+            guarded_disp = "handoff"
+            guard_reasons = [
+                r for r in guard_reasons if r != f"epistemic_state={out['epistemic_state']}"
+            ] + [f"mandatory_handoff={out['abstention_state']}"]
         out["disposition"] = guarded_disp
         if guard_reasons:
             out.setdefault("guard_reasons", []).extend(guard_reasons)

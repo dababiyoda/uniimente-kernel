@@ -18,6 +18,7 @@ LLM sockets and always preserves ``authority_created == False``.
 from __future__ import annotations
 
 from collections.abc import Mapping
+import copy
 from dataclasses import dataclass
 import math
 import time
@@ -49,8 +50,42 @@ DEFAULT_MAX_EXPANSIONS = 3
 DEFAULT_ALGEDONIC_SEVERITY_THRESHOLD = 0.85
 
 _ALLOWED_ROLES = frozenset({"explore", "solve", "verify"})
+_VERIFY_STAGE_KINDS = frozenset({"verify", "verification", "check", "audit", "refute", "challenge"})
 _COST_KEYS = frozenset({"cpu_seconds", "latency_ms", "monetary_cost_usd"})
 _CONTESTED_WM_STATUSES = frozenset({"CONTRADICTED", "CONTESTED"})
+_RESOLVED_CONTRADICTION_STATUSES = frozenset({"RESOLVED_BY_EVIDENCE", "SUPERSEDED"})
+_FAILED_NODE_STATUSES = frozenset({"ERROR", "BINDING_FAILED", "FAILED"})
+_REFUTED_VERDICTS = frozenset({"REFUTED", "CONTRADICTED", "FAIL", "FAILED"})
+_ABSTAIN_OUTCOME_STATES = frozenset({"ABSTAIN", "ABSTAINED", "ERROR", "FAILED", "REFUTED", "CONTRADICTED"})
+_DISPOSITION_RANK = {"abstain": 0, "handoff": 1, "bounded_test": 2, "recommend": 3}
+_OUTCOME_METRICS_KEYS = frozenset({
+    "verified_accuracy",
+    "calibration_error",
+    "latency_ms",
+    "total_cost",
+    "max_latency_ms",
+    "max_cost",
+    "weights",
+    "candidate_verified_gain",
+    "baseline_verified_gain",
+    "compute_units",
+    "baseline_compute_units",
+    "budget_tolerance_ratio",
+    "authority_violations",
+    "unseen",
+    "comparable_budget",
+    "baseline_provider_mode",
+    "candidate_provider_mode",
+    "baseline_label",
+    "authority_created",
+    "vepmc",
+})
+_REQUIRED_OUTCOME_METRICS_KEYS = frozenset({
+    "verified_accuracy",
+    "calibration_error",
+    "latency_ms",
+    "total_cost",
+})
 _ADAPTIVE_META_KEYS = frozenset({
     "candidate_nodes",
     "expansion_candidates",
@@ -227,6 +262,87 @@ def _validate_edges(raw: Any) -> tuple[tuple[str, str], ...]:
     return tuple(out)
 
 
+def _cap_disposition(proposed: str, ceiling: str) -> str:
+    p = proposed if proposed in _DISPOSITION_RANK else "abstain"
+    c = ceiling if ceiling in _DISPOSITION_RANK else "abstain"
+    return p if _DISPOSITION_RANK[p] <= _DISPOSITION_RANK[c] else c
+
+
+def _analyze_world_model_signals(wm: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Conservatively interpret duck-typed WorldModelVersion / dict signals."""
+    expand_reasons: list[str] = []
+    contradicted = False
+    contested_or_defeated = False
+    if wm is not None:
+        seen_statuses: list[str] = []
+        for key in ("model_status", "status"):
+            val = wm.get(key)
+            if val is None:
+                continue
+            if type(val) is not str:
+                raise CognitionError("world_model_signals status/model_status must be a str")
+            if val not in seen_statuses:
+                seen_statuses.append(val)
+        if "CONTRADICTED" in seen_statuses:
+            expand_reasons.append("world_model_status:CONTRADICTED")
+            contradicted = True
+        if "CONTESTED" in seen_statuses:
+            expand_reasons.append("world_model_status:CONTESTED")
+            contested_or_defeated = True
+
+        contradictions = wm.get("contradictions")
+        if contradictions is not None:
+            if not isinstance(contradictions, (list, tuple, set, Mapping)):
+                raise CognitionError("world_model_signals.contradictions must be a collection")
+            entries = contradictions.values() if isinstance(contradictions, Mapping) else contradictions
+            has_active = False
+            for entry in entries:
+                if isinstance(entry, Mapping) and "resolution_status" in entry:
+                    if entry.get("resolution_status") not in _RESOLVED_CONTRADICTION_STATUSES:
+                        has_active = True
+                        break
+                else:
+                    has_active = True
+                    break
+            if has_active:
+                expand_reasons.append("world_model_contradictions")
+                contested_or_defeated = True
+
+        c_count = wm.get("contradiction_count")
+        if c_count is not None and _require_int(c_count, "world_model_signals.contradiction_count", low=0) > 0:
+            expand_reasons.append("world_model_contradiction_count")
+            contested_or_defeated = True
+
+        if "evidence_defeated" in wm and wm["evidence_defeated"] is not None:
+            if _require_bool(wm["evidence_defeated"], "world_model_signals.evidence_defeated"):
+                expand_reasons.append("evidence_defeated")
+                contested_or_defeated = True
+
+        if "framing_defeated" in wm and wm["framing_defeated"] is not None:
+            if _require_bool(wm["framing_defeated"], "world_model_signals.framing_defeated"):
+                expand_reasons.append("framing_defeated")
+                contested_or_defeated = True
+
+        invalidated = wm.get("invalidated_nodes")
+        if invalidated is not None:
+            if isinstance(invalidated, (str, bytes, bytearray)) or not isinstance(invalidated, (list, tuple, set)):
+                raise CognitionError("world_model_signals.invalidated_nodes must be a sequence or set")
+            if len(invalidated) > 0:
+                expand_reasons.append("world_model_invalidated_nodes")
+                contested_or_defeated = True
+
+        if "has_unresolved_missing" in wm and wm["has_unresolved_missing"] is not None:
+            if _require_bool(wm["has_unresolved_missing"], "world_model_signals.has_unresolved_missing"):
+                expand_reasons.append("world_model_unresolved_missing")
+                contested_or_defeated = True
+
+    return {
+        "expand_reasons": expand_reasons,
+        "contradicted": contradicted,
+        "contested_or_defeated": contested_or_defeated,
+    }
+
+
 @dataclass(frozen=True)
 class AdaptiveEconomyConfig:
     """Bounded economy configuration with a strictly protected verification reserve."""
@@ -383,17 +499,25 @@ def _candidate_from_dict(raw: Any) -> OrganelleCandidate:
         raise CognitionError("declarative candidate_nodes 'operation' must be a non-empty string (callables forbidden)")
     if "node_id" not in raw:
         raise CognitionError("declarative candidate_nodes entry requires 'node_id'")
+    stage_kind = _require_str(raw.get("stage_kind", "solver"), "stage_kind")
+    role = _require_str(raw.get("role", "explore"), "role")
+    req_ver = _require_bool(raw.get("required_verification", False), "required_verification")
+    if req_ver and role != "verify" and stage_kind.strip().lower() not in _VERIFY_STAGE_KINDS:
+        raise CognitionError(
+            f"declarative candidate {raw['node_id']!r} cannot set required_verification=True "
+            f"when role={role!r} and stage_kind={stage_kind!r} is not a verification stage"
+        )
     return OrganelleCandidate(
         node_id=raw["node_id"],
-        stage_kind=raw.get("stage_kind", "solver"),
+        stage_kind=stage_kind,
         operation_or_fn=op,
         capability_id=raw.get("capability_id"),
         inputs=raw.get("inputs", ()),
         expected_evsi=raw.get("expected_evsi", 0.0),
         estimated_cost=raw.get("estimated_cost"),
         estimated_compute_units=raw.get("estimated_compute_units", 1.0),
-        required_verification=raw.get("required_verification", False),
-        role=raw.get("role", "explore"),
+        required_verification=req_ver,
+        role=role,
         dominance_group=raw.get("dominance_group"),
         expected_quality=raw.get("expected_quality", 0.0),
         evidence_refs=raw.get("evidence_refs", ()),
@@ -465,6 +589,7 @@ class AdaptiveEconomyController:
         self.last_boed: dict[str, Any] | None = None
         self.last_sprt: dict[str, Any] | None = None
         self.reserve_protected = True
+        self.total_budget_exceeded = False
         self.reserve_breach_reason: str | None = None
         self._last_selected_compute: dict[str, float] = {}
 
@@ -544,20 +669,27 @@ class AdaptiveEconomyController:
             else _require_finite_real(decision_improvement_per_cost, "decision_improvement_per_cost")
         )
 
-        # Priority 1a: VSM System 5 Algedonic survival bypass (always checked first).
-        severity: float = 0.0
-        raw_sev: Any = None
-        if efference_residual is not None and "severity" in efference_residual:
-            raw_sev = efference_residual["severity"]
-        elif wm is not None and "severity" in wm:
-            raw_sev = wm["severity"]
-        if raw_sev is not None:
+        # Priority 1a: VSM System 5 Algedonic survival bypass (gather ALL severities; never mask).
+        sev_candidates: list[float] = []
+        for src_label, src_map in (("efference_residual", efference_residual), ("world_model_signals", wm)):
+            if src_map is None or "severity" not in src_map:
+                continue
+            raw_sev = src_map["severity"]
+            if raw_sev is None:
+                continue
             if type(raw_sev) not in (int, float):
-                raise CognitionError(f"severity must be int or float (bool rejected, got {raw_sev!r})")
+                raise CognitionError(f"{src_label}.severity must be int or float (bool rejected, got {raw_sev!r})")
             try:
-                severity = float(raw_sev)
+                sev_val = float(raw_sev)
             except OverflowError:
-                severity = math.nan
+                sev_val = math.nan
+            sev_candidates.append(sev_val)
+        if any(not math.isfinite(v) for v in sev_candidates):
+            severity = math.nan
+        elif sev_candidates:
+            severity = max(sev_candidates)
+        else:
+            severity = 0.0
 
         alg_signal = "stop_requested" if stop_req else "adaptive_economy_signal"
         if efference_residual is not None and efference_residual.get("signal"):
@@ -590,6 +722,18 @@ class AdaptiveEconomyController:
                 "authority_created": False,
             }
 
+        # Sticky Priority 1a halt: subsequent calls cannot overwrite ALGEDONIC_BYPASS or emit CONTRACT/STOP_EARLY.
+        if self.algedonic_halted or self.stopped_early_reason == "ALGEDONIC_BYPASS":
+            self.algedonic_halted = True
+            self.stopped_early_reason = "ALGEDONIC_BYPASS"
+            return {
+                "action": "HALT_EXPLORATION",
+                "reasons": ["ALGEDONIC_BYPASS"],
+                "sticky": True,
+                "reserve_protected": self.reserve_protected,
+                "authority_created": False,
+            }
+
         # Priority 1b: 3A-Journal-Safe non-retry latch on unreadable/mismatched post-observation.
         if efference_residual is not None and "latched" in efference_residual and efference_residual["latched"] is not None:
             latched = _require_bool(efference_residual["latched"], "efference_residual.latched")
@@ -597,7 +741,7 @@ class AdaptiveEconomyController:
                 self.stopped_early_reason = "EFFERENCE_UNREADABLE_LATCH"
                 self._clamp_cap_to_spent()
                 self.contractions_count += 1
-                latch_code = efference_residual.get("latch_code", "EFFERENCE_UNREADABLE_LATCH")
+                latch_code = efference_residual.get("latch_code") or "EFFERENCE_UNREADABLE_LATCH"
                 event = {
                     "action": "LATCH_WAIT_ASK",
                     "reason": "EFFERENCE_UNREADABLE_LATCH",
@@ -614,49 +758,19 @@ class AdaptiveEconomyController:
                     "authority_created": False,
                 }
 
+        # Sticky Priority 1b latch: subsequent calls cannot overwrite EFFERENCE_UNREADABLE_LATCH.
+        if self.stopped_early_reason == "EFFERENCE_UNREADABLE_LATCH":
+            return {
+                "action": "LATCH_WAIT_ASK",
+                "reasons": ["EFFERENCE_UNREADABLE_LATCH"],
+                "sticky": True,
+                "reserve_protected": self.reserve_protected,
+                "authority_created": False,
+            }
+
         # Priority 2: Contradiction, framing defeat, or residual anomaly spike (BEFORE stopping signals).
-        expand_reasons: list[str] = []
-        if wm is not None:
-            wm_status = (
-                wm["model_status"]
-                if "model_status" in wm and wm["model_status"] is not None
-                else wm.get("status")
-            )
-            if wm_status is not None and type(wm_status) is not str:
-                raise CognitionError("world_model_signals status/model_status must be a str")
-            if wm_status in _CONTESTED_WM_STATUSES:
-                expand_reasons.append(f"world_model_status:{wm_status}")
-
-            contradictions = wm.get("contradictions")
-            if contradictions is not None:
-                if not isinstance(contradictions, (list, tuple, set, Mapping)):
-                    raise CognitionError("world_model_signals.contradictions must be a collection")
-                if len(contradictions) > 0:
-                    expand_reasons.append("world_model_contradictions")
-
-            c_count = wm.get("contradiction_count")
-            if c_count is not None:
-                if _require_int(c_count, "world_model_signals.contradiction_count", low=0) > 0:
-                    expand_reasons.append("world_model_contradiction_count")
-
-            if "evidence_defeated" in wm and wm["evidence_defeated"] is not None:
-                if _require_bool(wm["evidence_defeated"], "world_model_signals.evidence_defeated"):
-                    expand_reasons.append("evidence_defeated")
-
-            if "framing_defeated" in wm and wm["framing_defeated"] is not None:
-                if _require_bool(wm["framing_defeated"], "world_model_signals.framing_defeated"):
-                    expand_reasons.append("framing_defeated")
-
-            invalidated = wm.get("invalidated_nodes")
-            if invalidated is not None:
-                if isinstance(invalidated, (str, bytes, bytearray)) or not isinstance(invalidated, (list, tuple, set)):
-                    raise CognitionError("world_model_signals.invalidated_nodes must be a sequence or set")
-                if len(invalidated) > 0:
-                    expand_reasons.append("world_model_invalidated_nodes")
-
-            if "has_unresolved_missing" in wm and wm["has_unresolved_missing"] is not None:
-                if _require_bool(wm["has_unresolved_missing"], "world_model_signals.has_unresolved_missing"):
-                    expand_reasons.append("world_model_unresolved_missing")
+        wm_info = _analyze_world_model_signals(wm)
+        expand_reasons: list[str] = list(wm_info["expand_reasons"])
 
         resid_norm: float | None = None
         if efference_residual is not None:
@@ -878,10 +992,10 @@ class AdaptiveEconomyController:
         skipped_this_call: list[dict[str, Any]] = []
         verification_unavailable = False
 
-        # 1. Required verification nodes first: NEVER pruned for VOI, dominance, or halt.
-        for c in candidates:
-            if not c.required_verification:
-                continue
+        # 1. Required verification nodes first: NEVER pruned for VOI, dominance, or halt,
+        #    but still bounded against remaining total compute so overruns fail closed.
+        planned_ver_compute = 0.0
+        for c in sorted((x for x in candidates if x.required_verification), key=lambda x: x.node_id):
             cap_id = _resolve_candidate_capability(c, registry)
             if cap_id is not None:
                 if registry is None:
@@ -897,6 +1011,24 @@ class AdaptiveEconomyController:
                 self._record_skip(skipped_this_call, c.node_id, "verification_unusable:unknown_operation")
                 verification_unavailable = True
                 continue
+            est_ver_compute = float(c.estimated_compute_units)
+            rem_total_c = self.remaining_total_compute()
+            if (planned_ver_compute + est_ver_compute) > rem_total_c:
+                self.reserve_protected = False
+                self.total_budget_exceeded = True
+                self.reserve_breach_reason = (
+                    f"verification_reserve_exceeded: required verification node {c.node_id!r} "
+                    f"({planned_ver_compute + est_ver_compute:.6f}) exceeds remaining total compute ({rem_total_c:.6f})"
+                )
+                self._record_skip(
+                    skipped_this_call,
+                    c.node_id,
+                    "verification_reserve_exceeded",
+                    estimated_compute_units=est_ver_compute,
+                    remaining_total_compute=round(rem_total_c, 9),
+                )
+                verification_unavailable = True
+                continue
             cost_obj = _coerce_cost(c.estimated_cost)
             evaluate_voi(
                 c.expected_evsi,
@@ -906,10 +1038,22 @@ class AdaptiveEconomyController:
                 verification_reserve_seconds=self.config.verification_reserve_seconds,
                 required=True,
             )
+            planned_ver_compute += est_ver_compute
             selected_verify.append(c)
 
-        # 2. Optional nodes: respect halt/stop latch, then registry eligibility.
+        # 2. Optional nodes: halt/latch, registry eligibility, and individual VOI/reserve feasibility
+        #    BEFORE dominance_group pruning so an infeasible node can never prune a feasible sibling.
         halted_reason = "ALGEDONIC_BYPASS" if self.algedonic_halted else self.stopped_early_reason
+        required_compute_floor = max(self.config.verification_reserve_compute, planned_ver_compute)
+        caps_exhausted = (
+            self.exploration_fraction <= 0.0
+            or self.exploration_cap_seconds <= 0.0
+            or self.exploration_cap_compute <= 0.0
+        )
+        single_eff_remaining_s = min(
+            self.remaining_total_seconds(),
+            (self.exploration_cap_seconds - self.seconds_used_exploration) + self.config.verification_reserve_seconds,
+        )
         for c in candidates:
             if c.required_verification:
                 continue
@@ -928,11 +1072,49 @@ class AdaptiveEconomyController:
             elif type(c.operation_or_fn) is str:
                 self._record_skip(skipped_this_call, c.node_id, "ineligible:unknown_operation")
                 continue
+            if caps_exhausted:
+                self._record_skip(
+                    skipped_this_call,
+                    c.node_id,
+                    "verification_reserve_protected",
+                    reason_detail="exploration_cap_exhausted",
+                )
+                continue
             cost_obj = _coerce_cost(c.estimated_cost)
+            est_seconds = float(cost_obj.latency_ms) / 1000.0
+            est_compute = float(c.estimated_compute_units)
+            voi_single = evaluate_voi(
+                c.expected_evsi,
+                cost_obj,
+                weights=weights,
+                remaining_seconds=single_eff_remaining_s,
+                verification_reserve_seconds=self.config.verification_reserve_seconds,
+                required=False,
+            )
+            if not voi_single["run"]:
+                reason = (
+                    "verification_reserve_protected"
+                    if (single_eff_remaining_s - est_seconds) < self.config.verification_reserve_seconds
+                    else "non_positive_voi"
+                )
+                self._record_skip(skipped_this_call, c.node_id, reason, voi_reason=voi_single["reason"])
+                continue
+            if (
+                (self.compute_used_exploration + est_compute) > self.exploration_cap_compute
+                or (self.remaining_total_compute() - est_compute) < required_compute_floor
+            ):
+                self._record_skip(
+                    skipped_this_call,
+                    c.node_id,
+                    "compute_reserve_protected",
+                    estimated_compute_units=est_compute,
+                    exploration_cap_compute=round(self.exploration_cap_compute, 9),
+                )
+                continue
             total_cost = cost_obj.total(weights)
             eligible_optional.append((c, cost_obj, total_cost))
 
-        # 3. Pareto dominance pruning within each non-None dominance_group.
+        # 3. Deterministic Pareto dominance pruning among individually feasible candidates.
         by_group: dict[str, list[tuple[OrganelleCandidate, CognitiveCost, float]]] = {}
         ungrouped: list[tuple[OrganelleCandidate, CognitiveCost, float]] = []
         for entry in eligible_optional:
@@ -944,9 +1126,13 @@ class AdaptiveEconomyController:
 
         non_dominated = list(ungrouped)
         for _grp, group_entries in sorted(by_group.items()):
-            for i, (ca, _cost_a, tc_a) in enumerate(group_entries):
+            ordered_group = sorted(
+                group_entries,
+                key=lambda e: (-e[0].expected_evsi, e[2], e[0].estimated_compute_units, -e[0].expected_quality, e[0].node_id),
+            )
+            for i, (ca, _cost_a, tc_a) in enumerate(ordered_group):
                 dominated_by: str | None = None
-                for j, (cb, _cost_b, tc_b) in enumerate(group_entries):
+                for j, (cb, _cost_b, tc_b) in enumerate(ordered_group):
                     if i == j:
                         continue
                     if _strictly_dominates(
@@ -958,9 +1144,9 @@ class AdaptiveEconomyController:
                 if dominated_by is not None:
                     self._record_skip(skipped_this_call, ca.node_id, f"dominated_by:{dominated_by}")
                 else:
-                    non_dominated.append(group_entries[i])
+                    non_dominated.append(ordered_group[i])
 
-        # 4. VOI + hard verification reserve + cumulative batch cap (seconds AND compute).
+        # 4. Cumulative batch reserve enforcement (seconds AND compute, zero slack).
         non_dominated.sort(key=lambda e: (-(e[0].expected_evsi - e[2]), e[2], e[0].estimated_compute_units, e[0].node_id))
         planned_exp_seconds = 0.0
         planned_exp_compute = 0.0
@@ -983,7 +1169,6 @@ class AdaptiveEconomyController:
                 required=False,
             )
             if not voi["run"]:
-                # Distinguish reserve/cap protection from non-positive VOI using the exact evaluate_voi condition.
                 reason = (
                     "verification_reserve_protected"
                     if (eff_remaining_s - est_seconds) < self.config.verification_reserve_seconds
@@ -992,10 +1177,8 @@ class AdaptiveEconomyController:
                 self._record_skip(skipped_this_call, c.node_id, reason, voi_reason=voi["reason"])
                 continue
             if (
-                (self.compute_used_exploration + planned_exp_compute + est_compute)
-                > self.exploration_cap_compute + 1e-12
-                or (self.remaining_total_compute() - planned_exp_compute - est_compute)
-                < self.config.verification_reserve_compute - 1e-12
+                (self.compute_used_exploration + planned_exp_compute + est_compute) > self.exploration_cap_compute
+                or (self.remaining_total_compute() - planned_exp_compute - est_compute) < required_compute_floor
             ):
                 self._record_skip(
                     skipped_this_call,
@@ -1096,16 +1279,33 @@ class AdaptiveEconomyController:
                     "detail": entry.get("reason") or entry.get("missing_inputs"),
                 })
 
-        if (
-            self.seconds_used_exploration > self.explorable_budget_seconds + 1e-9
-            or self.compute_used_exploration > self.explorable_compute_units + 1e-9
-        ):
+        total_seconds_used = self.seconds_used_exploration + self.seconds_used_verification
+        total_compute_used = self.compute_used_exploration + self.compute_used_verification
+        exp_exceeded = (
+            self.seconds_used_exploration > self.explorable_budget_seconds
+            or self.compute_used_exploration > self.explorable_compute_units
+        )
+        tot_exceeded = (
+            total_seconds_used > self.config.total_budget_seconds
+            or total_compute_used > self.config.total_compute_units
+        )
+        if exp_exceeded or tot_exceeded:
             self.reserve_protected = False
-            self.reserve_breach_reason = (
-                f"exploration spend exceeded explorable budget "
-                f"(seconds={self.seconds_used_exploration:.6f}/{self.explorable_budget_seconds:.6f}, "
-                f"compute={self.compute_used_exploration:.6f}/{self.explorable_compute_units:.6f})"
-            )
+            breach_parts: list[str] = []
+            if exp_exceeded:
+                breach_parts.append(
+                    f"exploration spend exceeded explorable budget "
+                    f"(seconds={self.seconds_used_exploration:.6f}/{self.explorable_budget_seconds:.6f}, "
+                    f"compute={self.compute_used_exploration:.6f}/{self.explorable_compute_units:.6f})"
+                )
+            if tot_exceeded:
+                self.total_budget_exceeded = True
+                breach_parts.append(
+                    f"total spend exceeded total budget "
+                    f"(seconds={total_seconds_used:.6f}/{self.config.total_budget_seconds:.6f}, "
+                    f"compute={total_compute_used:.6f}/{self.config.total_compute_units:.6f})"
+                )
+            self.reserve_breach_reason = "; ".join(breach_parts)
 
     def score_outcome(
         self,
@@ -1164,21 +1364,23 @@ class AdaptiveEconomyController:
                 authority_created=authority_created,
                 vepmc=vepmc,
             )
+        auth_created = _require_bool(authority_created, "authority_created")
         return {
             "superiority": sup,
             "bottleneck_metric": bm,
-            "authority_created": False,
+            "authority_created": auth_created,
         }
 
     def telemetry(self) -> dict[str, Any]:
-        """Return exact adaptive-economy telemetry snapshot (authority_created=False)."""
-        return {
+        """Return isolated deep-copied adaptive-economy telemetry snapshot."""
+        return copy.deepcopy({
             "schema": ADAPTIVE_SUBSTRATE_SCHEMA,
-            "expanded_events": list(self.expanded_events),
-            "contracted_events": list(self.contracted_events),
-            "activated_nodes": list(self.activated_nodes),
-            "skipped_nodes": list(self.skipped_nodes),
+            "expanded_events": self.expanded_events,
+            "contracted_events": self.contracted_events,
+            "activated_nodes": self.activated_nodes,
+            "skipped_nodes": self.skipped_nodes,
             "reserve_protected": self.reserve_protected,
+            "total_budget_exceeded": self.total_budget_exceeded,
             "reserve_breach_reason": self.reserve_breach_reason,
             "compute_used": self.compute_used,
             "compute_used_exploration": round(self.compute_used_exploration, 9),
@@ -1197,7 +1399,7 @@ class AdaptiveEconomyController:
             "algedonic_halted": self.algedonic_halted,
             "stopped_early_reason": self.stopped_early_reason,
             "authority_created": False,
-        }
+        })
 
 
 def _default_candidates_from_classification(classification: Mapping[str, Any]) -> list[OrganelleCandidate]:
@@ -1215,21 +1417,6 @@ def _default_candidates_from_classification(classification: Mapping[str, Any]) -
                 estimated_cost=CognitiveCost(cpu_seconds=0.1, latency_ms=50.0, monetary_cost_usd=0.0),
                 estimated_compute_units=1.0,
                 role="solve",
-            )
-        )
-    challenger = classification.get("challenger")
-    if type(challenger) is str and challenger in OPERATIONS and challenger != primary_op:
-        fam = OPERATIONS[challenger][0]
-        out.append(
-            OrganelleCandidate(
-                node_id="challenger",
-                stage_kind="challenger",
-                operation_or_fn=challenger,
-                capability_id=f"cognition.{fam}",
-                expected_evsi=0.25,
-                estimated_cost=CognitiveCost(cpu_seconds=0.1, latency_ms=50.0, monetary_cost_usd=0.0),
-                estimated_compute_units=1.0,
-                role="explore",
             )
         )
     return out
@@ -1284,8 +1471,9 @@ def run_adaptive_substrate(
     expansion_pool = _parse_candidate_list(request.get("expansion_candidates"), "expansion_candidates")
     all_edges = _validate_edges(edges if edges else request.get("edges"))
 
+    wm_raw_map = _to_mapping(request.get("world_model_signals"), "world_model_signals")
     sig = controller.assess_signals(
-        world_model_signals=request.get("world_model_signals"),
+        world_model_signals=wm_raw_map,
         efference_residual=request.get("efference_residual"),
         residual_history=request.get("residual_history"),
         boed_spec=request.get("boed_spec"),
@@ -1304,10 +1492,28 @@ def run_adaptive_substrate(
             cls_geom = classification.get("geometry")
             payload["geometry"] = dict(cls_geom) if isinstance(cls_geom, Mapping) else {}
 
+    # Reject cross-round expansion_candidates referencing prior-round non-verify nodes cleanly before execution.
+    initial_non_verify_ids = {c.node_id for c in initial_pool if not c.required_verification}
+    expansion_ids = {ec.node_id for ec in expansion_pool}
+    for ec in expansion_pool:
+        for req_key in ec.inputs:
+            if req_key in initial_non_verify_ids and req_key not in payload:
+                raise CognitionError(
+                    f"expansion candidate {ec.node_id!r} declares cross-round input {req_key!r} "
+                    "from a prior-round non-verify node; supply input data via payload instead"
+                )
+    for src, dst in all_edges:
+        if dst in expansion_ids and src in initial_non_verify_ids and src not in payload:
+            raise CognitionError(
+                f"expansion candidate edge ({src!r} -> {dst!r}) crosses rounds from non-verify node "
+                f"{src!r}; supply input data via payload instead"
+            )
+
     round_receipts: list[dict[str, Any]] = []
     all_dissent: list[dict[str, Any]] = []
     seen_dissent: set[str] = set()
     executed_non_verify: set[str] = set()
+    all_verify_ids: set[str] = set()
     current_pool = list(initial_pool)
     verification_unavailable = False
     last_state: str | None = None
@@ -1359,12 +1565,16 @@ def run_adaptive_substrate(
             verification_reserve_seconds=cfg.verification_reserve_seconds,
         )
         verify_ids = frozenset(c.node_id for c in selected if c.required_verification)
+        all_verify_ids.update(verify_ids)
         controller.record_execution(receipt, verify_node_ids=verify_ids)
         round_receipts.append(receipt)
         last_state = str(receipt.get("state") or "")
-        for c in selected:
-            if not c.required_verification:
-                executed_non_verify.add(c.node_id)
+        for nr in receipt.get("node_receipts") or ():
+            if not isinstance(nr, Mapping):
+                continue
+            nid = str(nr.get("node_id") or "")
+            if nid and nid not in verify_ids and nr.get("status") != "SKIPPED_BY_VOI":
+                executed_non_verify.add(nid)
 
         for d_item in receipt.get("dissent") or ():
             key = canonical(d_item)
@@ -1397,7 +1607,115 @@ def run_adaptive_substrate(
             continue
         break
 
-    # Honest terminal status, epistemic state, and disposition.
+    # Honest terminal status, epistemic state, and disposition (zero ANSWERED/SUPPORTED/recommend laundering).
+    cls_geom = classification.get("geometry")
+    eff_cc = cls_geom.get("consequence_class") if isinstance(cls_geom, Mapping) else None
+    is_human_legal = bool(
+        isinstance(cls_geom, Mapping)
+        and (cls_geom.get("human_value_content") or cls_geom.get("legal_content"))
+    )
+    raw_base_disp = classification.get("disposition", "abstain")
+    base_disp = raw_base_disp if type(raw_base_disp) is str and raw_base_disp in _DISPOSITION_RANK else "abstain"
+    if eff_cc in ("financial", "irreversible") or is_human_legal:
+        base_disp = _cap_disposition(base_disp, "handoff")
+
+    wm_initial_info = _analyze_world_model_signals(wm_raw_map)
+    initial_sig_reasons = list(signal_history[0].get("reasons") or ()) if signal_history else []
+    initial_sig_expanded = bool(
+        signal_history and signal_history[0].get("action") in ("EXPAND", "HOLD_AT_MAX_EXPANSIONS", "HOLD_AT_CAP")
+    )
+    wm_contradicted = wm_initial_info["contradicted"] or "world_model_status:CONTRADICTED" in initial_sig_reasons
+    wm_unresolved = (
+        wm_initial_info["contested_or_defeated"]
+        or (
+            initial_sig_expanded
+            and any(r not in ("ALGEDONIC_BYPASS", "EFFERENCE_UNREADABLE_LATCH") for r in initial_sig_reasons)
+        )
+    )
+
+    def _is_verify_node(nid: str, stage_kind: Any) -> bool:
+        return nid in all_verify_ids or (
+            type(stage_kind) is str and stage_kind.strip().lower() in _VERIFY_STAGE_KINDS
+        )
+
+    def _node_is_refuted(out: Mapping[str, Any]) -> bool:
+        if out.get("epistemic_state") == "CONTRADICTED":
+            return True
+        if out.get("abstention_state") in ("REFUTED", "CONTRADICTED"):
+            return True
+        if out.get("outcome_state") in ("REFUTED", "CONTRADICTED"):
+            return True
+        if out.get("status") in ("REFUTED", "CONTRADICTED"):
+            return True
+        ev = out.get("evaluator_result")
+        if isinstance(ev, Mapping) and ev.get("verdict") in _REFUTED_VERDICTS:
+            return True
+        return False
+
+    def _node_abstention_detail(out: Mapping[str, Any]) -> tuple[str | None, list[Any]]:
+        missing_vals: list[Any] = []
+        raw_miss = out.get("missing_information")
+        if isinstance(raw_miss, (list, tuple)):
+            missing_vals.extend(raw_miss)
+        elif raw_miss is not None:
+            missing_vals.append(raw_miss)
+        abst_val = out.get("abstention_state")
+        if abst_val not in (None, "", "NONE"):
+            return str(abst_val), missing_vals
+        outcome_val = out.get("outcome_state")
+        if outcome_val in _ABSTAIN_OUTCOME_STATES:
+            return str(outcome_val), missing_vals
+        st_val = out.get("status")
+        if st_val in _ABSTAIN_OUTCOME_STATES or st_val == "BINDING_FAILED":
+            return str(st_val), missing_vals
+        if out.get("epistemic_state") == "UNRESOLVED_ABSTAIN":
+            return "UNRESOLVED_ABSTAIN", missing_vals
+        if "output" in out and out["output"] is None:
+            return "ABSTAIN", missing_vals
+        return None, missing_vals
+
+    all_node_receipts: list[Mapping[str, Any]] = []
+    executed_receipts: list[Mapping[str, Any]] = []
+    failed_receipts: list[Mapping[str, Any]] = []
+    executed_non_verify_count = 0
+    verify_refuted = False
+    any_refuted = False
+    non_verify_abstentions: list[str] = []
+    collected_missing: list[Any] = []
+    for r in round_receipts:
+        per_out = r.get("per_node_outputs") or {}
+        for nr in r.get("node_receipts") or ():
+            if not isinstance(nr, Mapping):
+                continue
+            all_node_receipts.append(nr)
+            nr_status = nr.get("status")
+            nid = str(nr.get("node_id") or "")
+            if nr_status in _FAILED_NODE_STATUSES:
+                failed_receipts.append(nr)
+            elif nr_status == "EXECUTED":
+                executed_receipts.append(nr)
+                is_ver = _is_verify_node(nid, nr.get("stage_kind"))
+                if not is_ver:
+                    executed_non_verify_count += 1
+                node_out = per_out.get(nid)
+                if isinstance(node_out, Mapping):
+                    if _node_is_refuted(node_out):
+                        any_refuted = True
+                        if is_ver:
+                            verify_refuted = True
+                    if not is_ver:
+                        abst_reason, miss_items = _node_abstention_detail(node_out)
+                        if abst_reason is not None:
+                            non_verify_abstentions.append(abst_reason)
+                        collected_missing.extend(miss_items)
+
+    def _cap_deficit_disp() -> str:
+        if classification.get("route_key") == "capability_deficit" and classification.get("origin") != "abstain":
+            if eff_cc in ("financial", "irreversible") or is_human_legal:
+                return "handoff"
+            return "bounded_test"
+        return base_disp
+
     abstention_state = "NONE"
     if not controller.reserve_protected:
         status = "ABSTAIN"
@@ -1421,23 +1739,67 @@ def run_adaptive_substrate(
         disposition = "abstain"
     elif not round_receipts:
         status = "ABSTAIN"
-        abstention_state = "NO_ELIGIBLE_ORGANELLES"
+        abstention_state = controller.stopped_early_reason or "NO_ELIGIBLE_ORGANELLES"
         epistemic_state = "UNRESOLVED_ABSTAIN"
+        disposition = "abstain"
+    elif failed_receipts:
+        status = "FAILED"
+        abstention_state = str(failed_receipts[0].get("status") or "FAILED")
+        epistemic_state = "UNRESOLVED_ABSTAIN"
+        disposition = "abstain"
+    elif not executed_receipts:
+        status = "ABSTAIN"
+        if any(nr.get("status") == "SKIPPED_BY_VOI" for nr in all_node_receipts):
+            abstention_state = "SKIPPED_BY_VOI"
+        else:
+            abstention_state = controller.stopped_early_reason or "NO_ELIGIBLE_ORGANELLES"
+        epistemic_state = "UNRESOLVED_ABSTAIN"
+        disposition = "abstain"
+    elif verify_refuted:
+        status = "CONTRADICTED"
+        abstention_state = "REFUTED"
+        epistemic_state = "CONTRADICTED"
+        disposition = "abstain"
+    elif wm_contradicted:
+        status = "CONTRADICTED"
+        abstention_state = "WORLD_MODEL_CONTRADICTED"
+        epistemic_state = "CONTRADICTED"
         disposition = "abstain"
     elif all_dissent or last_state == "ANSWERED_WITH_DISSENT":
         status = "ANSWERED_WITH_DISSENT"
         abstention_state = "NONE"
         epistemic_state = "UNRESOLVED_ABSTAIN"
-        disposition = "bounded_test"
+        disposition = _cap_disposition("bounded_test", _cap_deficit_disp())
+    elif any_refuted:
+        status = "CONTRADICTED"
+        abstention_state = "REFUTED"
+        epistemic_state = "CONTRADICTED"
+        disposition = "abstain"
+    elif executed_non_verify_count == 0:
+        status = "ABSTAIN"
+        abstention_state = controller.stopped_early_reason or "NO_SOLVE_EXECUTED"
+        epistemic_state = "UNRESOLVED_ABSTAIN"
+        disposition = "abstain"
+    elif non_verify_abstentions:
+        status = "ABSTAIN"
+        abstention_state = non_verify_abstentions[0]
+        epistemic_state = "UNRESOLVED_ABSTAIN"
+        disposition = "abstain"
     elif last_state == "ANSWERED":
-        status = "ANSWERED"
-        epistemic_state = "SUPPORTED"
-        cls_geom = classification.get("geometry")
-        eff_cc = cls_geom.get("consequence_class") if isinstance(cls_geom, Mapping) else None
-        if classification.get("route_key") == "capability_deficit":
-            disposition = "handoff" if eff_cc in ("financial", "irreversible") else "bounded_test"
+        if wm_contradicted:
+            status = "CONTRADICTED"
+            abstention_state = "WORLD_MODEL_CONTRADICTED"
+            epistemic_state = "CONTRADICTED"
+            disposition = "abstain"
+        elif wm_unresolved:
+            status = "ANSWERED"
+            abstention_state = "UNRESOLVED_ABSTAIN"
+            epistemic_state = "UNRESOLVED_ABSTAIN"
+            disposition = _cap_disposition("bounded_test", _cap_deficit_disp())
         else:
-            disposition = "recommend"
+            status = "ANSWERED"
+            epistemic_state = "SUPPORTED"
+            disposition = _cap_deficit_disp()
     else:
         status = last_state or "ABSTAIN"
         abstention_state = "UNRESOLVED_ABSTAIN"
@@ -1449,9 +1811,17 @@ def run_adaptive_substrate(
         om = request["outcome_metrics"]
         if not isinstance(om, Mapping):
             raise CognitionError("outcome_metrics must be a mapping")
+        if any(type(k) is not str for k in om):
+            raise CognitionError("outcome_metrics keys must be strict strings")
+        unknown_om = set(om) - _OUTCOME_METRICS_KEYS
+        if unknown_om:
+            raise CognitionError(f"unknown outcome_metrics keys: {sorted(unknown_om)}")
+        missing_om = _REQUIRED_OUTCOME_METRICS_KEYS - set(om)
+        if missing_om:
+            raise CognitionError(f"missing required outcome_metrics keys: {sorted(missing_om)}")
         outcome_score = controller.score_outcome(**dict(om))
 
-    return {
+    result = {
         "schema": ADAPTIVE_SUBSTRATE_SCHEMA,
         "status": status,
         "abstention_state": abstention_state,
@@ -1468,6 +1838,9 @@ def run_adaptive_substrate(
         "authority_created": False,
         "execution_authority": "none",
     }
+    if collected_missing:
+        result["missing_information"] = collected_missing
+    return result
 
 
 __all__ = [

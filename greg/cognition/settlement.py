@@ -2615,4 +2615,3 @@ def verified_mission_improvement_per_compute(
         "reason": reason,
     }
 
-

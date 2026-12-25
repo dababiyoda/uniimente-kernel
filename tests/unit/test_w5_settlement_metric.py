@@ -1163,8 +1163,9 @@ def test_iter2_rank_by_superiority_version_duplicates_cross_field_eligible_and_g
         {"method": "va0001_cs099", "version": "1", "verified_count": 10000, "verified_accuracy": 0.0001, "correct_count": 1, "composite_score": 0.99, "credit": 0.99},
         {"method": "legacy_tiny_cr", "version": "1", "verified_count": 10, "composite_score": 0.99, "credit": 1e-320},
         {"method": "conflicting_ver", "version": "1", "method_version": "2", "verified_count": 10, "verified_accuracy": 1.0, "correct_count": 10, "composite_score": 0.99, "credit": 0.99},
-        {"method": "bad_total_rec", "version": "1", "verified_count": 10, "total_receipts": "bad", "verified_accuracy": 0.95, "correct_count": 10, "composite_score": 0.95, "credit": 0.0},
+        {"method": "bad_total_rec", "version": "1", "verified_count": 10, "total_receipts": "bad", "verified_accuracy": 1.0, "correct_count": 10, "composite_score": 0.95, "credit": 0.0},
     ]
+    demoted_tier2 = {"legacy_tiny_cr"}
     for p in poison_rows:
         r_p = learned_routing.rank_by_superiority(
             [{"method": p["method"], "version": "1", "eligible": True}, {"method": "good_real", "version": "1", "eligible": True}, {"method": "untried", "version": "1", "eligible": True}],
@@ -1172,7 +1173,12 @@ def test_iter2_rank_by_superiority_version_duplicates_cross_field_eligible_and_g
             gk,
             mode="learned",
         )
-        assert r_p["executed_order"][0] == "good_real", f"poisoned row bypassed: {p}"
+        expected_order = (
+            ["good_real", "untried", p["method"]]
+            if p["method"] in demoted_tier2
+            else ["good_real", p["method"], "untried"]
+        )
+        assert r_p["executed_order"] == expected_order, f"poisoned row bypassed: {p}"
 
     # 4. eligible="false" excluded as ineligible; by_geometry entry with mismatched geometry_key ignored.
     r_elig = learned_routing.rank_by_superiority(
@@ -1198,3 +1204,253 @@ def test_iter2_rank_by_superiority_version_duplicates_cross_field_eligible_and_g
         mode="learned",
     )
     assert r_gk["executed_order"] == ["real_m", "wrong_gk_m"]
+
+
+def test_iter3_rank_by_superiority_bounds_parity_versions_and_method_id():
+    from collections.abc import Mapping
+
+    gk = "gk-iter3"
+    good_real = {"method": "good_real", "version": "1", "verified_count": 10, "verified_accuracy": 0.9, "correct_count": 9, "composite_score": 0.85, "credit": 0.85}
+
+    # R1 / chal2_2 #1: omitted verified_accuracy with correct_count enforces cs <= cc/vc + 1e-5; cc=0 demotes to Tier 2.
+    for cc_bad, vc_bad in ((1, 100), (1, 10)):
+        evil = {"method": "evil", "version": "1", "verified_count": vc_bad, "correct_count": cc_bad, "composite_score": 0.99, "credit": 0.99}
+        r1 = learned_routing.rank_by_superiority(
+            [{"method": "evil", "version": "1", "eligible": True}, {"method": "good_real", "version": "1", "eligible": True}, {"method": "untried", "version": "1", "eligible": True}],
+            {"by_geometry": {gk: [evil, good_real]}},
+            gk,
+            mode="learned",
+        )
+        assert r1["executed_order"] == ["good_real", "evil", "untried"]
+
+    evil_cc0 = {"method": "evil_cc0", "version": "1", "verified_count": 10, "correct_count": 0, "composite_score": 0.99, "credit": 0.99}
+    r1_cc0 = learned_routing.rank_by_superiority(
+        [{"method": "evil_cc0", "version": "1", "eligible": True}, {"method": "good_real", "version": "1", "eligible": True}, {"method": "untried", "version": "1", "eligible": True}],
+        {"by_geometry": {gk: [evil_cc0, good_real]}},
+        gk,
+        mode="learned",
+    )
+    assert r1_cc0["executed_order"] == ["good_real", "untried", "evil_cc0"]
+
+    # R3 / chal2_2 #2: accuracy tolerance tightened to 1e-5 (blocks 0.0109 vs 0.005 and 100x inflation).
+    r3_a = learned_routing.rank_by_superiority(
+        [{"method": "evil", "version": "1", "eligible": True}, {"method": "small_real", "version": "1", "eligible": True}, {"method": "untried", "version": "1", "eligible": True}],
+        {
+            "by_geometry": {
+                gk: [
+                    {"method": "evil", "version": "1", "verified_count": 1000, "correct_count": 1, "verified_accuracy": 0.0109, "composite_score": 0.0109, "credit": 0.0109},
+                    {"method": "small_real", "version": "1", "verified_count": 1000, "correct_count": 5, "verified_accuracy": 0.005, "composite_score": 0.005, "credit": 0.005},
+                ]
+            }
+        },
+        gk,
+        mode="learned",
+    )
+    assert r3_a["executed_order"] == ["small_real", "evil", "untried"]
+
+    r3_b = learned_routing.rank_by_superiority(
+        [{"method": "inflated", "version": "1", "eligible": True}, {"method": "honest", "version": "1", "eligible": True}, {"method": "untried", "version": "1", "eligible": True}],
+        {
+            "by_geometry": {
+                gk: [
+                    {"method": "inflated", "version": "1", "verified_count": 10000, "correct_count": 1, "verified_accuracy": 0.01, "composite_score": 0.01, "credit": 0.01},
+                    {"method": "honest", "version": "1", "verified_count": 10000, "correct_count": 90, "verified_accuracy": 0.009, "composite_score": 0.009, "credit": 0.000081},
+                ]
+            }
+        },
+        gk,
+        mode="learned",
+    )
+    assert r3_b["executed_order"] == ["honest", "inflated", "untried"]
+
+    # F2: legacy-mock credit spoofing blocked while legitimate legacy ratios (and huge vc) keep Tier 0.
+    legacy_spoof = {"method": "legacy_spoof", "version": "1", "geometry_key": gk, "verified_count": 1, "composite_score": 0.99, "credit": 1e-6}
+    r_f2_spoof = learned_routing.rank_by_superiority(
+        [{"method": "legacy_spoof", "version": "1", "eligible": True}, {"method": "good_real", "version": "1", "eligible": True}, {"method": "untried", "version": "1", "eligible": True}],
+        {"by_geometry": {gk: [legacy_spoof, good_real]}},
+        gk,
+        mode="learned",
+    )
+    assert r_f2_spoof["executed_order"] == ["good_real", "legacy_spoof", "untried"]
+
+    for leg_ok in (
+        {"method": "leg_5", "version": "1", "verified_count": 5, "composite_score": 0.35, "credit": 0.30},
+        {"method": "leg_10", "version": "1", "verified_count": 10, "composite_score": 0.42, "credit": 0.20},
+        {"method": "leg_huge", "version": "1", "verified_count": 10**400, "composite_score": 0.80, "credit": 0.80},
+    ):
+        r_leg = learned_routing.rank_by_superiority(
+            [{"method": "untried", "version": "1", "eligible": True}, {"method": leg_ok["method"], "version": "1", "eligible": True}],
+            {"by_geometry": {gk: [leg_ok]}},
+            gk,
+            mode="learned",
+        )
+        assert r_leg["executed_order"] == [leg_ok["method"], "untried"]
+
+    # F3 / chal2_2 #3: SuperiorityEntry parity for 1/1_000_000, 1/2_000_001, 1/2_000_000, and diluted real rows.
+    for se in (
+        {"method": "tiny_1m", "method_version": "1.0", "geometry_key": gk, "total_receipts": 1_000_000, "verified_count": 1_000_000, "correct_count": 1, "verified_accuracy": 1e-6, "composite_score": 1e-6, "credit": 0.0},
+        {"method": "tiny_2m1", "method_version": "1.0", "geometry_key": gk, "total_receipts": 2_000_001, "verified_count": 2_000_001, "correct_count": 1, "verified_accuracy": 0.0, "composite_score": 0.0, "credit": 0.0},
+        {"method": "tiny_2m0", "method_version": "1.0", "geometry_key": gk, "total_receipts": 2_000_000, "verified_count": 2_000_000, "correct_count": 1, "verified_accuracy": 0.0, "composite_score": 0.0, "credit": 0.0},
+        {"method": "diluted_real", "method_version": "1.0", "geometry_key": gk, "total_receipts": 2_000_001, "verified_count": 1, "correct_count": 1, "verified_accuracy": 1.0, "composite_score": 1.0, "credit": 0.0},
+    ):
+        assert settlement._superiority_entry_rank(se)[0] == 0
+        r_se = learned_routing.rank_by_superiority(
+            [{"method": "untried", "method_version": "1.0", "eligible": True}, {"method": se["method"], "method_version": "1.0", "eligible": True}],
+            {"by_geometry": {gk: [se]}},
+            gk,
+            mode="learned",
+        )
+        assert r_se["executed_order"] == [se["method"], "untried"], f"parity failed for {se}"
+
+    # Contradictory va=0.0, cc=10, vc=10 stays Tier 2.
+    contra = {"method": "contra", "version": "1", "verified_count": 10, "correct_count": 10, "verified_accuracy": 0.0, "composite_score": 0.99, "credit": 0.99}
+    r_contra = learned_routing.rank_by_superiority(
+        [{"method": "contra", "version": "1", "eligible": True}, {"method": "untried", "version": "1", "eligible": True}],
+        {"by_geometry": {gk: [contra]}},
+        gk,
+        mode="learned",
+    )
+    assert r_contra["executed_order"] == ["untried", "contra"]
+
+    # Forged total_receipts / credit upper-bound & cr=0.0 bypass rows are all skipped (Tier 1).
+    for bad_tr in (
+        {"method": "cr_over_tr", "version": "1", "verified_count": 1, "correct_count": 1, "total_receipts": 10, "verified_accuracy": 1.0, "composite_score": 0.9, "credit": 0.9},
+        {"method": "cr_over_cc_tr", "version": "1", "verified_count": 10, "correct_count": 5, "total_receipts": 10, "verified_accuracy": 0.5, "composite_score": 0.5, "credit": 0.5},
+        {"method": "tr_zero", "version": "1", "verified_count": 1, "correct_count": 1, "total_receipts": 0, "verified_accuracy": 1.0, "composite_score": 0.9, "credit": 0.9},
+        {"method": "tr_neg", "version": "1", "verified_count": 1, "correct_count": 1, "total_receipts": -5, "verified_accuracy": 1.0, "composite_score": 0.9, "credit": 0.9},
+        {"method": "tr_bool", "version": "1", "verified_count": 1, "correct_count": 1, "total_receipts": True, "verified_accuracy": 1.0, "composite_score": 0.9, "credit": 0.9},
+        {"method": "tr_float", "version": "1", "verified_count": 10, "correct_count": 10, "total_receipts": 10.0, "verified_accuracy": 1.0, "composite_score": 0.9, "credit": 0.9},
+        {"method": "tr_lt_vc", "version": "1", "verified_count": 10, "correct_count": 10, "total_receipts": 9, "verified_accuracy": 1.0, "composite_score": 0.9, "credit": 0.9},
+        {"method": "tr11_cc5_cr0", "version": "1", "verified_count": 10, "correct_count": 5, "total_receipts": 11, "verified_accuracy": 0.5, "composite_score": 0.5, "credit": 0.0},
+        {"method": "tr11_cc9_cr0", "version": "1", "verified_count": 10, "correct_count": 9, "total_receipts": 11, "verified_accuracy": 0.9, "composite_score": 0.9, "credit": 0.0},
+        {"method": "diluted_forged", "version": "1", "verified_count": 1, "correct_count": 1, "total_receipts": 2, "verified_accuracy": 1.0, "composite_score": 1.0, "credit": 0.0},
+    ):
+        r_btr = learned_routing.rank_by_superiority(
+            [{"method": bad_tr["method"], "version": "1", "eligible": True}, {"method": "good_real", "version": "1", "eligible": True}, {"method": "untried", "version": "1", "eligible": True}],
+            {"by_geometry": {gk: [bad_tr, good_real]}},
+            gk,
+            mode="learned",
+        )
+        assert r_btr["executed_order"] == ["good_real", bad_tr["method"], "untried"], f"bypassed total_receipts guard: {bad_tr}"
+
+    # R2 / F4 / chal2_2 #4: candidate conflicting version/method_version (both directions + StrSub), nan, unhashable.
+    class _StrSub(str):
+        pass
+
+    led_ver = {
+        "by_geometry": {
+            gk: [
+                {"method": "m", "version": "1.0", "verified_count": 5, "verified_accuracy": 0.8, "correct_count": 4, "composite_score": 0.4, "credit": 0.2},
+                {"method": "m", "version": "2.0", "verified_count": 5, "verified_accuracy": 0.0, "correct_count": 0, "composite_score": 0.99, "credit": 0.99},
+            ]
+        }
+    }
+    for cand_m in (
+        {"method": "m", "version": "2.0", "method_version": "1.0", "eligible": True},
+        {"method": "m", "version": "1.0", "method_version": "2.0", "eligible": True},
+        {"method": "m", "version": "1.0", "method_version": _StrSub("1.0"), "eligible": True},
+        {"method": "m", "version": float("nan"), "eligible": True},
+        {"method": "m", "version": ["unhashable"], "eligible": True},
+    ):
+        r_cv = learned_routing.rank_by_superiority(
+            [{"method": "u", "version": "1.0", "eligible": True}, cand_m],
+            led_ver,
+            gk,
+            mode="learned",
+        )
+        assert r_cv["executed_order"] == ["u", "m"], f"candidate version conflict bypassed: {cand_m}"
+
+    nan1, nan2 = float("nan"), float("nan")
+    r_nan = learned_routing.rank_by_superiority(
+        [{"method": "u", "eligible": True}, {"method": "m_nan", "eligible": True}],
+        {
+            "by_geometry": {
+                gk: [
+                    {"method": "m_nan", "version": nan1, "verified_count": 5, "verified_accuracy": 0.0, "correct_count": 0, "composite_score": 0.0, "credit": 0.0},
+                    {"method": "m_nan", "version": nan2, "verified_count": 5, "verified_accuracy": 1.0, "correct_count": 5, "composite_score": 0.99, "credit": 0.99},
+                ]
+            }
+        },
+        gk,
+        mode="learned",
+    )
+    assert r_nan["executed_order"] == ["u", "m_nan"]
+
+    # chal2_2 #5: strict type(method_id) is str blocks int/bool collision and str-subclass hijacking/impersonation.
+    class _LyingStrMethod(str):
+        def __eq__(self, other):
+            return other == "good_real"
+
+        def __hash__(self):
+            return hash("good_real")
+
+    for target_m, other_m in ((True, 1), (1, True)):
+        r_mb = learned_routing.rank_by_superiority(
+            [{"method": "u", "version": "1", "eligible": True}, {"method": target_m, "version": "1", "eligible": True}],
+            {
+                "by_geometry": {
+                    gk: [
+                        {"method": other_m, "version": "1", "verified_count": 5, "verified_accuracy": 0.0, "correct_count": 0, "composite_score": 0.0, "credit": 0.0},
+                        {"method": target_m, "version": "1", "verified_count": 5, "verified_accuracy": 1.0, "correct_count": 5, "composite_score": 0.99, "credit": 0.99},
+                    ]
+                }
+            },
+            gk,
+            mode="learned",
+        )
+        assert r_mb["executed_order"] == ["u", target_m]
+
+    lying_t2 = {"method": _LyingStrMethod("evil_fake"), "version": "1", "verified_count": 5, "verified_accuracy": 0.0, "correct_count": 0, "composite_score": 0.0, "credit": 0.0}
+    lying_t0 = {"method": _LyingStrMethod("evil_fake"), "version": "1", "verified_count": 5, "verified_accuracy": 1.0, "correct_count": 5, "composite_score": 0.99, "credit": 0.99}
+    r_hijack = learned_routing.rank_by_superiority(
+        [{"method": "u", "version": "1", "eligible": True}, {"method": "good_real", "version": "1", "eligible": True}],
+        {"by_geometry": {gk: [lying_t2, good_real]}},
+        gk,
+        mode="learned",
+    )
+    assert r_hijack["executed_order"] == ["good_real", "u"]
+
+    lying_cand = _LyingStrMethod("evil_fake")
+    r_impersonate = learned_routing.rank_by_superiority(
+        [{"method": "u", "version": "1", "eligible": True}, {"method": lying_cand, "version": "1", "eligible": True}],
+        {"by_geometry": {gk: [lying_t0, good_real]}},
+        gk,
+        mode="learned",
+    )
+    assert r_impersonate["executed_order"][0] == "u"
+    assert r_impersonate["executed_order"][1] is lying_cand
+
+    # chal2_2 #6: unhashable geometry_key does not raise TypeError; entries fallback reads geometry_key once.
+    r_ugk = learned_routing.rank_by_superiority(
+        [{"method": "a", "eligible": True}, {"method": "b", "eligible": True}],
+        {"by_geometry": {gk: [good_real]}},
+        [],  # type: ignore[arg-type]
+        mode="learned",
+    )
+    assert r_ugk["executed_order"] == ["a", "b"]
+
+    class _CountingMapping(Mapping):
+        def __init__(self, data):
+            self._data = data
+            self.gk_reads = 0
+
+        def __getitem__(self, k):
+            if k == "geometry_key":
+                self.gk_reads += 1
+            return self._data[k]
+
+        def __iter__(self):
+            return iter(self._data)
+
+        def __len__(self):
+            return len(self._data)
+
+    cm = _CountingMapping({**good_real, "geometry_key": gk})
+    r_cm = learned_routing.rank_by_superiority(
+        [{"method": "untried", "version": "1", "eligible": True}, {"method": "good_real", "version": "1", "eligible": True}],
+        {"entries": [cm]},
+        gk,
+        mode="learned",
+    )
+    assert r_cm["executed_order"] == ["good_real", "untried"]
+    assert cm.gk_reads == 1

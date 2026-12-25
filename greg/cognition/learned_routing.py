@@ -298,23 +298,38 @@ def rank_by_superiority(
         except TypeError:
             return False
 
+    def _parse_version(mapping):
+        raw_ver = mapping.get("version", _MISSING)
+        raw_mv = mapping.get("method_version", _MISSING)
+        has_ver = raw_ver is not _MISSING and raw_ver is not None
+        has_mv = raw_mv is not _MISSING and raw_mv is not None
+        if has_ver and has_mv and (type(raw_ver) is not type(raw_mv) or raw_ver != raw_mv):
+            return _MISSING
+        ver = raw_ver if has_ver else (raw_mv if has_mv else None)
+        if type(ver) is bool or not _hashable(ver):
+            return _MISSING
+        if isinstance(ver, float):
+            try:
+                if math.isnan(ver):
+                    return _MISSING
+            except (TypeError, ValueError, OverflowError):
+                return _MISSING
+        return ver
+
     if not isinstance(ledger_data, Mapping):
         bucket = ()
+        from_entries = False
     else:
         by_geom = ledger_data.get("by_geometry")
-        bucket = by_geom.get(geometry_key) if isinstance(by_geom, Mapping) else None
+        bucket = by_geom.get(geometry_key) if (isinstance(by_geom, Mapping) and _hashable(geometry_key)) else None
+        from_entries = False
         if bucket is None:
             entries = ledger_data.get("entries")
-            bucket = (
-                [
-                    e for e in entries
-                    if isinstance(e, Mapping)
-                    and type(e.get("geometry_key")) is type(geometry_key)
-                    and e.get("geometry_key") == geometry_key
-                ]
-                if isinstance(entries, (list, tuple))
-                else ()
-            )
+            if isinstance(entries, (list, tuple)):
+                bucket = entries
+                from_entries = True
+            else:
+                bucket = ()
         elif not isinstance(bucket, (list, tuple)):
             bucket = ()
 
@@ -323,7 +338,13 @@ def rank_by_superiority(
         if not isinstance(entry, Mapping):
             continue
         egk = entry.get("geometry_key", _MISSING)
-        if egk is not _MISSING and (type(egk) is not type(geometry_key) or egk != geometry_key):
+        if from_entries:
+            if egk is _MISSING or type(egk) is not type(geometry_key) or egk != geometry_key:
+                continue
+        elif egk is not _MISSING and (type(egk) is not type(geometry_key) or egk != geometry_key):
+            continue
+        method_id = entry.get("method")
+        if type(method_id) is not str:
             continue
         # Only allowlist-check provider_mode when present (legacy mock dicts and SuperiorityEntry omit it).
         pm = entry.get("provider_mode", _MISSING)
@@ -332,6 +353,14 @@ def rank_by_superiority(
         vc = entry.get("verified_count", 0)
         if type(vc) is not int or vc <= 0:
             continue
+        raw_tr = entry.get("total_receipts", _MISSING)
+        has_tr = raw_tr is not _MISSING
+        if has_tr:
+            if type(raw_tr) is not int or raw_tr < vc:
+                continue
+            tr = raw_tr
+        else:
+            tr = vc
         cs = entry.get("composite_score", 0.0)
         cr = entry.get("credit", 0.0)
         if not _is_finite_real(cs) or not _is_finite_real(cr):
@@ -352,41 +381,48 @@ def rank_by_superiority(
             va_f = 0.0 if float(va) == 0.0 else float(va)
             if va_f < 0.0 or va_f > 1.0:
                 continue
-            if va_f == 0.0:
-                is_zero_acc = True
         if has_cc:
             if type(cc) is not int or cc < 0 or cc > vc:
                 continue
-            if cc == 0:
-                is_zero_acc = True
-        if not has_va and not has_cc:
+        if has_cc and cc == 0:
+            is_zero_acc = True
+        elif has_va and va_f == 0.0:
+            # Align with settlement._superiority_entry_rank(): genuine rounded-to-zero rows (e.g. 1/2_000_001)
+            # stay Tier 0 when round(cc / vc, 6) == 0.0; contradictory rows (e.g. va=0.0, cc=10, vc=10) demote to Tier 2.
+            is_zero_acc = not (has_cc and cc > 0 and round(cc / vc, 6) == 0.0)
+        elif not has_va and not has_cc:
             # Legacy mock ledger dicts omit verified_accuracy and correct_count; treat sub-rounding/zero credit as zero-credit.
             is_zero_acc = cr_f < 1e-6
         if not is_zero_acc:
             # Cross-field & Option-C consistency checks (forged Tier-2 rows already stayed in Tier 2 above).
-            if has_va and has_cc and abs(va_f - (cc / vc)) > 0.01:
-                continue
-            if has_va and cs_f > va_f + 1e-5:
+            if has_va and has_cc:
+                if abs(va_f - (cc / vc)) > 1e-5:
+                    continue
+                eff_va = (cc / vc) if va_f == 0.0 else va_f
+            elif has_va:
+                eff_va = va_f
+            elif has_cc:
+                eff_va = cc / vc
+            else:
+                eff_va = None
+            if eff_va is not None and cs_f > eff_va + 1e-5:
                 continue
             if cr_f > cs_f + 1e-5:
                 continue
-            total_receipts = entry.get("total_receipts", vc)
-            if cr_f == 0.0 and cs_f > 0.0 and (type(total_receipts) is not int or total_receipts <= vc):
+            if has_tr and cr_f > cs_f * ((cc if has_cc else vc) / tr) + 1e-5:
+                continue
+            if not has_va and not has_cc:
+                # Guard against legacy credit spoofing (e.g. vc=1, cs=0.99, cr=1e-6); avoid OverflowError on huge ints.
+                min_cr = 0.0 if tr > 1_000_000 else (cs_f / tr)
+                if cr_f + 1e-5 < min_cr:
+                    continue
+            if cr_f == 0.0 and cs_f > 0.0 and not (
+                has_cc and cc > 0 and round((cc / tr) * cs_f, 6) == 0.0
+            ):
                 continue
         tier = 2 if is_zero_acc else 0
-        method_id = entry.get("method")
-        raw_ver = entry.get("version", _MISSING)
-        raw_mv = entry.get("method_version", _MISSING)
-        if (
-            raw_ver is not _MISSING and raw_ver is not None
-            and raw_mv is not _MISSING and raw_mv is not None
-            and (type(raw_ver) is not type(raw_mv) or raw_ver != raw_mv)
-        ):
-            continue
-        ver = None if raw_ver is _MISSING else raw_ver
-        if ver is None:
-            ver = None if raw_mv is _MISSING else raw_mv
-        if type(ver) is bool or not _hashable(method_id) or not _hashable(ver):
+        ver = _parse_version(entry)
+        if ver is _MISSING:
             continue
         rank_tuple = (tier, -cs_f, -cr_f)
         m_key = (method_id, type(ver), ver)
@@ -407,15 +443,10 @@ def rank_by_superiority(
 
     def _entry_for(cand):
         method_id = cand.get("method")
-        raw_mv = cand.get("method_version", _MISSING)
-        raw_ver = cand.get("version", _MISSING)
-        if raw_mv is not _MISSING and raw_mv is not None:
-            ver = raw_mv
-        elif raw_ver is not _MISSING:
-            ver = raw_ver
-        else:
-            ver = None
-        if type(ver) is bool or not _hashable(method_id) or not _hashable(ver):
+        if type(method_id) is not str:
+            return None
+        ver = _parse_version(cand)
+        if ver is _MISSING:
             return None
         if ver is None:
             return by_fallback.get(method_id)

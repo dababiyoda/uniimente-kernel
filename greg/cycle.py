@@ -36,6 +36,7 @@ ORGAN = "venture-brief"
 BRIEF_EVENT = "cycle.brief"            # which form an item used; the desk item itself does not say
 LEARNED_EVENT = "cycle.learned"
 MAX_TICKS = 12
+TRY = re.compile(r"-try(\d+)\Z")
 MAX_TRIES = 3                          # of one mission, when a crash cut it off
 SETUP_KEY = "founder-key-not-moved-yet.pem"
 # DALEOBANKS's own platform settings (its config.py and .env.example)
@@ -227,6 +228,8 @@ def current_form(journal) -> str:
     """The form in the last signed brief mission. Nothing else can set it, a proposal least of all."""
     form = brief_forms.DEFAULT_FORM
     for spec in _registered(journal).values():
+        if TRY.search(spec["mission_id"]):
+            continue                       # it repeats an older signature and may come after a newer choice of form
         for strategy in spec["strategies"]:
             role = _role(strategy) if spec["mission_id"].startswith("m:brief-") else None
             if role and role[1] == "current":
@@ -235,32 +238,38 @@ def current_form(journal) -> str:
 
 
 def rows(journal, *, synthetic: bool) -> list[dict]:
-    """One row per signal, oldest first. Synthetic and real signals are never counted together."""
-    grades = {e.payload["item_id"]: e.payload["verdict"] for e in journal.replay(grading.GRADED_EVENT)}
+    """One row per signal, in the order the briefs were signed. Synthetic and real signals are never counted
+    together, and only grades proven to be the founder's count, as on the desk."""
+    from greg.autonomy import _verified_founder_grades
+    at = journal.positions("")
+    signed = {e.payload["mission_id"]: at[e.event_id] for e in journal.replay("mission.registered")}
+    grades = {e.payload["item_id"]: e.payload["verdict"] for e in _verified_founder_grades(journal)}
     items = {e.payload["item_id"]: e.payload for e in journal.replay(grading.ITEM_EVENT)}
     found = {}
     for e in journal.replay(BRIEF_EVENT):
         p = e.payload
         if p["synthetic"] is synthetic and p["item_id"] in items:
-            row = found.setdefault(p["mission_id"], {"phase": p["phase"], "current": None, "challenger": None,
+            row = found.setdefault(p["mission_id"], {"at": signed.get(TRY.sub("", p["mission_id"]), at[e.event_id]),
+                                                     "phase": p["phase"], "current": None, "challenger": None,
                                                      "grades": {}, "items": [], "facts": set()})
             row[p["role"]] = p["form"]
             row["items"].append(p["item_id"])
             row["facts"].add(brief_forms.facts_of(items[p["item_id"]]["summary"]))
             if p["item_id"] in grades:
                 row["grades"][p["form"]] = grades[p["item_id"]]
-    return [{**{k: v for k, v in r.items() if k != "facts"}, "same_facts": len(r["facts"]) == 1 and None not in r["facts"]}
-            for r in found.values() if r["current"]]
+    return [{**{k: v for k, v in r.items() if k not in ("facts", "at")}, "same_facts": len(r["facts"]) == 1 and None not in r["facts"]}
+            for r in sorted(found.values(), key=lambda r: r["at"]) if r["current"]]
 
 
 def critic_pairs(journal, *, synthetic: bool) -> list[tuple[str, str]]:
     """The critic's guess and the founder's latest verdict, only where the guess came before the first grade."""
+    from greg.autonomy import _verified_founder_grades
     at, guess, graded = journal.positions(""), {}, {}
     mine = {e.payload["item_id"] for e in journal.replay(BRIEF_EVENT) if e.payload["synthetic"] is synthetic}
     for e in journal.replay(grading.CRITIC_EVENT):
         if e.payload["critic_actor"] == CRITIC:
             guess.setdefault(e.payload["item_id"], (at[e.event_id], e.payload["critic_verdict"]))
-    for e in journal.replay(grading.GRADED_EVENT):
+    for e in _verified_founder_grades(journal):
         first = graded.get(e.payload["item_id"], (at[e.event_id],))[0]
         graded[e.payload["item_id"]] = (first, e.payload["verdict"])
     return [(guess[i][1], graded[i][1]) for i in graded if i in mine and i in guess and guess[i][0] < graded[i][0]]
@@ -287,24 +296,39 @@ def _go_on(body) -> None:
 
 def _run_mission(home: Path, key, body, spec: dict) -> tuple[str, dict]:
     """Run one mission; VERIFIED or why not, and the try that says so. A crash can leave an action whose result
-    nobody knows. That try stays as it is, with its question open, and the same work is signed again as a new
-    mission that names it. This is safe only because every action here stays inside
+    nobody knows, or a mission whose time ran out. That try stays as it is, with its question open, and the same work
+    is signed again as a new mission that names it. This is safe only because every action here stays inside
     this practice body's own folder; a real body never comes here."""
-    base = re.sub(r"-try\d+\Z", "", spec["mission_id"])
+    from greg.templates import _horizon
+    base = TRY.sub("", spec["mission_id"])
     while True:
-        verdict, cut_off = _run_try(home, key, body, spec)
-        number = int((re.search(r"-try(\d+)\Z", spec["mission_id"]) or [0, 1])[1]) + 1
-        if not cut_off:
+        verdict, unfinished = _run_try(home, key, body, spec)
+        if not unfinished:
             return verdict, spec
+        number = int((TRY.search(spec["mission_id"]) or [0, 1])[1]) + 1
         if number > MAX_TRIES:
-            return f"cut off {MAX_TRIES} times, so it is not tried again: use a new --home, and see the ledger", spec
+            return f"not finished in {MAX_TRIES} tries, so it is not tried again ({verdict}): use a new --home", spec
+        _go_on(body)
+        _set_memo_aside(body, spec)
         words = re.sub(r" \(Again: .*\)\Z", "", spec["founder_expression"])
         spec = {**spec, "mission_id": f"{base}-try{number}",
-                "founder_expression": f"{words} (Again: {spec['mission_id']} was cut off and its result is not known.)"}
+                "light_cone": {**spec["light_cone"], "horizon": _horizon(2)},
+                "founder_expression": f"{words} (Again: {spec['mission_id']} {unfinished}.)"}
 
 
-def _run_try(home: Path, key, body, spec: dict) -> tuple[str, bool]:
-    """Sign, run and independently appraise one try: the verdict, and whether its result is unknown."""
+def _set_memo_aside(body, spec: dict) -> None:
+    """A memo without a receipt must not count as the next try's work. It is renamed, never deleted."""
+    for strategy in spec["strategies"]:
+        if strategy["capability"] == "venture.assess" and _done(body.journal, spec["mission_id"],
+                                                                strategy["action_id"]) is None:
+            marker = "manifest " + hashlib.sha256(Path(strategy["params"]["manifest"]).read_bytes()).hexdigest()
+            for memo in sorted((body.layout.home / "deliveries" / "ventures").glob("venture-*.md")):
+                if marker in memo.read_text(encoding="utf-8"):
+                    memo.rename(memo.with_name(f"{memo.name}.no-receipt-{time.time_ns()}"))
+
+
+def _run_try(home: Path, key, body, spec: dict) -> tuple[str, str | None]:
+    """Sign, run and independently appraise one try: the verdict, and why it has to be tried again, if it has to."""
     from greg.body import send_signed
     mission_id = spec["mission_id"]
     _go_on(body)
@@ -318,16 +342,20 @@ def _run_try(home: Path, key, body, spec: dict) -> tuple[str, bool]:
         mission = body.engine.book.missions.get(mission_id)
         state = mission.status if mission else state
         blocker = getattr(mission, "blocker", None)
-        cut_off = isinstance(blocker, dict) and blocker.get("type") == "reconciliation"
-        if cut_off or state in ("ACHIEVED", "BLOCKED", "ABANDONED", "FAILED"):
+        blocker = blocker if isinstance(blocker, dict) else {"why": blocker} if blocker else {}
+        unfinished = ("was cut off and its result is not known" if blocker.get("type") == "reconciliation" else
+                      "ran out of time" if blocker.get("why") == "mandate expired" else None)
+        if unfinished or state in ("ACHIEVED", "BLOCKED", "ABANDONED", "FAILED"):
             break
     if state != "ACHIEVED":
-        return f"{state}: {blocker or 'see the ledger'}", cut_off
+        return f"{state}: {blocker or 'see the ledger'}", unfinished
+    if any(_done(body.journal, mission_id, s["action_id"]) is None for s in spec["strategies"]):
+        return "ACHIEVED without a receipt of its own", "found work that has no receipt"
     kept = [e.payload["verdict"] for e in body.journal.replay("mission.appraised")
             if e.payload.get("mission_id") == mission_id]
     if not kept:
         _go_on(body)               # the appraiser runs the organs again
-    return (kept or [body.appraise(mission_id)["verdict"]])[-1], False
+    return (kept or [body.appraise(mission_id)["verdict"]])[-1], None
 
 
 def _to_desk(body, signal: dict, spec: dict, receipt: str) -> int:
@@ -519,8 +547,8 @@ def run(home: Path, organs: dict, python: Path, signals_dir: Path, *, form: str 
 def _complete(journal, spec: dict) -> bool:
     mine = {e.payload["item_id"] for e in journal.replay(grading.ITEM_EVENT)
             if e.payload.get("mission_id") == spec["mission_id"]}
-    guessed = {e.payload["item_id"] for e in journal.replay(grading.CRITIC_EVENT)}
-    return len(mine) == len(spec["strategies"]) and mine <= guessed
+    known = {e.payload["item_id"] for kind in (grading.CRITIC_EVENT, grading.GRADED_EVENT) for e in journal.replay(kind)}
+    return len(mine) == len(spec["strategies"]) and mine <= known
 
 
 def _print_for_founder(home: Path, organs: dict, python: Path, signals: list[dict], form, say) -> int:
@@ -550,8 +578,9 @@ def learn(home: Path, *, say=print) -> dict:
         raise CycleRefused(f"{home} is not a rehearsal body; this command learns only from practice grades")
     with Body(home) as body:
         _go_on(body)
-        body.boot()
-        body.tick()
+        body.ingest_inbox()                                    # no tick: that would go on with an unfinished mission
+        _go_on(body)
+        grading.settle(body.journal, now=body.clock(), book=body.engine.book)
         states = record_learning(body)
     for line in describe(states):
         say(line)

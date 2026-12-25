@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 import hashlib
 import html
+import json
 import re
 from urllib.error import HTTPError
 from urllib.request import Request
@@ -265,3 +266,100 @@ def test_a_console_without_a_key_says_it_cannot_grade(tmp_path):
         page = get()
     assert "started without your key" in page
     assert not re.search(r"<button class='[a-z]*'>", page)
+
+
+def _old(home, key, item, verdict, text):
+    """A grade signed 25 hours ago, as if the body had not run since."""
+    from datetime import datetime, timedelta, timezone
+    from greg.body import inbox_stamp
+    from greg.founder import sign_command
+    with observe(home) as journal:
+        event = journal.retained(grading.ITEM_EVENT, item["item_id"])
+    envelope = sign_command(key, "CRITIQUE", {"target_event_id": event.event_id, "verdict": verdict, "text": text,
+                                              "evidence_type": "founder_judgment"},
+                            body_id=Layout(home).read_config()["body_id"],
+                            now=datetime.now(timezone.utc) - timedelta(hours=25))
+    (Layout(home).inbox / f"{inbox_stamp(envelope['issued_at'])}-critique-{envelope['nonce'][:8]}.json").write_text(
+        json.dumps(envelope))
+
+
+def test_a_reject_that_waits_or_is_refused_is_shown_beside_the_approval_it_should_replace(tmp_path):
+    home, key, _, _ = make_body(tmp_path)
+    with Body(home) as body:
+        item = _item(body)
+    with _desk(home, key) as (get, grade):
+        grade(item, "approve")
+        with Body(home) as body:
+            body.ingest_inbox()
+        assert "Your grade was not recorded" not in get()
+        grade(item, "reject", reason="wrong")
+        for _ in range(2):                                          # not only once
+            page = get()
+            assert "You signed: Reject." in page and "within 24 hours" in page and "Changed your mind" not in page
+        with Body(home) as body:
+            body.ingest_inbox()
+        assert "You signed: Reject." not in get()
+    other = _approved_then_refused_reject(tmp_path / "late")
+    assert "Your grade was not recorded." in other and "Changed your mind? Reject it" in other
+
+
+def _approved_then_refused_reject(folder):
+    folder.mkdir()
+    home, key, _, _ = make_body(folder)
+    with Body(home) as body:
+        item = _item(body)
+    with _desk(home, key) as (get, grade):
+        grade(item, "approve")
+        with Body(home) as body:
+            body.ingest_inbox()
+        grade(item, "reject", reason="wrong")
+        path, = _files(home)
+        path.write_text(path.read_text().replace("wrong", "altered"))           # the body refuses it
+        with Body(home) as body:
+            assert [r["status"] for r in body.ingest_inbox()] == ["REJECTED"]
+        return get()
+
+
+def test_a_grade_that_waited_too_long_is_said_and_can_be_signed_again(tmp_path):
+    home, key, _, _ = make_body(tmp_path)
+    with Body(home) as body:
+        item = _item(body)
+    _old(home, key, item, "reject", "wrong")
+    with _desk(home, key) as (get, grade):                          # a console that did not sign it
+        assert "it waited more than 24 hours" in get()              # before the body has read it
+        with Body(home) as body:
+            assert [r["status"] for r in body.ingest_inbox()] == ["REJECTED"]
+        page = get()
+        assert "Your grade was not recorded." in page and "You signed Reject" in page and "expired" in page
+        grade(item, "reject", reason="wrong")
+        with Body(home) as body:
+            body.ingest_inbox()
+        page = get()
+        assert "not recorded" not in page and "<b>1</b> graded" in page
+
+
+def test_a_second_console_knows_what_the_first_one_signed(tmp_path):
+    home, key, _, _ = make_body(tmp_path)
+    with Body(home) as body:
+        item = _item(body)
+    with _desk(home, key) as (_, first), _desk(home, key) as (get, second):
+        first(item, "approve")
+        assert "You signed: Approve." in get()
+        assert "already signed" in _refused(lambda: second(item, "approve_with_edits", edits="shorter"))
+        second(item, "reject", reason="no")
+        assert len(_files(home)) == 2
+
+
+def test_a_file_not_signed_by_this_founder_cannot_hold_back_a_reject(tmp_path):
+    home, key, _, _ = make_body(tmp_path)
+    with Body(home) as body:
+        item = _item(body)
+    with _desk(home, key) as (get, grade):
+        grade(item, "reject", reason="real")
+        path, = _files(home)
+        forged = json.loads(path.read_text()) | {"signature": "00" * 64}
+        path.with_name(path.name.replace("-critique-", "-critique-f")).write_text(json.dumps(forged))
+        path.unlink()
+        assert "You signed" not in get().replace("You signed &quot;Reject&quot; for item 1.", "")
+        grade(item, "reject", reason="real")
+

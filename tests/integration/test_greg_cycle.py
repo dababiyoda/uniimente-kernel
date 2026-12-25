@@ -378,17 +378,18 @@ def test_on_a_real_body_an_assessed_signal_prints_the_brief_with_its_form_and_no
         assert not any(m.startswith("m:brief-") for m in cycle._registered(journal))
 
 
-def _killed(tmp_path, organs, where):
-    """Run the command in a child that dies, with no clean-up at all, just before ``where`` is called again."""
+def _killed(tmp_path, organs, where, *, after=False):
+    """Run the command in a child that dies, with no clean-up at all, just before (or after) that call."""
     owner, name, calls = where
     if os.fork() == 0:
         real, seen = getattr(owner, name), []
 
         def dies(*args, **kwargs):
             seen.append(1)
+            result = real(*args, **kwargs) if after or len(seen) < calls else None
             if len(seen) >= calls:
                 os._exit(9)
-            return real(*args, **kwargs)
+            return result
         setattr(owner, name, dies)
         command(tmp_path / "body", organs, SIGNALS / "synthetic-orchard")
         os._exit(0)
@@ -425,7 +426,76 @@ def test_work_a_crash_cut_off_is_done_again_as_a_new_mission_that_names_it(organ
 
 def test_work_that_is_cut_off_every_time_is_given_up_and_said(monkeypatch):
     tried = []
-    monkeypatch.setattr(cycle, "_run_try", lambda home, key, body, spec: (tried.append(spec), ("ACTIVE", True))[1])
-    verdict, last = cycle._run_mission(None, None, None, {"mission_id": "m:x", "founder_expression": "Do it."})
-    assert [t["mission_id"] for t in tried] == ["m:x", "m:x-try2", "m:x-try3"] and "cut off 3 times" in verdict
-    assert last["founder_expression"] == "Do it. (Again: m:x-try2 was cut off and its result is not known.)"
+    monkeypatch.setattr(cycle, "_run_try", lambda home, key, body, spec: (tried.append(spec), ("ACTIVE", "was cut off"))[1])
+    monkeypatch.setattr(cycle, "_go_on", lambda body: None)
+    verdict, last = cycle._run_mission(None, None, None, {"mission_id": "m:x", "founder_expression": "Do it.",
+                                                          "strategies": [], "light_cone": {"horizon": "old"}})
+    assert [t["mission_id"] for t in tried] == ["m:x", "m:x-try2", "m:x-try3"] and "not finished in 3 tries" in verdict
+    assert last["founder_expression"] == "Do it. (Again: m:x-try2 was cut off.)"
+    assert last["light_cone"]["horizon"] > "2026"
+
+
+def test_a_memo_left_without_a_receipt_is_set_aside_and_never_counted_as_the_next_tries_work(organs, tmp_path, capsys):
+    from greg import ventures
+    _killed(tmp_path, organs, (ventures, "_deliver", 1), after=True)
+    home = tmp_path / "body"
+    folder = home / "deliveries" / "ventures"
+    left = next(folder.glob("venture-*.md")).read_bytes()
+    assert command(home, organs, SIGNALS / "synthetic-orchard") == 0
+    aside, = folder.glob("*.no-receipt-*")
+    assert aside.read_bytes() == left and len(list(folder.glob("venture-*.md"))) == 1
+    with observe(home) as journal:
+        again, = [m for m in cycle._registered(journal) if m.startswith("m:venture-") and m.endswith("-try2")]
+        assert cycle._done(journal, again, "assess-venture") is not None
+        assert len(grading.desk_snapshot(journal)["pending"]) == 2
+
+
+def test_an_old_brief_finished_late_does_not_undo_a_newer_choice_of_form(organs, tmp_path):
+    _killed(tmp_path, organs, (cycle, "check_findings", 1))          # both missions signed; nothing on the desk yet
+    home = tmp_path / "body"
+    with Body(home) as body:
+        known = cycle._registered(body.journal)
+        old = next(s for m, s in known.items() if m.startswith("m:brief-"))
+        for mission_id, form in (("m:brief-newer", "objection_first"), (old["mission_id"] + "-try2", None)):
+            spec = json.loads(json.dumps({**old, "mission_id": mission_id}))
+            if form:
+                for strategy in spec["strategies"]:
+                    strategy["rationale"] = f"brief form {form}, role current, phase later"
+            body.journal.record("mission.registered", {"mission_id": mission_id, "spec": spec}, key=mission_id)
+        assert cycle.current_form(body.journal) == "objection_first"
+
+
+def test_a_mission_whose_time_ran_out_is_signed_again_with_new_time(organs, tmp_path, monkeypatch):
+    import time
+    from greg.missions import MissionEngine
+    from datetime import datetime, timedelta, timezone
+    from greg import templates
+    real = templates._horizon
+    soon = lambda days: (datetime.now(timezone.utc) + timedelta(seconds=4)).isoformat().replace("+00:00", "Z")
+    monkeypatch.setattr(templates, "_horizon", soon)
+    _killed(tmp_path, organs, (MissionEngine, "tick", 2))            # signed, not started
+    monkeypatch.setattr(templates, "_horizon", real)
+    time.sleep(4)
+    home = tmp_path / "body"
+    assert command(home, organs, SIGNALS / "synthetic-orchard") == 0
+    with observe(home) as journal:
+        again, = [s for m, s in cycle._registered(journal).items() if m.endswith("-try2")]
+        assert again["founder_expression"].endswith("ran out of time.)")
+
+
+def test_learning_goes_on_with_no_unfinished_mission(organs, tmp_path, monkeypatch):
+    from greg import ventures
+    _killed(tmp_path, organs, (Body, "tick", 2))
+    home = tmp_path / "body"
+    monkeypatch.setattr(ventures, "_organ", lambda *a, **k: pytest.fail("learning started an organ"))
+    cycle.learn(home, say=lambda line: None)
+    with observe(home) as journal:
+        assert not journal.replay("mission.action")
+
+
+def test_a_grade_not_proven_to_be_the_founders_teaches_nothing(copied):
+    with Body(copied) as body:
+        for item in grading.desk_snapshot(body.journal)["pending"]:
+            grading.record_grade(body.journal, item["item_id"], "approve", reason="", actor="someone-else", now=body.clock())
+        assert all(not row["grades"] for row in cycle.rows(body.journal, synthetic=True))
+        assert cycle.critic_pairs(body.journal, synthetic=True) == []

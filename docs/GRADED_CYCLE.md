@@ -37,7 +37,7 @@ DALEOBANKS checks every brief. Its checks do two different jobs here:
    confirm. *How to grade, and what the words mean* at the top explains the words in a brief.
 4. The page says what you signed. Reload it: the grade is then listed under *Grades on the record*. A signed grade stays
    on the record. If you approved something by mistake, open *Changed your mind? Reject it* under it: your approval
-   stays visible and the reject counts from then on. A reject cannot be turned back into an approval.
+   stays on the record and the reject counts once it is recorded. A reject cannot be turned back into an approval.
 
 New signals usually get two briefs with the same facts, laid out differently. The desk does not say which layout is
 which. A separate critic has already guessed your grade; its guess is not shown on the desk.
@@ -46,8 +46,12 @@ To stop everything, press Ctrl-C, use STOP in the console, or create a file name
 organ step that is already running may finish, and a later run starts no organ at all; no new step starts and nothing more reaches the desk.
 
 If the computer or the command dies halfway, run the same command again. Finished work is kept. A step whose result
-nobody knows is never marked as done: it is signed again as a new try that names the first one, at most three times.
+nobody knows, or whose time ran out, is never marked as done: it is signed again as a new try that names the one before,
+at most three tries in all. A decision memo left without a receipt is renamed to `...no-receipt-...` and not used.
 A crash during the very first setup can leave a hidden folder named `.HOME-setup-...` beside `--home`. Nothing uses it.
+
+A signed grade is valid for 24 hours. If the desk's program was not running in that time, the desk says that your grade
+was not recorded, and you sign it again.
 
 ## Read the result
 

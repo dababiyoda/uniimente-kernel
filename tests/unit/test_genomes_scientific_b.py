@@ -831,3 +831,231 @@ def test_w2_iter6_program_analysis_type_taint_and_a10():
     res_cr = program_analysis.analyze_source(clean_re)
     assert res_cr["status"] == "ANSWER" and res_cr["output"]["safe"] is True
     assert program_analysis.gate_l4_candidate(clean_re)["passed"] is True
+
+
+def test_w2_iter7_program_analysis_loop_budget_break_and_walrus():
+    import time
+
+    forged_empty = {
+        "safe": True, "forbidden_count": 0, "taint_count": 0, "division_risk_count": 0,
+        "recursion_count": 0, "unbounded_loop_count": 0,
+        "findings_digest": program_analysis._findings_digest([]),
+    }
+
+    # 1. Nested-loop fixed-point must stay polynomial (no O(4^d) hang at depth=8 or depth=12).
+    def _make_reset_exp(depth: int) -> str:
+        lines = ["def f(x):"]
+        for i in range(depth):
+            ind = "    " * (i + 1)
+            lines.append(f"{ind}a{i} = 0")
+            lines.append(f"{ind}b{i} = 0")
+            lines.append(f"{ind}c{i} = 0")
+            lines.append(f"{ind}for _ in [1, 2]:")
+            lines.append(f"{ind}    c{i} = b{i}")
+            lines.append(f"{ind}    b{i} = a{i}")
+            lines.append(f"{ind}    a{i} = x")
+        return "\n".join(lines) + "\n"
+
+    def _make_reset_exp_cross(depth: int) -> str:
+        lines = ["def f(x):"]
+        for i in range(depth):
+            ind = "    " * (i + 1)
+            lines.append(f"{ind}a{i} = 0")
+            lines.append(f"{ind}b{i} = 0")
+            lines.append(f"{ind}c{i} = 0")
+            lines.append(f"{ind}for _ in [1, 2]:")
+            lines.append(f"{ind}    c{i} = b{i}")
+            lines.append(f"{ind}    b{i} = a{i}")
+            nxt = f"c{i + 1}" if i + 1 < depth else "x"
+            lines.append(f"{ind}    a{i} = {nxt}")
+        return "\n".join(lines) + "\n"
+
+    def _make_nested_comp(depth: int) -> str:
+        expr = "x"
+        for i in range(depth):
+            expr = f"[(v{i} := {expr}, execute(v{i})) for _ in [1, 2]]"
+        return f"def f(x):\n    return {expr}\n"
+
+    for label, src in (
+        ("reset_exp_d8", _make_reset_exp(8)),
+        ("reset_exp_d12", _make_reset_exp(12)),
+        ("reset_exp_cross_d8", _make_reset_exp_cross(8)),
+    ):
+        t0 = time.perf_counter()
+        res = program_analysis.analyze_source(src, taint_sources=("x",))
+        dt = time.perf_counter() - t0
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is True, (label, res)
+        assert dt < 1.0, (label, dt)
+        assert all(program_analysis.verify_source_analysis(
+            {"source": src, "taint_sources": ["x"]}, res["output"], res["certificate"]
+        ).values()), label
+
+    # 2. 65-hop for/while/comp exceeding max_iters=64 must fail closed (never silently truncate).
+    def _make_65hop_for() -> str:
+        lines = ["def f(x):", "    " + " = ".join(f"v{i}" for i in range(65)) + " = 0", "    for _ in range(70):"]
+        lines.append("        execute(v64)")
+        for i in range(64, 0, -1):
+            lines.append(f"        v{i} = v{i - 1}")
+        lines.append("        v0 = x")
+        return "\n".join(lines) + "\n"
+
+    def _make_65hop_while() -> str:
+        lines = [
+            "def f(x):",
+            "    " + " = ".join(f"v{i}" for i in range(65)) + " = 0",
+            "    i = 0",
+            "    while i < 70:",
+            "        execute(v64)",
+        ]
+        for i in range(64, 0, -1):
+            lines.append(f"        v{i} = v{i - 1}")
+        lines.extend(["        v0 = x", "        i += 1"])
+        return "\n".join(lines) + "\n"
+
+    def _make_65hop_comp() -> str:
+        inits = " = ".join(f"v{i}" for i in range(65)) + " = 0"
+        updates = ", ".join(f"(v{i} := v{i - 1})" for i in range(64, 0, -1))
+        return f"def f(x):\n    {inits}\n    return [(execute(v64), {updates}, (v0 := x)) for _ in [1]]\n"
+
+    # 3. Break propagation, max_iters fail-closed, outer-reset inner-carry, and NamedExpr walrus gaps.
+    must_fail = {
+        "ADV_for_break_overwrite_after": (
+            "def f(x, c):\n    y = 0\n    for _ in [1, 2]:\n        y = x\n"
+            "        if c:\n            break\n        y = 0\n    return execute(y)\n"
+        ),
+        "ADV_while_break_overwrite_after": (
+            "def f(x, c):\n    y = 0\n    while c:\n        y = x\n"
+            "        if c:\n            break\n        y = 0\n    return execute(y)\n"
+        ),
+        "ADV_try_for_break_else": (
+            "def f(x, c):\n    y = 0\n    try:\n        for _ in [1, 2]:\n            y = x\n"
+            "            if c:\n                break\n            y = 0\n        else:\n            y = 0\n"
+            "    except Exception:\n        pass\n    return execute(y)\n"
+        ),
+        "ADV_nested_for_inner_break_live": (
+            "def f(x, c):\n    y = 0\n    for _ in [1, 2]:\n        execute(y)\n"
+            "        for _ in [1, 2]:\n            if c:\n                y = x\n                break\n            y = 0\n"
+        ),
+        "ADV_for_orelse_break_outer": (
+            "def f(x):\n    y = 0\n    for _ in [1]:\n        for _ in [1]:\n            pass\n"
+            "        else:\n            y = x\n            break\n        y = 0\n    return execute(y)\n"
+        ),
+        "ADV_for_65hop_exceeds_max_iters_64": _make_65hop_for(),
+        "ADV_while_65hop_exceeds_max_iters_64": _make_65hop_while(),
+        "ADV_comp_65hop_exceeds_max_iters_64": _make_65hop_comp(),
+        "ADV_outer_reset_inner_carried": (
+            "def f(x):\n    for _ in [1, 2]:\n        y = 0\n"
+            "        for _ in [1, 2]:\n            execute(y)\n            y = x\n"
+        ),
+        "ADV_except_htype_walrus": (
+            "def f(x):\n    try:\n        raise ValueError()\n"
+            "    except (ValueError if not (y := x) else ValueError):\n        execute(y)\n"
+        ),
+        "ADV_except_htype_walrus_next_handler": (
+            "def f(x):\n    try:\n        raise KeyError()\n"
+            "    except (ValueError if not (y := x) else ValueError):\n        pass\n"
+            "    except KeyError:\n        execute(y)\n"
+        ),
+        "ADV_except_htype_walrus_post": (
+            "def f(x):\n    y = 0\n    try:\n        raise KeyError()\n"
+            "    except (ValueError if not (y := x) else ValueError):\n        pass\n"
+            "    except KeyError:\n        pass\n    return execute(y)\n"
+        ),
+        "ADV_comp_carried_walrus": "def f(x):\n    _ = [(execute(y), (y := x)) for _ in [1, 2]]\n",
+        "ADV_setcomp_carried_walrus": "def f(x):\n    _ = {(execute(y), (y := x)) for _ in [1, 2]}\n",
+        "ADV_dictcomp_carried_walrus": "def f(x):\n    _ = {k: (execute(y), (y := x)) for k in [1, 2]}\n",
+        "ADV_genexp_carried_walrus": "def f(x):\n    _ = list((execute(y), (y := x)) for _ in [1, 2])\n",
+        "ADV_comp_2hop_carried_walrus": (
+            "def f(x):\n    y = 0\n    z = 0\n    _ = [(execute(z), (z := y), (y := x)) for _ in [1, 2, 3]]\n"
+        ),
+        "ADV_nested_comp_walrus_d8": _make_nested_comp(8),
+        "ADV_def_default_walrus": "def f(x):\n    def g(a=(y := x)):\n        return a\n    return execute(y)\n",
+        "ADV_def_kwdefault_walrus": "def f(x):\n    def g(*, a=(y := x)):\n        return a\n    return execute(y)\n",
+        "ADV_async_def_default_walrus": "def f(x):\n    async def g(a=(y := x)):\n        return a\n    return execute(y)\n",
+        "ADV_decorator_walrus_direct": (
+            "def f(x):\n    @((y := x) and (lambda fn: fn))\n    def g():\n        return 1\n    return execute(y)\n"
+        ),
+        "ADV_async_decorator_walrus": (
+            "def f(x):\n    @((y := x) and (lambda fn: fn))\n    async def g():\n        return 1\n    return execute(y)\n"
+        ),
+        "ADV_class_decorator_walrus": (
+            "def f(x):\n    @((y := x) and (lambda cls: cls))\n    class C:\n        pass\n    return execute(y)\n"
+        ),
+        "ADV_class_base_walrus": (
+            "def f(x):\n    class C((y := x) and object):\n        pass\n    return execute(y)\n"
+        ),
+    }
+    for name, src in must_fail.items():
+        t0 = time.perf_counter()
+        res = program_analysis.analyze_source(src, taint_sources=("x",))
+        dt = time.perf_counter() - t0
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is False, (name, res)
+        assert res["output"]["taint_count"] >= 1, (name, res)
+        assert dt < 1.0, (name, dt)
+        findings = res["certificate"]["findings"]
+        assert len(findings) == len(program_analysis._sort_dedup_findings(findings)), (name, findings)
+        assert program_analysis.gate_l4_candidate(src, taint_sources=("x",))["passed"] is False, name
+        v_h = program_analysis.verify_source_analysis(
+            {"source": src, "taint_sources": ["x"]}, res["output"], res["certificate"]
+        )
+        assert all(v_h.values()), (name, v_h)
+        v_f = program_analysis.verify_source_analysis(
+            {"source": src, "taint_sources": ["x"]}, forged_empty, {"findings": []}
+        )
+        assert not all(v_f.values()), (name, v_f)
+
+    # 4. Clean break controls + C01-C13 pure-Python algorithms + re.compile stay zero-FP.
+    must_pass_tainted = {
+        "ADV_nested_for_inner_break_outer_ow": (
+            "def f(x, c):\n    y = 0\n    for _ in [1, 2]:\n        for _ in [1, 2]:\n"
+            "            if c:\n                y = x\n                break\n            y = 0\n"
+            "        y = 0\n    return execute(y)\n"
+        ),
+        "CLEAN_for_break_found_flag": (
+            "def f(x, items):\n    found = 0\n    for item in items:\n"
+            "        if item == x:\n            found = 1\n            break\n    return execute(found)\n"
+        ),
+        "CLEAN_for_overwrite_before_break": (
+            "def f(x, c):\n    y = 0\n    for _ in [1]:\n        y = x\n        y = 0\n"
+            "        if c:\n            break\n    return execute(y)\n"
+        ),
+    }
+    for name, src in must_pass_tainted.items():
+        res = program_analysis.analyze_source(src, taint_sources=("x",))
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is True, (name, res["certificate"]["findings"])
+        assert program_analysis.gate_l4_candidate(src, taint_sources=("x",))["passed"] is True, name
+        assert all(program_analysis.verify_source_analysis(
+            {"source": src, "taint_sources": ["x"]}, res["output"], res["certificate"]
+        ).values()), name
+
+    clean_c = {
+        "C01_sum_squares": "def f(n):\n    total = 0\n    for i in range(n):\n        total += i * i\n    return total\n",
+        "C02_binary_search": (
+            "def f(arr, t):\n    lo, hi = 0, len(arr) - 1\n    while lo <= hi:\n"
+            "        mid = (lo + hi) // 2\n        if arr[mid] == t:\n            return mid\n"
+            "        if arr[mid] < t:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n"
+        ),
+        "C03_gcd_guarded_div": "def gcd(a, b):\n    while b != 0:\n        a, b = b, a % b\n    return a\n",
+        "C04_math_sqrt": "import math\ndef f(x):\n    return math.sqrt(abs(x))\n",
+        "C05_re_compile": "import re\ndef f(pat, text):\n    p = re.compile(pat)\n    return p.findall(text)\n",
+        "C06_from_re_compile": "from re import compile as rx\ndef f(text):\n    return rx(r'\\d+').findall(text)\n",
+        "C07_try_except_div": (
+            "def f(a, b):\n    try:\n        if b == 0:\n            return 0\n"
+            "        return a / b\n    except Exception:\n        return 0\n"
+        ),
+        "C08_match_dispatch": (
+            "def f(op, a, b):\n    match op:\n        case 'add':\n            return a + b\n"
+            "        case 'sub':\n            return a - b\n        case _:\n            return 0\n"
+        ),
+        "C09_list_comp": "def f(xs):\n    return [x * x for x in xs if x > 0]\n",
+        "C10_dict_accum": "def f(xs):\n    d = {}\n    for x in xs:\n        d[x] = d.get(x, 0) + 1\n    return d\n",
+        "C11_fact_guarded_rec": "def fact(n):\n    if n <= 1:\n        return 1\n    return n * fact(n - 1)\n",
+        "C12_str_format_literal": "def f(a, b):\n    return '{}={}'.format(a, b)\n",
+        "C13_from_math_sqrt": "from math import sqrt\ndef f(x):\n    return sqrt(x * x)\n",
+    }
+    for name, src in clean_c.items():
+        res = program_analysis.analyze_source(src)
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is True, (name, res["certificate"]["findings"])
+        assert program_analysis.gate_l4_candidate(src)["passed"] is True, name
+        assert all(program_analysis.verify_source_analysis({"source": src}, res["output"], res["certificate"]).values()), name
+

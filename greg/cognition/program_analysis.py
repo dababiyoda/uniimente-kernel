@@ -1206,11 +1206,117 @@ def analyze_source(
         return leaf in sink_names or _is_forbidden_callable(resolved, func_node)
 
     # Pass 3: Forbidden sinks, division guards, unbounded loops, and intra-procedural taint-flow.
+    loop_budget = [256]
+    loop_states: dict[int, set[str]] = {}
+    in_loop_fixpoint = [False]
+    nested_loop_changed = [False]
+
+    def _widen_nested_states(nodes: list[ast.AST], names: set[str]) -> None:
+        if not names:
+            return
+        for n in nodes:
+            if isinstance(n, (ast.While, ast.For, ast.AsyncFor, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+                loop_states.setdefault(id(n), set()).update(names)
+
+    def _run_fixpoint_loop(
+        stmt: ast.While | ast.For | ast.AsyncFor,
+        cur_guards: set[str],
+        init_tainted: set[str],
+        base_body_guards: set[str],
+        loop_mut: set[str],
+        bound_names: set[str],
+        has_continue: bool,
+        may_tainted: set[str] | None,
+        enclosing_break_tainted: set[str] | None,
+    ) -> tuple[set[str], set[str]]:
+        is_while = isinstance(stmt, ast.While)
+        is_outer = not in_loop_fixpoint[0]
+        state = loop_states.setdefault(id(stmt), set())
+        before_state = set(state)
+        state.update(init_tainted)
+        body_g = set(base_body_guards)
+        else_t_in = set(state)
+        break_may: set[str] = set()
+
+        def _single_pass(pass_in: set[str], pass_break: set[str]) -> tuple[set[str], set[str], set[str]]:
+            if is_while:
+                test_g = set(cur_guards)
+                test_t = set(pass_in)
+                _scan_expr(stmt.test, test_g, test_t)
+                b_in = test_t
+                e_in = test_t
+            else:
+                b_in = set(pass_in)
+                e_in = set(pass_in)
+            body_may = set(b_in)
+            bg, bt = _scan_block(stmt.body, set(base_body_guards), b_in, body_may, pass_break)
+            if may_tainted is not None:
+                may_tainted.update(body_may)
+            carry = (b_in | bt | body_may) if has_continue else (b_in | bt)
+            return bg, e_in, carry
+
+        if is_outer:
+            max_iters = max(2, min(64, len(loop_mut) + len(bound_names) + 2))
+            in_loop_fixpoint[0] = True
+            converged = False
+            try:
+                for _ in range(max_iters):
+                    if loop_budget[0] <= 0:
+                        break
+                    loop_budget[0] -= 1
+                    nested_loop_changed[0] = False
+                    break_may = set()
+                    body_g, else_t_in, carry = _single_pass(set(state), break_may)
+                    grew = not carry.issubset(state)
+                    state.update(carry)
+                    if not grew and not nested_loop_changed[0]:
+                        converged = True
+                        break
+                    if loop_budget[0] <= 0:
+                        break
+                if not converged:
+                    # Fail closed on max_iters truncation or shared budget exhaustion.
+                    widened = loop_mut | bound_names
+                    state.update(widened)
+                    _widen_nested_states(_walk_same_scope(stmt.body), widened)
+                    break_may = set()
+                    body_g, else_t_in, carry = _single_pass(set(state), break_may)
+                    state.update(carry)
+            finally:
+                in_loop_fixpoint[0] = False
+                nested_loop_changed[0] = False
+        else:
+            if loop_budget[0] > 0:
+                loop_budget[0] -= 1
+            body_g, else_t_in, carry = _single_pass(set(state), break_may)
+            state.update(carry)
+            if state != before_state:
+                nested_loop_changed[0] = True
+
+        base_exit_guards = cur_guards if is_while else base_body_guards
+        else_g, else_t = _scan_block(
+            stmt.orelse,
+            base_exit_guards,
+            set(else_t_in),
+            may_tainted,
+            enclosing_break_tainted,
+        )
+        post_guards = (
+            _invalidate_guards(base_exit_guards, loop_mut | (bound_names if is_while else set()))
+            & body_g
+            & (else_g if stmt.orelse else base_exit_guards)
+        )
+        post_tainted = state | break_may | else_t
+        if may_tainted is not None:
+            may_tainted.update(post_tainted)
+        return post_guards, post_tainted
+
     def _scan_block(
         stmts: list[ast.stmt],
         guards: set[str],
         tainted: set[str],
         may_tainted: set[str] | None = None,
+        break_tainted: set[str] | None = None,
     ) -> tuple[set[str], set[str]]:
         cur_guards = set(guards)
         cur_tainted = set(tainted)
@@ -1238,8 +1344,8 @@ def analyze_source(
                 t_g, f_g = _extract_nonzero_guards(stmt.test)
                 t_g = _invalidate_guards(t_g, named_t)
                 f_g = _invalidate_guards(f_g, named_t)
-                body_g, body_t = _scan_block(stmt.body, cur_guards | t_g, cur_tainted, may_tainted)
-                else_g, else_t = _scan_block(stmt.orelse, cur_guards | f_g, cur_tainted, may_tainted)
+                body_g, body_t = _scan_block(stmt.body, cur_guards | t_g, cur_tainted, may_tainted, break_tainted)
+                else_g, else_t = _scan_block(stmt.orelse, cur_guards | f_g, cur_tainted, may_tainted, break_tainted)
                 # Guard fallthrough if `if denom == 0: return/raise`, and drop branch-reassigned vars.
                 body_exits = _stmts_always_exit(stmt.body)
                 else_exits = _stmts_always_exit(stmt.orelse)
@@ -1277,30 +1383,18 @@ def analyze_source(
                 named_t = [nm for sub in ast.walk(stmt.test) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
                 t_g, _ = _extract_nonzero_guards(stmt.test)
                 base_body_guards = cur_guards | _invalidate_guards(t_g, named_t)
-                loop_t = set(cur_tainted)
                 has_continue = any(isinstance(n, ast.Continue) for n in _walk_same_scope(stmt.body))
-                max_iters = max(2, min(64, len(loop_mut) + len(named_t) + 2))
-                body_g = set(base_body_guards)
-                body_t = set(loop_t)
-                else_t_in = set(cur_tainted)
-                for _ in range(max_iters):
-                    test_g = set(cur_guards)
-                    test_t = set(loop_t)
-                    _scan_expr(stmt.test, test_g, test_t)
-                    body_may = set(test_t)
-                    body_g, body_t = _scan_block(stmt.body, set(base_body_guards), test_t, body_may)
-                    if may_tainted is not None:
-                        may_tainted.update(body_may)
-                    else_t_in = test_t
-                    carry = (test_t | body_t | body_may) if has_continue else (test_t | body_t)
-                    if carry == loop_t:
-                        break
-                    loop_t = carry
-                else_g, else_t = _scan_block(stmt.orelse, cur_guards, else_t_in, may_tainted)
-                cur_guards = _invalidate_guards(cur_guards, loop_mut | set(named_t)) & body_g & (else_g if stmt.orelse else cur_guards)
-                cur_tainted = loop_t | else_t
-                if may_tainted is not None:
-                    may_tainted.update(cur_tainted)
+                cur_guards, cur_tainted = _run_fixpoint_loop(
+                    stmt,
+                    cur_guards,
+                    cur_tainted,
+                    base_body_guards,
+                    loop_mut,
+                    set(named_t),
+                    has_continue,
+                    may_tainted,
+                    break_tainted,
+                )
                 continue
 
             if isinstance(stmt, (ast.For, ast.AsyncFor)):
@@ -1314,35 +1408,57 @@ def analyze_source(
                     loop_t.update(loop_targets)
                 loop_mut = _block_assigned_names(stmt.body) | _block_assigned_names(stmt.orelse)
                 has_continue = any(isinstance(n, ast.Continue) for n in _walk_same_scope(stmt.body))
-                max_iters = max(2, min(64, len(loop_mut) + len(loop_targets) + 2))
-                body_g = set(loop_guards)
-                body_t = set(loop_t)
-                for _ in range(max_iters):
-                    body_may = set(loop_t)
-                    body_g, body_t = _scan_block(stmt.body, set(loop_guards), set(loop_t), body_may)
-                    if may_tainted is not None:
-                        may_tainted.update(body_may)
-                    carry = (loop_t | body_t | body_may) if has_continue else (loop_t | body_t)
-                    if carry == loop_t:
-                        break
-                    loop_t = carry
-                else_g, else_t = _scan_block(stmt.orelse, loop_guards, loop_t, may_tainted)
-                cur_guards = _invalidate_guards(loop_guards, loop_mut) & body_g & (else_g if stmt.orelse else loop_guards)
-                cur_tainted = loop_t | else_t
-                if may_tainted is not None:
-                    may_tainted.update(cur_tainted)
+                cur_guards, cur_tainted = _run_fixpoint_loop(
+                    stmt,
+                    cur_guards,
+                    loop_t,
+                    loop_guards,
+                    loop_mut,
+                    set(loop_targets),
+                    has_continue,
+                    may_tainted,
+                    break_tainted,
+                )
                 continue
 
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for dec in stmt.decorator_list:
+                    _scan_expr(dec, cur_guards, cur_tainted)
+                for default in list(stmt.args.defaults) + [d for d in stmt.args.kw_defaults if d is not None]:
+                    _scan_expr(default, cur_guards, cur_tainted)
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 fn_taint = set(declared_sources)
                 if not declared_sources:
                     fn_taint.update(a.arg for a in stmt.args.args)
                     fn_taint.update(a.arg for a in stmt.args.kwonlyargs)
-                _scan_block(stmt.body, set(), fn_taint)
+                prev_in, prev_chg = in_loop_fixpoint[0], nested_loop_changed[0]
+                in_loop_fixpoint[0] = False
+                nested_loop_changed[0] = False
+                try:
+                    _scan_block(stmt.body, set(), fn_taint)
+                finally:
+                    in_loop_fixpoint[0] = prev_in
+                    nested_loop_changed[0] = prev_chg
                 continue
 
             if isinstance(stmt, ast.ClassDef):
-                _scan_block(stmt.body, set(), cur_tainted)
+                for dec in stmt.decorator_list:
+                    _scan_expr(dec, cur_guards, cur_tainted)
+                for base in stmt.bases:
+                    _scan_expr(base, cur_guards, cur_tainted)
+                for kw in stmt.keywords:
+                    _scan_expr(kw.value, cur_guards, cur_tainted)
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
+                prev_in, prev_chg = in_loop_fixpoint[0], nested_loop_changed[0]
+                in_loop_fixpoint[0] = False
+                nested_loop_changed[0] = False
+                try:
+                    _scan_block(stmt.body, set(), cur_tainted)
+                finally:
+                    in_loop_fixpoint[0] = prev_in
+                    nested_loop_changed[0] = prev_chg
                 continue
 
             if isinstance(stmt, ast.Assign):
@@ -1399,7 +1515,7 @@ def analyze_source(
             _try_types = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
             if isinstance(stmt, _try_types):
                 body_may = set(cur_tainted)
-                body_g, body_t = _scan_block(stmt.body, cur_guards, cur_tainted, body_may)
+                body_g, body_t = _scan_block(stmt.body, cur_guards, cur_tainted, body_may, break_tainted)
                 if may_tainted is not None:
                     may_tainted.update(body_may)
                 body_mut = _block_assigned_names(stmt.body)
@@ -1409,11 +1525,21 @@ def analyze_source(
                 handler_taint_in = cur_tainted | body_t | body_may
                 else_taint_in = cur_tainted | body_t
                 post_tainted = set(handler_taint_in)
+                htype_taint = set(handler_taint_in)
                 for h in stmt.handlers:
+                    if h.type is not None:
+                        ht_guards = set(try_exit_guards)
+                        _scan_expr(h.type, ht_guards, htype_taint)
+                        post_tainted |= htype_taint
+                        if may_tainted is not None:
+                            may_tainted.update(htype_taint)
+                        ht_named = [nm for sub in ast.walk(h.type) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
+                        if ht_named:
+                            try_exit_guards = _invalidate_guards(try_exit_guards, ht_named)
                     h_names = [h.name] if h.name else []
                     exc_names.extend(h_names)
                     h_in_guards = _invalidate_guards(try_exit_guards, h_names)
-                    hg, ht = _scan_block(h.body, h_in_guards, handler_taint_in, may_tainted)
+                    hg, ht = _scan_block(h.body, h_in_guards, set(htype_taint), may_tainted, break_tainted)
                     h_mut = _block_assigned_names(h.body)
                     handler_guards.append(_invalidate_guards(h_in_guards, h_mut) & hg)
                     post_tainted |= ht
@@ -1423,12 +1549,12 @@ def analyze_source(
                 for hg in handler_guards:
                     post_guards &= hg
                 if stmt.orelse:
-                    else_g, else_t = _scan_block(stmt.orelse, body_g, else_taint_in, may_tainted)
+                    else_g, else_t = _scan_block(stmt.orelse, body_g, else_taint_in, may_tainted, break_tainted)
                     else_mut = _block_assigned_names(stmt.orelse)
                     post_guards &= _invalidate_guards(body_g, else_mut) & else_g
                     post_tainted |= else_t
                 if stmt.finalbody:
-                    fin_g, fin_t = _scan_block(stmt.finalbody, post_guards, post_tainted, may_tainted)
+                    fin_g, fin_t = _scan_block(stmt.finalbody, post_guards, post_tainted, may_tainted, break_tainted)
                     fin_mut = _block_assigned_names(stmt.finalbody)
                     post_guards = _invalidate_guards(post_guards, fin_mut) & fin_g
                     post_tainted |= fin_t
@@ -1465,7 +1591,7 @@ def analyze_source(
                         named_t = [nm for sub in ast.walk(case.guard) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
                         tg, _ = _extract_nonzero_guards(case.guard)
                         case_guards = case_guards | _invalidate_guards(tg, named_t)
-                    cg, ct = _scan_block(case.body, case_guards, case_taint, may_tainted)
+                    cg, ct = _scan_block(case.body, case_guards, case_taint, may_tainted, break_tainted)
                     c_mut = _block_assigned_names(case.body)
                     case_post_guards.append(_invalidate_guards(case_guards, c_mut) & cg)
                     post_tainted |= ct
@@ -1491,12 +1617,17 @@ def analyze_source(
                             with_t_in.update(opt_names)
                         if may_tainted is not None:
                             may_tainted.update(with_t_in)
-                with_g, with_t = _scan_block(stmt.body, cur_guards, with_t_in, may_tainted)
+                with_g, with_t = _scan_block(stmt.body, cur_guards, with_t_in, may_tainted, break_tainted)
                 w_mut = _block_assigned_names(stmt.body)
                 cur_guards = _invalidate_guards(cur_guards, w_mut) & with_g
                 cur_tainted = cur_tainted | with_t
                 if may_tainted is not None:
                     may_tainted.update(cur_tainted)
+                continue
+
+            if isinstance(stmt, ast.Break):
+                if break_tainted is not None:
+                    break_tainted.update(cur_tainted)
                 continue
 
             for child in ast.iter_child_nodes(stmt):
@@ -1556,31 +1687,80 @@ def analyze_source(
                 if isinstance(sub, ast.NamedExpr)
                 for nm in _target_names(sub.target)
             ]
-            comp_guards = _invalidate_guards(set(guards), comp_walrus)
-            comp_taint = set(tainted)
-            for gen in expr.generators:
-                _scan_expr(gen.iter, comp_guards, comp_taint)
-                gen_targets = _target_names(gen.target)
-                comp_guards = _invalidate_guards(comp_guards, gen_targets)
-                if _expr_tainted(gen.iter, comp_taint):
-                    comp_taint.update(gen_targets)
+            base_comp_guards = _invalidate_guards(set(guards), comp_walrus)
+            comp_walrus_set = set(comp_walrus)
+
+            def _scan_comp_pass(pass_in: set[str]) -> set[str]:
+                comp_guards = set(base_comp_guards)
+                pass_taint = set(pass_in)
+                for gen in expr.generators:
+                    _scan_expr(gen.iter, comp_guards, pass_taint)
+                    gen_targets = _target_names(gen.target)
+                    comp_guards = _invalidate_guards(comp_guards, gen_targets)
+                    if _expr_tainted(gen.iter, pass_taint):
+                        pass_taint.update(gen_targets)
+                    else:
+                        pass_taint.difference_update(gen_targets)
+                    for if_clause in gen.ifs:
+                        _scan_expr(if_clause, comp_guards, pass_taint)
+                        named_t = [nm for sub in ast.walk(if_clause) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
+                        tg, _ = _extract_nonzero_guards(if_clause)
+                        comp_guards |= _invalidate_guards(tg, named_t + comp_walrus)
+                if isinstance(expr, ast.DictComp):
+                    _scan_expr(expr.key, comp_guards, pass_taint)
+                    _scan_expr(expr.value, comp_guards, pass_taint)
                 else:
-                    comp_taint.difference_update(gen_targets)
-                for if_clause in gen.ifs:
-                    _scan_expr(if_clause, comp_guards, comp_taint)
-                    named_t = [nm for sub in ast.walk(if_clause) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
-                    tg, _ = _extract_nonzero_guards(if_clause)
-                    comp_guards |= _invalidate_guards(tg, named_t + comp_walrus)
-            if isinstance(expr, ast.DictComp):
-                _scan_expr(expr.key, comp_guards, comp_taint)
-                _scan_expr(expr.value, comp_guards, comp_taint)
+                    _scan_expr(expr.elt, comp_guards, pass_taint)
+                return pass_taint
+
+            if not comp_walrus:
+                _scan_comp_pass(tainted)
+                return
+
+            is_outer = not in_loop_fixpoint[0]
+            c_state = loop_states.setdefault(id(expr), set())
+            c_before = set(c_state)
+            c_state.update(tainted)
+
+            if is_outer:
+                comp_iters = max(2, min(64, len(comp_walrus_set) + 2))
+                in_loop_fixpoint[0] = True
+                converged = False
+                try:
+                    for _ in range(comp_iters):
+                        if loop_budget[0] <= 0:
+                            break
+                        loop_budget[0] -= 1
+                        nested_loop_changed[0] = False
+                        pass_taint = _scan_comp_pass(set(c_state))
+                        carried = {nm for nm in comp_walrus_set if nm in pass_taint}
+                        grew = not carried.issubset(c_state)
+                        c_state.update(carried)
+                        if not grew and not nested_loop_changed[0]:
+                            converged = True
+                            break
+                        if loop_budget[0] <= 0:
+                            break
+                    if not converged:
+                        c_state.update(comp_walrus_set)
+                        _widen_nested_states(list(ast.walk(expr)), comp_walrus_set)
+                        _scan_comp_pass(set(c_state))
+                finally:
+                    in_loop_fixpoint[0] = False
+                    nested_loop_changed[0] = False
             else:
-                _scan_expr(expr.elt, comp_guards, comp_taint)
-            if comp_walrus:
-                tainted.update(nm for nm in comp_walrus if nm in comp_taint)
-                cleared = _invalidate_guards(guards, comp_walrus)
-                guards.clear()
-                guards.update(cleared)
+                if loop_budget[0] > 0:
+                    loop_budget[0] -= 1
+                pass_taint = _scan_comp_pass(set(c_state))
+                carried = {nm for nm in comp_walrus_set if nm in pass_taint}
+                c_state.update(carried)
+                if c_state != c_before:
+                    nested_loop_changed[0] = True
+
+            tainted.update(nm for nm in comp_walrus_set if nm in c_state)
+            cleared = _invalidate_guards(guards, comp_walrus)
+            guards.clear()
+            guards.update(cleared)
             return
         if isinstance(expr, ast.Lambda):
             lam_args = (
@@ -1596,7 +1776,14 @@ def analyze_source(
             lam_taint = set(tainted)
             if not declared_sources:
                 lam_taint.update(lam_args)
-            _scan_expr(expr.body, lam_guards, lam_taint)
+            prev_in, prev_chg = in_loop_fixpoint[0], nested_loop_changed[0]
+            in_loop_fixpoint[0] = False
+            nested_loop_changed[0] = False
+            try:
+                _scan_expr(expr.body, lam_guards, lam_taint)
+            finally:
+                in_loop_fixpoint[0] = prev_in
+                nested_loop_changed[0] = prev_chg
             return
         if isinstance(expr, ast.IfExp):
             test_guards = set(guards)

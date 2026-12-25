@@ -408,7 +408,7 @@ def _is_synthetic_source_ref(source_ref: str) -> bool:
             repl if (unicodedata.category(ch) == "Cf" or ch in _FORMAT_SEP_CHARS) else ch
             for ch in stripped
         )
-        folded = variant.casefold().translate(_CONFUSABLE_MAP)
+        folded = variant.translate(_CONFUSABLE_MAP).casefold().translate(_CONFUSABLE_MAP)
         normalized = _NON_ALNUM_RUN_RE.sub("_", folded).strip("_")
         if _SYNTHETIC_TOKEN_RE.search(normalized):
             return True
@@ -1369,10 +1369,10 @@ def _evaluate_model_metrics(
         or (not required_facts and any(f.status == FactStatus.UNRESOLVED_ABSTAIN.value for f in facts))
     ):
         model_status = FactStatus.UNRESOLVED_ABSTAIN.value
-    elif open_minor or any(f.status == FactStatus.CONTESTED.value for f in facts):
-        model_status = FactStatus.CONTESTED.value
     elif not required_facts:
         model_status = FactStatus.UNRESOLVED_ABSTAIN.value
+    elif open_minor or any(f.status == FactStatus.CONTESTED.value for f in facts):
+        model_status = FactStatus.CONTESTED.value
     else:
         model_status = FactStatus.SUPPORTED.value
 
@@ -1612,14 +1612,14 @@ def _record_version_internal(
         history = replay_world_model(journal, wm_id)
         by_id = history.by_id
         if parent_version_id is not None:
+            if parent_version_id in history.incomplete_versions:
+                raise WorldModelIntegrityError(
+                    f"cannot fork from incomplete parent version {parent_version_id!r}"
+                )
             if parent_version_id not in by_id:
                 if validate_refs:
                     raise WorldModelError(f"unknown parent_version_id: {parent_version_id!r}")
             else:
-                if parent_version_id in history.incomplete_versions:
-                    raise WorldModelIntegrityError(
-                        f"cannot fork from incomplete parent version {parent_version_id!r}"
-                    )
                 if parent_ev_id is None:
                     parent_ev_id = by_id[parent_version_id].event_id
                 parent_sensitivity = _find_event_sensitivity(journal, by_id[parent_version_id].event_id)

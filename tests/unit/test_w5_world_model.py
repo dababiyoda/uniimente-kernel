@@ -1760,6 +1760,10 @@ def test_iter3_partial_replay_get_version_unicode_optional_record_version_and_is
         "syntheticcasestudy:x",
         "SYNTHETICCASESTUDY:x",
         "s\u028fnthetic_case_study:x",
+        "SY\u039dTHETIC_CASE_STUDY:x",
+        "S\u03a5NTHETIC_CASE_STUDY:x",
+        "S\u03a5\u039d\u03a4\u0397\u0395\u03a4\u0399C_C\u0391SE_STUDY:x",
+        "\u03a3\u03a5\u039d\u03a4\u0397\u0395\u03a4\u0399\u03f9_\u03f9\u0391\u03a3\u0395_\u03a3\u03a4UD\u03a5:x",
     )
     for bad_ref in extra_syn_variants:
         with pytest.raises(WorldModelError, match="synthetic"):
@@ -1827,4 +1831,79 @@ def test_iter3_partial_replay_get_version_unicode_optional_record_version_and_is
         record_version(
             j_1of2, "wm-1of2-strict", framing_id="fork-bad-noval", facts=pf, causal_edges=pe,
             parent_version_id=vp2.version_id, validate_refs=False,
+        )
+
+
+def test_iter4_all_optional_minor_crash_unresolved_contested_and_orphan_parent() -> None:
+    ver_ref = _primary_ref(
+        "doc:audit-ext-i4", "audited", externally_verified=True,
+        verification_ref="aud-iter4", expires_at="2027-01-01T00:00:00Z",
+    )
+    f_opt_sup = make_fact("os", unit={"USD": 1, "tCO2e": -1}, status="SUPPORTED", value=45.0, provenance=(ver_ref,), required=False)
+    ctr_minor = _two_position_contradiction("os", severity=ContradictionSeverity.MINOR.value)
+
+    # 1. All-optional SUPPORTED model with open MINOR contradiction stays UNRESOLVED_ABSTAIN,
+    # replays cleanly on mid-write crash before contradiction event, refuses get_version(), and heals idempotently.
+    j_src = _make_journal()
+    v_opt_minor = record_version(
+        j_src, "wm-opt-minor", framing_id="opt-minor", facts=(f_opt_sup,),
+        contradictions=(ctr_minor,), as_of="2026-12-25T00:00:00Z",
+    )
+    assert v_opt_minor.model_status == FactStatus.UNRESOLVED_ABSTAIN.value
+    assert v_opt_minor.evidence_grounded is False
+    assert v_opt_minor.externally_verified is False
+
+    v_ev = j_src.spine.latest(v_opt_minor.event_id)
+    assert v_ev is not None
+    j_crash = _make_journal()
+    _emit_raw(j_crash, VERSION_EVENT_KIND, v_ev.event_id, dict(v_ev.payload))
+    assert replay_world_model(j_crash, "wm-opt-minor").incomplete_versions == (v_opt_minor.version_id,)
+    with pytest.raises(WorldModelIntegrityError, match="incomplete"):
+        get_version(j_crash, "wm-opt-minor", v_opt_minor.version_id)
+
+    healed = record_version(
+        j_crash, "wm-opt-minor", framing_id="opt-minor", facts=(f_opt_sup,),
+        contradictions=(ctr_minor,), as_of="2026-12-25T00:00:00Z",
+    )
+    assert healed.version_id == v_opt_minor.version_id
+    assert replay_world_model(j_crash, "wm-opt-minor").incomplete_versions == ()
+    fetched = get_version(j_crash, "wm-opt-minor", v_opt_minor.version_id)
+    assert fetched is not None
+    assert fetched.model_status == FactStatus.UNRESOLVED_ABSTAIN.value
+    assert fetched.evidence_grounded is False
+    assert fetched.externally_verified is False
+
+    # 2. All-optional model combining UNRESOLVED_ABSTAIN + CONTESTED stays UNRESOLVED_ABSTAIN (closes M3c).
+    f_opt_unres = make_fact("ou", unit={}, status="UNRESOLVED_ABSTAIN", value=1.0, provenance=(ver_ref,), required=False)
+    f_opt_con = make_fact("oc", unit={}, status="CONTESTED", value=2.0, provenance=(ver_ref,), required=False)
+    v_opt_mix = record_version(
+        j_src, "wm-opt-mix", framing_id="unres-con", facts=(f_opt_unres, f_opt_con),
+        as_of="2026-12-25T00:00:00Z",
+    )
+    assert v_opt_mix.model_status == FactStatus.UNRESOLVED_ABSTAIN.value
+    assert v_opt_mix.evidence_grounded is False
+    assert v_opt_mix.externally_verified is False
+
+    # 3. Orphan-only incomplete_versions parent refused by record_version(..., validate_refs=False/True);
+    # truly unknown parent still raises WorldModelError when validate_refs=True.
+    c_ev = j_src.spine.latest(
+        fact_id(CONTRADICTION_EVENT_KIND, ["wm-opt-minor", v_opt_minor.version_id, ctr_minor.contradiction_id])
+    )
+    assert c_ev is not None
+    j_orphan = _make_journal()
+    _emit_raw(j_orphan, CONTRADICTION_EVENT_KIND, c_ev.event_id, dict(c_ev.payload))
+    h_orphan = replay_world_model(j_orphan, "wm-opt-minor")
+    assert h_orphan.incomplete_versions == (v_opt_minor.version_id,)
+    assert v_opt_minor.version_id not in h_orphan.by_id
+
+    for validate_refs in (False, True):
+        with pytest.raises(WorldModelIntegrityError, match="incomplete parent"):
+            record_version(
+                j_orphan, "wm-opt-minor", framing_id="fork-orphan", facts=(f_opt_sup,),
+                parent_version_id=v_opt_minor.version_id, validate_refs=validate_refs,
+            )
+    with pytest.raises(WorldModelError, match="unknown parent_version_id"):
+        record_version(
+            j_orphan, "wm-opt-minor", framing_id="fork-unknown", facts=(f_opt_sup,),
+            parent_version_id="v-truly-unknown", validate_refs=True,
         )

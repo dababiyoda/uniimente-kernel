@@ -31,6 +31,7 @@ from greg.tools.contracts import (
     FUEL_NOTE,
     BaseToolAdapter,
     GateApproval,
+    OutboundCanaryError,
     ToolAdapterError,
     check_fuel_limit,
     collect_secrets,
@@ -394,6 +395,12 @@ class VoiceStudioAdapter(BaseToolAdapter):
                 consequence_class,
                 mission_id=mission_id,
             )
+            o_hat = self._efference_predict(
+                action,
+                actual_params,
+                consequence_class=consequence_class,
+                dry_run=run_dry,
+            )
             now = self._now_fn() if self._now_fn is not None else None
 
             if not run_dry:
@@ -433,12 +440,16 @@ class VoiceStudioAdapter(BaseToolAdapter):
                     stub_payload["audio"] = audio_meta
                 if action == "generate_speech":
                     stub_payload["format"] = actual_params.get("format", "wav")
-                return self._ok_envelope(
-                    action=action,
-                    dry_run=True,
-                    payload=stub_payload,
+                return self._efference_finalize_envelope(
+                    o_hat,
+                    self._ok_envelope(
+                        action=action,
+                        dry_run=True,
+                        payload=stub_payload,
+                        secrets=secrets,
+                        confinement=confinement_info,
+                    ),
                     secrets=secrets,
-                    confinement=confinement_info,
                 )
 
             call_params = {
@@ -479,12 +490,17 @@ class VoiceStudioAdapter(BaseToolAdapter):
                         secrets=secrets,
                         confinement=confinement_info,
                     )
-                return self._ok_envelope(
-                    action=action,
-                    dry_run=False,
-                    payload=raw_result,
+                return self._efference_finalize_envelope(
+                    o_hat,
+                    self._ok_envelope(
+                        action=action,
+                        dry_run=False,
+                        payload=raw_result,
+                        secrets=secrets,
+                        confinement=confinement_info,
+                    ),
                     secrets=secrets,
-                    confinement=confinement_info,
+                    force_guard=True,
                 )
 
             return self._error_envelope(
@@ -496,6 +512,8 @@ class VoiceStudioAdapter(BaseToolAdapter):
                 secrets=secrets,
                 confinement=confinement_info,
             )
+        except OutboundCanaryError:
+            raise
         except ToolAdapterError as exc:
             return self._error_envelope(
                 action=action,

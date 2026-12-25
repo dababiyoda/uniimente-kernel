@@ -35,6 +35,7 @@ from greg.tools.contracts import (
     FUEL_NOTE,
     BaseToolAdapter,
     GateApproval,
+    OutboundCanaryError,
     ToolAdapterError,
     check_fuel_limit,
     collect_secrets,
@@ -317,6 +318,12 @@ class ReaAdapter(BaseToolAdapter):
             )
             upstream_tool = UPSTREAM_ANALYZE_TOOL if action == "analyze_artifact" else None
             upstream_arguments = {"path": resolved_target} if resolved_target is not None else {}
+            o_hat = self._efference_predict(
+                action,
+                actual_params,
+                consequence_class="read_only",
+                dry_run=run_dry,
+            )
             if run_dry:
                 payload: dict[str, Any] = {
                     "mode": "dry_run_stub",
@@ -333,12 +340,16 @@ class ReaAdapter(BaseToolAdapter):
                     payload["upstream_tool"], payload["upstream_arguments"] = upstream_tool, upstream_arguments
                 if resolved_target is not None:
                     payload["target_path"] = resolved_target
-                return self._ok_envelope(
-                    action=action,
-                    dry_run=True,
-                    payload=payload,
+                return self._efference_finalize_envelope(
+                    o_hat,
+                    self._ok_envelope(
+                        action=action,
+                        dry_run=True,
+                        payload=payload,
+                        secrets=secrets,
+                        confinement=confinement_info,
+                    ),
                     secrets=secrets,
-                    confinement=confinement_info,
                 )
 
             # Live execution: ALWAYS hard-refuse when no verified sandbox is active,
@@ -412,12 +423,17 @@ class ReaAdapter(BaseToolAdapter):
                         secrets=secrets,
                         confinement=confinement_info,
                     )
-                return self._ok_envelope(
-                    action=action,
-                    dry_run=False,
-                    payload=result,
+                return self._efference_finalize_envelope(
+                    o_hat,
+                    self._ok_envelope(
+                        action=action,
+                        dry_run=False,
+                        payload=result,
+                        secrets=secrets,
+                        confinement=confinement_info,
+                    ),
                     secrets=secrets,
-                    confinement=confinement_info,
+                    force_guard=True,
                 )
 
             if sb["sandbox_mode"] == "air-gapped-docker":
@@ -523,13 +539,20 @@ class ReaAdapter(BaseToolAdapter):
                 scratch_parent=context.workspace,
             )
             confinement_info["applied"] = "greg.mcp_tools.server_tools: bubblewrap, no network, read-only"
-            return self._ok_envelope(
-                action=action,
-                dry_run=False,
-                payload={"tools": [{"name": t["name"], "claims_read_only": t.get("claims_read_only")} for t in tools]},
+            return self._efference_finalize_envelope(
+                o_hat,
+                self._ok_envelope(
+                    action=action,
+                    dry_run=False,
+                    payload={"tools": [{"name": t["name"], "claims_read_only": t.get("claims_read_only")} for t in tools]},
+                    secrets=secrets,
+                    confinement=confinement_info,
+                ),
                 secrets=secrets,
-                confinement=confinement_info,
+                force_guard=True,
             )
+        except OutboundCanaryError:
+            raise
         except ToolAdapterError as exc:
             return self._error_envelope(
                 action=action,

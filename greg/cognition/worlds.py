@@ -190,6 +190,17 @@ GENOMES = {
                                        "or safe code; truth is static AST safety checked by an independent scanner"),
     "social_choice_shapley": (MATHEMATICAL, "declared preference ballots, cooperative games, and resource demands; "
                                             "truth is exact Schulze/Kemeny-Young, Shapley, and DRF solutions"),
+    "hyperdimensional": (MATHEMATICAL, "generated bipolar/ternary hypervectors and analogy triples under bit noise; "
+                                       "truth is exact regenerated target vector and full argmax cosine match"),
+    "fast_weights": (MATHEMATICAL, "generated Tikhonov-anchored ridge/RLS regression streams with W_0 prior; truth is "
+                                   "exact normal-equation solution via numpy.linalg.solve"),
+    "difflogic": (MATHEMATICAL, "declared Boolean truth tables (<= 6 variables); truth is zero-float exhaustive "
+                                "evaluation over all 2^n inputs against the compiled uint64 circuit"),
+    "meta_active_inference_v2": (MATHEMATICAL, "generated fault-diagnosis models (declared prior, test likelihoods, "
+                                               "losses); truth is exact variational EFE KL decomposition identity and "
+                                               "Bayes-optimal expected loss"),
+    "wasm_metabolism": (MATHEMATICAL, "deterministic core WebAssembly capsules under exact instruction fuel metering; "
+                                      "truth is re-execution in a fresh Wasmtime Store with fuel and digest checks"),
 }
 
 # P6 composition-lift families, as each frozen run's own ``limits`` describes them.

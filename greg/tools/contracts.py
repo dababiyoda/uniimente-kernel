@@ -1050,6 +1050,91 @@ def scrub_value(value: Any, secrets: Iterable[str] = ()) -> Any:
     return _clean(value)
 
 
+class OutboundCanaryError(RuntimeError):
+    """Raised when an outbound Zero-Leakage Canary Tripwire blocks emission."""
+
+
+_OUTBOUND_CANARY_HOOK: Callable[[Any], None] | None = None
+_EPISTEMIC_CANARY_CONFIG: tuple[Callable[[], Iterable[str]] | tuple[str, ...], str, bool] | None = None
+
+
+def set_outbound_canary_hook(hook: Callable[[Any], None] | None) -> None:
+    """Register an optional blocking outbound canary tripwire (2A-Sealed-Tripwire slot)."""
+    global _OUTBOUND_CANARY_HOOK, _EPISTEMIC_CANARY_CONFIG
+    _OUTBOUND_CANARY_HOOK = hook
+    if hook is None:
+        _EPISTEMIC_CANARY_CONFIG = None
+
+
+def get_outbound_canary_hook() -> Callable[[Any], None] | None:
+    """Return the currently registered outbound canary hook, if any."""
+    return _OUTBOUND_CANARY_HOOK
+
+
+def _run_epistemic_canary(
+    target: Any,
+    secrets_source: Callable[[], Iterable[str]] | tuple[str, ...],
+    *,
+    context: str,
+    include_delimiter_tokens: bool,
+) -> None:
+    from greg.cognition.epistemic_tom import CanaryLeakError, assert_no_private_leak
+
+    secrets_iter = secrets_source() if callable(secrets_source) else secrets_source
+    try:
+        assert_no_private_leak(
+            target,
+            secrets_iter,
+            context=context,
+            include_delimiter_tokens=include_delimiter_tokens,
+        )
+    except CanaryLeakError as exc:
+        raise OutboundCanaryError(str(exc)) from None
+
+
+def make_epistemic_canary_hook(
+    secrets_provider: Callable[[], Iterable[str]] | Iterable[str],
+    *,
+    context: str = "tool_adapter",
+    include_delimiter_tokens: bool = False,
+) -> Callable[[Any], None]:
+    """Build a blocking Aho-Corasick outbound canary hook raising ``OutboundCanaryError``."""
+    source: Callable[[], Iterable[str]] | tuple[str, ...] = (
+        secrets_provider if callable(secrets_provider) else tuple(secrets_provider)
+    )
+
+    def _hook(payload: Any) -> None:
+        _run_epistemic_canary(
+            payload,
+            source,
+            context=context,
+            include_delimiter_tokens=include_delimiter_tokens,
+        )
+
+    return _hook
+
+
+def install_epistemic_canary_hook(
+    secrets_provider: Callable[[], Iterable[str]] | Iterable[str],
+    *,
+    context: str = "tool_adapter",
+    include_delimiter_tokens: bool = False,
+) -> Callable[[Any], None]:
+    """Wire ``epistemic_tom.assert_no_private_leak`` into ``set_outbound_canary_hook()``."""
+    global _EPISTEMIC_CANARY_CONFIG
+    source: Callable[[], Iterable[str]] | tuple[str, ...] = (
+        secrets_provider if callable(secrets_provider) else tuple(secrets_provider)
+    )
+    hook = make_epistemic_canary_hook(
+        source,
+        context=context,
+        include_delimiter_tokens=include_delimiter_tokens,
+    )
+    set_outbound_canary_hook(hook)
+    _EPISTEMIC_CANARY_CONFIG = (source, context, include_delimiter_tokens)
+    return hook
+
+
 def build_envelope(
     *,
     ok: bool,
@@ -1157,6 +1242,17 @@ def build_envelope(
         envelope["failure_class"] = "policy"
         envelope["error"] = f"result envelope exceeds {max_result_bytes} byte ceiling"
         _shrink_error_to_fit()
+    if _EPISTEMIC_CANARY_CONFIG is not None and all_secrets:
+        # Prevent callers from bypassing a registered private_state canary by passing the secret into scrub secrets=.
+        ep_source, ep_context, ep_delims = _EPISTEMIC_CANARY_CONFIG
+        _run_epistemic_canary(
+            {"payload": payload, "action": action, "error": error, "confinement": confinement},
+            ep_source,
+            context=f"{ep_context}:pre_scrub",
+            include_delimiter_tokens=ep_delims,
+        )
+    if _OUTBOUND_CANARY_HOOK is not None:
+        _OUTBOUND_CANARY_HOOK(envelope)
     return envelope
 
 
@@ -1234,3 +1330,90 @@ class BaseToolAdapter:
             secrets=secrets,
             license_boundary=self.license_boundary,
         )
+
+    def _efference_predict(
+        self,
+        action: str,
+        params: dict[str, Any] | None = None,
+        *,
+        consequence_class: str = "read_only",
+        dry_run: bool = True,
+        expected_keys: tuple[str, ...] | list[str] | None = None,
+        expected_status: int | str | bool | None = None,
+        expected_numeric: dict[str, float] | None = None,
+    ) -> dict[str, Any]:
+        """Compute pre-action efference prediction ``o_hat`` for a tool invocation."""
+        from greg.cognition.efference import predict_post_state
+
+        return predict_post_state(
+            self.tool_id,
+            action,
+            params,
+            consequence_class=consequence_class,
+            dry_run=dry_run,
+            expected_keys=expected_keys,
+            expected_status=expected_status,
+            expected_numeric=expected_numeric,
+        )
+
+    def _efference_finalize_envelope(
+        self,
+        o_hat: dict[str, Any],
+        envelope: dict[str, Any],
+        *,
+        secrets: Iterable[str] = (),
+        force_guard: bool = False,
+        max_result_bytes: int = MAX_RESULT_BYTES,
+    ) -> dict[str, Any]:
+        """Verify an adapter's post-action envelope against ``o_hat`` without altering valid payloads.
+
+        On unreadable/missing/contradictory post-state, replaces an ``ok=True`` envelope with a
+        latched ``EFFERENCE_UNREADABLE_LATCH`` error envelope (``retry_allowed=False``).
+        """
+        from greg.cognition.efference import EFFERENCE_UNREADABLE_LATCH, verify_post_state
+
+        observed = envelope.get("payload") if envelope.get("ok") else None
+        if not envelope.get("ok"):
+            # Error envelopes already describe failure; record verification without masking the original error code.
+            summary = {
+                "prediction_id": o_hat.get("prediction_id"),
+                "latched": envelope.get("error_code") == EFFERENCE_UNREADABLE_LATCH,
+                "state": "ERROR_ENVELOPE",
+                "residual_norm": None,
+                "authority_created": False,
+            }
+        else:
+            res = verify_post_state(o_hat, observed, force_guard=force_guard)
+            if res["latched"]:
+                latched_env = self._error_envelope(
+                    action=str(o_hat.get("action") or ""),
+                    dry_run=bool(envelope.get("dry_run", True)),
+                    error=f"{EFFERENCE_UNREADABLE_LATCH}: {res['reason']}",
+                    error_code=EFFERENCE_UNREADABLE_LATCH,
+                    failure_class="policy",
+                    payload={
+                        "efference_latch": True,
+                        "latch_code": EFFERENCE_UNREADABLE_LATCH,
+                        "prediction_id": res["prediction_id"],
+                        "retry_allowed": False,
+                        "reason": res["reason"],
+                        "authority_created": False,
+                    },
+                    secrets=secrets,
+                    confinement=envelope.get("confinement"),
+                )
+                return latched_env
+            summary = {
+                "prediction_id": res["prediction_id"],
+                "latched": False,
+                "latch_code": None,
+                "state": res["state"],
+                "residual_norm": res["residual_norm"],
+                "authority_created": False,
+            }
+        candidate = dict(envelope)
+        candidate["efference"] = summary
+        if len(canonical_json(candidate).encode("utf-8")) <= max_result_bytes:
+            return candidate
+        return envelope
+

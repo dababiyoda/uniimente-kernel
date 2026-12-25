@@ -3103,3 +3103,349 @@ class Genesis:
                                                  "mission_id": mission.mission_id, "resume": "original mission",
                                                  "at": iso(now)}, key=[deficit_id, "resolved"])
         return manifest
+
+
+# ------------------------------------------------------------------ Wave 3: L4 stress escalation, DGM & synthesis gate
+import math as _math  # noqa: E402
+from dataclasses import dataclass as _dataclass  # noqa: E402
+from datetime import datetime as _datetime, timezone as _timezone  # noqa: E402
+
+
+@_dataclass(frozen=True)
+class CapabilityDeficit:
+    """Typed bottom-up stress-escalation record emitted when local residuals exceed ``tau_stress``."""
+
+    deficit_id: str
+    source_cell: str
+    mission_id: str
+    function: str
+    cumulative_residual: float
+    tau_stress: float
+    failure_signature: str = ""
+    parent_ids: tuple[str, ...] = ()
+    evidence_tier: str = "LOCAL_TESTED"
+    authority_ceiling: str = "NONE"
+    authority_created: bool = False
+
+    def __post_init__(self) -> None:
+        if self.authority_ceiling != "NONE":
+            raise ValueError("CapabilityDeficit authority_ceiling must remain 'NONE'")
+        if self.authority_created is not False:
+            raise ValueError("CapabilityDeficit never creates authority")
+
+    def to_dict(self) -> dict:
+        return {
+            "deficit_id": self.deficit_id,
+            "source_cell": self.source_cell,
+            "mission_id": self.mission_id,
+            "function": self.function,
+            "cumulative_residual": self.cumulative_residual,
+            "tau_stress": self.tau_stress,
+            "failure_signature": self.failure_signature,
+            "parent_ids": list(self.parent_ids),
+            "evidence_tier": self.evidence_tier,
+            "authority_ceiling": "NONE",
+            "authority_created": False,
+        }
+
+
+def escalate_stress_to_deficit(
+    *,
+    source_cell: str,
+    mission_id: str,
+    function: str,
+    residuals: list[float] | tuple[float, ...],
+    tau_stress: float,
+    failure_signature: str = "",
+    parent_ids: tuple[str, ...] | list[str] = (),
+) -> CapabilityDeficit | None:
+    """Propagate local prediction residuals upward only when cumulative residual exceeds ``tau_stress``."""
+    if not isinstance(source_cell, str) or not source_cell.strip():
+        raise ValueError("source_cell must be a non-empty string")
+    if not isinstance(mission_id, str) or not mission_id.strip():
+        raise ValueError("mission_id must be a non-empty string")
+    if not isinstance(function, str) or not function.strip():
+        raise ValueError("function must be a non-empty string")
+    if isinstance(tau_stress, bool) or not isinstance(tau_stress, (int, float)) or not _math.isfinite(tau_stress) or tau_stress <= 0:
+        raise ValueError("tau_stress must be finite and > 0")
+    total = 0.0
+    for r in residuals:
+        if isinstance(r, bool) or not isinstance(r, (int, float)) or not _math.isfinite(r) or r < 0:
+            raise ValueError("residuals must contain finite nonnegative numbers")
+        total += float(r)
+    if total <= float(tau_stress):
+        return None
+    digest_material = json.dumps(
+        {
+            "source_cell": source_cell,
+            "mission_id": mission_id,
+            "function": function,
+            "cumulative_residual": round(total, 12),
+            "tau_stress": float(tau_stress),
+            "failure_signature": failure_signature,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    deficit_id = "deficit:" + hashlib.sha256(digest_material).hexdigest()[:16]
+    return CapabilityDeficit(
+        deficit_id=deficit_id,
+        source_cell=source_cell,
+        mission_id=mission_id,
+        function=function,
+        cumulative_residual=total,
+        tau_stress=float(tau_stress),
+        failure_signature=failure_signature,
+        parent_ids=tuple(str(p) for p in parent_ids),
+    )
+
+
+def dgm_novelty_score(perf: float, num_children: int) -> float:
+    """Darwin-Godel-Machine novelty stepping-stone score: ``sigmoid(perf) / (1 + num_children)``."""
+    if isinstance(perf, bool) or not isinstance(perf, (int, float)) or not _math.isfinite(perf):
+        raise ValueError("perf must be a finite number")
+    if isinstance(num_children, bool) or not isinstance(num_children, int) or num_children < 0:
+        raise ValueError("num_children must be a nonnegative integer")
+    x = float(perf)
+    if x >= 0.0:
+        sig = 1.0 / (1.0 + _math.exp(-x))
+    else:
+        ex = _math.exp(x)
+        sig = ex / (1.0 + ex)
+    return sig / (1.0 + num_children)
+
+
+def build_dgm_stepping_stone(
+    *,
+    entry_id: str,
+    title: str,
+    source_sha256: str,
+    perf: float,
+    num_children: int,
+    parent_ids: tuple[str, ...] | list[str] = (),
+    recombination_tags: tuple[str, ...] | list[str] = (),
+    repo: str = "uniimente-kernel",
+    disposition: str = "CANARY_LOCAL_TESTED",
+    archived_utc: str | None = None,
+) -> dict:
+    """Build a ``MECHANISM_ALCHEMY_CATALOG.json``-compatible stepping-stone dict without mutating disk."""
+    if not isinstance(entry_id, str) or not entry_id.strip():
+        raise ValueError("entry_id must be a non-empty string")
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("title must be a non-empty string")
+    score = dgm_novelty_score(perf, num_children)
+    ts = archived_utc or _datetime.now(_timezone.utc).isoformat().replace("+00:00", "Z")
+    return {
+        "id": entry_id,
+        "title": title,
+        "repo": repo,
+        "commit_sha": source_sha256,
+        "source_sha256": source_sha256,
+        "pr_number": None,
+        "archive_tag": f"dgm-canary/{entry_id}",
+        "archived_utc": ts,
+        "carried_by": "greg.genesis.evaluate_l4_synthesis_gate",
+        "disposition": disposition,
+        "recombination_tags": list(recombination_tags),
+        "parent_ids": list(parent_ids),
+        "perf": float(perf),
+        "num_children": num_children,
+        "dgm_novelty_score": score,
+        "evidence_tier": "LOCAL_TESTED",
+        "attach_stage": "CANARY",
+        "authority_ceiling": "NONE",
+        "authority_created": False,
+    }
+
+
+def append_dgm_stepping_stone(catalog_path: Path, entry: dict) -> dict:
+    """Zero-deletion append of one DGM stepping stone to an explicitly specified catalog JSON file."""
+    path = Path(catalog_path)
+    if path.exists():
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    else:
+        doc = {
+            "schema_version": "mechanism-alchemy-catalog/1",
+            "policy": "zero-deletion",
+            "updated_utc": entry.get("archived_utc"),
+            "entries": [],
+        }
+    entries = list(doc.get("entries", []))
+    if any(e.get("id") == entry.get("id") for e in entries if isinstance(e, dict)):
+        raise ValueError(f"zero-deletion catalog refuses overwriting existing id {entry.get('id')!r}")
+    entries.append(dict(entry))
+    doc["entries"] = entries
+    doc["updated_utc"] = entry.get("archived_utc")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return dict(entry)
+
+
+def _run_case_call(fn, case_input):
+    if isinstance(case_input, dict) and "args" in case_input and isinstance(case_input["args"], (list, tuple)):
+        return fn(*case_input["args"], **(case_input.get("kwargs") or {}))
+    return fn(case_input)
+
+
+def _check_held_out_and_forged(
+    candidate_fn,
+    held_out_cases: list[dict] | tuple[dict, ...],
+    forged_cases: list[dict] | tuple[dict, ...] = (),
+    verify_fn=None,
+) -> tuple[bool, list[str], list[dict]]:
+    reasons: list[str] = []
+    details: list[dict] = []
+    for idx, case in enumerate(held_out_cases):
+        try:
+            got = _run_case_call(candidate_fn, case["input"])
+        except Exception as exc:
+            reasons.append(f"held_out[{idx}] raised {type(exc).__name__}")
+            details.append({"kind": "held_out", "case": idx, "error": type(exc).__name__})
+            continue
+        if got != case["expected"]:
+            reasons.append(f"held_out[{idx}] mismatch")
+            details.append({"kind": "held_out", "case": idx, "passed": False})
+    for idx, case in enumerate(forged_cases):
+        forged_expected = case["forged_expected"]
+        if verify_fn is not None:
+            try:
+                accepted = bool(verify_fn(case["input"], forged_expected))
+            except Exception as exc:
+                accepted = False
+                details.append({"kind": "forged_verifier_error", "case": idx, "error": type(exc).__name__})
+            if accepted:
+                reasons.append(f"forged[{idx}] accepted by verifier")
+                details.append({"kind": "forged", "case": idx, "refuted": False})
+                continue
+        try:
+            got = _run_case_call(candidate_fn, case["input"])
+        except Exception as exc:
+            reasons.append(f"forged[{idx}] raised {type(exc).__name__}")
+            details.append({"kind": "forged", "case": idx, "error": type(exc).__name__})
+            continue
+        if got == forged_expected:
+            reasons.append(f"forged[{idx}] matched forged expected answer")
+            details.append({"kind": "forged", "case": idx, "refuted": False})
+    return (not reasons), reasons, details
+
+
+def evaluate_l4_synthesis_gate(
+    *,
+    source: str,
+    candidate_fn,
+    held_out_cases: list[dict] | tuple[dict, ...],
+    forged_cases: list[dict] | tuple[dict, ...] = (),
+    verify_fn=None,
+    earlier_builds: list[dict] | tuple[dict, ...] = (),
+    input_spec: list[dict] | None = None,
+    relations: tuple[str, ...] | list[str] = (),
+    taint_sources: tuple[str, ...] | list[str] = (),
+    allowed_imports: tuple[str, ...] | list[str] = (),
+    perf: float = 0.0,
+    num_children: int = 0,
+    parent_ids: tuple[str, ...] | list[str] = (),
+    entry_id: str = "l4-candidate",
+    title: str = "Synthesized L4 candidate",
+    seed: int = 0,
+    trials: int = 100,
+    deficit_id: str | None = None,
+    recombination_tags: tuple[str, ...] | list[str] = (),
+) -> dict:
+    """``4A-Drift-Reversible`` L4 synthesis gate.
+
+    Order:
+      1. Test ``#570`` rejected builds first (``$0.00`` reuse cost).
+      2. Run ``greg.cognition.program_analysis.gate_l4_candidate(...)``.
+      3. Run held-out cases and forged-answer refutation.
+      4. Compute DGM novelty stepping-stone dict (without mutating repo catalog).
+      5. Attach strictly at ``CANARY`` (``LOCAL_TESTED``, ``authority_ceiling="NONE"``,
+         ``authority_created=False``); default routing requires Proof-of-Superiority.
+    """
+    from greg.cognition import evolution_sandbox, program_analysis
+
+    sandbox_targets = tuple(sorted(evolution_sandbox.TARGETS))
+    source_sha = "sha256:" + hashlib.sha256(source.encode("utf-8")).hexdigest()
+
+    # 1. #570 rejected-build zero-cost reuse check first.
+    reused_from = None
+    reused_source_sha = None
+    for prior in earlier_builds:
+        prior_src = prior.get("source")
+        prior_fn = prior.get("fn")
+        if not isinstance(prior_src, str) or not callable(prior_fn):
+            continue
+        prior_pa = program_analysis.gate_l4_candidate(
+            prior_src,
+            fn=prior_fn if (input_spec and relations) else None,
+            input_spec=input_spec,
+            relations=relations,
+            taint_sources=taint_sources,
+            allowed_imports=allowed_imports,
+            seed=seed,
+            trials=trials,
+        )
+        if not prior_pa.get("passed"):
+            continue
+        prior_ok, _, _ = _check_held_out_and_forged(prior_fn, held_out_cases, forged_cases, verify_fn=verify_fn)
+        if prior_ok:
+            reused_from = str(prior.get("deficit_id") or prior.get("id") or "earlier_build")
+            reused_source_sha = "sha256:" + hashlib.sha256(prior_src.encode("utf-8")).hexdigest()
+            pa_result = prior_pa
+            case_ok, case_reasons, case_details = True, [], []
+            active_sha = reused_source_sha
+            cost_usd = 0.0
+            break
+    else:
+        # 2. Static AST / taint / interval / recursion / metamorphic-fuzz gate (#26).
+        pa_result = program_analysis.gate_l4_candidate(
+            source,
+            fn=candidate_fn if (input_spec and relations) else None,
+            input_spec=input_spec,
+            relations=relations,
+            taint_sources=taint_sources,
+            allowed_imports=allowed_imports,
+            seed=seed,
+            trials=trials,
+        )
+        # 3. Held-out cases & forged-answer refutation.
+        case_ok, case_reasons, case_details = _check_held_out_and_forged(
+            candidate_fn, held_out_cases, forged_cases, verify_fn=verify_fn
+        )
+        active_sha = source_sha
+        cost_usd = None
+
+    reasons: list[str] = []
+    if not pa_result.get("passed"):
+        reasons.append("program_analysis_gate_failed")
+    reasons.extend(case_reasons)
+    passed = bool(pa_result.get("passed")) and case_ok
+    novelty = dgm_novelty_score(perf, num_children)
+    stepping_stone = build_dgm_stepping_stone(
+        entry_id=entry_id,
+        title=title,
+        source_sha256=active_sha,
+        perf=perf,
+        num_children=num_children,
+        parent_ids=parent_ids,
+        recombination_tags=recombination_tags,
+        disposition="CANARY_LOCAL_TESTED" if passed else "REJECTED_NEGATIVE_RESULT",
+    )
+    return {
+        "passed": passed,
+        "deficit_id": deficit_id,
+        "source_sha256": active_sha,
+        "reused_from": reused_from,
+        "cost_usd": cost_usd,
+        "attach_stage": "CANARY" if passed else "REJECTED",
+        "evidence_tier": "LOCAL_TESTED" if passed else "REJECTED",
+        "routing_policy": "proof_of_superiority_net_of_compute",
+        "program_analysis": pa_result,
+        "case_details": case_details,
+        "reasons": reasons,
+        "dgm_novelty_score": novelty,
+        "stepping_stone": stepping_stone,
+        "sandbox_targets": sandbox_targets,
+        "authority_ceiling": "NONE",
+        "authority_created": False,
+    }
+

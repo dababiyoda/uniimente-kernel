@@ -43,6 +43,7 @@ from greg.tools.contracts import (
     FUEL_NOTE,
     BaseToolAdapter,
     GateApproval,
+    OutboundCanaryError,
     ToolAdapterError,
     check_fuel_limit,
     collect_secrets,
@@ -586,6 +587,13 @@ class HyperframesAdapter(BaseToolAdapter):
                 consequence_class,
                 mission_id=mission_id,
             )
+            o_hat = self._efference_predict(
+                action,
+                actual_params,
+                consequence_class=consequence_class,
+                dry_run=run_dry,
+                expected_status=0 if not run_dry else None,
+            )
             command_argv = _command_argv(action, confined_paths, extra_args)
             if not run_dry:
                 refuse_live_effect(self.tool_id, action, consequence_class)
@@ -614,25 +622,29 @@ class HyperframesAdapter(BaseToolAdapter):
             }
 
             if run_dry:
-                return self._ok_envelope(
-                    action=action,
-                    dry_run=True,
-                    payload={
-                        "mode": "dry_run_stub",
-                        "command": action,
-                        "consequence_class": consequence_class,
-                        "scope_digest": scope_digest,
-                        "argv": argv,
-                        "env": env,
-                        "confined_paths": confined_paths,
-                        "isolate_network": True,
-                        "cwd_mode": "empty_scratch_dir",
-                        "timeout_s": effective_timeout,
-                        "fuel_limit": effective_fuel,
-                        "fuel": FUEL_NOTE,
-                    },
+                return self._efference_finalize_envelope(
+                    o_hat,
+                    self._ok_envelope(
+                        action=action,
+                        dry_run=True,
+                        payload={
+                            "mode": "dry_run_stub",
+                            "command": action,
+                            "consequence_class": consequence_class,
+                            "scope_digest": scope_digest,
+                            "argv": argv,
+                            "env": env,
+                            "confined_paths": confined_paths,
+                            "isolate_network": True,
+                            "cwd_mode": "empty_scratch_dir",
+                            "timeout_s": effective_timeout,
+                            "fuel_limit": effective_fuel,
+                            "fuel": FUEL_NOTE,
+                        },
+                        secrets=secrets,
+                        confinement=confinement_info,
+                    ),
                     secrets=secrets,
-                    confinement=confinement_info,
                 )
 
             if not self._runner:
@@ -718,13 +730,20 @@ class HyperframesAdapter(BaseToolAdapter):
                     secrets=secrets,
                     confinement=confinement_info,
                 )
-            return self._ok_envelope(
-                action=action,
-                dry_run=False,
-                payload={"returncode": returncode, "stdout": stdout, "stderr": stderr},
+            return self._efference_finalize_envelope(
+                o_hat,
+                self._ok_envelope(
+                    action=action,
+                    dry_run=False,
+                    payload={"returncode": returncode, "stdout": stdout, "stderr": stderr},
+                    secrets=secrets,
+                    confinement=confinement_info,
+                ),
                 secrets=secrets,
-                confinement=confinement_info,
+                force_guard=True,
             )
+        except OutboundCanaryError:
+            raise
         except ToolAdapterError as exc:
             return self._error_envelope(
                 action=action,

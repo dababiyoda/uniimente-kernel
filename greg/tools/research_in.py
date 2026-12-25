@@ -27,6 +27,7 @@ from urllib.parse import urlencode, urlsplit
 from greg.tools.contracts import (
     BaseToolAdapter,
     GateApproval,
+    OutboundCanaryError,
     ToolAdapterError,
     check_fuel_limit,
     collect_secrets,
@@ -197,20 +198,31 @@ class ResearchInAdapter(BaseToolAdapter):
                 "redirects": "refused",
                 "live": False,
             }
+            o_hat = self._efference_predict(
+                action,
+                actual,
+                consequence_class="read_only",
+                dry_run=run_dry,
+                expected_keys=("status", "body", "live") if not run_dry else None,
+            )
             if run_dry:
-                return self._ok_envelope(
-                    action=action,
-                    dry_run=True,
-                    payload={
-                        "mode": "dry_run_stub",
-                        "method": method,
-                        "url": target_url,
-                        "body": json_body,
-                        "timeout_s": effective_timeout,
-                        "live": False,
-                    },
+                return self._efference_finalize_envelope(
+                    o_hat,
+                    self._ok_envelope(
+                        action=action,
+                        dry_run=True,
+                        payload={
+                            "mode": "dry_run_stub",
+                            "method": method,
+                            "url": target_url,
+                            "body": json_body,
+                            "timeout_s": effective_timeout,
+                            "live": False,
+                        },
+                        secrets=secrets,
+                        confinement=confinement,
+                    ),
                     secrets=secrets,
-                    confinement=confinement,
                 )
 
             if self._http_request is None:
@@ -251,13 +263,20 @@ class ResearchInAdapter(BaseToolAdapter):
                     secrets=secrets,
                     confinement=confinement,
                 )
-            return self._ok_envelope(
-                action=action,
-                dry_run=False,
-                payload={"status": status, "body": resp_body, "live": False},
+            return self._efference_finalize_envelope(
+                o_hat,
+                self._ok_envelope(
+                    action=action,
+                    dry_run=False,
+                    payload={"status": status, "body": resp_body, "live": False},
+                    secrets=secrets,
+                    confinement=confinement,
+                ),
                 secrets=secrets,
-                confinement=confinement,
+                force_guard=True,
             )
+        except OutboundCanaryError:
+            raise
         except ToolAdapterError as exc:
             return self._error_envelope(
                 action=action,

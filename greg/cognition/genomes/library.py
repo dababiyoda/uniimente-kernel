@@ -71,6 +71,11 @@ MODULES = (
     "greg.cognition.genomes.program_analysis",  # L3 AST taint/sink/guard analyzer & metamorphic fuzzer (L4 gate)
     "greg.cognition.genomes.social_choice_shapley",  # L3 Schulze/Kemeny-Young, Shapley attribution, DRF allocation
     "greg.cognition.genomes.experimental_stopping",  # L3 BOED, Wald SPRT, Secretary & Gittins optimal stopping
+    "greg.cognition.genomes.hyperdimensional_genome",  # L1 10,000-bit HDC/VSA analogy under bit noise
+    "greg.cognition.genomes.fast_weights_genome",      # L1 MesaNet Tikhonov-anchored RLS + RCDL + 2% rollback
+    "greg.cognition.genomes.difflogic_genome",         # L1 DiffLogic 16-op relaxation -> zero-float uint64 circuits
+    "greg.cognition.genomes.active_inference_v2",      # L5 repaired variational EFE POMDP (v1 preserved untouched)
+    "greg.cognition.genomes.wasm_metabolism_genome",   # L3 fuel-metered core Wasm capsules (greg:cognition@0.1.0)
 )
 PROOF_CLASS = "genome_certificate"
 PROOF_FIELDS = ("intelligence_id", "version", "evidence_type", "inputs_digest", "certificate", "limits")

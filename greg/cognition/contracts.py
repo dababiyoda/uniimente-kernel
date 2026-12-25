@@ -6,6 +6,8 @@ from enum import StrEnum
 import hashlib
 import json
 import math
+from collections.abc import Callable, Iterable
+from typing import Any
 
 
 # The exit status of a numeric or cortex worker whose memory ceiling (RLIMIT_AS) stopped it: the allocation raised
@@ -512,15 +514,21 @@ class CognitiveReceipt:
                 raise CognitionError("outcome must use the directive taxonomy")
         retained_data(asdict(self))
 
-    def to_dict(self):
+    def to_dict(self, *, private_secrets: Iterable[str] = ()):
         value = asdict(self)
         for name in ("authority_refs", "reason_code", "stopping_reason"):
             if value[name] is None:
                 value.pop(name)
         value["receipt_id"] = digest(value)
+        _check_receipt_canary(value, private_secrets=private_secrets, context="CognitiveReceipt.to_dict")
         return value
 
-    def to_cortex_v02(self, *, created_at: str = "1970-01-01T00:00:00Z") -> dict:
+    def to_cortex_v02(
+        self,
+        *,
+        created_at: str = "1970-01-01T00:00:00Z",
+        private_secrets: Iterable[str] = (),
+    ) -> dict:
         """Lossless projection onto contracts/cortex-receipt.schema.json (cortex-receipt/0.2).
 
         Case A (proof_type == 'cortex_receipt'): returns a deep copy verbatim after strict
@@ -712,6 +720,7 @@ class CognitiveReceipt:
                     raise CognitionError(
                         "inner cortex disposition=recommend violates outer or inner fail-closed allowlist"
                     )
+            _check_receipt_canary(projected, private_secrets=private_secrets, context="CognitiveReceipt.to_cortex_v02")
             return projected
 
         state_map = {
@@ -1002,5 +1011,61 @@ class CognitiveReceipt:
         }
         projected = {"receipt_id": cortex_digest(body), **body}
         validate_cortex(projected, "cortex-receipt")
+        _check_receipt_canary(projected, private_secrets=private_secrets, context="CognitiveReceipt.to_cortex_v02")
         return projected
+
+
+_RECEIPT_CANARY_HOOK: Callable[[Any], None] | None = None
+
+
+def set_receipt_canary_hook(hook: Callable[[Any], None] | None) -> None:
+    """Register an optional blocking canary tripwire for ``CognitiveReceipt`` exports (2A-Sealed-Tripwire)."""
+    global _RECEIPT_CANARY_HOOK
+    _RECEIPT_CANARY_HOOK = hook
+
+
+def get_receipt_canary_hook() -> Callable[[Any], None] | None:
+    """Return the currently registered receipt canary hook, if any."""
+    return _RECEIPT_CANARY_HOOK
+
+
+def install_receipt_canary_hook(
+    secrets_provider: Callable[[], Iterable[str]] | Iterable[str],
+    *,
+    context: str = "CognitiveReceipt",
+    include_delimiter_tokens: bool = False,
+) -> Callable[[Any], None]:
+    """Wire ``epistemic_tom.assert_no_private_leak`` into ``CognitiveReceipt`` serialization/export."""
+    source: Callable[[], Iterable[str]] | tuple[str, ...] = (
+        secrets_provider if callable(secrets_provider) else tuple(secrets_provider)
+    )
+
+    def _hook(payload: Any) -> None:
+        from greg.cognition.epistemic_tom import assert_no_private_leak
+
+        secrets_iter = source() if callable(source) else source
+        assert_no_private_leak(
+            payload,
+            secrets_iter,
+            context=context,
+            include_delimiter_tokens=include_delimiter_tokens,
+        )
+
+    set_receipt_canary_hook(_hook)
+    return _hook
+
+
+def _check_receipt_canary(
+    payload: dict,
+    *,
+    private_secrets: Iterable[str] = (),
+    context: str = "CognitiveReceipt",
+) -> None:
+    secrets_tuple = tuple(private_secrets)
+    if secrets_tuple:
+        from greg.cognition.epistemic_tom import assert_no_private_leak
+
+        assert_no_private_leak(payload, secrets_tuple, context=context)
+    if _RECEIPT_CANARY_HOOK is not None:
+        _RECEIPT_CANARY_HOOK(payload)
 

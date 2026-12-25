@@ -181,3 +181,238 @@ def critic_record(pairs: list[tuple[str, str]]) -> dict:
     return {"graded": len(pairs), "critic_right": sum(a == b for a, b in pairs),
             "constant_guess_right": max((given.count(v) for v in set(given)), default=0),
             "false_approvals": sum(a == "approve" and b == "reject" for a, b in pairs)}
+
+
+# ------------------------------------------------------------------ Wave 3: SECI Boolean Compiler (4A-Drift-Reversible)
+from dataclasses import dataclass as _dataclass  # noqa: E402
+import hashlib as _hashlib  # noqa: E402
+import math as _math  # noqa: E402
+
+SECI_MIN_OCCURRENCES = 2
+SECI_ALLOWED_ACTIONS: tuple[str, ...] = ("downgrade", "hold", "block")
+DISPOSITION_SEVERITY: tuple[str, ...] = ("recommend", "bounded_test", "handoff", "abstain")
+
+
+@_dataclass(frozen=True)
+class SECIGate:
+    """Deterministic System 2 Boolean pre-flight gate compiled from recurring signed rejections.
+
+    Strictly monotonically tightening: ``action`` may only be ``downgrade``, ``hold``,
+    or ``block``. It may NEVER auto-approve or relax ``ConsequenceGate``.
+    """
+
+    gate_id: str
+    tag: str
+    action: str
+    occurrences: int
+    signed_event_ids: tuple[str, ...]
+    predicate_field: str = "tags"
+    monotonic: bool = True
+    authority_created: bool = False
+
+    def __post_init__(self) -> None:
+        if self.action not in SECI_ALLOWED_ACTIONS:
+            raise ValueError(
+                f"SECI gate action {self.action!r} refused; only monotonically tightening {SECI_ALLOWED_ACTIONS} allowed"
+            )
+        if not isinstance(self.tag, str) or not self.tag.strip():
+            raise ValueError("SECI gate tag must be a non-empty string")
+        if self.occurrences < SECI_MIN_OCCURRENCES:
+            raise ValueError(f"SECI gate requires >= {SECI_MIN_OCCURRENCES} signed rejection occurrences")
+        if self.monotonic is not True:
+            raise ValueError("SECI gates must be monotonically tightening")
+        if self.authority_created is not False:
+            raise ValueError("SECI gates never create authority")
+
+    def evaluate(self, candidate: dict) -> dict:
+        """Pure zero-token Boolean check against a candidate brief/action dict."""
+        triggered = False
+        raw_field = candidate.get(self.predicate_field)
+        if isinstance(raw_field, (list, tuple, set, frozenset)):
+            triggered = any(str(x).casefold() == self.tag.casefold() for x in raw_field)
+        elif isinstance(raw_field, str):
+            triggered = self.tag.casefold() in raw_field.casefold()
+        elif isinstance(raw_field, dict):
+            triggered = bool(raw_field.get(self.tag))
+        return {
+            "gate_id": self.gate_id,
+            "tag": self.tag,
+            "triggered": triggered,
+            "effect": self.action if triggered else None,
+            "authority_created": False,
+        }
+
+    def to_dict(self) -> dict:
+        return {
+            "gate_id": self.gate_id,
+            "tag": self.tag,
+            "action": self.action,
+            "occurrences": self.occurrences,
+            "signed_event_ids": list(self.signed_event_ids),
+            "predicate_field": self.predicate_field,
+            "monotonic": True,
+            "authority_created": False,
+        }
+
+
+def compile_seci_gates(
+    signed_rejections: list[dict] | tuple[dict, ...],
+    *,
+    min_occurrences: int = SECI_MIN_OCCURRENCES,
+    default_action: str = "hold",
+    predicate_field: str = "tags",
+) -> list[SECIGate]:
+    """Compile recurring signed founder rejection tags (``>= min_occurrences``) into Boolean pre-flight gates.
+
+    Unsigned records and non-reject verdicts are ignored. Attempting to compile a
+    non-tightening action (e.g. ``approve`` or ``relax``) raises ``ValueError``.
+    """
+    if isinstance(min_occurrences, bool) or not isinstance(min_occurrences, int) or min_occurrences < SECI_MIN_OCCURRENCES:
+        raise ValueError(f"min_occurrences must be an integer >= {SECI_MIN_OCCURRENCES}")
+    if default_action not in SECI_ALLOWED_ACTIONS:
+        raise ValueError(f"default_action must be one of {SECI_ALLOWED_ACTIONS}, got {default_action!r}")
+
+    action_rank = {name: idx for idx, name in enumerate(SECI_ALLOWED_ACTIONS)}
+    buckets: dict[str, dict[str, object]] = {}
+    for idx, rec in enumerate(signed_rejections):
+        if not isinstance(rec, dict):
+            continue
+        if rec.get("signed") is not True:
+            continue
+        if rec.get("verdict", "reject") != "reject":
+            continue
+        requested_action = rec.get("action", default_action)
+        if requested_action not in SECI_ALLOWED_ACTIONS:
+            raise ValueError(
+                f"non-tightening SECI action {requested_action!r} refused; allowed={SECI_ALLOWED_ACTIONS}"
+            )
+        eid = str(rec.get("event_id") or f"signed-reject-{idx}")
+        raw_tags = rec.get("rejection_tags")
+        if raw_tags is None:
+            raw_tags = rec.get("tags")
+        if isinstance(raw_tags, str):
+            raw_tags = [raw_tags]
+        if not isinstance(raw_tags, (list, tuple, set, frozenset)):
+            continue
+        for tag in raw_tags:
+            if not isinstance(tag, str) or not tag.strip():
+                continue
+            norm_tag = tag.strip().casefold()
+            if norm_tag not in buckets:
+                buckets[norm_tag] = {"events": {}, "action": requested_action}
+            slot = buckets[norm_tag]
+            events_map = slot["events"]
+            assert isinstance(events_map, dict)
+            if eid not in events_map:
+                events_map[eid] = True
+            cur_action = str(slot["action"])
+            if action_rank[requested_action] > action_rank[cur_action]:
+                slot["action"] = requested_action
+
+    gates: list[SECIGate] = []
+    for norm_tag, slot in buckets.items():
+        events_map = slot["events"]
+        assert isinstance(events_map, dict)
+        eids = tuple(sorted(events_map))
+        if len(eids) < min_occurrences:
+            continue
+        action = str(slot["action"])
+        gid = "seci:" + _hashlib.sha256(f"{norm_tag}\0{action}\0{predicate_field}".encode("utf-8")).hexdigest()[:12]
+        gates.append(
+            SECIGate(
+                gate_id=gid,
+                tag=norm_tag,
+                action=action,
+                occurrences=len(eids),
+                signed_event_ids=eids,
+                predicate_field=predicate_field,
+            )
+        )
+    gates.sort(key=lambda g: (-g.occurrences, g.tag))
+    return gates
+
+
+def apply_seci_preflight(
+    candidate: dict,
+    gates: list[SECIGate] | tuple[SECIGate, ...],
+    *,
+    baseline_disposition: str = "recommend",
+) -> dict:
+    """Apply compiled SECI Boolean gates monotonically without ever relaxing ``ConsequenceGate``."""
+    if baseline_disposition not in DISPOSITION_SEVERITY:
+        raise ValueError(f"unknown disposition {baseline_disposition!r}; expected {DISPOSITION_SEVERITY}")
+    base_rank = DISPOSITION_SEVERITY.index(baseline_disposition)
+    cur_rank = base_rank
+    consequence_blocked = bool(candidate.get("consequence_gate_blocked", False))
+    if consequence_blocked:
+        cur_rank = len(DISPOSITION_SEVERITY) - 1  # abstain / blocked
+
+    triggered: list[dict] = []
+    for gate in gates:
+        if not isinstance(gate, SECIGate):
+            raise ValueError("all gates must be SECIGate instances")
+        ev = gate.evaluate(candidate)
+        if ev["triggered"]:
+            triggered.append(ev)
+            eff = ev["effect"]
+            if eff == "block":
+                cur_rank = len(DISPOSITION_SEVERITY) - 1
+            elif eff == "hold":
+                cur_rank = max(cur_rank, DISPOSITION_SEVERITY.index("handoff"))
+            elif eff == "downgrade":
+                cur_rank = min(len(DISPOSITION_SEVERITY) - 1, max(cur_rank, base_rank) + 1)
+    # Hard monotonic assertion: never relax beyond baseline or ConsequenceGate.
+    cur_rank = max(cur_rank, base_rank)
+    if consequence_blocked:
+        cur_rank = len(DISPOSITION_SEVERITY) - 1
+    final_disposition = DISPOSITION_SEVERITY[cur_rank]
+    return {
+        "baseline_disposition": baseline_disposition,
+        "final_disposition": final_disposition,
+        "tightened": cur_rank > base_rank,
+        "relaxed": False,
+        "consequence_gate_blocked": consequence_blocked,
+        "consequence_gate_preserved": True,
+        "triggered_gates": triggered,
+        "authority_created": False,
+    }
+
+
+def compute_pce(value_added_seconds: float, lead_time_seconds: float) -> float:
+    """Process Cycle Efficiency: ``PCE = T_va / T_lead``."""
+    for label, val in (("value_added_seconds", value_added_seconds), ("lead_time_seconds", lead_time_seconds)):
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not _math.isfinite(val):
+            raise ValueError(f"{label} must be a finite number")
+    t_va = float(value_added_seconds)
+    t_lead = float(lead_time_seconds)
+    if t_va < 0.0:
+        raise ValueError("value_added_seconds must be >= 0")
+    if t_lead <= 0.0:
+        raise ValueError("lead_time_seconds must be > 0")
+    if t_va > t_lead:
+        raise ValueError("value_added_seconds cannot exceed lead_time_seconds")
+    return t_va / t_lead
+
+
+def doctrine_update_velocity(
+    updates: list[dict] | tuple[dict, ...],
+    *,
+    window_days: float,
+) -> dict:
+    """Measure Doctrine Update Velocity over a positive window in days (distinct signed updates)."""
+    if isinstance(window_days, bool) or not isinstance(window_days, (int, float)) or not _math.isfinite(window_days) or window_days <= 0:
+        raise ValueError("window_days must be finite and > 0")
+    seen_ids: set[str] = set()
+    for idx, upd in enumerate(updates):
+        if isinstance(upd, dict) and upd.get("signed") is True:
+            seen_ids.add(str(upd.get("update_id") or upd.get("gate_id") or upd.get("event_id") or f"u-{idx}"))
+    count = len(seen_ids)
+    w = float(window_days)
+    return {
+        "update_count": count,
+        "window_days": w,
+        "updates_per_day": count / w,
+        "updates_per_week": (count / w) * 7.0,
+        "authority_created": False,
+    }
+

@@ -104,10 +104,12 @@ EXECUTED_ON_GREG = {
                                            "strong centralized baseline with replication (the P10 exit) is not met"),
     "cortex.developmental.mica_field": (("cognition.develop_repair",),
                                         "sink-potential waves and local adoption rules on a simulated lattice"),
-    "cortex.meta.active_inference": (("cognition.meta_active_inference",),
+    "cortex.meta.active_inference": (("cognition.meta_active_inference", "cognition.meta_active_inference_v2"),
                                      "receding-horizon expected-free-energy policy selection (risk plus epistemic "
                                      "value, horizon 2) on declared fault-diagnosis generative models, scored "
-                                     "against the exact DP optimum; admission evidence decides its status"),
+                                     "against the exact DP optimum, plus v2 exact variational EFE decomposition "
+                                     "(G = D_KL[Q(o|pi)||P(o|C)] + E_{Q(s|pi)}[H(P(o|s))]); v1 preserved untouched; "
+                                     "admission evidence decides their status"),
     "cortex.collective.ecology_market": (("cognition.collective_ecology_bidding",
                                           "cognition.collective_ecology_dynamics"),
                                          "species bid optimistic success claims discounted by a proper-scoring "

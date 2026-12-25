@@ -28,6 +28,7 @@ from greg.tools.contracts import (
     SECRET_ENV_NAMES,
     BaseToolAdapter,
     GateApproval,
+    OutboundCanaryError,
     ToolAdapterError,
     check_fuel_limit,
     collect_secrets,
@@ -413,12 +414,22 @@ class GodsEyeViewAdapter(BaseToolAdapter):
                 max_fuel = int(self._manifest["fuel_limit"])
                 if "fuel_limit" in actual_params:
                     check_fuel_limit(actual_params["fuel_limit"], max_fuel)
-                return self._ok_envelope(
-                    action=action,
+                o_hat = self._efference_predict(
+                    action,
+                    actual_params,
+                    consequence_class="read_only",
                     dry_run=run_dry,
-                    payload=self.healthcheck(),
+                )
+                return self._efference_finalize_envelope(
+                    o_hat,
+                    self._ok_envelope(
+                        action=action,
+                        dry_run=run_dry,
+                        payload=self.healthcheck(),
+                        secrets=secrets,
+                        confinement={"network": "loopback-only", "base_url": normalized_base},
+                    ),
                     secrets=secrets,
-                    confinement={"network": "loopback-only", "base_url": normalized_base},
                 )
 
             if action == "get_public_feed":
@@ -449,23 +460,35 @@ class GodsEyeViewAdapter(BaseToolAdapter):
                     "llm_provider": provider,
                 }
 
+                o_hat = self._efference_predict(
+                    action,
+                    actual_params,
+                    consequence_class="read_only",
+                    dry_run=run_dry,
+                    expected_keys=("status", "endpoint", "body") if not run_dry else None,
+                )
+
                 if run_dry:
-                    return self._ok_envelope(
-                        action=action,
-                        dry_run=True,
-                        payload={
-                            "mode": "dry_run_stub",
-                            "method": "GET",
-                            "url": target_url,
-                            "endpoint": endpoint,
-                            "llm_provider": provider,
-                            "realtime": False,
-                            "timeout_s": effective_timeout,
-                            "fuel_limit": effective_fuel,
-                            "fuel": FUEL_NOTE,
-                        },
+                    return self._efference_finalize_envelope(
+                        o_hat,
+                        self._ok_envelope(
+                            action=action,
+                            dry_run=True,
+                            payload={
+                                "mode": "dry_run_stub",
+                                "method": "GET",
+                                "url": target_url,
+                                "endpoint": endpoint,
+                                "llm_provider": provider,
+                                "realtime": False,
+                                "timeout_s": effective_timeout,
+                                "fuel_limit": effective_fuel,
+                                "fuel": FUEL_NOTE,
+                            },
+                            secrets=secrets,
+                            confinement=confinement_info,
+                        ),
                         secrets=secrets,
-                        confinement=confinement_info,
                     )
 
                 health = self.healthcheck()
@@ -520,15 +543,22 @@ class GodsEyeViewAdapter(BaseToolAdapter):
                         secrets=secrets,
                         confinement=confinement_info,
                     )
-                return self._ok_envelope(
-                    action=action,
-                    dry_run=False,
-                    payload={"status": status, "endpoint": endpoint, "body": body},
+                return self._efference_finalize_envelope(
+                    o_hat,
+                    self._ok_envelope(
+                        action=action,
+                        dry_run=False,
+                        payload={"status": status, "endpoint": endpoint, "body": body},
+                        secrets=secrets,
+                        confinement=confinement_info,
+                    ),
                     secrets=secrets,
-                    confinement=confinement_info,
+                    force_guard=True,
                 )
 
             raise ToolAdapterError(f"unknown or disallowed action: {action!r}", error_code="UNKNOWN_ACTION")
+        except OutboundCanaryError:
+            raise
         except ToolAdapterError as exc:
             return self._error_envelope(
                 action=action,

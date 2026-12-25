@@ -59,12 +59,27 @@ VALID_STATIONS = set(STATION_RANK.keys())
 ACTIVE_LOCK_STATIONS = {"S2", "S3", "S4", "S5", "S6"}
 VALID_TIERS = {"Lightweight", "Standard", "Constitutional"}
 GATE_PATH = "policy/consequence_gate.py"
+# Full transitive local AST import closure of policy/consequence_gate.py
+# (identity/__init__.py and identity/machine_passport.py are covered by "identity").
+GATE_CLOSURE_PATHS = (
+    GATE_PATH,
+    "policy/__init__.py",
+    "policy/engine.py",
+    "compiler/__init__.py",
+    "compiler/ucl_compiler.py",
+    "compiler/ucl_parser.py",
+    "provenance/__init__.py",
+    "provenance/commit_witness.py",
+    "provenance/digests.py",
+    "provenance/ledger.py",
+    "adapters/__init__.py",
+    "adapters/contract_validation.py",
+)
 FOUNDER_ONLY_PATHS = (
     "constitution",
     "authority",
     "identity",
-    GATE_PATH,
-    "policy/engine.py",
+    *GATE_CLOSURE_PATHS,
     "governance/__init__.py",
     "governance/integrity/__init__.py",
     "governance/integrity/__main__.py",
@@ -79,6 +94,26 @@ FOUNDER_ONLY_PATHS = (
     ".github/workflows/tier2-merge-gate.yml",
     ".github/CODEOWNERS",
 )
+FOUNDER_KEYS_PATH = "governance/integrity/founder-keys.json"
+MANIFEST_ARTIFACT_PATHS = frozenset({
+    "constitution/constitution.ucl",
+    "constitution/sovereignty.ucl",
+    "constitution/shutdown-policy.ucl",
+    "constitution/amendment-policy.ucl",
+    "constitution/participant-rights.ucl",
+    "authority/authority-matrix.yaml",
+    "authority/legal-principals.yaml",
+    "authority/reserved-matters.yaml",
+    "identity/organ-registry.yaml",
+    "identity/agent-registry.yaml",
+    "identity/service-identities.yaml",
+    GATE_PATH,
+})
+WATCHED_INTEGRITY_TREES = {
+    "constitution": ".ucl",
+    "authority": ".yaml",
+    "identity": ".yaml",
+}
 
 
 INVISIBLE_FILLER_CHARS = frozenset({
@@ -430,6 +465,27 @@ def _shadows_engine_module(path: str) -> bool:
     return name.split(".")[0] == "engine"
 
 
+def _shadows_gate_closure_modules(path: str) -> list[str]:
+    """Return Gate closure modules that Python could load `path` instead of, or before."""
+    parts = posixpath.normpath(_norm(path)).casefold().split("/")
+    if len(parts) < 2:
+        return []
+    pkg = parts[0]
+    name = parts[2] if parts[1] == "__pycache__" and len(parts) > 2 else parts[1]
+    stem = name.split(".")[0]
+    hits: list[str] = []
+    for mod_path in GATE_CLOSURE_PATHS:
+        m_pkg, m_file = mod_path.split("/", 1)
+        m_stem = m_file[:-3].casefold()
+        if pkg == m_pkg.casefold() and stem in {m_stem, "__init__"}:
+            # Parent package __init__ shadows every protected module inside pkg;
+            # keep policy/sub/__init__.py excluded since len(parts) checked on parts[1].
+            if stem == "__init__" and mod_path != f"{m_pkg}/__init__.py":
+                continue
+            hits.append(mod_path)
+    return hits
+
+
 def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> list[str]:
     """Return founder-only paths equal to, inside, or enclosed by `path`.
 
@@ -462,6 +518,7 @@ def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> l
             hit_set.add(GATE_PATH)
         if _shadows_engine_module(np):
             hit_set.add("policy/engine.py")
+        hit_set.update(_shadows_gate_closure_modules(np))
 
     if repo_root is not None:
         candidate = raw if (raw and not raw.startswith("/") and ".." not in PurePosixPath(np).parts) else np_collapsed
@@ -479,6 +536,7 @@ def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> l
                         hit_set.add(GATE_PATH)
                     if _shadows_engine_module(resolved_rel):
                         hit_set.add("policy/engine.py")
+                    hit_set.update(_shadows_gate_closure_modules(resolved_rel))
 
     return [fp for fp in FOUNDER_ONLY_PATHS if fp in hit_set]
 
@@ -1016,9 +1074,7 @@ def validate_wo_schema(
                 norm_op = _norm_repo_path(op) if "_norm_repo_path" in globals() else posixpath.normpath(op.replace("\\", "/"))
                 if fo_hits and norm_op not in (founder_authorized or set()):
                     errors.append(
-                        f"{name}: FOUNDER-ONLY PATH REFUSED: '{op}' touches or encloses protected path(s) "
-                        f"{fo_hits}; it needs a founder signature over its exact bytes that verifies with the "
-                        "base ref's keys (python -m governance.integrity authorize)"
+                        f"{name}: {_founder_refusal_guidance(op, fo_hits, verb='touches or encloses protected path(s)')}"
                     )
             if station_valid and station in ACTIVE_LOCK_STATIONS and not owned:
                 errors.append(
@@ -1220,6 +1276,55 @@ def collect_work_order_founder_paths(wo_dir: Path, repo_root: Path | None) -> li
     return out
 
 
+def _is_integrity_authorizable_path(path: str) -> bool:
+    """True iff `python -m governance.integrity authorize` accepts `path`."""
+    norm = posixpath.normpath(_norm(path))
+    if norm in MANIFEST_ARTIFACT_PATHS:
+        return True
+    if norm in WATCHED_INTEGRITY_TREES:
+        return True
+    parts = norm.split("/")
+    if len(parts) == 2 and parts[0] in WATCHED_INTEGRITY_TREES and parts[1].endswith(WATCHED_INTEGRITY_TREES[parts[0]]):
+        return True
+    return False
+
+
+def _founder_refusal_guidance(rel: str, fo_hits: list[str], *, verb: str = "touches or shadows") -> str:
+    """Return an accurate founder-only refusal message matching what integrity commands actually accept."""
+    norm = posixpath.normpath(_norm(rel))
+    if norm == FOUNDER_KEYS_PATH:
+        return (
+            f"FOUNDER-ONLY PATH REFUSED: '{rel}' {verb} {fo_hits}; it needs a founder signature "
+            "(note: `python -m governance.integrity authorize` refuses founder-keys.json. "
+            "For initial genesis enrollment, commit directly with founder override or set repo variable "
+            "FOUNDER_GENESIS_KEY_ID=<ed25519:...> matching `python -m governance.integrity enroll`; "
+            "for later rotations, append a signed INTEGRITY_KEYS record via `python -m governance.integrity keys`)"
+        )
+    if _is_integrity_authorizable_path(rel):
+        return (
+            f"FOUNDER-ONLY PATH REFUSED: '{rel}' {verb} {fo_hits}; it needs a founder signature "
+            "over its exact bytes that verifies with the base ref's keys (python -m governance.integrity authorize)"
+        )
+    return (
+        f"FOUNDER-ONLY PATH REFUSED: '{rel}' {verb} {fo_hits}; it needs a founder signature or direct founder merge "
+        "(note: `python -m governance.integrity authorize` refuses non-manifest/non-watched paths; "
+        "Alfonso must review and merge this path directly because record v1 has no authorize route for it)"
+    )
+
+
+def _load_json_no_dups(raw: bytes) -> Any:
+    """Parse JSON while rejecting duplicate object keys."""
+    def _pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for k, v in items:
+            if k in out:
+                raise ValueError(f"duplicate JSON key {k!r}")
+            out[k] = v
+        return out
+
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=_pairs)
+
+
 def founder_authorized_paths(
     repo_root: Path,
     base_ref: str,
@@ -1244,7 +1349,7 @@ def founder_authorized_paths(
     if not wanted:
         return set()
     if str(ROOT) not in sys.path:
-        sys.path.insert(0, str(ROOT))
+        sys.path.append(str(ROOT))
     from governance import integrity
 
     def blob(ref: str, path: str) -> bytes:
@@ -1263,8 +1368,8 @@ def founder_authorized_paths(
             manifest = integrity.load_manifest(base_dir)
             keys = integrity.load_founder_keys(base_dir)
             before = integrity.load_authorizations(base_dir)
-            before_keys_raw = json.loads(blob(base_ref, integrity.FOUNDER_KEYS))
-        after = integrity.authorizations_from(json.loads(blob("HEAD", integrity.AUTHORIZATIONS)))
+            before_keys_raw = _load_json_no_dups(blob(base_ref, integrity.FOUNDER_KEYS))
+        after = integrity.authorizations_from(_load_json_no_dups(blob("HEAD", integrity.AUTHORIZATIONS)))
         if after[: len(before)] != before:
             raise ValueError("the authorization record was rewritten instead of extended")
         state = integrity.authorized_state(manifest, keys, after)
@@ -1280,7 +1385,9 @@ def founder_authorized_paths(
             continue
         if path == integrity.FOUNDER_KEYS:
             try:
-                after_keys_raw = json.loads(blob("HEAD", integrity.FOUNDER_KEYS))
+                before_raw_bytes = blob(base_ref, integrity.FOUNDER_KEYS)
+                after_raw_bytes = blob("HEAD", integrity.FOUNDER_KEYS)
+                after_keys_raw = _load_json_no_dups(after_raw_bytes)
                 integrity.founder_keys_from(after_keys_raw)
                 if (
                     set(after_keys_raw) != set(before_keys_raw)
@@ -1288,15 +1395,35 @@ def founder_authorized_paths(
                     or after_keys_raw.get("purpose") != before_keys_raw.get("purpose")
                 ):
                     raise ValueError("founder-keys.json metadata or keys schema changed")
-                if after_keys_raw["genesis"] != before_keys_raw["genesis"]:
-                    raise ValueError("founder-keys.json genesis was modified")
+                before_genesis = before_keys_raw["genesis"]
+                after_genesis = after_keys_raw["genesis"]
                 before_changes = before_keys_raw["changes"]
                 after_changes = after_keys_raw["changes"]
+                if after_genesis != before_genesis:
+                    if not before_genesis and not before_changes and len(after_genesis) == 1 and not after_changes:
+                        enrolled_kid = integrity.key_id(after_genesis[0]["public_key"])
+                        expected_kid = os.environ.get("FOUNDER_GENESIS_KEY_ID", "").strip()
+                        if expected_kid and enrolled_kid == expected_kid:
+                            authorized.add(path)
+                            continue
+                        if expected_kid:
+                            raise ValueError(
+                                f"founder-keys.json genesis key_id {enrolled_kid} does not match "
+                                f"FOUNDER_GENESIS_KEY_ID {expected_kid}"
+                            )
+                        raise ValueError(
+                            "founder-keys.json initial genesis enrollment requires founder commit/override "
+                            "or repo variable FOUNDER_GENESIS_KEY_ID matching the single enrolled key_id "
+                            f"({enrolled_kid})"
+                        )
+                    raise ValueError("founder-keys.json genesis was modified")
                 if after_changes[: len(before_changes)] != before_changes:
                     raise ValueError("founder-keys.json changes log was rewritten instead of extended")
                 if path in changed_set and len(after_changes) <= len(before_changes):
                     raise ValueError("founder-keys.json changed without appending a signed INTEGRITY_KEYS record")
                 if len(after_changes) > 0:
+                    authorized.add(path)
+                elif path not in changed_set and before_genesis and after_raw_bytes == before_raw_bytes:
                     authorized.add(path)
             except ValueError as exc:
                 print(f"NOTE: founder-keys.json change refused ({exc})")
@@ -1313,10 +1440,7 @@ def check_founder_only_diff(rel: str, fo_hits: list[str], founder_authorized: se
     """
     if rel in (founder_authorized or set()):
         return []
-    return [
-        f"FOUNDER-ONLY PATH REFUSED: '{rel}' touches or shadows {fo_hits}; it needs a founder signature "
-        "over its exact bytes that verifies with the base ref's keys (python -m governance.integrity authorize)"
-    ]
+    return [_founder_refusal_guidance(rel, fo_hits)]
 
 
 def validate_new_work_order_self_cover(

@@ -32,42 +32,66 @@ jobs:
       (github.event_name != 'pull_request' ||
       github.event.action != 'labeled' ||
       github.event.label.name == 'station:s5-merge-ready')
+    env:
+      PYTHONSAFEPATH: "1"
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Enforce allowed PR base branch
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            case "$BASE_REF" in
+              main|claude/greg-full-machine-completion-whgiee)
+                echo "OK: PR base branch '$BASE_REF' is allowlisted"
+                ;;
+              *)
+                echo "ERROR: PR base branch '$BASE_REF' is not an allowlisted integration base (main, claude/greg-full-machine-completion-whgiee)." >&2
+                echo "Founder action required: GitHub rulesets must protect integration branches and enforce pr-base-gate from default_branch." >&2
+                exit 1
+                ;;
+            esac
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - run: pip install -r requirements-dev.txt pyyaml "cryptography>=41"
       - name: Factory OS & hygiene guards
         env:
+          PYTHONSAFEPATH: "1"
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.event.pull_request.head.label }}
           REPO_NAME: ${{ github.repository }}
         run: |
-          python scripts/ci/check_work_order_locks.py --verify-all
-          python scripts/ci/check_station_gate.py --verify-all
           if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_REF" ]; then
             git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-            python scripts/ci/check_work_order_locks.py --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME"
-            python scripts/ci/check_station_gate.py --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME" --min-station S5
-            python scripts/ci/check_private_leaks.py --base-ref "origin/${BASE_REF}"
+            python -P scripts/ci/check_work_order_locks.py --verify-all --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME"
+            python -P scripts/ci/check_station_gate.py --verify-all --base-ref "origin/${BASE_REF}" --branch "$HEAD_REF" --repo "$REPO_NAME" --min-station S5
+            python -P scripts/ci/check_private_leaks.py --base-ref "origin/${BASE_REF}"
           else
-            python scripts/ci/check_private_leaks.py
+            python -P scripts/ci/check_work_order_locks.py --verify-all --base-ref HEAD
+            python -P scripts/ci/check_station_gate.py --verify-all --base-ref HEAD
+            python -P scripts/ci/check_private_leaks.py
           fi
-          python scripts/ci/check_authority_singleton.py
-          python scripts/ci/check_schema_refs.py
-          python -m governance.integrity --check
+          python -P scripts/ci/check_authority_singleton.py
+          python -P scripts/ci/check_schema_refs.py
+          python -P -c 'import runpy, sys; sys.path.append("."); runpy.run_module("governance.integrity", run_name="__main__", alter_sys=True)' --check
       - name: STOP & Factory unit tests
+        env:
+          PYTHONSAFEPATH: "1"
         run: |
           if [ -f tests/unit/test_greg_stopping.py ]; then
-            python -m pytest -q tests/unit/test_factory_os.py tests/unit/test_greg_stopping.py
+            python -P -m pytest -q tests/unit/test_factory_os.py tests/unit/test_greg_stopping.py
           else
             echo "NOTE: tests/unit/test_greg_stopping.py not present yet (lands in WO-0004); running test_factory_os.py"
-            python -m pytest -q tests/unit/test_factory_os.py
+            python -P -m pytest -q tests/unit/test_factory_os.py
           fi
       - name: Core mission & escape hygiene
-        run: python -m pytest -q tests/unit/test_invalid_escape_sequences.py tests/unit/test_ci_require_gates.py
+        env:
+          PYTHONSAFEPATH: "1"
+        run: python -P -m pytest -q tests/unit/test_invalid_escape_sequences.py tests/unit/test_ci_require_gates.py

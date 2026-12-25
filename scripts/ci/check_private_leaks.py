@@ -17,6 +17,10 @@ import re
 import subprocess
 import sys
 
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.append(_SCRIPT_DIR)
+
 from check_work_order_locks import get_changed_file_statuses_raw_from_git
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -474,11 +478,32 @@ def scan_paths(
 
 
 def _decode_text_variants(raw: bytes) -> list[str]:
-    """Decode raw bytes as UTF-8, plus UTF-16 when a BOM or interleaved nulls appear."""
+    """Decode raw bytes as UTF-8, plus UTF-32 / UTF-16 when BOMs or null-stride patterns appear."""
+    # Check UTF-32 BOMs BEFORE UTF-16 BOMs because UTF-32-LE starts with b"\xff\xfe\x00\x00".
+    if raw.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
+        return [raw.decode("utf-32", errors="ignore").lstrip("\ufeff")]
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         return [raw.decode("utf-16", errors="ignore").lstrip("\ufeff")]
     variants: list[str] = [raw.decode("utf-8-sig", errors="ignore").lstrip("\ufeff")]
     if b"\x00" in raw and len(raw) >= 4:
+        # Handle UTF-32-LE/BE without BOM, including git diff chunks with leading leftover NUL bytes.
+        if len(raw) >= 8:
+            for offset in range(4):
+                chunk = raw[offset:]
+                if offset > 0 and any(b != 0 for b in raw[:offset]):
+                    break
+                if len(chunk) < 8:
+                    continue
+                lanes = [chunk[i::4] for i in range(4)]
+                ratios = [lane.count(0) / len(lane) for lane in lanes]
+                if ratios[0] < 0.1 and all(r >= 0.7 for r in ratios[1:]):
+                    decoded = chunk.decode("utf-32-le", errors="ignore").lstrip("\ufeff")
+                    if decoded and decoded not in variants:
+                        variants.append(decoded)
+                elif ratios[3] < 0.1 and all(r >= 0.7 for r in ratios[:3]):
+                    decoded = chunk.decode("utf-32-be", errors="ignore").lstrip("\ufeff")
+                    if decoded and decoded not in variants:
+                        variants.append(decoded)
         # Handle UTF-16-LE/BE without BOM, including git diff chunks that may start with a lone NUL
         # leftover from the preceding UTF-16-LE newline (`0a 00`).
         candidates = [raw]
@@ -546,16 +571,38 @@ def scan_commit_history(
                         f"commit {commit_short} <commit-message>:{lineno}: matched '{label}' in commit message"
                     )
     commit = path = ""
+    in_hunk = False
+    combined_parents = 1
     for raw_line in proc.stdout.split(b"\n"):
         if raw_line.startswith(b"commit "):
             commit = raw_line[7:19].decode("ascii", errors="replace")
+            in_hunk = False
+            combined_parents = 1
             continue
-        if raw_line.startswith(b"+++ "):
-            path = raw_line[4:].decode("utf-8", errors="replace").removeprefix("b/")
+        if raw_line.startswith((b"diff --git ", b"diff --cc ", b"diff --combined ")):
+            in_hunk = False
+            combined_parents = 1
             continue
-        # Merge commits (-c) use one marker column per parent.
-        if raw_line.startswith(b" +"):
-            payload = raw_line[2:]
+        if raw_line.startswith(b"@@@ "):
+            m = re.match(rb"^(@+) ", raw_line)
+            combined_parents = max(len(m.group(1)) - 1, 2) if m else 2
+            in_hunk = True
+            continue
+        if raw_line.startswith(b"@@ "):
+            combined_parents = 1
+            in_hunk = True
+            continue
+        if not in_hunk:
+            if raw_line.startswith(b"+++ "):
+                path = raw_line[4:].decode("utf-8", errors="replace").removeprefix("b/")
+            continue
+        # Inside a hunk: `+++ <rest>` is an added line starting with `++ `, never a header.
+        if combined_parents > 1:
+            prefix = raw_line[:combined_parents]
+            if len(prefix) == combined_parents and b"+" in prefix and all(b in (ord(" "), ord("+")) for b in prefix):
+                payload = raw_line[combined_parents:]
+            else:
+                continue
         elif raw_line.startswith(b"+"):
             payload = raw_line[1:]
         else:

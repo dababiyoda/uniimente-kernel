@@ -639,3 +639,83 @@ def test_iter2_symbiogenesis_rejects_cycles_collisions_and_missing_parents():
     with pytest.raises(ValueError, match="colliding or self-referencing"):
         ss.symbiogenesis(rooted_a, clean_b, node_id="ROOT")
 
+
+def test_iter3_fast_weights_cond_prefix_reltol_and_sweep():
+    import numpy as np
+
+    assert fast_weights.MAX_COND == 1e8
+
+    # Default W_0=0 well-conditioned problem: trigger_drift ~ 9.8e11 passes via relative+absolute tolerance.
+    data_z = {
+        "X": [[1.0, 0.2], [-0.5, 1.0], [0.8, -0.4]],
+        "Y": [[1.0], [0.4], [0.2]],
+        "lam": 1e-4,
+        "max_anchor_drift": 0.02,
+    }
+    oz = fast_weights.solve(data_z, {})
+    assert oz["status"] == "ANSWER"
+    assert oz["output"]["rolled_back"] is True
+    assert oz["output"]["trigger_drift"] > 1e11
+    vz = fast_weights.verify(data_z, oz["output"], oz["certificate"])
+    assert all(vz.values()), vz
+
+    # Extreme X=1e160 must return UNKNOWN / {"gram_conditioned": False} with no OverflowError.
+    data_big = {"X": [[1e160, 0.0], [0.0, 1e160]], "Y": [[1.0], [1.0]], "lam": 1.0}
+    ob = fast_weights.solve(data_big, {})
+    assert ob["status"] == "UNKNOWN"
+    assert ob["certificate"]["reason"] == "ILL_CONDITIONED_GRAM"
+    base_data, _ = fast_weights.instance(0)
+    base_out = fast_weights.solve(base_data, {})
+    dummy = dict(base_out["output"], weights=[[0.0], [0.0]])
+    assert fast_weights.verify(data_big, dummy, {}) == {"gram_conditioned": False}
+
+    # 100-trial sweep spanning [1e5, 1e12), nonzero W_0, rank-deficient X, and default/high drift: zero disagreements.
+    accepted = 0
+    rejected = 0
+    for seed in range(100):
+        r = np.random.default_rng(30300 + seed)
+        d = int(r.integers(2, 9))
+        n = int(r.integers(d + 2, 22))
+        lc = float(r.uniform(5.0, 12.0))
+        u, _ = np.linalg.qr(r.standard_normal((n, d)))
+        v, _ = np.linalg.qr(r.standard_normal((d, d)))
+        svals = np.geomspace(1.0, 0.05, d)
+        if seed % 3 == 0:
+            svals[-1] = 0.0
+        X = u @ np.diag(svals) @ v.T
+        lam = 10.0 ** (-lc - 1.0)
+        w0 = np.zeros((d, 2)) if seed % 4 == 0 else r.standard_normal((d, 2))
+        Y = r.standard_normal((n, 2))
+        md = 0.02 if seed % 2 == 0 else 1e15
+        data = {
+            "X": X.tolist(),
+            "Y": Y.tolist(),
+            "W_0": w0.tolist(),
+            "lam": float(lam),
+            "max_anchor_drift": md,
+            "novelty_threshold": 0.5,
+            "max_slots": 8,
+        }
+        out = fast_weights.solve(data, {})
+        if out["status"] != "ANSWER":
+            rejected += 1
+            assert out["status"] == "UNKNOWN"
+            assert out["certificate"]["reason"] in ("ILL_CONDITIONED_GRAM", "DEGENERATE_DENOMINATOR", "NON_FINITE_UPDATE")
+            continue
+        accepted += 1
+        checks = fast_weights.verify(data, out["output"], out["certificate"])
+        assert all(checks.values()), (seed, checks)
+    assert accepted > 0 and rejected > 0
+
+    # Intermediate rank-deficient prefix with full_cond ~ 1e4 but prefix_cond >> 1e8 must honestly return UNKNOWN.
+    r_pre = np.random.default_rng(7000)
+    d_p, n_p = 8, 17
+    u_p, _ = np.linalg.qr(r_pre.standard_normal((n_p, d_p)))
+    v_p, _ = np.linalg.qr(r_pre.standard_normal((d_p, d_p)))
+    X_p = u_p @ np.diag(np.geomspace(10.0, 0.1, d_p)) @ v_p.T
+    w0_p = 10.0 * r_pre.standard_normal((d_p, 2))
+    Y_p = X_p @ w0_p + 5.0 * r_pre.standard_normal((n_p, 2))
+    pre_data = {"X": X_p.tolist(), "Y": Y_p.tolist(), "W_0": w0_p.tolist(), "lam": 1.61e-10, "max_anchor_drift": 1e6}
+    assert fast_weights.solve(pre_data, {})["status"] == "UNKNOWN"
+
+

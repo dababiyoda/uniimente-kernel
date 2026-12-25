@@ -747,3 +747,83 @@ def test_iter2_genesis_l4_nonempty_binding_and_rejected_stone():
     assert clean_direct["stepping_stone"]["attach_stage"] == "CANARY"
     assert clean_direct["stepping_stone"]["evidence_tier"] == "LOCAL_TESTED"
 
+
+def test_iter3_genesis_ast_dos_guards():
+    import time
+    from greg.cognition import program_analysis
+
+    blocked_cases = [
+        ("pow_1001", "def f(x):\n    return pow(10, 1001)\n"),
+        ("pow_huge", "def f(x):\n    return pow(10, 10000000)\n"),
+        ("pow_kw_huge", "def f(x):\n    return pow(base=10, exp=1001)\n"),
+        ("pow_mod_huge_exp", "def f(x):\n    return pow(2, 10**1000, 97)\n"),
+        ("pow_chained", "def f(x):\n    return (10 ** 1000) ** 1000\n"),
+        ("pow_augassign", "def f(x):\n    a = 10\n    a **= 1001\n    return a\n"),
+        ("lshift_chained", "def f(x):\n    a = 1 << 1024\n    for _ in range(20):\n        a = a << 1024\n    return a\n"),
+        ("lshift_augassign", "def f(x):\n    a = 1\n    a <<= 1025\n    return a\n"),
+        ("int_mult_squaring", "def f(x):\n    a = 10 ** 500\n    for _ in range(10):\n        a = a * a\n    return a\n"),
+        ("factorial_1001", "import math\ndef f(x):\n    return math.factorial(1001)\n"),
+        ("factorial_huge", "import math\ndef f(x):\n    return math.factorial(1000000)\n"),
+        ("comb_huge", "import math\ndef f(x):\n    return math.comb(1000000, 500000)\n"),
+        ("perm_huge", "import math\ndef f(x):\n    return math.perm(1000000, 50)\n"),
+        ("math_prod_huge", "import math\ndef f(x):\n    return math.prod(range(1, 5000))\n"),
+        ("str_replace_blowup", 'def f(x):\n    s = "a" * 1000\n    for _ in range(12):\n        s = s.replace("a", "aa")\n    return len(s)\n'),
+        ("str_mult_huge", 'def f(x):\n    return "a" * 100001\n'),
+        ("str_mult_rev", 'def f(x):\n    return 100001 * "a"\n'),
+        ("list_mult_huge", "def f(x):\n    return [0] * 100001\n"),
+        ("tuple_mult_huge", "def f(x):\n    return (0,) * 100001\n"),
+        ("bytes_huge", "def f(x):\n    return bytes(100001)\n"),
+        ("str_doubling_loop", 'def f(x):\n    s = "a" * 100\n    for _ in range(20):\n        s = s + s\n    return len(s)\n'),
+        ("str_doubling_aug", 'def f(x):\n    s = "a" * 100\n    for _ in range(20):\n        s += s\n    return len(s)\n'),
+        ("str_join_blowup", 'def f(x):\n    return ("a" * 1000).join(["x"] * 200)\n'),
+        ("list_extend_blowup", "def f(x):\n    a = [1]\n    for _ in range(20):\n        a.extend(a)\n    return len(a)\n"),
+        ("fstring_doubling", 'def f(x):\n    s = "a" * 100\n    for _ in range(20):\n        s = f"{s}{s}"\n    return len(s)\n'),
+        ("range_huge_sum", "def f(x):\n    return sum(range(100000000))\n"),
+        ("range_huge_list", "def f(x):\n    return list(range(100001))\n"),
+        ("range_huge_tuple", "def f(x):\n    return tuple(range(100001))\n"),
+        ("range_huge_set", "def f(x):\n    return set(range(100001))\n"),
+        ("itertools_repeat_huge", "import itertools\ndef f(x):\n    return list(itertools.repeat(1, 100001))\n"),
+        ("itertools_repeat_inf", "import itertools\ndef f(x):\n    return sum(itertools.repeat(1))\n"),
+        ("itertools_count_list", "import itertools\ndef f(x):\n    return list(itertools.count())\n"),
+        ("deque_repeat_inf", "import collections, itertools\ndef f(x):\n    return collections.deque(itertools.repeat(1))\n"),
+        ("set_union_inf", "import itertools\ndef f(x):\n    return set().union(itertools.repeat(1))\n"),
+        ("frozenset_diff_inf", "import itertools\ndef f(x):\n    return frozenset().difference(itertools.repeat(1))\n"),
+        ("redos_nested", 'import re\ndef f(x):\n    return re.match("(a+)+b", "a" * 40 + "c")\n'),
+        ("redos_branch", 'import re\ndef f(x):\n    return re.match("(a|aa)+b", "a" * 40 + "c")\n'),
+        ("redos_backref", 'import re\ndef f(x):\n    return re.match(r"(a+)\\1+b", "a" * 40 + "c")\n'),
+        ("redos_compiled", 'import re\ndef f(x):\n    p = re.compile("(a+)+b")\n    return p.match("a" * 40 + "c")\n'),
+        ("redos_consec", 'import re\ndef f(x):\n    return re.match("a*a*a*b", "a" * 40 + "c")\n'),
+        ("redos_big_input", 'import re\ndef f(x):\n    return re.match("a+", "a" * 10001)\n'),
+    ]
+    for name, src in blocked_cases:
+        fn, _, err = genesis._compile_audited_source(src, program_analysis)
+        assert err is None, (name, err)
+        t0 = time.perf_counter()
+        with pytest.raises(ValueError):
+            fn(1)
+        assert time.perf_counter() - t0 < 0.1, name
+
+    # Safe modular pow, small factorial, and safe compiled/uncompiled regexes remain operational.
+    mod_fn, _, err = genesis._compile_audited_source("def f(x):\n    return pow(2, 10**9, 97)\n", program_analysis)
+    assert err is None and mod_fn(1) == 61
+
+    fac_fn, _, err = genesis._compile_audited_source("import math\ndef f(x):\n    return math.factorial(10)\n", program_analysis)
+    assert err is None and fac_fn(1) == 3628800
+
+    re_fn, _, err = genesis._compile_audited_source(
+        'import re\ndef f(x):\n    p = re.compile(r"^\\d{4}-\\d{2}-\\d{2}$")\n    return bool(p.match(x)) and bool(re.match(p, x))\n',
+        program_analysis,
+    )
+    assert err is None and re_fn("2026-12-25") is True and re_fn("bad") is False
+
+    # Gate integration: pow_huge fails closed as REJECTED rather than hanging.
+    gate_res = genesis.evaluate_l4_synthesis_gate(
+        source="def f(x):\n    return pow(10, 10000000)\n",
+        held_out_cases=[{"input": 1, "expected": 1}],
+        forged_cases=[{"input": 1, "forged_expected": 0}],
+    )
+    assert gate_res["passed"] is False
+    assert gate_res["attach_stage"] == "REJECTED"
+    assert any("ValueError" in r for r in gate_res["reasons"])
+
+

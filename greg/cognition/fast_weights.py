@@ -25,7 +25,7 @@ from .genomes.contract import Executable, GenomeError, IntelligenceGenome, answe
 MAX_DIM = 64
 MAX_STEPS = 500
 MAX_OUT_DIM = 16
-MAX_COND = 1e12
+MAX_COND = 1e8
 DEFAULT_MAX_ANCHOR_DRIFT = 0.02
 FAMILY = "fast_weights"
 OPERATION = "rls_fast_weights"
@@ -161,16 +161,69 @@ def solve_fast_weights(data: dict[str, Any], budget: dict[str, Any] | None = Non
     max_slots = parsed["max_slots"]
     max_drift = parsed["max_anchor_drift"]
 
-    # Check conditioning of the full anchored Gram matrix before updating.
-    full_gram = X.T @ X + lam * np.eye(d, dtype=np.float64)
-    full_cond = float(np.linalg.cond(full_gram))
-    if not math.isfinite(full_cond) or full_cond > MAX_COND:
+    # Check conditioning via augmented SVD [X; sqrt(lam) * I] (never squaring cond(X)).
+    eye_d = np.eye(d, dtype=np.float64)
+    sqrt_lam = math.sqrt(lam)
+    max_s_ratio = math.sqrt(MAX_COND)
+    try:
+        full_sv = np.linalg.svd(np.vstack([X, sqrt_lam * eye_d]), compute_uv=False)
+        if (
+            full_sv[-1] <= 0.0
+            or not math.isfinite(float(full_sv[0]))
+            or not math.isfinite(float(full_sv[-1]))
+        ):
+            return answer(
+                None,
+                {"reason": "ILL_CONDITIONED_GRAM", "gram_condition": float("inf"), "authority_created": False},
+                status="UNKNOWN",
+                missing=["anchored augmented matrix is singular or non-finite"],
+            )
+        full_s_ratio = float(full_sv[0] / full_sv[-1])
+        full_cond = float(full_s_ratio ** 2) if full_s_ratio <= 1e150 else float("inf")
+    except np.linalg.LinAlgError:
+        return answer(
+            None,
+            {"reason": "ILL_CONDITIONED_GRAM", "authority_created": False},
+            status="UNKNOWN",
+            missing=["SVD failed on anchored augmented matrix"],
+        )
+    if not math.isfinite(full_cond) or full_s_ratio > max_s_ratio:
         return answer(
             None,
             {"reason": "ILL_CONDITIONED_GRAM", "gram_condition": full_cond, "authority_created": False},
             status="UNKNOWN",
             missing=[f"anchored Gram condition {full_cond:.3e} exceeds {MAX_COND:.1e}"],
         )
+    # By Cauchy interlacing, if d > 1 and ||X_aug||_2 / sqrt(lam) > sqrt(MAX_COND), an intermediate
+    # rank-deficient prefix can exceed MAX_COND where Sherman-Morrison P_0=(1/lam)I loses precision.
+    sv0_over_sqrt_lam = float(full_sv[0]) / sqrt_lam
+    if d > 1 and (not math.isfinite(sv0_over_sqrt_lam) or sv0_over_sqrt_lam > max_s_ratio):
+        for t in range(parsed["n"]):
+            try:
+                p_sv = np.linalg.svd(np.vstack([X[: t + 1], sqrt_lam * eye_d]), compute_uv=False)
+                if p_sv[-1] <= 0.0 or not math.isfinite(float(p_sv[0])) or not math.isfinite(float(p_sv[-1])):
+                    return answer(
+                        None,
+                        {"reason": "ILL_CONDITIONED_GRAM", "step": t, "authority_created": False},
+                        status="UNKNOWN",
+                        missing=[f"prefix augmented matrix at step {t} is singular or non-finite"],
+                    )
+                p_ratio = float(p_sv[0] / p_sv[-1])
+            except np.linalg.LinAlgError:
+                return answer(
+                    None,
+                    {"reason": "ILL_CONDITIONED_GRAM", "step": t, "authority_created": False},
+                    status="UNKNOWN",
+                    missing=[f"SVD failed on prefix augmented matrix at step {t}"],
+                )
+            if not math.isfinite(p_ratio) or p_ratio > max_s_ratio:
+                p_cond = float(p_ratio ** 2) if p_ratio <= 1e150 else float("inf")
+                return answer(
+                    None,
+                    {"reason": "ILL_CONDITIONED_GRAM", "step": t, "gram_condition": p_cond, "authority_created": False},
+                    status="UNKNOWN",
+                    missing=[f"prefix Gram condition {p_cond:.3e} at step {t} exceeds {MAX_COND:.1e}"],
+                )
 
     W = w0.copy()
     P = (1.0 / lam) * np.eye(d, dtype=np.float64)
@@ -203,6 +256,13 @@ def solve_fast_weights(data: dict[str, Any], budget: dict[str, Any] | None = Non
         p_cand = 0.5 * (p_cand + p_cand.T)
 
         drift_cand = _relative_drift(w_cand, w0)
+        if not np.all(np.isfinite(w_cand)) or not np.all(np.isfinite(p_cand)) or not math.isfinite(drift_cand):
+            return answer(
+                None,
+                {"reason": "NON_FINITE_UPDATE", "step": t, "authority_created": False},
+                status="UNKNOWN",
+                missing=[f"non-finite Sherman-Morrison update at step {t}"],
+            )
         if drift_cand > max_drift:
             # VSM System 3* rollback: discard fast weights and revert cleanly to frozen W_0.
             W = w0.copy()
@@ -227,8 +287,30 @@ def solve_fast_weights(data: dict[str, Any], budget: dict[str, Any] | None = Non
             slot_steps.append(t)
 
     if accepted_steps > 0:
-        acc_gram = X[:accepted_steps].T @ X[:accepted_steps] + lam * np.eye(d, dtype=np.float64)
-        gram_cond = float(np.linalg.cond(acc_gram))
+        try:
+            acc_sv = np.linalg.svd(np.vstack([X[:accepted_steps], sqrt_lam * eye_d]), compute_uv=False)
+            if acc_sv[-1] <= 0.0 or not math.isfinite(float(acc_sv[0])) or not math.isfinite(float(acc_sv[-1])):
+                return answer(
+                    None,
+                    {"reason": "ILL_CONDITIONED_GRAM", "authority_created": False},
+                    status="UNKNOWN",
+                    missing=["accepted prefix augmented matrix is singular or non-finite"],
+                )
+            gram_cond = float((acc_sv[0] / acc_sv[-1]) ** 2)
+        except np.linalg.LinAlgError:
+            return answer(
+                None,
+                {"reason": "ILL_CONDITIONED_GRAM", "authority_created": False},
+                status="UNKNOWN",
+                missing=["SVD failed on accepted prefix augmented matrix"],
+            )
+        if not math.isfinite(gram_cond):
+            return answer(
+                None,
+                {"reason": "ILL_CONDITIONED_GRAM", "gram_condition": gram_cond, "authority_created": False},
+                status="UNKNOWN",
+                missing=["accepted prefix Gram condition is non-finite"],
+            )
     else:
         gram_cond = 1.0
 
@@ -323,6 +405,18 @@ def verify_fast_weights(data: dict[str, Any], output: Any, cert: Any) -> dict[st
             return {"gram_conditioned": False}
     except np.linalg.LinAlgError:
         return {"gram_conditioned": False}
+    sv0_over_sqrt_lam = float(full_sv[0]) / sqrt_lam
+    if d > 1 and (not math.isfinite(sv0_over_sqrt_lam) or sv0_over_sqrt_lam > max_s_ratio):
+        for t in range(parsed["n"]):
+            try:
+                p_sv = np.linalg.svd(np.vstack([X[: t + 1], sqrt_lam * eye_d]), compute_uv=False)
+                if p_sv[-1] <= 0.0 or not math.isfinite(float(p_sv[0])) or not math.isfinite(float(p_sv[-1])):
+                    return {"gram_conditioned": False}
+                p_ratio = float(p_sv[0] / p_sv[-1])
+                if not math.isfinite(p_ratio) or p_ratio > max_s_ratio:
+                    return {"gram_conditioned": False}
+            except np.linalg.LinAlgError:
+                return {"gram_conditioned": False}
 
     # Replay augmented ridge least squares independently at each prefix step (zero Sherman-Morrison code).
     # Minimizes ||X_p W - Y_p||_F^2 + lam ||W - W_0||_F^2 without squaring cond(X).
@@ -376,22 +470,26 @@ def verify_fast_weights(data: dict[str, Any], output: Any, cert: Any) -> dict[st
     def _close(a: Any, b: float, tol: float = 1e-7) -> bool:
         return type(a) in (int, float) and math.isfinite(float(a)) and abs(float(a) - b) <= tol
 
+    def _rel_tol(expected: float, base: float = 1e-7) -> float:
+        return base * max(1.0, abs(expected))
+
+    exp_w_norm = float(np.linalg.norm(w_final_exact, ord="fro"))
     slot_steps_valid = (
         isinstance(output["slot_steps"], list)
         and all(type(s) is int for s in output["slot_steps"])
         and output["slot_steps"] == exp_slot_steps
     )
     checks = {
-        "weights_normal_eq_match": float(np.linalg.norm(w_ret - w_final_exact, ord="fro")) <= 1e-7,
-        "anchor_drift_exact": _close(output["anchor_drift"], exp_anchor_drift),
-        "trigger_drift_exact": _close(output["trigger_drift"], exp_trigger_drift),
+        "weights_normal_eq_match": float(np.linalg.norm(w_ret - w_final_exact, ord="fro")) <= _rel_tol(exp_w_norm),
+        "anchor_drift_exact": _close(output["anchor_drift"], exp_anchor_drift, tol=_rel_tol(exp_anchor_drift)),
+        "trigger_drift_exact": _close(output["trigger_drift"], exp_trigger_drift, tol=_rel_tol(exp_trigger_drift)),
         "rolled_back_exact": type(output["rolled_back"]) is bool and output["rolled_back"] is exp_rolled_back,
         "rollback_step_exact": type(output["rollback_step"]) is int and output["rollback_step"] == exp_rollback_step,
         "accepted_steps_exact": type(output["accepted_steps"]) is int and output["accepted_steps"] == exp_accepted,
         "slot_count_exact": type(output["slot_count"]) is int and output["slot_count"] == len(exp_slot_steps),
         "slot_steps_exact": slot_steps_valid,
-        "final_mse_exact": _close(output["final_residual_mse"], exp_final_mse),
-        "baseline_mse_exact": _close(output["baseline_mse"], exp_base_mse),
+        "final_mse_exact": _close(output["final_residual_mse"], exp_final_mse, tol=_rel_tol(exp_final_mse)),
+        "baseline_mse_exact": _close(output["baseline_mse"], exp_base_mse, tol=_rel_tol(exp_base_mse)),
         "gram_cond_exact": _close(output["gram_condition"], exp_cond, tol=1e-6 * max(1.0, abs(exp_cond))),
     }
     if isinstance(cert, dict) and "authority_created" in cert:
@@ -572,7 +670,7 @@ EXECUTABLE = Executable(
         known_strengths=("exact streaming solution matching batch normal equations", "hard 2% System 3* drift rollback", "bounded RCDL novelty slots"),
         known_failure_modes=("ill-conditioned Gram abstains", "linear-in-weights fast adapter", "drift rollback discards adaptation when distribution jumps"),
         counterindications=("d > 64", "lambda <= 0", "non-stationary shifts incompatible with frozen anchor W_0"),
-        abstention_conditions=("lambda <= 0", "non-finite/ragged inputs", "d > 64", "empty X", "cond(Gram) > 1e12"),
+        abstention_conditions=("lambda <= 0", "non-finite/ragged inputs", "d > 64", "empty X", "cond(Gram) > 1e8"),
         benchmark_suite="anchored adaptation, high-novelty RCDL pulse, and >2% rollback shift streams (dev seeds 0-9)",
         baseline="frozen prior W_0",
         competitor="unanchored online SGD with drift guard",

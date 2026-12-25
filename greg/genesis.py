@@ -3283,41 +3283,288 @@ def append_dgm_stepping_stone(catalog_path: Path, entry: dict) -> dict:
     return dict(entry)
 
 
+_L4_MAX_SEQ_LEN = 100_000
+_L4_MAX_EXP = 1000
+_L4_MAX_SHIFT = 1024
+_L4_MAX_INT_BITS = 16_384
+_L4_MAX_FACTORIAL = 1000
+_L4_MAX_RE_PATTERN = 128
+_L4_MAX_RE_TEXT = 10_000
+_L4_MAX_RE_REPL = 64
+
+
+def _l4_bounded_iter(iterable, limit: int = _L4_MAX_SEQ_LEN):
+    count = 0
+    for item in iterable:
+        count += 1
+        if count > limit:
+            raise ValueError("iteration bound exceeded")
+        yield item
+
+
+def _l4_bounded_list(iterable, limit: int = _L4_MAX_SEQ_LEN) -> list:
+    out: list = []
+    for item in iterable:
+        if len(out) >= limit:
+            raise ValueError("iteration bound exceeded")
+        out.append(item)
+    return out
+
+
+def _l4_safe_pow(base, exp, mod=None):
+    if mod is None:
+        if isinstance(exp, (int, float)) and (not _math.isfinite(exp) or abs(exp) > _L4_MAX_EXP):
+            raise ValueError("exponent bound exceeded")
+        if isinstance(base, int) and isinstance(exp, int) and exp > 0:
+            if base.bit_length() * exp > _L4_MAX_INT_BITS:
+                raise ValueError("integer magnitude bound exceeded")
+        return pow(base, exp)
+    if not isinstance(base, int) or not isinstance(exp, int) or not isinstance(mod, int) or mod == 0:
+        raise ValueError("modular pow requires non-zero integer mod")
+    if base.bit_length() > 4096 or exp.bit_length() > 1024 or mod.bit_length() > 4096:
+        raise ValueError("modular pow bound exceeded")
+    return pow(base, exp, mod)
+
+
+def _l4_safe_bytes(*args):
+    if len(args) == 1 and isinstance(args[0], int):
+        if args[0] > _L4_MAX_SEQ_LEN:
+            raise ValueError("bytes length bound exceeded")
+        return bytes(args[0])
+    if len(args) == 1 and not isinstance(args[0], (bytes, bytearray, memoryview, str)):
+        return bytes(_l4_bounded_list(args[0]))
+    if len(args) >= 1 and isinstance(args[0], str) and len(args[0]) > _L4_MAX_SEQ_LEN:
+        raise ValueError("bytes length bound exceeded")
+    return bytes(*args)
+
+
+def _l4_safe_range(*args):
+    r = range(*args)
+    if len(r) > _L4_MAX_SEQ_LEN:
+        raise ValueError("range length bound exceeded")
+    return r
+
+
+def _l4_safe_list(*args):
+    if not args:
+        return []
+    if len(args) > 1:
+        raise TypeError(f"list expected at most 1 argument, got {len(args)}")
+    return _l4_bounded_list(args[0])
+
+
+def _l4_safe_tuple(*args):
+    if not args:
+        return ()
+    if len(args) > 1:
+        raise TypeError(f"tuple expected at most 1 argument, got {len(args)}")
+    return tuple(_l4_bounded_list(args[0]))
+
+
+def _l4_safe_set(*args):
+    if not args:
+        return set()
+    if len(args) > 1:
+        raise TypeError(f"set expected at most 1 argument, got {len(args)}")
+    return set(_l4_bounded_iter(args[0]))
+
+
+def _l4_safe_frozenset(*args):
+    if not args:
+        return frozenset()
+    if len(args) > 1:
+        raise TypeError(f"frozenset expected at most 1 argument, got {len(args)}")
+    return frozenset(_l4_bounded_iter(args[0]))
+
+
+def _l4_safe_dict(*args, **kwargs):
+    if len(args) == 1 and not isinstance(args[0], dict):
+        return dict(_l4_bounded_iter(args[0]), **kwargs)
+    return dict(*args, **kwargs)
+
+
+def _l4_safe_sum(iterable, /, start=0):
+    total = start
+    for item in _l4_bounded_iter(iterable):
+        if isinstance(total, (list, tuple)) and isinstance(item, (list, tuple)):
+            if len(total) + len(item) > _L4_MAX_SEQ_LEN:
+                raise ValueError("sequence length bound exceeded")
+        total = total + item
+        if isinstance(total, int) and total.bit_length() > _L4_MAX_INT_BITS:
+            raise ValueError("integer magnitude bound exceeded")
+    return total
+
+
+def _l4_safe_all(iterable):
+    return all(_l4_bounded_iter(iterable))
+
+
+def _l4_safe_any(iterable):
+    return any(_l4_bounded_iter(iterable))
+
+
+def _l4_safe_min(*args, **kwargs):
+    if len(args) == 1:
+        return min(_l4_bounded_iter(args[0]), **kwargs)
+    return min(*args, **kwargs)
+
+
+def _l4_safe_max(*args, **kwargs):
+    if len(args) == 1:
+        return max(_l4_bounded_iter(args[0]), **kwargs)
+    return max(*args, **kwargs)
+
+
+def _l4_safe_sorted(iterable, /, *, key=None, reverse=False):
+    return sorted(_l4_bounded_list(iterable), key=key, reverse=reverse)
+
+
+def _l4_safe_str_replace(s: str, old: str, new: str, count: int = -1) -> str:
+    if not isinstance(old, str) or not isinstance(new, str) or not isinstance(count, int):
+        return s.replace(old, new, count)
+    if count == 0:
+        return s
+    if old == "":
+        n_rep = len(s) + 1 if count < 0 else min(len(s) + 1, count)
+        est_len = len(s) + n_rep * len(new)
+    else:
+        n_occ = s.count(old)
+        n_rep = n_occ if count < 0 else min(n_occ, count)
+        est_len = len(s) + n_rep * (len(new) - len(old))
+    if est_len > _L4_MAX_SEQ_LEN:
+        raise ValueError("string replace length bound exceeded")
+    return s.replace(old, new, count)
+
+
+def _l4_safe_str_join(sep: str, iterable) -> str:
+    items = _l4_bounded_list(iterable)
+    total = 0
+    for item in items:
+        if not isinstance(item, str):
+            raise TypeError(f"sequence item expected str instance, {type(item).__name__} found")
+        total += len(item)
+        if total > _L4_MAX_SEQ_LEN:
+            raise ValueError("string join length bound exceeded")
+    if items:
+        total += (len(items) - 1) * len(sep)
+        if total > _L4_MAX_SEQ_LEN:
+            raise ValueError("string join length bound exceeded")
+    return sep.join(items)
+
+
+def _l4_safe_list_extend(lst: list, iterable) -> None:
+    items = _l4_bounded_list(iterable)
+    if len(lst) + len(items) > _L4_MAX_SEQ_LEN:
+        raise ValueError("list length bound exceeded")
+    lst.extend(items)
+
+
+def _l4_safe_list_append(lst: list, item) -> None:
+    if len(lst) >= _L4_MAX_SEQ_LEN:
+        raise ValueError("list length bound exceeded")
+    lst.append(item)
+
+
+def _l4_safe_list_insert(lst: list, idx: int, item) -> None:
+    if len(lst) >= _L4_MAX_SEQ_LEN:
+        raise ValueError("list length bound exceeded")
+    lst.insert(idx, item)
+
+
+def _l4_validate_re_pattern(pattern, flags: int = 0) -> None:
+    import re._parser as _rp
+
+    if not isinstance(pattern, (str, bytes)):
+        raise ValueError("regex pattern must be str or bytes")
+    if len(pattern) > _L4_MAX_RE_PATTERN:
+        raise ValueError("regex pattern length bound exceeded")
+    parsed = _rp.parse(pattern, flags)
+    repeat_ops = tuple(
+        getattr(_rp, name)
+        for name in ("MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT")
+        if hasattr(_rp, name)
+    )
+    branch_op = getattr(_rp, "BRANCH", None)
+    sub_op = getattr(_rp, "SUBPATTERN", None)
+    assert_ops = tuple(
+        getattr(_rp, name)
+        for name in ("ASSERT", "ASSERT_NOT")
+        if hasattr(_rp, name)
+    )
+    bad_ops = tuple(
+        getattr(_rp, name)
+        for name in ("GROUPREF", "GROUPREF_EXISTS")
+        if hasattr(_rp, name)
+    )
+
+    def _walk(items, in_repeat: bool) -> None:
+        consec_unbounded = 0
+        for op, av in items:
+            if op in bad_ops:
+                raise ValueError("regex backreference disallowed")
+            if op in repeat_ops:
+                _, max_r, sub = av
+                if max_r != _rp.MAXREPEAT and isinstance(max_r, int) and max_r > _L4_MAX_EXP:
+                    raise ValueError("regex repeat bound exceeded")
+                is_multi = (max_r == _rp.MAXREPEAT) or (isinstance(max_r, int) and max_r > 1)
+                if in_repeat and is_multi:
+                    raise ValueError("nested regex quantifier disallowed")
+                if max_r == _rp.MAXREPEAT or (isinstance(max_r, int) and max_r > 50):
+                    consec_unbounded += 1
+                    if consec_unbounded >= 3:
+                        raise ValueError("consecutive unbounded regex quantifiers disallowed")
+                else:
+                    consec_unbounded = 0
+                _walk(sub, in_repeat=in_repeat or is_multi)
+            else:
+                consec_unbounded = 0
+                if op == branch_op:
+                    if in_repeat:
+                        raise ValueError("alternation inside repeated regex disallowed")
+                    _, branches = av
+                    for br in branches:
+                        _walk(br, in_repeat=in_repeat)
+                elif op == sub_op or op in assert_ops:
+                    _walk(av[-1], in_repeat=in_repeat)
+
+    _walk(parsed, in_repeat=False)
+
+
 _L4_SAFE_BUILTINS: dict[str, object] = {
     "abs": abs,
-    "all": all,
-    "any": any,
+    "all": _l4_safe_all,
+    "any": _l4_safe_any,
     "bool": bool,
-    "bytes": bytes,
+    "bytes": _l4_safe_bytes,
     "chr": chr,
     "complex": complex,
-    "dict": dict,
+    "dict": _l4_safe_dict,
     "divmod": divmod,
     "enumerate": enumerate,
     "filter": filter,
     "float": float,
-    "frozenset": frozenset,
+    "frozenset": _l4_safe_frozenset,
     "hex": hex,
     "int": int,
     "isinstance": isinstance,
     "len": len,
-    "list": list,
+    "list": _l4_safe_list,
     "map": map,
-    "max": max,
-    "min": min,
+    "max": _l4_safe_max,
+    "min": _l4_safe_min,
     "oct": oct,
     "ord": ord,
-    "pow": pow,
-    "range": range,
+    "pow": _l4_safe_pow,
+    "range": _l4_safe_range,
     "repr": repr,
     "reversed": reversed,
     "round": round,
-    "set": set,
+    "set": _l4_safe_set,
     "slice": slice,
-    "sorted": sorted,
+    "sorted": _l4_safe_sorted,
     "str": str,
-    "sum": sum,
-    "tuple": tuple,
+    "sum": _l4_safe_sum,
+    "tuple": _l4_safe_tuple,
     "zip": zip,
 }
 
@@ -3392,6 +3639,7 @@ def _compile_audited_source(source: str, program_analysis, *, preferred_name: st
     import ast
     import operator
     import types
+    import weakref
 
     if not isinstance(source, str) or not source.strip():
         return None, None, "source_empty"
@@ -3403,6 +3651,11 @@ def _compile_audited_source(source: str, program_analysis, *, preferred_name: st
     env_base: dict[str, object] = dict(_L4_SAFE_BUILTINS)
     funcs: dict[str, ast.FunctionDef] = {}
     top_defs: list[ast.FunctionDef] = []
+    class _SafeReNamespace(types.SimpleNamespace):
+        __hash__ = object.__hash__
+        __eq__ = object.__eq__
+
+    safe_re_patterns: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
     class _ReturnSignal(Exception):
         def __init__(self, value):
@@ -3467,6 +3720,156 @@ def _compile_audited_source(source: str, program_analysis, *, preferred_name: st
         else:
             raise ValueError(f"disallowed import {mod_name!r}")
         attrs = {k: getattr(_m, k) for k in allowed if hasattr(_m, k)}
+        if mod_name == "math":
+            def _safe_factorial(n):
+                if isinstance(n, bool) or not isinstance(n, int) or n < 0 or n > _L4_MAX_FACTORIAL:
+                    raise ValueError("factorial bound exceeded")
+                return _m.factorial(n)
+
+            def _safe_comb(n, k):
+                if isinstance(n, bool) or not isinstance(n, int) or n < 0 or n > _L4_MAX_FACTORIAL:
+                    raise ValueError("comb bound exceeded")
+                return _m.comb(n, k)
+
+            def _safe_perm(n, k=None):
+                if isinstance(n, bool) or not isinstance(n, int) or n < 0 or n > _L4_MAX_FACTORIAL:
+                    raise ValueError("perm bound exceeded")
+                return _m.perm(n) if k is None else _m.perm(n, k)
+
+            def _safe_prod(iterable, /, *, start=1):
+                total = start
+                for item in _l4_bounded_iter(iterable):
+                    total = total * item
+                    if isinstance(total, int) and total.bit_length() > _L4_MAX_INT_BITS:
+                        raise ValueError("integer magnitude bound exceeded")
+                return total
+
+            def _safe_lcm(*integers):
+                val = 1
+                for item in _l4_bounded_iter(integers):
+                    val = _m.lcm(val, item)
+                    if val.bit_length() > _L4_MAX_INT_BITS:
+                        raise ValueError("integer magnitude bound exceeded")
+                return val
+
+            if "factorial" in attrs:
+                attrs["factorial"] = _safe_factorial
+            if "comb" in attrs:
+                attrs["comb"] = _safe_comb
+            if "perm" in attrs:
+                attrs["perm"] = _safe_perm
+            if "prod" in attrs:
+                attrs["prod"] = _safe_prod
+            if "lcm" in attrs:
+                attrs["lcm"] = _safe_lcm
+        elif mod_name == "itertools":
+            def _safe_repeat(obj, times=None):
+                if times is None:
+                    return _m.repeat(obj)
+                if isinstance(times, bool) or not isinstance(times, int):
+                    raise ValueError("repeat times must be int")
+                if times > _L4_MAX_SEQ_LEN:
+                    raise ValueError("repeat bound exceeded")
+                return _m.repeat(obj, times)
+
+            if "repeat" in attrs:
+                attrs["repeat"] = _safe_repeat
+        elif mod_name == "collections":
+            def _safe_deque(iterable=(), maxlen=None):
+                if maxlen is not None and isinstance(maxlen, int) and maxlen > _L4_MAX_SEQ_LEN:
+                    raise ValueError("deque maxlen bound exceeded")
+                return _m.deque(_l4_bounded_iter(iterable), maxlen=maxlen)
+
+            def _safe_counter(iterable=None, /, **kwds):
+                if iterable is None or isinstance(iterable, dict):
+                    return _m.Counter(iterable, **kwds)
+                return _m.Counter(_l4_bounded_iter(iterable), **kwds)
+
+            if "deque" in attrs:
+                attrs["deque"] = _safe_deque
+            if "Counter" in attrs:
+                attrs["Counter"] = _safe_counter
+        elif mod_name == "re":
+            raw_re_builder = getattr(_m, "compile")
+
+            def _check_re_text(text) -> None:
+                if not isinstance(text, (str, bytes)):
+                    raise ValueError("regex input must be str or bytes")
+                if len(text) > _L4_MAX_RE_TEXT:
+                    raise ValueError("regex input length bound exceeded")
+
+            def _check_re_repl(repl) -> None:
+                if not isinstance(repl, (str, bytes)) or len(repl) > _L4_MAX_RE_REPL:
+                    raise ValueError("regex replacement bound exceeded")
+
+            def _wrap_compiled(raw_pat):
+                ns = _SafeReNamespace(
+                    match=lambda string, pos=0, endpos=None: (
+                        _check_re_text(string),
+                        raw_pat.match(string, pos) if endpos is None else raw_pat.match(string, pos, endpos),
+                    )[1],
+                    search=lambda string, pos=0, endpos=None: (
+                        _check_re_text(string),
+                        raw_pat.search(string, pos) if endpos is None else raw_pat.search(string, pos, endpos),
+                    )[1],
+                    fullmatch=lambda string, pos=0, endpos=None: (
+                        _check_re_text(string),
+                        raw_pat.fullmatch(string, pos) if endpos is None else raw_pat.fullmatch(string, pos, endpos),
+                    )[1],
+                    findall=lambda string, pos=0, endpos=None: (
+                        _check_re_text(string),
+                        raw_pat.findall(string, pos) if endpos is None else raw_pat.findall(string, pos, endpos),
+                    )[1],
+                    finditer=lambda string, pos=0, endpos=None: (
+                        _check_re_text(string),
+                        raw_pat.finditer(string, pos) if endpos is None else raw_pat.finditer(string, pos, endpos),
+                    )[1],
+                    split=lambda string, maxsplit=0: (_check_re_text(string), raw_pat.split(string, maxsplit))[1],
+                    sub=lambda repl, string, count=0: (
+                        _check_re_repl(repl),
+                        _check_re_text(string),
+                        raw_pat.sub(repl, string, count),
+                    )[2],
+                    subn=lambda repl, string, count=0: (
+                        _check_re_repl(repl),
+                        _check_re_text(string),
+                        raw_pat.subn(repl, string, count),
+                    )[2],
+                )
+                safe_re_patterns[ns] = raw_pat
+                return ns
+
+            def _resolve_re(pattern, flags: int = 0):
+                if isinstance(pattern, types.SimpleNamespace) and pattern in safe_re_patterns:
+                    return safe_re_patterns[pattern]
+                _l4_validate_re_pattern(pattern, flags)
+                return raw_re_builder(pattern, flags)
+
+            def _safe_re_builder(pattern, flags: int = 0):
+                return _wrap_compiled(_resolve_re(pattern, flags))
+
+            def _safe_re_escape(pattern):
+                _check_re_text(pattern)
+                return _m.escape(pattern)
+
+            attrs["compile"] = _safe_re_builder
+            attrs["match"] = lambda pattern, string, flags=0: (_check_re_text(string), _resolve_re(pattern, flags).match(string))[1]
+            attrs["search"] = lambda pattern, string, flags=0: (_check_re_text(string), _resolve_re(pattern, flags).search(string))[1]
+            attrs["fullmatch"] = lambda pattern, string, flags=0: (_check_re_text(string), _resolve_re(pattern, flags).fullmatch(string))[1]
+            attrs["findall"] = lambda pattern, string, flags=0: (_check_re_text(string), _resolve_re(pattern, flags).findall(string))[1]
+            attrs["finditer"] = lambda pattern, string, flags=0: (_check_re_text(string), _resolve_re(pattern, flags).finditer(string))[1]
+            attrs["split"] = lambda pattern, string, maxsplit=0, flags=0: (_check_re_text(string), _resolve_re(pattern, flags).split(string, maxsplit))[1]
+            attrs["sub"] = lambda pattern, repl, string, count=0, flags=0: (
+                _check_re_repl(repl),
+                _check_re_text(string),
+                _resolve_re(pattern, flags).sub(repl, string, count),
+            )[2]
+            attrs["subn"] = lambda pattern, repl, string, count=0, flags=0: (
+                _check_re_repl(repl),
+                _check_re_text(string),
+                _resolve_re(pattern, flags).subn(repl, string, count),
+            )[2]
+            attrs["escape"] = _safe_re_escape
         return types.SimpleNamespace(**attrs)
 
     bin_ops = {
@@ -3500,7 +3903,7 @@ def _compile_audited_source(source: str, program_analysis, *, preferred_name: st
                 raise ValueError("dunder assignment refused")
             scope[target.id] = value
         elif isinstance(target, (ast.Tuple, ast.List)):
-            items = list(value)
+            items = _l4_bounded_list(value)
             if len(items) != len(target.elts):
                 raise ValueError("unpack length mismatch")
             for sub_t, sub_v in zip(target.elts, items):
@@ -3511,6 +3914,35 @@ def _compile_audited_source(source: str, program_analysis, *, preferred_name: st
             container[key] = value
         else:
             raise ValueError(f"unsupported assignment target {type(target).__name__}")
+
+    def _apply_binop(op, left, right):
+        if isinstance(op, ast.Pow):
+            return _l4_safe_pow(left, right)
+        if isinstance(op, ast.LShift):
+            if isinstance(right, int) and right > _L4_MAX_SHIFT:
+                raise ValueError("shift bound exceeded")
+            if isinstance(left, int) and isinstance(right, int) and right >= 0:
+                if left.bit_length() + right > _L4_MAX_INT_BITS:
+                    raise ValueError("integer magnitude bound exceeded")
+            return left << right
+        if isinstance(op, ast.Mult):
+            if isinstance(left, (str, bytes, bytearray, list, tuple)) and isinstance(right, int):
+                if right > 0 and len(left) * right > _L4_MAX_SEQ_LEN:
+                    raise ValueError("sequence length bound exceeded")
+            elif isinstance(right, (str, bytes, bytearray, list, tuple)) and isinstance(left, int):
+                if left > 0 and len(right) * left > _L4_MAX_SEQ_LEN:
+                    raise ValueError("sequence length bound exceeded")
+            elif isinstance(left, int) and isinstance(right, int):
+                if left.bit_length() + right.bit_length() > _L4_MAX_INT_BITS:
+                    raise ValueError("integer magnitude bound exceeded")
+        elif isinstance(op, ast.Add):
+            if isinstance(left, (str, bytes, bytearray, list, tuple)) and isinstance(right, (str, bytes, bytearray, list, tuple)):
+                if len(left) + len(right) > _L4_MAX_SEQ_LEN:
+                    raise ValueError("sequence length bound exceeded")
+        op_fn = bin_ops.get(type(op))
+        if op_fn is None:
+            raise ValueError(f"unsupported binary op {type(op).__name__}")
+        return op_fn(left, right)
 
     def _tick(budget: list[int]) -> None:
         budget[0] -= 1
@@ -3593,18 +4025,7 @@ def _compile_audited_source(source: str, program_analysis, *, preferred_name: st
         if isinstance(node, ast.BinOp):
             left = _eval_expr(node.left, scope, budget, depth)
             right = _eval_expr(node.right, scope, budget, depth)
-            if isinstance(node.op, ast.Pow):
-                if isinstance(right, (int, float)) and abs(right) > 1000:
-                    raise ValueError("exponent bound exceeded")
-                return left ** right
-            if isinstance(node.op, ast.LShift):
-                if isinstance(right, int) and right > 1024:
-                    raise ValueError("shift bound exceeded")
-                return left << right
-            op_fn = bin_ops.get(type(node.op))
-            if op_fn is None:
-                raise ValueError(f"unsupported binary op {type(node.op).__name__}")
-            return op_fn(left, right)
+            return _apply_binop(node.op, left, right)
         if isinstance(node, ast.BoolOp):
             if isinstance(node.op, ast.And):
                 val = True
@@ -3639,7 +4060,15 @@ def _compile_audited_source(source: str, program_analysis, *, preferred_name: st
                 return container[slice(lo, hi, st)]
             return container[_eval_expr(node.slice, scope, budget, depth)]
         if isinstance(node, ast.JoinedStr):
-            return "".join(str(_eval_expr(v, scope, budget, depth)) for v in node.values)
+            parts = []
+            total_len = 0
+            for v in node.values:
+                piece = str(_eval_expr(v, scope, budget, depth))
+                total_len += len(piece)
+                if total_len > _L4_MAX_SEQ_LEN:
+                    raise ValueError("string length bound exceeded")
+                parts.append(piece)
+            return "".join(parts)
         if isinstance(node, ast.FormattedValue):
             return str(_eval_expr(node.value, scope, budget, depth))
         if isinstance(node, ast.Attribute):
@@ -3650,6 +4079,28 @@ def _compile_audited_source(source: str, program_analysis, *, preferred_name: st
                 return getattr(obj, node.attr)
             allowed_methods = _L4_SAFE_METHODS.get(type(obj))
             if allowed_methods is not None and node.attr in allowed_methods:
+                if type(obj) is str and node.attr == "replace":
+                    return lambda old, new, count=-1, _s=obj: _l4_safe_str_replace(_s, old, new, count)
+                if type(obj) is str and node.attr == "join":
+                    return lambda iterable, _s=obj: _l4_safe_str_join(_s, iterable)
+                if type(obj) is list and node.attr == "extend":
+                    return lambda iterable, _l=obj: _l4_safe_list_extend(_l, iterable)
+                if type(obj) is list and node.attr == "append":
+                    return lambda item, _l=obj: _l4_safe_list_append(_l, item)
+                if type(obj) is list and node.attr == "insert":
+                    return lambda idx, item, _l=obj: _l4_safe_list_insert(_l, idx, item)
+                if type(obj) in (set, frozenset) and node.attr in ("union", "intersection", "difference"):
+                    raw_m = getattr(obj, node.attr)
+                    return lambda *others, _m=raw_m: _m(*(_l4_bounded_iter(o) for o in others))
+                if type(obj) in (set, frozenset) and node.attr in ("issubset", "issuperset"):
+                    raw_m = getattr(obj, node.attr)
+                    return lambda other, _m=raw_m: _m(_l4_bounded_iter(other))
+                if type(obj) is dict and node.attr == "update":
+                    return lambda *a, _d=obj, **kw: (
+                        _d.update(_l4_bounded_iter(a[0]), **kw)
+                        if (len(a) == 1 and not isinstance(a[0], dict))
+                        else _d.update(*a, **kw)
+                    )
                 return getattr(obj, node.attr)
             raise ValueError(f"disallowed attribute access {node.attr!r}")
         if isinstance(node, ast.Call):
@@ -3713,10 +4164,9 @@ def _compile_audited_source(source: str, program_analysis, *, preferred_name: st
             elif isinstance(stmt, ast.AugAssign):
                 cur_val = _eval_expr(stmt.target, scope, budget, depth)
                 rhs_val = _eval_expr(stmt.value, scope, budget, depth)
-                op_fn = bin_ops.get(type(stmt.op))
-                if op_fn is None:
+                if type(stmt.op) not in bin_ops and not isinstance(stmt.op, (ast.Pow, ast.LShift)):
                     raise ValueError(f"unsupported augassign {type(stmt.op).__name__}")
-                _bind_target(stmt.target, op_fn(cur_val, rhs_val), scope, budget, depth)
+                _bind_target(stmt.target, _apply_binop(stmt.op, cur_val, rhs_val), scope, budget, depth)
             elif isinstance(stmt, ast.If):
                 branch = stmt.body if _eval_expr(stmt.test, scope, budget, depth) else stmt.orelse
                 _exec_block(branch, scope, budget, depth)

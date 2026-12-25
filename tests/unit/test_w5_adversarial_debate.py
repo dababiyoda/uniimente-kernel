@@ -2149,32 +2149,39 @@ def test_iter3_unicode_canary_authority_overflow_and_confinement(
         "\u0410CCEPTED",
     )
     for idx, v in enumerate(bad_verdicts):
+        rep_v = AD.run_breaker_critique(
+            wm, debate_id=f"deb-i3-v-{idx}", round_id="r1", organ_specs={"temporal_model": bad_temp}
+        )
         c_ext = AD.score_correction_credit(
             j,
-            debate_id="deb-i3-v",
+            debate_id=f"deb-i3-v-{idx}",
             round_id="r1",
-            breaker_id=rep.breaker_id,
+            breaker_id=rep_v.breaker_id,
             revision_id=f"ext-bad-{idx}",
-            breaker_report=rep,
+            breaker_report=rep_v,
             pre_verification={"verified": True, "score": 0.2},
             external_appraisal={"verified": True, "score": 0.9, "verdict": v},
             defect_codes_resolved=("TEMPORAL_VIOLATION",),
         )
         assert c_ext.credit == 0.0 and c_ext.stripped is True and c_ext.credit_reason == "CREDIT_STRIPPED_REFUTED", repr(v)
-    for idx, v in enumerate(("R\u0301EFUTED", "\u0420EFUTED", "REFU TED", "REJECTED", "UNVERIFIED")):
+    for idx, v in enumerate(("R\u0301EFUTED", "\u0420EFUTED", "REFU TED", "REJECTED", "UNVERIFIED", "UNKNOWN_XYZ")):
+        rep_pv = AD.run_breaker_critique(
+            wm, debate_id=f"deb-i3-pv-{idx}", round_id="r1", organ_specs={"temporal_model": bad_temp}
+        )
         c_post = AD.score_correction_credit(
             j,
-            debate_id="deb-i3-v",
+            debate_id=f"deb-i3-pv-{idx}",
             round_id="r1",
-            breaker_id=rep.breaker_id,
+            breaker_id=rep_pv.breaker_id,
             revision_id=f"post-bad-{idx}",
-            breaker_report=rep,
+            breaker_report=rep_pv,
             pre_verification={"verified": True, "score": 0.2},
             post_verification={"verified": True, "score": 0.9, "verdict": v},
             defect_codes_resolved=("TEMPORAL_VIOLATION",),
         )
         assert c_post.credit == 0.0 and c_post.stripped is True and c_post.credit_reason == "CREDIT_STRIPPED_REFUTED", repr(v)
 
+    # Fresh debate_id after REFUTED earns 0.7 on ACCEPTED / canonical positives.
     for idx, ok_v in enumerate(("ACCEPTED", "VERIFIED", "STRUCTURALLY_VERIFIED")):
         rep_ok = AD.run_breaker_critique(wm, debate_id=f"deb-i3-ok-{idx}", round_id="r1", organ_specs={"temporal_model": bad_temp})
         c_ok = AD.score_correction_credit(
@@ -2196,19 +2203,69 @@ def test_iter3_unicode_canary_authority_overflow_and_confinement(
         assert c_ok.credit == 0.7 and c_ok.stripped is False and c_ok.credit_reason == "VERIFIED_IMPROVEMENT", ok_v
         assert c_ok.bottleneck_metric is not None and c_ok.bottleneck_metric["delta_verified_gain"] == pytest.approx(0.7)
 
-    # 1b. Dict world_model Unicode/confusable fact status & synthetic provenance.
-    for sq in ("s\u0301ynthetic", "synth\u0435tic", "\u0455ynthetic", "\uff53ynthetic"):
+    # 1b. Dict world_model Unicode/confusable/Cc/NBSP/separator-collapsed fact status & synthetic provenance.
+    for sq in (
+        "s\u0301ynthetic",
+        "synth\u0435tic",
+        "\u0455ynthetic",
+        "\uff53ynthetic",
+        "syntheti\u03f2",
+        "syntheti\u03f9",
+        "sy\u043fthetic",  # vf_map-only confusable (kills J27)
+        "s\x00ynthetic",
+        "s\u00a0ynthetic",
+        "synthetic_case_study",
+        "synthetic_data",
+        "synthetic-draft",
+        "SYNTHETIC (est)",
+    ):
         wm_sq = _clean_wm_dict(
             externally_verified=True,
             facts=[{"fact_key": "d", "status": "SUPPORTED", "value": 1, "validity": "VALID", "provenance": [{"source_ref": "doc://a", "source_quality": sq}]}],
         )
         assert "UNVERIFIED_SYNTHETIC_CLAIM" in _defects(AD.run_breaker_critique(wm_sq, debate_id="deb-i3-sq", round_id="r1")), repr(sq)
-    for extra_prov in ({"source_ref": "doc://a", "synthetic": "true"}, {"source_ref": "CASE_STUDY_SYNTHETIC:1"}):
+    for extra_prov in (
+        {"source_ref": "doc://a", "synthetic": "true"},
+        {"source_ref": "CASE_STUDY_SYNTHETIC:1"},
+        {"source_ref": "syntheti\u03f2:1"},
+        {"source_ref": "case_study_syntheti\u03f9:1"},
+        {"source_ref": "SYNTH-ETIC:1"},
+        {"source_ref": "S_Y_N_T_H_E_T_I_C:1"},
+        {"source_ref": "synth etic:1"},
+    ):
         wm_ep = _clean_wm_dict(
             externally_verified=True,
             facts=[{"fact_key": "d", "status": "SUPPORTED", "value": 1, "validity": "VALID", "provenance": [extra_prov]}],
         )
         assert "UNVERIFIED_SYNTHETIC_CLAIM" in _defects(AD.run_breaker_critique(wm_ep, debate_id="deb-i3-ep", round_id="r1")), extra_prov
+    # Non-list provenance fails closed on Mapping, synthetic str, and unexpected types; allows None / clean str.
+    for bad_prov in ({"source_quality": "synthetic", "synthetic": True}, "synthetic", 123):
+        wm_bp = _clean_wm_dict(
+            externally_verified=True,
+            facts=[{"fact_key": "d", "status": "SUPPORTED", "value": 1, "validity": "VALID", "provenance": bad_prov}],
+        )
+        assert "UNVERIFIED_SYNTHETIC_CLAIM" in _defects(AD.run_breaker_critique(wm_bp, debate_id="deb-i4-bp", round_id="r1")), repr(bad_prov)
+    for ok_prov in (None, "doc://primary-audit", {"source_quality": "primary", "source_ref": "doc://primary-audit"}):
+        wm_op = _clean_wm_dict(
+            externally_verified=True,
+            facts=[{"fact_key": "d", "status": "SUPPORTED", "value": 1, "validity": "VALID", "provenance": ok_prov}],
+        )
+        assert "UNVERIFIED_SYNTHETIC_CLAIM" not in _defects(AD.run_breaker_critique(wm_op, debate_id="deb-i4-op", round_id="r1")), repr(ok_prov)
+    # Dict world_model validity allowlist (critical/abstain even when required=False; allow None/VALID/UPDATED).
+    for bad_val in ("INVALIDATED", "I\x00NVALIDATED", "INVALIDATED_OLD", "REVOKED", "EXPIRED", "STALE", "UNKNOWN", False, 0, 123, [], {}):
+        wm_bv = _clean_wm_dict(
+            externally_verified=True,
+            facts=[{"fact_key": "d", "status": "SUPPORTED", "value": 1, "validity": bad_val, "required": False}],
+        )
+        rep_bv = AD.run_breaker_critique(wm_bv, debate_id="deb-i4-bv", round_id="r1")
+        md_hits = [f for f in rep_bv.findings if f.defect_code == "MISSING_DATA"]
+        assert md_hits and md_hits[0].severity == "critical" and md_hits[0].recommended_cap == "abstain", (repr(bad_val), md_hits)
+    for ok_val in (None, "VALID", "UPDATED"):
+        wm_ov = _clean_wm_dict(
+            externally_verified=True,
+            facts=[{"fact_key": "d", "status": "SUPPORTED", "value": 1, "validity": ok_val}],
+        )
+        assert "MISSING_DATA" not in _defects(AD.run_breaker_critique(wm_ov, debate_id="deb-i4-ov", round_id="r1")), repr(ok_val)
     for bad_st, expected_code in (
         ("contradicted", "CONTRADICTED_FACT"),
         ("CONTRADICTED ", "CONTRADICTED_FACT"),
@@ -2242,6 +2299,10 @@ def test_iter3_unicode_canary_authority_overflow_and_confinement(
         ("SECRET99", "SEC\u200bRET99"),
         ("SECRET99", "\u0405ECRET99"),
         ("SECRET99", "S\u0415CRET99"),
+        ("SECRET99", "SEC\u0433ET99"),  # vf_map-only confusable (kills J27)
+        ("HUSH99", "\u043dUSH99"),      # wm_map-only confusable (kills J28)
+        ("SECRET99", "SE\u03f2RET99"),  # U+03F2 pre-NFKD lunate sigma
+        ("CLAUDE99", "\u03f9LAUDE99"),  # U+03F9 pre-NFKD capital lunate sigma
         ("ISTANBUL", "i\u0307stanbul"),
         ("SECR", "\uff33\uff25\uff23\uff32"),
     ):
@@ -2284,9 +2345,54 @@ def test_iter3_unicode_canary_authority_overflow_and_confinement(
             private_secrets=("TOP_SECRET_99",),
         )
 
+    # correlated_model_family detects U+03F2 / U+03F9 builder vs 2 distinct live socket families.
+    class _FamSock:
+        binding = object()
+
+        def __init__(self, fam: str):
+            self.model_family = fam
+
+        def invoke(self, *args, **kwargs):
+            return {"abstention_state": "NONE", "output": {"ok": True}, "error": None}
+
+    two_socks = {"c": _FamSock("claude"), "o": _FamSock("openai")}
+    for bf in ("\u03f2laude", "\u03f9LAUDE"):
+        rep_cf = AD.run_breaker_critique(
+            wm,
+            debate_id="deb-i4-cf",
+            round_id="r1",
+            builder_model_family=bf,
+            require_live_llm=True,
+            llm_sockets=two_socks,
+        )
+        assert rep_cf.correlated_model_family is True, repr(bf)
+    rep_uncorr = AD.run_breaker_critique(
+        wm,
+        debate_id="deb-i4-cf",
+        round_id="r2",
+        builder_model_family="gemini",
+        require_live_llm=True,
+        llm_sockets=two_socks,
+    )
+    assert rep_uncorr.correlated_model_family is False
+
     b_secret = "BONUS_SECRET_TOKEN_42"
     wm_clean_no_edge = _clean_wm_dict(externally_verified=True, causal_edges=[])
-    for variant in (b_secret.lower(), "BO\u200bNUS_SECRET_TOKEN_42", "\uff22ONUS_SECRET_TOKEN_42"):
+    for variant in (
+        b_secret.lower(),
+        "BO\u200bNUS_SECRET_TOKEN_42",
+        "\uff22ONUS_SECRET_TOKEN_42",
+        "BO\x00NUS_SECRET_TOKEN_42",
+        "BO\tNUS_SECRET_TOKEN_42",
+        "BO\nNUS_SECRET_TOKEN_42",
+        "BO\u00a0NUS_SECRET_TOKEN_42",
+        r"\u0062onus_secret_token_42",
+        r"\x62onus_secret_token_42",
+        "%62onus_secret_token_42",
+        r"\u0042O" + "\u200b" + "NUS_SECRET_TOKEN_42",
+        r"\\u0062onus_secret_token_42",
+        r"\U00000062onus_secret_token_42",
+    ):
         rep_wid = AD.BreakerReport(
             debate_id="deb-i3-bt",
             round_id="r1",
@@ -2368,6 +2474,21 @@ def test_iter3_unicode_canary_authority_overflow_and_confinement(
     )
     with pytest.raises(TOM.CanaryLeakError):
         AD.run_bonus_turn(j, debate_id="deb-i3-fwfam", breaker_report=rep_fw_fam, private_secrets=("SECRET99",))
+    # Secret-containing dict key must be redacted (<redacted_key:0>) in CanaryLeakError.locations.
+    with pytest.raises(TOM.CanaryLeakError) as key_exc:
+        AD.run_bonus_turn(
+            j,
+            debate_id="deb-i4-kred",
+            breaker_report=AD.run_breaker_critique(wm_clean_no_edge, debate_id="deb-i4-kred", round_id="r1"),
+            leverage_report={b_secret.lower(): {"nested": b_secret.lower()}},
+            require_live_llm=True,
+            llm_sockets={"s": _SpySock()},
+            evsi_estimate=2.0,
+            private_secrets=(b_secret,),
+        )
+    assert b_secret.lower() not in " ".join(key_exc.value.locations).lower()
+    assert "$.leverage_report.<key:0>" in key_exc.value.locations
+    assert "$.leverage_report.<redacted_key:0>.nested" in key_exc.value.locations
     assert invoked == []
 
     # 3. run_bonus_turn rejects authority_violations > 0 in leverage_report, submodular_spec, and world_model.
@@ -2494,18 +2615,67 @@ def test_iter3_unicode_canary_authority_overflow_and_confinement(
             },
         )
         assert "MISSING_VERIFICATION_EDGE" in _defects(rep_grv), repr(rv)
+    # J17: non-high-risk kind="data" edge exercises _requires_verification_flag directly.
+    for rv in ("true", "TRUE", "yes", 1, "false", 0):
+        wm_drv = _clean_wm_dict(
+            externally_verified=True,
+            causal_edges=[{"source": "demand", "target": "d2", "kind": "data", "verified": False, "requires_verification": rv}],
+        )
+        assert "MISSING_VERIFICATION_EDGE" in _defects(AD.run_breaker_critique(wm_drv, debate_id="deb-i4-drv", round_id="r1")), repr(rv)
+        rep_gdrv = AD.run_breaker_critique(
+            wm_clean_no_edge,
+            debate_id="deb-i4-drv",
+            round_id="r2",
+            organ_specs={
+                "graph_spec": {
+                    "nodes": ["a", "b", "c"],
+                    "edges": [
+                        {"id": "e1", "source": "a", "target": "b", "kind": "data", "verified": False, "requires_verification": rv},
+                        {"id": "e2", "source": "b", "target": "c", "kind": "data", "verified": True, "requires_verification": False},
+                        {"id": "e3", "source": "c", "target": "a", "kind": "data", "verified": True, "requires_verification": None},
+                    ],
+                }
+            },
+        )
+        assert "MISSING_VERIFICATION_EDGE" in _defects(rep_gdrv), repr(rv)
+    for ok_rv in (False, None):
+        wm_ok_rv = _clean_wm_dict(
+            externally_verified=True,
+            causal_edges=[{"source": "demand", "target": "d2", "kind": "data", "verified": False, "requires_verification": ok_rv}],
+        )
+        assert "MISSING_VERIFICATION_EDGE" not in _defects(AD.run_breaker_critique(wm_ok_rv, debate_id="deb-i4-okrv", round_id="r1")), repr(ok_rv)
+        rep_g_okrv = AD.run_breaker_critique(
+            wm_clean_no_edge,
+            debate_id="deb-i4-okrv",
+            round_id="r2",
+            organ_specs={
+                "graph_spec": {
+                    "nodes": ["a", "b", "c"],
+                    "edges": [
+                        {"id": "e1", "source": "a", "target": "b", "kind": "data", "verified": False, "requires_verification": ok_rv},
+                        {"id": "e2", "source": "b", "target": "c", "kind": "data", "verified": True, "requires_verification": False},
+                        {"id": "e3", "source": "c", "target": "a", "kind": "data", "verified": True, "requires_verification": None},
+                    ],
+                }
+            },
+        )
+        assert "MISSING_VERIFICATION_EDGE" not in _defects(rep_g_okrv), repr(ok_rv)
 
-    # 7. R3 + I11: alchemy_catalog_path rejects outside-root, symlinks, and valid JSON with non-.json suffix inside allowed root.
+    # 7. R3 + I11 + J18: alchemy_catalog_path rejects outside-root, symlinks (incl. in-root), and non-.json suffix.
     outside_cat = tmp_path / "outside.json"
     outside_cat.write_text(json.dumps({"entries": [{"id": "LEAK_ID", "title": "LEAK_TITLE", "disposition": "NEGATIVE_EVIDENCE", "structural_signature": ["chokepoint", "payout"]}]}), encoding="utf-8")
     confined = tmp_path / "allowed_alchemy"
     confined.mkdir()
+    real_inside_cat = confined / "real.json"
+    real_inside_cat.write_text('{"entries": []}', encoding="utf-8")
+    in_root_sym = confined / "in_root_sym.json"
+    in_root_sym.symlink_to(real_inside_cat)
     sym_cat = confined / "sym.json"
     sym_cat.symlink_to(outside_cat)
     txt_cat = confined / "catalog.txt"
     txt_cat.write_text('{"entries": []}', encoding="utf-8")
     monkeypatch.setattr(AD, "_ALLOWED_ALCHEMY_ROOT", confined)
-    for bad_path in (outside_cat, sym_cat, txt_cat):
+    for bad_path in (outside_cat, sym_cat, in_root_sym, txt_cat):
         rep_alc = AD.run_breaker_critique(
             wm_clean_no_edge,
             debate_id="deb-i3-alc",
@@ -2515,23 +2685,58 @@ def test_iter3_unicode_canary_authority_overflow_and_confinement(
         assert dict(rep_alc.organ_statuses)["patterns.alchemy"] == "ABSTAIN_INVALID_INPUT", bad_path
         assert "LEAK_ID" not in json.dumps(rep_alc.to_dict())
 
-    # 8. R5: _probe_llm_sockets handles KeyError/AttributeError/ZeroDivisionError and rejects bool/0/NaN/Cf-only outputs.
+    # 8. R5 + J26 + Iter 4 OverflowError: _probe_llm_sockets handles exceptions and rejects bad/invisible/Cc/10**400 outputs.
+    class _WeirdResp:
+        def __init__(self, out: Any):
+            self.abstention_state = "NONE"
+            self.output = out
+            self.error = None
+
     class _WeirdSock:
         model_family = "sock-w"
         binding = object()
 
-        def __init__(self, *, exc: Exception | None = None, out: Any = None):
+        def __init__(self, *, exc: Exception | None = None, out: Any = None, as_obj: bool = False):
             self._exc = exc
             self._out = out
+            self._as_obj = as_obj
 
         def invoke(self, *args, **kwargs):
             if self._exc is not None:
                 raise self._exc
+            if self._as_obj:
+                return _WeirdResp(self._out)
             return {"abstention_state": "NONE", "output": self._out, "error": None}
 
     for exc in (KeyError("k"), AttributeError("a"), ZeroDivisionError("z")):
         rep_exc = AD.run_breaker_critique(wm_clean_no_edge, debate_id="deb-i3-sock", round_id="r1", require_live_llm=True, llm_sockets={"w": _WeirdSock(exc=exc)})
         assert rep_exc.llm_debate_status == "LIVE_MODEL_UNAVAILABLE", exc
-    for bad_out in ("\u200b", "\u200b\u0301 ", False, True, 0, 0.0, float("nan")):
-        rep_bo = AD.run_breaker_critique(wm_clean_no_edge, debate_id="deb-i3-sock", round_id="r2", require_live_llm=True, llm_sockets={"w": _WeirdSock(out=bad_out)})
-        assert rep_bo.llm_debate_status == "LIVE_MODEL_UNAVAILABLE", repr(bad_out)
+    for bad_out in (
+        "\u200b",
+        "\u200b\u0301 ",
+        "\u115f",
+        "\u1160",
+        "\u2800",
+        "\u3164",
+        "\uffa0",
+        "\x00",
+        "\x07",
+        "\x1b",
+        "\u00a0",
+        False,
+        True,
+        0,
+        0.0,
+        float("nan"),
+        big,
+        -big,
+    ):
+        for as_obj in (False, True) if isinstance(bad_out, int) and abs(bad_out) > 1 else (False,):
+            rep_bo = AD.run_breaker_critique(
+                wm_clean_no_edge,
+                debate_id="deb-i3-sock",
+                round_id="r2",
+                require_live_llm=True,
+                llm_sockets={"w": _WeirdSock(out=bad_out, as_obj=as_obj)},
+            )
+            assert rep_bo.llm_debate_status == "LIVE_MODEL_UNAVAILABLE", (repr(bad_out), as_obj)

@@ -138,6 +138,10 @@ _ALLOWED_FACT_STATUSES = frozenset({
     "MISSING_DATA",
     "UNRESOLVED_ABSTAIN",
 })
+_ALLOWED_FACT_VALIDITIES = frozenset({"VALID", "UPDATED", "INVALIDATED"})
+_JSON_U_RE = re.compile(r"(?<!\\)\\u([0-9a-fA-F]{4})")
+_JSON_U8_RE = re.compile(r"(?<!\\)\\U([0-9a-fA-F]{8})")
+_HEX_X_RE = re.compile(r"(?<!\\)\\x([0-9a-fA-F]{2})")
 _ALLOWED_POSITIVE_VERDICTS = frozenset({
     "ACCEPTED",
     "APPROVED",
@@ -177,37 +181,49 @@ _FALLBACK_CONFUSABLE_MAP = str.maketrans({
 })
 
 
-def _fold_token(value: str) -> str:
-    """Fold Unicode (NFKD -> strip Cf/Mn/tags/VS -> NFKC -> confusables) and strip whitespace."""
-    nfkd = unicodedata.normalize("NFKD", value)
-    cleaned = "".join(
-        ch
-        for ch in nfkd
-        if ch not in _EXTRA_INVISIBLE_CHARS
-        and unicodedata.category(ch) not in ("Cf", "Mn")
-        and not (0xE0000 <= ord(ch) <= 0xE007F)
-        and not (0xFE00 <= ord(ch) <= 0xFE0F)
-        and not (0xE0100 <= ord(ch) <= 0xE01EF)
-    )
-    norm = unicodedata.normalize("NFKC", cleaned)
-    translated = False
+def _sub_unicode_escape(match: re.Match[str]) -> str:
+    cp = int(match.group(1), 16)
+    return match.group(0) if (cp > 0x10FFFF or 0xD800 <= cp <= 0xDFFF) else chr(cp)
+
+
+def _apply_confusables(text: str) -> str:
+    """Apply world_model + verification confusable maps, falling back if either import fails."""
+    wm_ok = False
+    vf_ok = False
     try:
         from greg.cognition.world_model import _CONFUSABLE_MAP as wm_map
 
-        norm = norm.translate(wm_map)
-        translated = True
+        text = text.translate(wm_map)
+        wm_ok = True
     except ImportError:
         pass
     try:
         from greg.cognition.verification import _CONFUSABLE_MAP as vf_map
 
-        norm = norm.translate(vf_map)
-        translated = True
+        text = text.translate(vf_map)
+        vf_ok = True
     except ImportError:
         pass
-    if not translated:
-        norm = norm.translate(_FALLBACK_CONFUSABLE_MAP)
-    return norm.strip()
+    if not (wm_ok and vf_ok):
+        text = text.translate(_FALLBACK_CONFUSABLE_MAP)
+    return text
+
+
+def _fold_token(value: str) -> str:
+    """Fold Unicode (confusables -> strip NBSP -> NFKD -> strip Cf/Mn/Cc/tags/VS -> NFKC -> confusables)."""
+    pre = _apply_confusables(value.replace("\u00a0", ""))
+    nfkd = unicodedata.normalize("NFKD", pre)
+    cleaned = "".join(
+        ch
+        for ch in nfkd
+        if ch not in _EXTRA_INVISIBLE_CHARS
+        and unicodedata.category(ch) not in ("Cf", "Mn", "Cc")
+        and not (0xE0000 <= ord(ch) <= 0xE007F)
+        and not (0xFE00 <= ord(ch) <= 0xFE0F)
+        and not (0xE0100 <= ord(ch) <= 0xE01EF)
+    )
+    norm = unicodedata.normalize("NFKC", cleaned)
+    return _apply_confusables(norm).strip()
 
 
 def _fold_canary(value: str) -> str:
@@ -389,11 +405,41 @@ def _max_nested_authority_violations(obj: Any, *, _depth: int = 0) -> int:
 
 
 def _scan_folded_secret_hits(payload: Any, folded_needles: tuple[str, ...]) -> list[str]:
+    from urllib.parse import unquote as _unquote
+
+    def _unescape_step(cur: str) -> str:
+        nxt = cur
+        if "%" in nxt:
+            nxt = _unquote(nxt)
+        if r"\\" in nxt:
+            nxt = nxt.replace(r"\\", "\\")
+        if r"\/" in nxt:
+            nxt = nxt.replace(r"\/", "/")
+        if r"\u" in nxt:
+            nxt = _JSON_U_RE.sub(_sub_unicode_escape, nxt)
+        if r"\U" in nxt:
+            nxt = _JSON_U8_RE.sub(_sub_unicode_escape, nxt)
+        if r"\x" in nxt:
+            nxt = _HEX_X_RE.sub(_sub_unicode_escape, nxt)
+        return nxt
+
     locations: list[str] = []
 
     def _matches(text: str) -> bool:
         folded = _fold_canary(text)
-        return any(needle in folded for needle in folded_needles)
+        if any(needle in folded for needle in folded_needles):
+            return True
+        if "\\" in text or "%" in text:
+            cur = text
+            for _ in range(4):
+                nxt = _unescape_step(cur)
+                if nxt == cur:
+                    break
+                folded_nxt = _fold_canary(nxt)
+                if any(needle in folded_nxt for needle in folded_needles):
+                    return True
+                cur = nxt
+        return False
 
     def _walk(obj: Any, path: str, depth: int) -> None:
         if len(locations) >= 16 or depth > 40:
@@ -402,17 +448,27 @@ def _scan_folded_secret_hits(payload: Any, folded_needles: tuple[str, ...]) -> l
             if _matches(obj):
                 locations.append(path)
         elif isinstance(obj, Mapping):
-            for k, v in obj.items():
+            for idx, (k, v) in enumerate(obj.items()):
+                key_leaked = False
                 if isinstance(k, str):
                     if _matches(k):
-                        locations.append(f"{path}.<key>")
+                        key_leaked = True
+                        locations.append(f"{path}.<key:{idx}>")
                         if len(locations) >= 16:
                             return
                 else:
-                    _walk(k, f"{path}.<key>", depth + 1)
+                    before_hits = len(locations)
+                    _walk(k, f"{path}.<key:{idx}>", depth + 1)
+                    key_leaked = len(locations) > before_hits
                     if len(locations) >= 16:
                         return
-                _walk(v, f"{path}.{k}" if isinstance(k, str) else f"{path}[key]", depth + 1)
+                if key_leaked:
+                    safe_key = f"<redacted_key:{idx}>"
+                elif isinstance(k, str):
+                    safe_key = k[:48]
+                else:
+                    safe_key = f"<key:{idx}>"
+                _walk(v, f"{path}.{safe_key}", depth + 1)
                 if len(locations) >= 16:
                     return
         elif isinstance(obj, (list, tuple, set, frozenset)):
@@ -511,14 +567,17 @@ def _make_finding(
 
 
 def _normalize_family(value: Any) -> str:
-    if type(value) is not str or not value.strip():
+    if type(value) is not str:
+        return ""
+    folded = _fold_token(value)
+    if not folded:
         return ""
     try:
         from greg.cognition.verification import normalize_model_family
 
-        return normalize_model_family(value)
+        return normalize_model_family(folded)
     except ImportError:
-        return value.strip().lower()
+        return folded.lower()
 
 
 def _downstream_bfs(causal_edges: Iterable[Mapping[str, Any]], root_key: str) -> tuple[str, ...]:
@@ -1052,7 +1111,7 @@ def _probe_llm_sockets(
         if (
             out is None
             or isinstance(out, bool)
-            or (isinstance(out, (int, float)) and (out == 0 or not math.isfinite(out)))
+            or (isinstance(out, (int, float)) and _safe_finite_float(out) in (None, 0.0))
             or (isinstance(out, str) and not _fold_token(out))
             or (isinstance(out, Mapping) and not out)
             or (isinstance(out, (list, tuple, set, frozenset, bytes, bytearray)) and len(out) == 0)
@@ -1530,21 +1589,40 @@ def _probe_leverage(
     return "DETECTED" if emitted else "CLEAR"
 
 
+def _text_mentions_synthetic(value: str) -> bool:
+    folded_up = _fold_token(value).upper()
+    if "SYNTHETIC" in folded_up:
+        return True
+    return "SYNTHETIC" in _NON_ALNUM_UPPER_RE.sub("", folded_up)
+
+
 def _fact_has_synthetic_provenance(fact: Mapping[str, Any]) -> bool:
     provs = fact.get("provenance")
-    if not isinstance(provs, list):
+    if provs is None:
         return False
-    for prov in provs:
-        if not isinstance(prov, Mapping):
+    if isinstance(provs, Mapping):
+        provs_iter: list[Any] = [provs]
+    elif isinstance(provs, (list, tuple)):
+        provs_iter = list(provs)
+    elif isinstance(provs, str):
+        return _text_mentions_synthetic(provs)
+    else:
+        return True
+    for prov in provs_iter:
+        if isinstance(prov, str):
+            if _text_mentions_synthetic(prov):
+                return True
             continue
+        if not isinstance(prov, Mapping):
+            return True
         sq = prov.get("source_quality")
-        if type(sq) is str and _fold_token(sq).lower() == "synthetic":
+        if type(sq) is str and _text_mentions_synthetic(sq):
             return True
         if prov.get("synthetic") is not None and prov.get("synthetic") is not False:
             return True
         src_ref = prov.get("source_ref")
         if type(src_ref) is str:
-            if "synthetic" in _fold_token(src_ref).lower():
+            if _text_mentions_synthetic(src_ref):
                 return True
             try:
                 from greg.cognition.world_model import _is_synthetic_source_ref
@@ -1567,14 +1645,16 @@ def _probe_world_model_missing_constraints(
         status = _norm_fact_status(raw_status)
         raw_validity = fact.get("validity")
         validity = _fold_token(raw_validity).upper() if type(raw_validity) is str else ""
+        bad_validity = raw_validity is not None and validity not in _ALLOWED_FACT_VALIDITIES
         no_payload = fact.get("value") is None and fact.get("uncertainty_interval") is None
         if (
             status in ("MISSING_DATA", "UNRESOLVED_ABSTAIN")
             or validity == "INVALIDATED"
+            or bad_validity
             or no_payload
             or (raw_status is not None and status not in _ALLOWED_FACT_STATUSES)
         ):
-            req = fact.get("required") is not False
+            req = validity == "INVALIDATED" or bad_validity or (fact.get("required") is not False)
             findings.append(_make_finding(
                 axis="missing_constraint",
                 organ="world_model.audit",
@@ -1987,10 +2067,15 @@ def _probe_blast_radius(wm: dict[str, Any], findings: list[CritiqueFinding]) -> 
         status = _norm_fact_status(fact.get("status"))
         raw_validity = fact.get("validity")
         validity = _fold_token(raw_validity).upper() if type(raw_validity) is str else ""
-        if status in ("MISSING_DATA", "UNRESOLVED_ABSTAIN", "CONTRADICTED", "CONTESTED") or validity == "INVALIDATED":
+        bad_validity = raw_validity is not None and validity not in _ALLOWED_FACT_VALIDITIES
+        if (
+            status in ("MISSING_DATA", "UNRESOLVED_ABSTAIN", "CONTRADICTED", "CONTESTED")
+            or validity == "INVALIDATED"
+            or bad_validity
+        ):
             blast = _downstream_bfs(wm["causal_edges"], fk)
             if blast:
-                is_hard = validity == "INVALIDATED" or status == "CONTRADICTED" or len(blast) >= 2
+                is_hard = validity == "INVALIDATED" or bad_validity or status == "CONTRADICTED" or len(blast) >= 2
                 findings.append(_make_finding(
                     axis="cascading_consequence",
                     organ="world_model.blast_radius",
@@ -1998,7 +2083,7 @@ def _probe_blast_radius(wm: dict[str, Any], findings: list[CritiqueFinding]) -> 
                     defect_code="INVALIDATED_CASCADE",
                     target_keys=[fk] + list(blast),
                     evidence={"root": fk, "status": status, "validity": validity, "downstream": list(blast)},
-                    recommended_cap="abstain" if validity == "INVALIDATED" else "bounded_test",
+                    recommended_cap="abstain" if (validity == "INVALIDATED" or bad_validity) else "bounded_test",
                     falsification_test=f"Resolve root node {fk} and re-verify all {len(blast)} downstream nodes.",
                 ))
                 emitted = True

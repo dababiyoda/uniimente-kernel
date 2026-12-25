@@ -1116,3 +1116,146 @@ def test_accepted_founder_commands_negative_branches_and_cache(tmp_path):
         assert d_ok in got and d_new in got and len(got) == 2
 
 
+def test_pre_lowering_raise_signed_before_founder_narrowing_or_expiry_refused(tmp_path):
+    """Major #3: a raise signed before founder narrowing, expiry, or drift cannot undo that lowering."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+    with Body(home, clock=clock) as body:
+        assert body.apply(sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock()))["status"] == "APPLIED"
+        clock.advance(1.0)
+        old_raise = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(reason="stale raise"), body_id=body_id, now=clock())
+        clock.advance(10.0)
+        body.apply(sign_command(key, "AUTONOMY_GRADUATE", {"tuple": dict(BASE_TUPLE), "target_stage": "SHADOW"}, body_id=body_id, now=clock()))
+        assert autonomy.organ_stages(body.journal)[("daleobanks", tk)]["stage"] == "SHADOW"
+        clock.advance(10.0)
+        with pytest.raises(ValueError, match="predates latest demotion"):
+            body.apply(old_raise)
+        assert autonomy.organ_stages(body.journal)[("daleobanks", tk)]["stage"] == "SHADOW"
+
+        # A freshly signed graduation after founder narrowing still succeeds without 5 held-out grades.
+        clock.advance(1.0)
+        assert body.apply(sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(duration="1 hour"), body_id=body_id, now=clock()))["status"] == "APPLIED"
+        clock.advance(1.0)
+        pre_expiry_raise = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(reason="before expiry"), body_id=body_id, now=clock())
+        clock.advance(3600 + 60)
+        autonomy.lower_unearned(body.journal, clock(), body.engine.book)
+        assert autonomy.organ_stages(body.journal)[("daleobanks", tk)]["stage"] == "SHADOW"
+        with pytest.raises(ValueError, match="predates latest demotion"):
+            body.apply(pre_expiry_raise)
+        assert autonomy.organ_stages(body.journal)[("daleobanks", tk)]["stage"] == "SHADOW"
+
+        # Drift recorded for another organ on the same tuple also blocks an older pre-drift raise.
+        clock.advance(1.0)
+        pre_drift_raise = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(reason="before other-organ drift"), body_id=body_id, now=clock())
+        clock.advance(5.0)
+        body.journal.record("grading.drift_detected", {
+            "tuple": dict(BASE_TUPLE), "organ": "WMI", "reason": "other organ drift",
+            "reasons": ["other organ drift"], "demoted_to": "SHADOW",
+            "at": clock().isoformat().replace("+00:00", "Z"),
+        }, key="other-organ-drift")
+        clock.advance(5.0)
+        with pytest.raises(ValueError, match="predates latest demotion"):
+            body.apply(pre_drift_raise)
+
+
+def test_verified_founder_grades_negative_field_mismatch_checks(tmp_path):
+    """Exercise every mismatch guard in _verified_founder_grades, organ_stages, and device-key rotation block."""
+    home, key, body_id, _ = make_body(tmp_path)
+    dev_key = Ed25519PrivateKey.generate()
+    dev_pub = dev_key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+    clock = Clock()
+    other_tuple = {**BASE_TUPLE, "capability": "fs.read", "action_class": "internal_read"}
+    with Body(home, clock=clock) as body:
+        j = body.journal
+        it = grading.submit_item(
+            j, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="verify fields", artifact_sha256="sha256:vf" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        ev_id = next(e.event_id for e in j.replay("grading.item") if e.payload["item_id"] == it["item_id"])
+
+        def _accept_crit(verdict, text):
+            env = sign_command(key, "CRITIQUE", {
+                "target_event_id": ev_id, "verdict": verdict,
+                "evidence_type": "founder_judgment", "text": text,
+            }, body_id=body_id, now=clock())
+            dig = autonomy.sha256_json(env)
+            j.record("command.accepted", {
+                "kind": "CRITIQUE", "digest": dig, "nonce": env["nonce"],
+                "founder_key_id": env["founder_key_id"], "signer": "founder",
+                "issued_at": env["issued_at"], "accepted_at": clock().isoformat().replace("+00:00", "Z"),
+                "envelope": env, "channel": "direct", "result": {},
+            }, key=dig)
+            return dig
+
+        base_grade = {
+            "grade_id": "gde-x", "item_id": it["item_id"], "tuple": dict(BASE_TUPLE),
+            "organ": "DALEOBANKS", "verdict": "approve", "reason": "ok", "edits": None,
+            "actor": "founder", "held_out": True, "quality_score": 1.0,
+            "at": clock().isoformat().replace("+00:00", "Z"),
+        }
+        # 1) item_id mismatch, 2) tuple mismatch, 3) organ mismatch, 4) held_out mismatch, 5) verdict mismatch
+        for overrides in (
+            {"item_id": "grd-different-item"},
+            {"tuple": dict(other_tuple)},
+            {"organ": "WMI"},
+            {"held_out": False},
+            {"verdict": "approve_with_edits"},
+        ):
+            dig = _accept_crit("accept", f"mismatch {sorted(overrides)}")
+            j.record("grading.graded", {**base_grade, **overrides, "command_digest": dig}, key=dig)
+        # 6) plain note without APPROVE_WITH_EDITS_PREFIX
+        dig_note = _accept_crit("note", "plain comment only")
+        j.record("grading.graded", {**base_grade, "verdict": "approve_with_edits", "command_digest": dig_note}, key=dig_note)
+        assert autonomy._verified_founder_grades(j) == []
+
+        # organ_stages rejects tampered target_stage, target_a_level, and tuple relative to signed env_body
+        for bad_ev in (
+            {"stage": "MANAGE_BY_EXCEPTION", "a_level": 8},
+            {"stage": "BOUNDED_AUTONOMY", "a_level": 7},
+            {"tuple": dict(other_tuple)},
+        ):
+            genv = sign_command(key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+            gdig = autonomy.sha256_json(genv)
+            j.record("command.accepted", {
+                "kind": "AUTONOMY_GRADUATE", "digest": gdig, "nonce": genv["nonce"],
+                "founder_key_id": genv["founder_key_id"], "signer": "founder",
+                "issued_at": genv["issued_at"], "accepted_at": clock().isoformat().replace("+00:00", "Z"),
+                "envelope": genv, "channel": "direct", "result": {},
+            }, key=gdig)
+            j.record("autonomy.graduated", {
+                "command_digest": gdig, "envelope_sha256": gdig,
+                "founder_key_id": genv["founder_key_id"], "nonce": genv["nonce"],
+                "subject": "organ:daleobanks", "duration": "30 days",
+                "tuple": dict(BASE_TUPLE), "stage": "BOUNDED_AUTONOMY", "a_level": 6,
+                "gate_bypass": False, "at": clock().isoformat().replace("+00:00", "Z"),
+                **bad_ev,
+            }, key=gdig)
+        assert autonomy.organ_stages(j) == {}
+
+        # ROTATE_FOUNDER_KEY to a former/current device key is ignored in _accepted_founder_commands too
+        from datetime import timedelta
+        from greg.founder import stamp
+        e_dev = sign_command(key, "DEVICE_ENROLL", {
+            "public_key": dev_pub, "label": "rot-check", "kinds": ["CRITIQUE"],
+            "expires_at": stamp(clock() + timedelta(days=10)),
+        }, body_id=body_id, now=clock())
+        body.apply(e_dev)
+        e_bad_rot = sign_command(key, "ROTATE_FOUNDER_KEY", {"new_public_key": dev_pub}, body_id=body_id, now=clock())
+        rdig = autonomy.sha256_json(e_bad_rot)
+        j.record("command.accepted", {
+            "kind": "ROTATE_FOUNDER_KEY", "digest": rdig, "nonce": e_bad_rot["nonce"],
+            "founder_key_id": e_bad_rot["founder_key_id"], "signer": "founder",
+            "issued_at": e_bad_rot["issued_at"], "accepted_at": clock().isoformat().replace("+00:00", "Z"),
+            "envelope": e_bad_rot, "channel": "direct", "result": {},
+        }, key=rdig)
+        e_dev_as_founder = sign_command(dev_key, "AUTONOMY_GRADUATE", valid_graduation(), body_id=body_id, now=clock())
+        fdig = autonomy.sha256_json(e_dev_as_founder)
+        j.record("command.accepted", {
+            "kind": "AUTONOMY_GRADUATE", "digest": fdig, "nonce": e_dev_as_founder["nonce"],
+            "founder_key_id": e_dev_as_founder["founder_key_id"], "signer": "founder",
+            "issued_at": e_dev_as_founder["issued_at"], "accepted_at": clock().isoformat().replace("+00:00", "Z"),
+            "envelope": e_dev_as_founder, "channel": "direct", "result": {},
+        }, key=fdig)
+        assert fdig not in autonomy._accepted_graduation_commands(j)

@@ -40,6 +40,7 @@ ITEM_EVENT = "grading.item"
 GRADED_EVENT = "grading.graded"
 CRITIC_EVENT = "grading.critic_scored"
 DRIFT_EVENT = "grading.drift_detected"
+SETTLE_SKIP_EVENT = "grading.settle_skipped"
 
 APPROVE_WITH_EDITS_PREFIX = "approve_with_edits: "
 _MAX_SUMMARY = 4000
@@ -337,8 +338,13 @@ def record_grade(
             book=book,
         )
         return retained_by_cmd.payload
-    is_founder_reject = bool(signer_verified and actor == "founder" and verdict == "reject")
-    if not is_founder_reject and any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
+    is_signed_reject = bool(
+        signer_verified
+        and isinstance(actor, str)
+        and (actor == "founder" or actor.startswith("device:"))
+        and verdict == "reject"
+    )
+    if not is_signed_reject and any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
         raise ValueError(f"item {item_id!r} has already been graded")
     if not isinstance(reason, str) or len(reason) > _MAX_REASON:
         raise ValueError(f"reason must be a string (<= {_MAX_REASON} chars)")
@@ -431,7 +437,8 @@ def validate_signed_critique(
         reason = text.strip()[:_MAX_REASON]
     elif verdict == "reject":
         mapped_verdict = "reject"
-        reason = text.strip()[:_MAX_REASON] or ("no reason given" if principal == "founder" else "")
+        is_enrolled = isinstance(principal, str) and (principal == "founder" or principal.startswith("device:"))
+        reason = text.strip()[:_MAX_REASON] or ("no reason given" if is_enrolled else "")
         if not reason:
             raise ValueError("reject verdict requires a non-empty reason")
     elif verdict == "note":
@@ -470,10 +477,14 @@ def validate_signed_critique(
                 "actor": retained.payload.get("actor", principal),
             }
 
-    is_founder_reject = bool(principal == "founder" and mapped_verdict == "reject")
-    if not is_founder_reject and any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
+    is_signed_reject = bool(
+        isinstance(principal, str)
+        and (principal == "founder" or principal.startswith("device:"))
+        and mapped_verdict == "reject"
+    )
+    if not is_signed_reject and any(e.payload.get("item_id") == item_id for e in journal.replay(GRADED_EVENT)):
         raise ValueError(f"item {item_id!r} has already been graded")
-    grader = principal if principal == "founder" else _validate_grader_for_item(journal, item_event.payload, principal)
+    grader = principal if (principal == "founder" or is_signed_reject) else _validate_grader_for_item(journal, item_event.payload, principal)
     return {
         "item_id": item_id,
         "verdict": mapped_verdict,
@@ -498,57 +509,133 @@ def apply_signed_critique(
 
 
 def settle(journal: Journal, *, now, book=None) -> None:
-    """Finish what a founder grade requires, from the journal alone; safe to repeat, and it only narrows.
+    """Finish what signed grades require, from the journal alone; safe to repeat and never bricks ticks.
 
-    Runs after every signed grade and at the start of every tick (paused or not), so a founder reject survives a
-    process that dies at any step after command.accepted or critique.recorded is on the ledger, even when the
-    signed file has expired since."""
+    Runs after every signed grade and at the start of every tick (paused or not), so signed rejects
+    (founder or active enrolled device, including pre-upgrade interrupted ``critique.recorded``
+    rejects) and verified interrupted approvals survive crashes even after the signed file expires.
+    Any kept record that cannot be folded logs one idempotent ``grading.settle_skipped`` marker and
+    is skipped so an append-only ledger entry can never stop Body ticks."""
     from greg import autonomy as _mod
 
-    accepted_critiques = _mod._accepted_founder_commands(journal, kinds=("CRITIQUE",))
+    founder_critiques = _mod._accepted_founder_commands(journal, kinds=("CRITIQUE",), allow_devices=False)
+    all_critiques = _mod._accepted_founder_commands(journal, kinds=("CRITIQUE",), allow_devices=True)
     verified_cmds = _mod._accepted_graduation_commands(journal)
-    graded = {e.payload.get("command_digest") for e in journal.replay(GRADED_EVENT)}
+    raw_cmd_digests = {
+        e.payload.get("digest")
+        for kind in ("command.accepted", "command.rejected")
+        for e in journal.replay(kind)
+        if isinstance(e.payload, dict) and isinstance(e.payload.get("digest"), str)
+    }
+    graded = {
+        e.payload.get("command_digest")
+        for e in journal.replay(GRADED_EVENT)
+        if isinstance(e.payload, dict) and e.payload.get("command_digest")
+    }
+    skipped = {
+        (e.payload.get("source_event_id"), e.payload.get("command_digest"))
+        for e in journal.replay(SETTLE_SKIP_EVENT)
+        if isinstance(e.payload, dict)
+    }
+    skipped_digests = {
+        e.payload.get("command_digest")
+        for e in journal.replay(SETTLE_SKIP_EVENT)
+        if isinstance(e.payload, dict) and e.payload.get("command_digest")
+    }
+    items_by_eid = {e.event_id: e.payload for e in journal.replay(ITEM_EVENT)}
+
+    def _record_skip(source_event_id: str, source_type: str, cmd_digest: str | None, exc: Exception) -> None:
+        mark = (source_event_id, cmd_digest)
+        if mark in skipped or (cmd_digest and cmd_digest in skipped_digests):
+            return
+        journal.record(SETTLE_SKIP_EVENT, {
+            "source_event_id": source_event_id,
+            "source_type": source_type,
+            "command_digest": cmd_digest,
+            "reason": f"{type(exc).__name__}: {exc}"[:400],
+            "at": iso(now),
+        }, key=["settle_skip", source_event_id, cmd_digest or ""])
+        skipped.add(mark)
+        if cmd_digest:
+            skipped_digests.add(cmd_digest)
+
+    def _try_fold(crit_rec: dict, *, source_event_id: str, source_type: str, cmd_digest: str, principal: str) -> None:
+        try:
+            result = _grade_critique(journal, crit_rec, now=now, principal=principal, book=book)
+        except ValueError as exc:
+            _record_skip(source_event_id, source_type, cmd_digest, exc)
+            return
+        if result is not None:
+            graded.add(cmd_digest)
+
     for event in journal.replay("critique.recorded"):
         p = event.payload
+        if not isinstance(p, dict) or p.get("target_type") != f"greg.{ITEM_EVENT}":
+            continue
         cmd_digest = p.get("command_digest")
-        if (p.get("target_type") == f"greg.{ITEM_EVENT}" and p.get("verdict") == "reject"
-                and cmd_digest not in graded):
+        if not isinstance(cmd_digest, str) or not cmd_digest or cmd_digest in graded or cmd_digest in skipped_digests:
+            continue
+        acc = all_critiques.get(cmd_digest)
+        if acc is not None:
+            env = acc.get("envelope")
+            body = env.get("body") if isinstance(env, dict) else None
+            if not isinstance(body, dict) or body.get("verdict") not in ("reject", "accept", "note"):
+                continue
+            target_eid = body.get("target_event_id")
+            if target_eid not in items_by_eid or not isinstance(body.get("text", ""), str):
+                continue
+            crit_rec = {
+                "target_type": f"greg.{ITEM_EVENT}",
+                "target_event_id": target_eid,
+                "verdict": body["verdict"],
+                "evidence_type": body.get("evidence_type"),
+                "text": body.get("text", ""),
+                "command_digest": cmd_digest,
+                "signer": acc.get("signer") or "founder",
+            }
+            _try_fold(crit_rec, source_event_id=event.event_id, source_type="critique.recorded",
+                      cmd_digest=cmd_digest, principal=crit_rec["signer"])
+        elif cmd_digest in raw_cmd_digests:
+            # A command.accepted/command.rejected record exists and failed verification: never fall back to legacy.
+            continue
+        elif _mod._is_valid_legacy_critique_event(journal, event, items_by_eid):
             if not isinstance(p.get("text"), str):
                 continue
-            _grade_critique(journal, p, now=now, principal=p.get("signer") or "founder", book=book)
-            graded.add(cmd_digest)
-    item_eids = {e.event_id for e in journal.replay(ITEM_EVENT)}
-    for digest, acc in accepted_critiques.items():
-        if digest in graded:
+            _try_fold(p, source_event_id=event.event_id, source_type="critique.recorded",
+                      cmd_digest=cmd_digest, principal=p.get("signer") or "founder")
+
+    for digest, acc in all_critiques.items():
+        if digest in graded or digest in skipped_digests:
             continue
         env = acc.get("envelope")
         body = env.get("body") if isinstance(env, dict) else None
-        if not isinstance(body, dict) or body.get("verdict") != "reject":
+        if not isinstance(body, dict) or body.get("verdict") not in ("reject", "accept", "note"):
             continue
         target_eid = body.get("target_event_id")
-        if target_eid not in item_eids:
+        if target_eid not in items_by_eid or not isinstance(body.get("text", ""), str):
             continue
         crit_rec = {
             "target_type": f"greg.{ITEM_EVENT}",
             "target_event_id": target_eid,
-            "verdict": "reject",
+            "verdict": body["verdict"],
             "evidence_type": body.get("evidence_type"),
             "text": body.get("text", ""),
             "command_digest": digest,
             "signer": acc.get("signer") or "founder",
         }
-        if not isinstance(crit_rec["text"], str):
-            continue
-        _grade_critique(journal, crit_rec, now=now, principal=crit_rec["signer"], book=book)
-        graded.add(digest)
-    verified_grades = _mod._verified_founder_grades(journal, accepted_critiques=accepted_critiques)
+        _try_fold(crit_rec, source_event_id=fact_id("command.accepted", digest), source_type="command.accepted",
+                  cmd_digest=digest, principal=crit_rec["signer"])
+
+    verified_grades = _mod._verified_founder_grades(journal, accepted_critiques=founder_critiques)
+    verified_rejects = _mod._verified_reject_grades(journal, accepted_critiques=all_critiques)
     check_drift(
         journal,
         now=now,
         book=book,
         verified_cmds=verified_cmds,
         verified_grades=verified_grades,
-        accepted_critiques=accepted_critiques,
+        verified_rejects=verified_rejects,
+        accepted_critiques=founder_critiques,
     )
     _mod.lower_unearned(journal, now, book, accepted_cmds=verified_cmds)
     _mod.finish_withdrawals(journal, book)
@@ -785,6 +872,7 @@ def check_drift(
     book=None,
     verified_cmds: dict | None = None,
     verified_grades: list | None = None,
+    verified_rejects: list | None = None,
     accepted_critiques: dict | None = None,
 ) -> list[dict]:
     """Detect quality/agreement drift per organ and tuple; demote the tuple to SHADOW (A0) at once.
@@ -822,6 +910,7 @@ def check_drift(
         if verified_grades is None
         else verified_grades
     )
+    v_rejects = _mod._verified_reject_grades(journal) if verified_rejects is None else verified_rejects
     alerts = []
     for tk, own in sorted(tuples_seen):
         t, organ_name = tuples_seen[tk, own]
@@ -857,7 +946,16 @@ def check_drift(
                 key=lambda pair: pair[0],
             )
         ]
-        if not post_reset_raw:
+        post_reset_rejects = [
+            e for _, e in sorted(
+                ((pos.get(e.event_id, -1), e) for e in v_rejects
+                 if _mod._event_tuple_key(e.payload) == tk
+                 and _mod.organ_name(e.payload.get("organ")) == own
+                 and pos.get(e.event_id, -1) > reset_pos),
+                key=lambda pair: pair[0],
+            )
+        ]
+        if not post_reset_raw and not post_reset_rejects:
             continue
         unique_grades = _mod.distinct_item_grades(journal, post_reset_raw)
         founder_grades = list(unique_grades)
@@ -872,8 +970,13 @@ def check_drift(
         has_post_reset_held_out = any(e.payload.get("held_out") for e in founder_grades)
 
         reasons = []
-        if any(e.payload.get("verdict") == "reject" for e in post_reset_raw):
-            reasons.append("founder reject verdict recorded")
+        if post_reset_rejects or any(e.payload.get("verdict") == "reject" for e in post_reset_raw):
+            if any(e.payload.get("actor") == "founder" for e in post_reset_rejects) or any(
+                e.payload.get("verdict") == "reject" for e in post_reset_raw
+            ):
+                reasons.append("founder reject verdict recorded")
+            else:
+                reasons.append("signed device reject verdict recorded")
         if rolling_quality is not None and rolling_quality < q_floor:
             reasons.append(f"rolling quality {rolling_quality:.4f} below floor {q_floor:.4f}")
         if has_post_reset_held_out and agree["paired"] >= min_held_out:
@@ -885,7 +988,8 @@ def check_drift(
         if not reasons:
             continue
 
-        trigger_eid = post_reset_raw[-1].event_id
+        all_post = [*post_reset_raw, *post_reset_rejects]
+        trigger_eid = max(all_post, key=lambda ev: pos.get(ev.event_id, -1)).event_id
         reason_str = "; ".join(reasons)
         evidence = {
             "reasons": reasons,
@@ -913,7 +1017,7 @@ def check_drift(
         unverified = {i.payload["item_id"] for i in journal.replay(ITEM_EVENT)
                       if not (i.payload.get("mission_id") and i.payload.get("action_id"))}
         bands = set()
-        if any(e.payload.get("verdict") == "reject" and e.payload.get("item_id") in unverified for e in post_reset_raw):
+        if any(e.payload.get("verdict") == "reject" and e.payload.get("item_id") in unverified for e in all_post):
             held = {k for _, k in _mod.organ_stages(journal, accepted_cmds=v_cmds)}
             held |= {k for _, k, _, _ in _mod.standing_approvals(journal, book)}
             bands = {k for k in held if k[:3] == tk[:3] and k != tk}

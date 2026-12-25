@@ -726,17 +726,21 @@ def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
     )
     remediation_pos = max(last_drift_pos, last_demote_pos)
 
-    # Only this organ's own cryptographically verified founder grades speak for it:
-    # unsigned actor="founder" writes and another organ's clean items never count.
+    # Only this organ's own cryptographically verified founder grades speak for positive metrics:
+    # unsigned actor="founder" and device grades never count as approvals or remediation.
     verified_grades = _verified_founder_grades(journal)
+    verified_rejects = _verified_reject_grades(journal)
     grades = [e for e in verified_grades
               if _event_tuple_key(e.payload) == tkey and organ_name(e.payload.get("organ")) == organ]
+    reject_grades = [e for e in verified_rejects
+                     if _event_tuple_key(e.payload) == tkey and organ_name(e.payload.get("organ")) == organ]
     post_reset_raw = [
         e for _, e in sorted(
             ((pos.get(e.event_id, -1), e) for e in grades if pos.get(e.event_id, -1) > remediation_pos),
             key=lambda pair: pair[0],
         )
     ]
+    post_reset_rejects = [e for e in reject_grades if pos.get(e.event_id, -1) > remediation_pos]
     post_grades = list(post_reset_raw)
     post_held_out = distinct_item_grades(journal, [e for e in post_grades if e.payload.get("held_out")])
 
@@ -751,7 +755,7 @@ def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
                 f"active grading drift or demotion detected for tuple; requires at least {_GRAD_DRIFT_REMEDIATION_MIN} "
                 f"clean founder-graded held-out items after drift/demotion (has {len(post_held_out)})"
             )
-        elif any(e.payload.get("verdict") == "reject" for e in post_reset_raw):
+        elif post_reset_rejects or any(e.payload.get("verdict") == "reject" for e in post_reset_raw):
             blockers.append("unresolved reject recorded after grading drift or demotion")
         else:
             remed_mean = sum(
@@ -762,7 +766,7 @@ def _journal_graduation_blockers(journal, validated: dict) -> list[str]:
                     f"post-drift held-out quality {remed_mean:.4f} is below floor {floor:.4f}"
                 )
 
-    if any(e.payload.get("verdict") == "reject" for e in post_reset_raw):
+    if post_reset_rejects or any(e.payload.get("verdict") == "reject" for e in post_reset_raw):
         blockers.append("unresolved reject verdict exists for tuple since last reset")
 
     if post_held_out:
@@ -1025,9 +1029,8 @@ def apply_graduation(journal, body: dict, command_digest: str, *, envelope: dict
         for e in journal.replay(ev_kind)
         if _event_tuple_key(e.payload) == tkey
         and (
-            (ev_kind == "grading.drift_detected" and (not e.payload.get("organ") or organ_name(e.payload["organ"]) == organ))
-            or (ev_kind == "autonomy.regressed" and _is_evidence_demotion(e.payload)
-                and (not e.payload.get("subject") or organ_name(e.payload["subject"]) == organ))
+            ev_kind == "grading.drift_detected"
+            or (not e.payload.get("subject") or organ_name(e.payload["subject"]) == organ)
         )
     ]
     if bad_events:
@@ -1076,40 +1079,66 @@ _APPROVE_WITH_EDITS_PREFIX = "approve_with_edits: "
 _FOUNDER_CMD_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
-def _accepted_founder_commands(journal, *, kinds: tuple[str, ...] = ("AUTONOMY_GRADUATE",)) -> dict[str, dict]:
-    """Return digest -> verified command.accepted payload for founder-signed envelopes of ``kinds``."""
+def _accepted_founder_commands(
+    journal,
+    *,
+    kinds: tuple[str, ...] = ("AUTONOMY_GRADUATE",),
+    allow_devices: bool = False,
+) -> dict[str, dict]:
+    """Return digest -> verified command.accepted payload for signed envelopes of ``kinds``.
+
+    Root/rotated founder keys are always verified. When ``allow_devices`` is True, active
+    delegated device keys (from verified founder-signed ``DEVICE_ENROLL``, not revoked,
+    not expired, and respecting ``signed_not_before`` on re-delegation) are also accepted
+    for kinds permitted by both ``DEVICE_KINDS`` and their delegation grant.
+    """
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-    from greg.founder import CLOCK_SKEW, MAX_TTL, instant, key_id, signing_bytes, spent_nonce
+    from greg.founder import (
+        CLOCK_SKEW,
+        DEVICE_KINDS,
+        MAX_TTL,
+        instant,
+        key_id,
+        signed_before_delegation,
+        signing_bytes,
+        spent_nonce,
+        validate_device_grant,
+    )
 
     allowed_kinds = frozenset(kinds)
+    device_flag = bool(allow_devices)
+    bucket_key = (allowed_kinds, device_flag)
     enrolled_raw = journal.replay("founder.enrolled")
     if not enrolled_raw:
         return {}
     accepted_raw = journal.replay("command.accepted")
     rejected_raw = journal.replay("command.rejected")
+    dev_enrolled_raw = journal.replay("device.enrolled")
+    dev_revoked_raw = journal.replay("device.revoked")
+    restored_raw = journal.replay("body.restored")
 
     cache_key = None
     event_hash_fn = getattr(journal, "event_hash", None)
     if callable(event_hash_fn):
+        def _sig(evs):
+            return (len(evs), evs[-1].event_id, event_hash_fn(evs[-1].event_id)) if evs else (0, "", "")
         try:
             cache_key = (
                 allowed_kinds,
-                len(enrolled_raw),
-                enrolled_raw[-1].event_id,
-                event_hash_fn(enrolled_raw[-1].event_id),
-                len(accepted_raw),
-                accepted_raw[-1].event_id if accepted_raw else "",
-                event_hash_fn(accepted_raw[-1].event_id) if accepted_raw else "",
-                len(rejected_raw),
-                rejected_raw[-1].event_id if rejected_raw else "",
-                event_hash_fn(rejected_raw[-1].event_id) if rejected_raw else "",
+                device_flag,
+                _sig(enrolled_raw),
+                _sig(accepted_raw),
+                _sig(rejected_raw),
+                _sig(dev_enrolled_raw),
+                _sig(dev_revoked_raw),
+                _sig(restored_raw),
             )
         except Exception:
             cache_key = None
     if cache_key is not None:
         try:
-            cached = _FOUNDER_CMD_CACHE.get(journal, {}).get(allowed_kinds)
+            cached = _FOUNDER_CMD_CACHE.get(journal, {}).get(bucket_key)
             if cached is not None and cached[0] == cache_key:
                 return dict(cached[1])
         except TypeError:
@@ -1127,19 +1156,53 @@ def _accepted_founder_commands(journal, *, kinds: tuple[str, ...] = ("AUTONOMY_G
     if not (isinstance(root_kid, str) and root_kid and isinstance(root_pub, str) and root_pub and body_id):
         return {}
     founders: dict[str, str] = {root_kid: root_pub}
+    devices: dict[str, dict] = {}
+    revoked_devices: set[str] = set()
+    ever_devices: set[str] = set()
+    enrolled_at: dict[tuple[str, str], object] = {}
+    restored_at = None
+    restored_unreadable = False
     seen_nonces: set[str] = set()
     accepted: dict[str, dict] = {}
 
-    cmd_events = sorted(
-        [(pos.get(e.event_id, -1), e) for e in (*accepted_raw, *rejected_raw)],
+    stream = sorted(
+        [
+            (pos.get(e.event_id, -1), e)
+            for e in (*accepted_raw, *rejected_raw, *dev_enrolled_raw, *dev_revoked_raw, *restored_raw)
+        ],
         key=lambda pair: pair[0],
     )
-    for _, e in cmd_events:
+    for _, e in stream:
         p = e.payload
+        if not isinstance(p, dict):
+            continue
         if e.type == "greg.command.rejected":
             rej_nonce = spent_nonce(e.type, p)
             if rej_nonce is not None:
                 seen_nonces.add(rej_nonce)
+            continue
+        if e.type == "greg.device.revoked":
+            rkid = p.get("device_key_id")
+            if isinstance(rkid, str) and rkid:
+                revoked_devices.add(rkid)
+                ever_devices.add(rkid)
+                devices.pop(rkid, None)
+            continue
+        if e.type == "greg.device.enrolled":
+            ekid = p.get("device_key_id")
+            edig = p.get("command_digest")
+            if isinstance(ekid, str) and ekid:
+                ever_devices.add(ekid)
+                if isinstance(edig, str) and edig:
+                    enrolled_at[(ekid, edig)] = p.get("at")
+            continue
+        if e.type == "greg.body.restored":
+            try:
+                restored_at = instant(p["restored_at"])
+                restored_unreadable = False
+            except (KeyError, TypeError, ValueError):
+                restored_at = None
+                restored_unreadable = True
             continue
         if e.type != "greg.command.accepted":
             continue
@@ -1160,41 +1223,97 @@ def _accepted_founder_commands(journal, *, kinds: tuple[str, ...] = ("AUTONOMY_G
         if not isinstance(nonce, str) or len(nonce) < 16 or nonce != env.get("nonce"):
             continue
         kid = env.get("founder_key_id")
-        if kid != p.get("founder_key_id") or kid not in founders:
+        if kid != p.get("founder_key_id") or not isinstance(kid, str):
             continue
         try:
-            Ed25519PublicKey.from_public_bytes(bytes.fromhex(founders[kid])).verify(
-                bytes.fromhex(env["signature"]), signing_bytes(env)
-            )
             issued = instant(env["issued_at"])
             expires = instant(env["expires_at"])
             accepted_at = instant(p["accepted_at"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        if kid in founders:
+            pub_hex = founders[kid]
+            principal = "founder"
+        elif device_flag and kid in devices:
+            grant = devices[kid]
+            if ckind not in DEVICE_KINDS or ckind not in grant["kinds"]:
+                continue
+            try:
+                if not accepted_at < instant(grant["expires_at"]):
+                    continue
+            except (KeyError, TypeError, ValueError):
+                continue
+            if signed_before_delegation(grant, issued):
+                continue
+            pub_hex = grant["public_key"]
+            principal = "device:" + grant["label"]
+        else:
+            continue
+        try:
+            Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex)).verify(
+                bytes.fromhex(env["signature"]), signing_bytes(env)
+            )
         except (InvalidSignature, ValueError, KeyError, TypeError):
             continue
         if expires <= issued or expires - issued > MAX_TTL:
             continue
         if not (issued - CLOCK_SKEW <= accepted_at < expires):
             continue
+        if restored_unreadable or (restored_at is not None and issued < restored_at):
+            continue
         if nonce in seen_nonces:
             continue
         seen_nonces.add(nonce)
-        if ckind == "ROTATE_FOUNDER_KEY" and p.get("signer") == "founder":
-            env_body = env.get("body")
+        if p.get("signer") != principal:
+            continue
+        env_body = env.get("body")
+        if ckind == "ROTATE_FOUNDER_KEY" and principal == "founder":
             if isinstance(env_body, dict) and isinstance(env_body.get("new_public_key"), str):
                 try:
                     new_pub = env_body["new_public_key"]
                     new_kid = key_id(new_pub)
-                    founders = {new_kid: new_pub}
+                    if new_kid not in ever_devices:
+                        founders = {new_kid: new_pub}
                 except ValueError:
                     pass
             continue
-        if ckind not in allowed_kinds or p.get("signer") != "founder":
+        if ckind == "DEVICE_ENROLL" and principal == "founder":
+            if isinstance(env_body, dict):
+                try:
+                    grant = validate_device_grant(env_body, now=accepted_at)
+                except (ValueError, KeyError, TypeError):
+                    continue
+                dkid = grant["device_key_id"]
+                if dkid in founders or dkid in devices:
+                    continue
+                if dkid in revoked_devices:
+                    stated = []
+                    for candidate in (p.get("accepted_at"), enrolled_at.get((dkid, digest))):
+                        try:
+                            if isinstance(candidate, str):
+                                instant(candidate)
+                                stated.append(candidate)
+                        except ValueError:
+                            continue
+                    grant["signed_not_before"] = max(stated, key=instant) if stated else None
+                devices[dkid] = grant
+                ever_devices.add(dkid)
+            continue
+        if ckind == "DEVICE_REVOKE" and principal == "founder":
+            if isinstance(env_body, dict) and isinstance(env_body.get("device_key_id"), str):
+                rkid = env_body["device_key_id"]
+                if rkid:
+                    revoked_devices.add(rkid)
+                    ever_devices.add(rkid)
+                    devices.pop(rkid, None)
+            continue
+        if ckind not in allowed_kinds:
             continue
         accepted[digest] = p
     if cache_key is not None:
         try:
             bucket = _FOUNDER_CMD_CACHE.setdefault(journal, {})
-            bucket[allowed_kinds] = (cache_key, dict(accepted))
+            bucket[bucket_key] = (cache_key, dict(accepted))
         except TypeError:
             pass
     return accepted
@@ -1202,7 +1321,20 @@ def _accepted_founder_commands(journal, *, kinds: tuple[str, ...] = ("AUTONOMY_G
 
 def _accepted_graduation_commands(journal) -> dict[str, dict]:
     """Return digest -> verified command.accepted payload for founder AUTONOMY_GRADUATE envelopes."""
-    return _accepted_founder_commands(journal, kinds=("AUTONOMY_GRADUATE",))
+    return _accepted_founder_commands(journal, kinds=("AUTONOMY_GRADUATE",), allow_devices=False)
+
+
+def _graded_matches_item_and_verdict(p: dict, item_payload: dict, expected_verdict: str) -> bool:
+    if item_payload.get("item_id") != p.get("item_id"):
+        return False
+    item_tk = _event_tuple_key(item_payload)
+    if item_tk is None or item_tk != _event_tuple_key(p):
+        return False
+    if organ_name(item_payload.get("organ")) != organ_name(p.get("organ")):
+        return False
+    if bool(item_payload.get("held_out")) != bool(p.get("held_out")):
+        return False
+    return p.get("verdict") == expected_verdict
 
 
 def _verified_founder_grades(journal, *, accepted_critiques: dict[str, dict] | None = None) -> list:
@@ -1212,7 +1344,7 @@ def _verified_founder_grades(journal, *, accepted_critiques: dict[str, dict] | N
     grading.graded before or after command.accepted for the same digest.
     """
     critiques = (
-        _accepted_founder_commands(journal, kinds=("CRITIQUE",))
+        _accepted_founder_commands(journal, kinds=("CRITIQUE",), allow_devices=False)
         if accepted_critiques is None
         else accepted_critiques
     )
@@ -1239,16 +1371,6 @@ def _verified_founder_grades(journal, *, accepted_critiques: dict[str, dict] | N
         target_eid = env_body.get("target_event_id")
         if not isinstance(target_eid, str) or target_eid not in items_by_eid:
             continue
-        item_payload = items_by_eid[target_eid]
-        if item_payload.get("item_id") != p.get("item_id"):
-            continue
-        item_tk = _event_tuple_key(item_payload)
-        if item_tk is None or item_tk != _event_tuple_key(p):
-            continue
-        if organ_name(item_payload.get("organ")) != organ_name(p.get("organ")):
-            continue
-        if bool(item_payload.get("held_out")) != bool(p.get("held_out")):
-            continue
         raw_verdict = env_body.get("verdict")
         if raw_verdict == "accept":
             mapped = "approve"
@@ -1261,7 +1383,108 @@ def _verified_founder_grades(journal, *, accepted_critiques: dict[str, dict] | N
             mapped = "approve_with_edits"
         else:
             continue
-        if p.get("verdict") != mapped:
+        if not _graded_matches_item_and_verdict(p, items_by_eid[target_eid], mapped):
+            continue
+        verified.append(e)
+    return verified
+
+
+def _is_valid_legacy_critique_event(journal, crit_event, items_by_eid: dict) -> bool:
+    """True for a pre-upgrade interrupted critique.recorded reject with matching id and target hash."""
+    cp = crit_event.payload
+    if not isinstance(cp, dict):
+        return False
+    cmd_digest = cp.get("command_digest")
+    if not (isinstance(cmd_digest, str) and cmd_digest.startswith("sha256:") and len(cmd_digest) == 71):
+        return False
+    if crit_event.event_id != fact_id("critique.recorded", "crit-" + cmd_digest[7:31]):
+        return False
+    if cp.get("target_type") != "greg.grading.item" or cp.get("verdict") != "reject":
+        return False
+    signer = cp.get("signer") or "founder"
+    if not isinstance(signer, str) or not (signer == "founder" or signer.startswith("device:")):
+        return False
+    target_eid = cp.get("target_event_id")
+    if not isinstance(target_eid, str) or target_eid not in items_by_eid:
+        return False
+    event_hash_fn = getattr(journal, "event_hash", None)
+    if not callable(event_hash_fn):
+        return False
+    return cp.get("target_event_hash") == event_hash_fn(target_eid)
+
+
+def _verified_reject_grades(journal, *, accepted_critiques: dict[str, dict] | None = None) -> list:
+    """Return reject grading.graded events authorized to lower stages and revoke approvals.
+
+    Accepts rejects backed by:
+    1. Any verified enrolled signer (root/rotated founder key OR active delegated ``device:*``
+       key permitted to sign ``CRITIQUE``), OR
+    2. A pre-upgrade interrupted ``critique.recorded`` reject that has NO ``command.accepted``
+       or ``command.rejected`` record anywhere in the ledger (matching legacy ``08135898``
+       crash points before ``command.accepted`` was persisted).
+
+    Rejects can only lower autonomy and withdraw approvals; they never count toward positive
+    quality metrics, floor calibration, critic agreement, or drift remediation.
+    """
+    critiques = (
+        _accepted_founder_commands(journal, kinds=("CRITIQUE",), allow_devices=True)
+        if accepted_critiques is None
+        else accepted_critiques
+    )
+    items_by_eid = {e.event_id: e.payload for e in journal.replay("grading.item")}
+    raw_cmd_digests = {
+        e.payload.get("digest")
+        for kind in ("command.accepted", "command.rejected")
+        for e in journal.replay(kind)
+        if isinstance(e.payload, dict) and isinstance(e.payload.get("digest"), str)
+    }
+    legacy_rejects = {}
+    for ce in journal.replay("critique.recorded"):
+        cp = ce.payload
+        if not isinstance(cp, dict):
+            continue
+        cd = cp.get("command_digest")
+        if cd in critiques or cd in raw_cmd_digests:
+            continue
+        if _is_valid_legacy_critique_event(journal, ce, items_by_eid):
+            legacy_rejects[cd] = cp
+
+    if not critiques and not legacy_rejects:
+        return []
+
+    verified = []
+    for e in journal.replay("grading.graded"):
+        p = e.payload
+        if not isinstance(p, dict) or p.get("verdict") != "reject":
+            continue
+        cmd_digest = p.get("command_digest")
+        if not isinstance(cmd_digest, str) or not cmd_digest:
+            continue
+        if e.event_id != fact_id("grading.graded", cmd_digest):
+            continue
+        acc = critiques.get(cmd_digest)
+        if acc is not None:
+            signer = acc.get("signer")
+            if not isinstance(signer, str) or not (signer == "founder" or signer.startswith("device:")):
+                continue
+            if p.get("actor") != signer:
+                continue
+            acc_env = acc.get("envelope")
+            env_body = acc_env.get("body") if isinstance(acc_env, dict) else None
+            if not isinstance(env_body, dict) or env_body.get("verdict") != "reject":
+                continue
+            target_eid = env_body.get("target_event_id")
+        elif cmd_digest in legacy_rejects:
+            cp = legacy_rejects[cmd_digest]
+            signer = cp.get("signer") or "founder"
+            if p.get("actor") != signer:
+                continue
+            target_eid = cp.get("target_event_id")
+        else:
+            continue
+        if not isinstance(target_eid, str) or target_eid not in items_by_eid:
+            continue
+        if not _graded_matches_item_and_verdict(p, items_by_eid[target_eid], "reject"):
             continue
         verified.append(e)
     return verified

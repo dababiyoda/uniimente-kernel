@@ -21,9 +21,12 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 import json
 import math
+from os import PathLike
+from pathlib import Path
 import re
 import time
 from typing import Any
+import unicodedata
 
 from events.spine import EventError, SENSITIVITY
 from greg.cognition.budget import CognitiveCost, evaluate_voi
@@ -126,6 +129,16 @@ _CREDIT_EVENT_TYPES = frozenset({
     "greg." + CREDIT_EVENT_KIND,
     "greg." + BONUS_TURN_EVENT_KIND,
 })
+_OK_SOCKET_ABSTENTIONS = frozenset({"", "NONE", "OK", "ANSWER", "ANSWERED", "SUPPORTED"})
+_RESOLVED_CONTRADICTION_STATUSES = frozenset({"RESOLVED_BY_EVIDENCE", "SUPERSEDED"})
+
+
+def _fold_token(value: str) -> str:
+    norm = unicodedata.normalize("NFKC", value)
+    return "".join(ch for ch in norm if unicodedata.category(ch) not in ("Cf", "Mn")).strip()
+
+
+_NORMALIZED_STRIP_VERDICTS = frozenset(_fold_token(v).upper() for v in _STRIP_VERDICTS)
 
 
 class AdversarialDebateError(CognitionError):
@@ -158,6 +171,7 @@ def _require_finite_float(
     *,
     allow_none: bool = False,
     min_value: float | None = None,
+    max_value: float | None = None,
 ) -> float | None:
     if value is None and allow_none:
         return None
@@ -171,6 +185,8 @@ def _require_finite_float(
         raise AdversarialDebateError(f"invalid {label}: NaN/Infinity rejected")
     if min_value is not None and out < min_value:
         raise AdversarialDebateError(f"invalid {label}: must be >= {min_value}")
+    if max_value is not None and out > max_value:
+        raise AdversarialDebateError(f"invalid {label}: must be <= {max_value}")
     return 0.0 if out == 0.0 else out
 
 
@@ -251,6 +267,26 @@ def _materialize_secrets(private_secrets: Iterable[str]) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _max_nested_authority_violations(obj: Any, *, _depth: int = 0) -> int:
+    if _depth > 32:
+        return 0
+    best = 0
+    if isinstance(obj, Mapping):
+        av = obj.get("authority_violations")
+        if type(av) is int and av > best:
+            best = av
+        for v in obj.values():
+            sub = _max_nested_authority_violations(v, _depth=_depth + 1)
+            if sub > best:
+                best = sub
+    elif isinstance(obj, (list, tuple)):
+        for item in obj:
+            sub = _max_nested_authority_violations(item, _depth=_depth + 1)
+            if sub > best:
+                best = sub
+    return best
+
+
 def _guard_private_secrets(payload: Any, private_secrets: Iterable[str], *, context: str) -> None:
     secrets = _materialize_secrets(private_secrets)
     if not secrets:
@@ -258,6 +294,20 @@ def _guard_private_secrets(payload: Any, private_secrets: Iterable[str], *, cont
     from greg.cognition.epistemic_tom import assert_no_private_leak
 
     assert_no_private_leak(payload, secrets, context=context)
+
+
+def _guard_model_family(value: Any, secrets: tuple[str, ...], *, context: str) -> None:
+    if not secrets or type(value) is not str or not value:
+        return
+    expanded: list[str] = list(secrets)
+    for s in secrets:
+        folded = _normalize_family(s)
+        if len(folded) >= 4 and folded not in expanded:
+            expanded.append(folded)
+        low = s.lower()
+        if len(low) >= 4 and low not in expanded:
+            expanded.append(low)
+    _guard_private_secrets({"model_family": value}, tuple(expanded), context=context)
 
 
 def _is_dep_unavailable(res: Any) -> bool:
@@ -302,7 +352,7 @@ def _normalize_family(value: Any) -> str:
         from greg.cognition.verification import normalize_model_family
 
         return normalize_model_family(value)
-    except Exception:
+    except ImportError:
         return value.strip().lower()
 
 
@@ -758,13 +808,16 @@ def _probe_llm_sockets(
     llm_sockets: Mapping[str, Any] | None,
     breaker_ctx: Mapping[str, Any],
     breaker_model_family: str,
+    builder_model_family: str | None = None,
 ) -> tuple[str, str | None, bool, tuple[str, ...]]:
     """Probe explicitly supplied cognitive engine sockets without faking LLM output."""
     if llm_sockets is not None and not isinstance(llm_sockets, Mapping):
         raise AdversarialDebateError("llm_sockets must be a Mapping or None")
 
     norm_breaker_fam = _normalize_family(breaker_model_family)
+    norm_builder_fam = _normalize_family(builder_model_family) if builder_model_family else ""
     families: set[str] = {norm_breaker_fam} if norm_breaker_fam else set()
+    live_families: set[str] = set()
     shared_deps: list[str] = []
 
     if not require_live_llm and not llm_sockets:
@@ -780,6 +833,8 @@ def _probe_llm_sockets(
             ("llm_socket_unavailable",),
         )
 
+    from greg.cognition.epistemic_tom import CanaryLeakError
+
     errors: list[str] = []
     used_any = False
     for name, sock in sorted(sockets.items()):
@@ -787,8 +842,6 @@ def _probe_llm_sockets(
         fam = _normalize_family(
             getattr(sock, "model_family", None) or getattr(binding, "model_family", None) or ""
         )
-        if fam:
-            families.add(fam)
         if binding is None:
             errors.append(f"ENGINE_UNAVAILABLE: socket {name!r} has no configured binding")
             continue
@@ -796,12 +849,18 @@ def _probe_llm_sockets(
         if not callable(invoke):
             errors.append(f"ENGINE_UNAVAILABLE: socket {name!r} lacks callable .invoke()")
             continue
-        resp = invoke(
-            "Independent Breaker critique over factual world model only.",
-            {"world_model": breaker_ctx["world_model"]},
-            strict_json=True,
-            live=True,
-        )
+        try:
+            resp = invoke(
+                "Independent Breaker critique over factual world model only.",
+                {"world_model": breaker_ctx["world_model"]},
+                strict_json=True,
+                live=True,
+            )
+        except CanaryLeakError:
+            raise
+        except (ConnectionError, TimeoutError, OSError, RuntimeError, ValueError, TypeError) as exc:
+            errors.append(f"ENGINE_UNAVAILABLE: socket {name!r} raised {type(exc).__name__}: {exc}")
+            continue
         abst = getattr(resp, "abstention_state", None)
         out = getattr(resp, "output", None)
         err = getattr(resp, "error", None)
@@ -809,17 +868,37 @@ def _probe_llm_sockets(
             abst = resp.get("abstention_state", abst)
             out = resp.get("output", out)
             err = resp.get("error", err)
-        if abst == "ENGINE_UNAVAILABLE" or out is None:
-            errors.append(str(err or f"ENGINE_UNAVAILABLE: socket {name!r} returned no output"))
+        if abst is not None:
+            if type(abst) is not str or abst.strip().upper() not in _OK_SOCKET_ABSTENTIONS:
+                errors.append(str(err or f"ENGINE_UNAVAILABLE: socket {name!r} abstained ({abst!r})"))
+                continue
+        if (
+            out is None
+            or (isinstance(out, str) and not out.strip())
+            or (isinstance(out, Mapping) and not out)
+            or (isinstance(out, (list, tuple, set, frozenset, bytes, bytearray)) and len(out) == 0)
+        ):
+            errors.append(str(err or f"ENGINE_UNAVAILABLE: socket {name!r} returned empty output"))
             continue
+        if fam:
+            live_families.add(fam)
         used_any = True
 
-    correlated = len(families) < 2
+    effective_families = live_families if live_families else families
+    correlated = (
+        len(effective_families) < 2
+        or (bool(norm_builder_fam) and norm_builder_fam in live_families)
+        or (bool(norm_builder_fam) and norm_builder_fam == norm_breaker_fam)
+    )
     if correlated:
         shared_deps.append("correlated_model_family")
     if used_any:
         shared_deps.append("llm_socket_suite")
-        return "LIVE_MODEL_USED", None, correlated, tuple(sorted(set(shared_deps)))
+        partial_err: str | None = None
+        if errors:
+            shared_deps.append("llm_socket_partial_failure")
+            partial_err = _bounded_text("; ".join(errors), 512)
+        return "LIVE_MODEL_USED", partial_err, correlated, tuple(sorted(set(shared_deps)))
     detail = "; ".join(errors) if errors else "ENGINE_UNAVAILABLE: no live socket responded"
     return (
         "LIVE_MODEL_UNAVAILABLE",
@@ -853,8 +932,8 @@ def _probe_world_model_contradictions(
 ) -> str:
     emitted = False
     for ctr in wm["contradictions"]:
-        res_status = ctr.get("resolution_status", "OPEN")
-        if res_status not in (None, "OPEN"):
+        res_status = ctr.get("resolution_status")
+        if type(res_status) is str and res_status in _RESOLVED_CONTRADICTION_STATUSES:
             continue
         sev_raw = ctr.get("severity", "material")
         sev = sev_raw if sev_raw in _SEVERITY_RANK else "material"
@@ -878,6 +957,33 @@ def _probe_world_model_contradictions(
             falsification_test="Supply primary evidence resolving competing positions and record resolution_status.",
         ))
         emitted = True
+    for fact in wm["facts"]:
+        fk = fact["fact_key"]
+        status = fact.get("status")
+        if status == "CONTRADICTED":
+            findings.append(_make_finding(
+                axis="alternative_explanation",
+                organ="world_model.contradictions",
+                severity="critical",
+                defect_code="CONTRADICTED_FACT",
+                target_keys=[fk],
+                evidence={"fact_key": fk, "status": status},
+                recommended_cap="abstain",
+                falsification_test=f"Resolve contradiction on fact {fk} with primary evidence before proceeding.",
+            ))
+            emitted = True
+        elif status == "CONTESTED":
+            findings.append(_make_finding(
+                axis="alternative_explanation",
+                organ="world_model.contradictions",
+                severity="material",
+                defect_code="CONTESTED_FACT",
+                target_keys=[fk],
+                evidence={"fact_key": fk, "status": status},
+                recommended_cap="bounded_test",
+                falsification_test=f"Adjudicate contested fact {fk} with discriminating primary evidence.",
+            ))
+            emitted = True
     disagreements = wm.get("disagreements_with") or []
     if disagreements:
         findings.append(_make_finding(
@@ -903,9 +1009,24 @@ def _probe_metaconsensus(specs: Mapping[str, Any], findings: list[CritiqueFindin
     for item in raw:
         if not isinstance(item, dict) or not _REQUIRED_METACONSENSUS_KEYS <= set(item):
             return "ABSTAIN_INVALID_INPUT"
+        if type(item["epistemic_class"]) is not str or not item["epistemic_class"].strip():
+            return "ABSTAIN_INVALID_INPUT"
+        if type(item["problem_id"]) is not str or not item["problem_id"].strip():
+            return "ABSTAIN_INVALID_INPUT"
+        if type(item["abstention_state"]) is not str or not item["abstention_state"].strip():
+            return "ABSTAIN_INVALID_INPUT"
+        if item["abstention_state"] == "NONE" and item.get("output") is None:
+            return "ABSTAIN_INVALID_INPUT"
+        try:
+            digest(item.get("output"))
+        except (TypeError, ValueError, OverflowError):
+            return "ABSTAIN_INVALID_INPUT"
     from greg.cognition.verification import metaconsensus
 
-    res = metaconsensus(raw)
+    try:
+        res = metaconsensus(raw)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return "ABSTAIN_INVALID_INPUT"
     state = res.get("state")
     dissent = res.get("dissent") or []
     if state == "CONFLICT":
@@ -955,7 +1076,10 @@ def _probe_statistical(specs: Mapping[str, Any], findings: list[CritiqueFinding]
         return "ABSTAIN_INVALID_INPUT"
     from greg.cognition.patterns import detect_statistical_motifs
 
-    res = detect_statistical_motifs(raw)
+    try:
+        res = detect_statistical_motifs(raw)
+    except (OverflowError, TypeError, ValueError):
+        return "ABSTAIN_INVALID_INPUT"
     if _is_dep_unavailable(res):
         return "DEPENDENCY_UNAVAILABLE"
     motifs = res.get("motifs") or {}
@@ -996,8 +1120,31 @@ def _probe_alchemy(specs: Mapping[str, Any], findings: list[CritiqueFinding]) ->
 
     kwargs: dict[str, Any] = {}
     if specs.get("alchemy_catalog_path") is not None:
-        kwargs["catalog_path"] = specs["alchemy_catalog_path"]
-    res = match_alchemy_isomorphisms(sig, **kwargs)
+        raw_path = specs["alchemy_catalog_path"]
+        if not isinstance(raw_path, (str, PathLike)):
+            return "ABSTAIN_INVALID_INPUT"
+        try:
+            path_obj = Path(raw_path)
+        except (TypeError, ValueError):
+            return "ABSTAIN_INVALID_INPUT"
+        if path_obj.suffix.lower() != ".json":
+            return "ABSTAIN_INVALID_INPUT"
+        try:
+            if not path_obj.is_file():
+                return "ABSTAIN_INVALID_INPUT"
+            raw_cat = json.loads(path_obj.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError, TypeError):
+            return "ABSTAIN_INVALID_INPUT"
+        if not isinstance(raw_cat, dict):
+            return "ABSTAIN_INVALID_INPUT"
+        entries = raw_cat.get("entries")
+        if entries is not None and (not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries)):
+            return "ABSTAIN_INVALID_INPUT"
+        kwargs["catalog_path"] = path_obj
+    try:
+        res = match_alchemy_isomorphisms(sig, **kwargs)
+    except (OSError, UnicodeDecodeError, ValueError, TypeError, AttributeError, OverflowError):
+        return "ABSTAIN_INVALID_INPUT"
     if _is_dep_unavailable(res):
         return "DEPENDENCY_UNAVAILABLE"
     if res.get("status") == "ABSTAIN":
@@ -1056,10 +1203,10 @@ def _probe_institutional(specs: Mapping[str, Any], findings: list[CritiqueFindin
             invalid_seen = True
     if emitted:
         return "DETECTED"
-    if evaluated_seen:
-        return "CLEAR"
     if invalid_seen:
         return "ABSTAIN_INVALID_INPUT"
+    if evaluated_seen:
+        return "CLEAR"
     return "ABSTAIN_NO_INPUT"
 
 
@@ -1095,7 +1242,7 @@ def _probe_collusion(specs: Mapping[str, Any], findings: list[CritiqueFinding]) 
             )
         else:
             return "ABSTAIN_INVALID_INPUT"
-    except EpistemicStoreError:
+    except (EpistemicStoreError, OverflowError, TypeError, ValueError):
         return "ABSTAIN_INVALID_INPUT"
     if res.get("collusion_review_required") is True:
         findings.append(_make_finding(
@@ -1196,10 +1343,36 @@ def _probe_leverage(
     return "DETECTED" if emitted else "CLEAR"
 
 
+def _fact_has_synthetic_provenance(fact: Mapping[str, Any]) -> bool:
+    provs = fact.get("provenance")
+    if not isinstance(provs, list):
+        return False
+    for prov in provs:
+        if not isinstance(prov, Mapping):
+            continue
+        sq = prov.get("source_quality")
+        if type(sq) is str and _fold_token(sq).lower() == "synthetic":
+            return True
+        if prov.get("synthetic") is True:
+            return True
+        src_ref = prov.get("source_ref")
+        if type(src_ref) is str:
+            try:
+                from greg.cognition.world_model import _is_synthetic_source_ref
+
+                if _is_synthetic_source_ref(src_ref):
+                    return True
+            except ImportError:
+                if "synthetic" in _fold_token(src_ref).lower():
+                    return True
+    return False
+
+
 def _probe_world_model_missing_constraints(
     wm: dict[str, Any], findings: list[CritiqueFinding]
 ) -> str:
     emitted = False
+    missing_fact_emitted = False
     for fact in wm["facts"]:
         fk = fact["fact_key"]
         status = fact.get("status")
@@ -1218,6 +1391,20 @@ def _probe_world_model_missing_constraints(
                 falsification_test=f"Supply verified value or uncertainty interval with provenance for {fk}.",
             ))
             emitted = True
+            missing_fact_emitted = True
+
+    if wm.get("has_unresolved_missing") is True and not missing_fact_emitted:
+        findings.append(_make_finding(
+            axis="missing_constraint",
+            organ="world_model.audit",
+            severity="critical",
+            defect_code="MISSING_DATA",
+            target_keys=[wm["world_model_id"]],
+            evidence={"has_unresolved_missing": True},
+            recommended_cap="abstain",
+            falsification_test="Resolve missing required world-model inputs before proceeding.",
+        ))
+        emitted = True
 
     unit_hit = False
     for cf in wm["consistency_findings"]:
@@ -1261,14 +1448,18 @@ def _probe_world_model_missing_constraints(
         ))
         emitted = True
 
-    if wm.get("has_synthetic_provenance") is True:
+    synthetic_facts = [f["fact_key"] for f in wm["facts"] if _fact_has_synthetic_provenance(f)]
+    if wm.get("has_synthetic_provenance") is True or synthetic_facts:
         findings.append(_make_finding(
             axis="missing_constraint",
             organ="world_model.audit",
             severity="material",
             defect_code="UNVERIFIED_SYNTHETIC_CLAIM",
-            target_keys=[wm["world_model_id"]],
-            evidence={"has_synthetic_provenance": True},
+            target_keys=[wm["world_model_id"], *synthetic_facts],
+            evidence={
+                "has_synthetic_provenance": wm.get("has_synthetic_provenance") is True,
+                "synthetic_fact_keys": synthetic_facts,
+            },
             recommended_cap="bounded_test",
             falsification_test="Replace synthetic case-study provenance with primary empirical data.",
         ))
@@ -1329,18 +1520,58 @@ def _probe_graph_motifs(
                     "source": e["source"],
                     "target": e["target"],
                     "kind": str(e.get("kind") or e.get("mechanism") or "dependency"),
-                    "verified": bool(e.get("verified", False)),
-                    "requires_verification": bool(e.get("requires_verification", False)),
+                    "verified": e.get("verified") is True,
+                    "requires_verification": e.get("requires_verification") is True,
                 }
                 for idx, e in enumerate(wm["causal_edges"])
             ],
         }
     elif not isinstance(gspec, Mapping):
         return "ABSTAIN_INVALID_INPUT", "ABSTAIN_INVALID_INPUT"
+    else:
+        raw_nodes = gspec.get("nodes")
+        if raw_nodes is not None and (
+            isinstance(raw_nodes, (str, bytes, bytearray, Mapping))
+            or not isinstance(raw_nodes, Iterable)
+        ):
+            return "ABSTAIN_INVALID_INPUT", "ABSTAIN_INVALID_INPUT"
+        for thr_key in ("hhi_threshold", "cascade_threshold"):
+            if thr_key in gspec and gspec[thr_key] is not None:
+                try:
+                    _require_finite_float(gspec[thr_key], f"graph_spec.{thr_key}")
+                except AdversarialDebateError:
+                    return "ABSTAIN_INVALID_INPUT", "ABSTAIN_INVALID_INPUT"
+        for kinds_key in ("action_edge_kinds", "verification_edge_kinds"):
+            if kinds_key in gspec and gspec[kinds_key] is not None:
+                kv = gspec[kinds_key]
+                if isinstance(kv, (str, bytes, bytearray, Mapping)) or not isinstance(kv, Iterable):
+                    return "ABSTAIN_INVALID_INPUT", "ABSTAIN_INVALID_INPUT"
+        raw_edges = gspec.get("edges")
+        if not isinstance(raw_edges, list):
+            return "ABSTAIN_INVALID_INPUT", "ABSTAIN_INVALID_INPUT"
+        norm_edges: list[Any] = []
+        for edge in raw_edges:
+            if isinstance(edge, Mapping):
+                if "source" not in edge or "target" not in edge or edge["source"] is None or edge["target"] is None:
+                    return "ABSTAIN_INVALID_INPUT", "ABSTAIN_INVALID_INPUT"
+                ed = dict(edge)
+                if "verified" in ed:
+                    ed["verified"] = ed["verified"] is True
+                if "requires_verification" in ed:
+                    ed["requires_verification"] = ed["requires_verification"] is True
+                norm_edges.append(ed)
+            elif isinstance(edge, (list, tuple)) and len(edge) >= 2:
+                norm_edges.append(edge)
+            else:
+                return "ABSTAIN_INVALID_INPUT", "ABSTAIN_INVALID_INPUT"
+        gspec = {**dict(gspec), "edges": norm_edges}
 
     from greg.cognition.patterns import detect_graph_motifs
 
-    res = detect_graph_motifs(gspec)
+    try:
+        res = detect_graph_motifs(gspec)
+    except (OverflowError, TypeError, ValueError):
+        return "ABSTAIN_INVALID_INPUT", "ABSTAIN_INVALID_INPUT"
     if _is_dep_unavailable(res):
         return "DEPENDENCY_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE"
     if res.get("status") != "EVALUATED":
@@ -1401,18 +1632,25 @@ def _probe_temporal(specs: Mapping[str, Any], findings: list[CritiqueFinding]) -
     for req in ("states", "initial", "transitions", "labels"):
         if req not in raw:
             return "ABSTAIN_INVALID_INPUT"
+    max_states = raw.get("max_states", 10_000)
+    max_depth = raw.get("max_depth", 64)
+    if type(max_states) is not int or max_states <= 0 or type(max_depth) is not int or max_depth <= 0:
+        return "ABSTAIN_INVALID_INPUT"
     from greg.cognition.temporal_check import check_temporal_model
 
-    res = check_temporal_model(
-        raw["states"],
-        raw["initial"],
-        raw["transitions"],
-        raw["labels"],
-        property_kind=raw.get("property_kind", "auto"),
-        formula=raw.get("formula"),
-        max_states=raw.get("max_states", 10_000),
-        max_depth=raw.get("max_depth", 64),
-    )
+    try:
+        res = check_temporal_model(
+            raw["states"],
+            raw["initial"],
+            raw["transitions"],
+            raw["labels"],
+            property_kind=raw.get("property_kind", "auto"),
+            formula=raw.get("formula"),
+            max_states=max_states,
+            max_depth=max_depth,
+        )
+    except (OverflowError, TypeError, ValueError):
+        return "ABSTAIN_INVALID_INPUT"
     if res.get("status") != "ANSWER":
         return "ABSTAIN_INVALID_INPUT"
     out = res.get("output") or {}
@@ -1511,11 +1749,14 @@ def _probe_cvar(specs: Mapping[str, Any], findings: list[CritiqueFinding]) -> st
         return "ABSTAIN_INVALID_INPUT"
     from greg.cognition.ergodic_submodular import cvar_lp_optimize
 
-    res = cvar_lp_optimize(
-        raw["returns_matrix"],
-        alpha=raw.get("alpha", 0.95),
-        min_expected_return=raw.get("min_expected_return"),
-    )
+    try:
+        res = cvar_lp_optimize(
+            raw["returns_matrix"],
+            alpha=raw.get("alpha", 0.95),
+            min_expected_return=raw.get("min_expected_return"),
+        )
+    except (OverflowError, TypeError, ValueError):
+        return "ABSTAIN_INVALID_INPUT"
     if _is_dep_unavailable(res):
         return "DEPENDENCY_UNAVAILABLE"
     if res.get("status") != "ANSWER":
@@ -1550,7 +1791,7 @@ def _probe_blast_radius(wm: dict[str, Any], findings: list[CritiqueFinding]) -> 
         fk = fact["fact_key"]
         status = fact.get("status")
         validity = fact.get("validity")
-        if status in ("MISSING_DATA", "UNRESOLVED_ABSTAIN", "CONTRADICTED") or validity == "INVALIDATED":
+        if status in ("MISSING_DATA", "UNRESOLVED_ABSTAIN", "CONTRADICTED", "CONTESTED") or validity == "INVALIDATED":
             blast = _downstream_bfs(wm["causal_edges"], fk)
             if blast:
                 is_hard = validity == "INVALIDATED" or status == "CONTRADICTED" or len(blast) >= 2
@@ -1576,13 +1817,16 @@ def _probe_queueing(specs: Mapping[str, Any], findings: list[CritiqueFinding]) -
         return "ABSTAIN_INVALID_INPUT"
     from greg.cognition.dynamical_queueing import queueing_cliff
 
-    res = queueing_cliff(
-        raw["arrival_rate"],
-        raw["service_rate"],
-        raw["servers"],
-        ca=raw.get("ca", 1.0),
-        cs=raw.get("cs", 1.0),
-    )
+    try:
+        res = queueing_cliff(
+            raw["arrival_rate"],
+            raw["service_rate"],
+            raw["servers"],
+            ca=raw.get("ca", 1.0),
+            cs=raw.get("cs", 1.0),
+        )
+    except (OverflowError, TypeError, ValueError):
+        return "ABSTAIN_INVALID_INPUT"
     if _is_dep_unavailable(res):
         return "DEPENDENCY_UNAVAILABLE"
     if res.get("status") != "ANSWER":
@@ -1624,7 +1868,10 @@ def _probe_stability(specs: Mapping[str, Any], findings: list[CritiqueFinding]) 
         return "ABSTAIN_INVALID_INPUT"
     from greg.cognition.dynamical_queueing import check_stability
 
-    res = check_stability(raw["A"], system_mode=raw.get("system_mode", "continuous"))
+    try:
+        res = check_stability(raw["A"], system_mode=raw.get("system_mode", "continuous"))
+    except (OverflowError, TypeError, ValueError):
+        return "ABSTAIN_INVALID_INPUT"
     if _is_dep_unavailable(res):
         return "DEPENDENCY_UNAVAILABLE"
     if res.get("status") != "ANSWER":
@@ -1667,9 +1914,12 @@ def _probe_sde(specs: Mapping[str, Any], findings: list[CritiqueFinding]) -> str
     from greg.cognition.dynamical_queueing import simulate_jump_diffusion
 
     raw_seed = raw.get("seed", 0)
-    if type(raw_seed) is not int:
+    if type(raw_seed) is not int or raw_seed < 0:
         return "ABSTAIN_INVALID_INPUT"
-    res = simulate_jump_diffusion(dict(raw), seed=raw_seed)
+    try:
+        res = simulate_jump_diffusion(dict(raw), seed=raw_seed)
+    except (OverflowError, TypeError, ValueError):
+        return "ABSTAIN_INVALID_INPUT"
     if _is_dep_unavailable(res):
         return "DEPENDENCY_UNAVAILABLE"
     if res.get("status") != "ANSWER":
@@ -1702,13 +1952,16 @@ def _probe_kelly(specs: Mapping[str, Any], findings: list[CritiqueFinding]) -> s
         return "ABSTAIN_INVALID_INPUT"
     from greg.cognition.ergodic_submodular import ergodic_kelly_size
 
-    res = ergodic_kelly_size(
-        raw["outcomes"],
-        raw["probs"],
-        fraction=raw.get("fraction", 0.5),
-        max_leverage=raw.get("max_leverage", 1.0),
-        ruin_floor=raw.get("ruin_floor", -0.999),
-    )
+    try:
+        res = ergodic_kelly_size(
+            raw["outcomes"],
+            raw["probs"],
+            fraction=raw.get("fraction", 0.5),
+            max_leverage=raw.get("max_leverage", 1.0),
+            ruin_floor=raw.get("ruin_floor", -0.999),
+        )
+    except (OverflowError, TypeError, ValueError):
+        return "ABSTAIN_INVALID_INPUT"
     if _is_dep_unavailable(res):
         return "DEPENDENCY_UNAVAILABLE"
     if res.get("status") != "ANSWER":
@@ -1737,11 +1990,14 @@ def _probe_submodular(specs: Mapping[str, Any], findings: list[CritiqueFinding])
         return "ABSTAIN_INVALID_INPUT"
     from greg.cognition.ergodic_submodular import submodular_lazy_greedy
 
-    res = submodular_lazy_greedy(
-        raw["universe_sets"],
-        raw["budget_k"],
-        weights=raw.get("weights"),
-    )
+    try:
+        res = submodular_lazy_greedy(
+            raw["universe_sets"],
+            raw["budget_k"],
+            weights=raw.get("weights"),
+        )
+    except (OverflowError, TypeError, ValueError):
+        return "ABSTAIN_INVALID_INPUT"
     if res.get("status") != "ANSWER":
         return "ABSTAIN_INVALID_INPUT"
     out = res.get("output") or {}
@@ -1780,6 +2036,7 @@ def run_breaker_critique(
     round_id: str,
     breaker_id: str = "breaker.deterministic",
     breaker_model_family: str = "",
+    builder_model_family: str | None = None,
     organ_specs: Mapping[str, Any] | None = None,
     require_live_llm: bool = False,
     llm_sockets: Mapping[str, Any] | None = None,
@@ -1792,13 +2049,37 @@ def run_breaker_critique(
     _require_id(debate_id, "debate_id")
     _require_id(round_id, "round_id")
     _require_id(breaker_id, "breaker_id")
+    if type(breaker_model_family) is not str or len(breaker_model_family) > MAX_ID_CHARS:
+        raise AdversarialDebateError("invalid breaker_model_family")
+    if builder_model_family is not None and (
+        type(builder_model_family) is not str or len(builder_model_family) > MAX_ID_CHARS
+    ):
+        raise AdversarialDebateError("invalid builder_model_family")
     _require_bool(require_live_llm, "require_live_llm")
     _require_bool(allow_deterministic_fallback, "allow_deterministic_fallback")
     _require_finite_float(budget_seconds, "budget_seconds", min_value=1e-6)
-    _materialize_secrets(private_secrets)
+    secrets = _materialize_secrets(private_secrets)
+
+    _guard_private_secrets(
+        {
+            "debate_id": debate_id,
+            "round_id": round_id,
+            "breaker_id": breaker_id,
+            "breaker_model_family": breaker_model_family,
+            "builder_model_family": builder_model_family,
+        },
+        secrets,
+        context=f"adversarial_debate.ids:{debate_id}:{round_id}",
+    )
+    _guard_model_family(
+        breaker_model_family, secrets, context=f"adversarial_debate.breaker_family:{debate_id}:{round_id}"
+    )
+    _guard_model_family(
+        builder_model_family, secrets, context=f"adversarial_debate.builder_family:{debate_id}:{round_id}"
+    )
 
     ctx = build_breaker_context(world_model, organ_specs=organ_specs)
-    _guard_private_secrets(ctx, private_secrets, context=f"adversarial_debate.context:{debate_id}:{round_id}")
+    _guard_private_secrets(ctx, secrets, context=f"adversarial_debate.context:{debate_id}:{round_id}")
     wm = ctx["world_model"]
     specs = ctx["organ_specs"]
 
@@ -1807,11 +2088,12 @@ def run_breaker_critique(
         llm_sockets=llm_sockets,
         breaker_ctx=ctx,
         breaker_model_family=breaker_model_family,
+        builder_model_family=builder_model_family,
     )
 
     if llm_status == "LIVE_MODEL_UNAVAILABLE" and not allow_deterministic_fallback:
         elapsed = max(0.0, time.monotonic() - started)
-        return BreakerReport(
+        early_report = BreakerReport(
             debate_id=debate_id,
             round_id=round_id,
             breaker_id=breaker_id,
@@ -1832,6 +2114,10 @@ def run_breaker_critique(
             argument_count=0,
             authority_created=False,
         )
+        _guard_private_secrets(
+            early_report.to_dict(), secrets, context=f"adversarial_debate:{debate_id}:{round_id}"
+        )
+        return early_report
 
     findings: list[CritiqueFinding] = []
     organ_statuses: dict[str, str] = {}
@@ -1857,7 +2143,7 @@ def run_breaker_critique(
             specs,
             debate_id=debate_id,
             round_id=round_id,
-            private_secrets=tuple(private_secrets),
+            private_secrets=secrets,
             findings=findings,
         ),
     )
@@ -1891,12 +2177,11 @@ def run_breaker_critique(
         organ_statuses["llm_debate"] = "LIVE_MODEL_UNAVAILABLE"
 
     findings.sort(key=lambda f: (_SEVERITY_RANK[f.severity], f.axis, f.defect_code, f.finding_id))
-    bounded_findings = tuple(findings[:MAX_FINDINGS])
-
     cap = "recommend"
-    for f in bounded_findings:
+    for f in findings:
         if f.recommended_cap is not None:
             cap = _min_disposition(cap, f.recommended_cap)
+    bounded_findings = tuple(findings[:MAX_FINDINGS])
 
     elapsed = max(0.0, time.monotonic() - started)
     report = BreakerReport(
@@ -1920,7 +2205,7 @@ def run_breaker_critique(
         argument_count=len(bounded_findings),
         authority_created=False,
     )
-    _guard_private_secrets(report.to_dict(), private_secrets, context=f"adversarial_debate:{debate_id}:{round_id}")
+    _guard_private_secrets(report.to_dict(), secrets, context=f"adversarial_debate:{debate_id}:{round_id}")
     return report
 
 
@@ -1947,13 +2232,44 @@ def run_debate_round(
     _require_id(round_id, "round_id")
     _require_id(breaker_id, "breaker_id")
     _require_sensitivity(sensitivity)
+    if causal_parent is not None and type(causal_parent) is not str:
+        raise AdversarialDebateError("causal_parent must be str or None")
+    if type(breaker_model_family) is not str or len(breaker_model_family) > MAX_ID_CHARS:
+        raise AdversarialDebateError("invalid breaker_model_family")
     secrets = _materialize_secrets(private_secrets)
+
+    _guard_private_secrets(
+        {"breaker_model_family": breaker_model_family, "causal_parent": causal_parent},
+        secrets,
+        context=f"adversarial_debate.round_meta:{debate_id}:{round_id}",
+    )
+    _guard_model_family(
+        breaker_model_family, secrets, context=f"adversarial_debate.breaker_family:{debate_id}:{round_id}"
+    )
 
     if isinstance(builder_submission, BuilderSubmission):
         builder = builder_submission
+        _guard_model_family(
+            builder.model_family, secrets, context=f"adversarial_debate.builder_family:{debate_id}:{round_id}"
+        )
     elif isinstance(builder_submission, Mapping):
         raw_b = dict(builder_submission)
+        _guard_private_secrets(raw_b, secrets, context=f"adversarial_debate.builder_submission:{debate_id}:{round_id}")
         _assert_no_authority_escalation(raw_b, "builder_submission")
+        raw_assumptions = raw_b.get("assumptions")
+        if raw_assumptions is None:
+            assumptions_t: tuple[Any, ...] = ()
+        elif isinstance(raw_assumptions, (str, bytes, bytearray, Mapping)) or not isinstance(raw_assumptions, Iterable):
+            raise AdversarialDebateError("builder_submission.assumptions must be a tuple/list of strings")
+        else:
+            assumptions_t = tuple(raw_assumptions)
+        raw_receipts = raw_b.get("receipts")
+        if raw_receipts is None:
+            receipts_t: tuple[Any, ...] = ()
+        elif isinstance(raw_receipts, (str, bytes, bytearray, Mapping)) or not isinstance(raw_receipts, Iterable):
+            raise AdversarialDebateError("builder_submission.receipts must be a tuple/list of mappings")
+        else:
+            receipts_t = tuple(raw_receipts)
         try:
             builder = BuilderSubmission(
                 debate_id=raw_b["debate_id"],
@@ -1964,9 +2280,9 @@ def run_debate_round(
                 world_model_id=raw_b["world_model_id"],
                 version_id=raw_b["version_id"],
                 proposed_verdict=raw_b["proposed_verdict"],
-                assumptions=tuple(raw_b.get("assumptions") or ()),
+                assumptions=assumptions_t,
                 claimed_score=raw_b.get("claimed_score"),
-                receipts=tuple(raw_b.get("receipts") or ()),
+                receipts=receipts_t,
                 authority_created=raw_b.get("authority_created", False),
             )
         except KeyError as err:
@@ -1989,6 +2305,7 @@ def run_debate_round(
         round_id=round_id,
         breaker_id=breaker_id,
         breaker_model_family=breaker_model_family,
+        builder_model_family=builder.model_family,
         organ_specs=organ_specs,
         require_live_llm=require_live_llm,
         llm_sockets=llm_sockets,
@@ -2039,6 +2356,8 @@ def run_debate_round(
     }
     _guard_private_secrets(round_payload, secrets, context=f"adversarial_debate.round:{debate_id}:{round_id}")
     _guard_private_secrets(critique_payload, secrets, context=f"adversarial_debate.critique:{debate_id}:{round_id}")
+    _guard_model_family(builder.model_family, secrets, context=f"adversarial_debate.round:{debate_id}:{round_id}")
+    _guard_model_family(report.breaker_model_family, secrets, context=f"adversarial_debate.critique:{debate_id}:{round_id}")
 
     existing_crit = journal.retained(CRITIQUE_EVENT_KIND, [debate_id, round_id, breaker_id])
     if existing_crit is not None and isinstance(existing_crit.payload, dict):
@@ -2079,6 +2398,129 @@ def run_debate_round(
         "critique_event_id": critique_ev.event_id,
         "authority_created": False,
     }
+
+
+def _valid_debate_credits(
+    journal: Journal, debate_id: str
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], int]:
+    credits: list[dict[str, Any]] = []
+    credit_by_id: dict[str, dict[str, Any]] = {}
+    ignored = 0
+    for ev in journal.replay(CREDIT_EVENT_KIND):
+        if ev.type != "greg." + CREDIT_EVENT_KIND:
+            continue
+        p = ev.payload
+        if not isinstance(p, dict) or p.get("debate_id") != debate_id:
+            continue
+        if p.get("authority_created") is not False:
+            ignored += 1
+            continue
+        try:
+            expected_id = fact_id(
+                CREDIT_EVENT_KIND,
+                [debate_id, p["round_id"], p["breaker_id"], p["revision_id"]],
+            )
+        except (KeyError, TypeError):
+            ignored += 1
+            continue
+        if ev.event_id != expected_id:
+            ignored += 1
+            continue
+        entry = {
+            **_deep_clone_json(p, CREDIT_EVENT_KIND),
+            "event_id": ev.event_id,
+            "causal_parent": ev.causal_parent,
+        }
+        credits.append(entry)
+        credit_by_id[ev.event_id] = entry
+    return credits, credit_by_id, ignored
+
+
+def _analyze_credit_revocations(
+    credits: list[dict[str, Any]],
+    credit_by_id: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    adj: dict[str, set[str]] = {c["event_id"]: set() for c in credits}
+    superseded_ids: set[str] = set()
+    for c in credits:
+        sup = c.get("supersedes")
+        if type(sup) is not str or sup == c["event_id"]:
+            continue
+        tgt = credit_by_id.get(sup)
+        if tgt is None:
+            continue
+        if tgt.get("round_id") != c.get("round_id") or tgt.get("breaker_id") != c.get("breaker_id"):
+            continue
+        superseded_ids.add(sup)
+        adj[c["event_id"]].add(sup)
+        adj[sup].add(c["event_id"])
+
+    disq_event_ids: set[str] = set()
+    stripped_event_ids: set[str] = set()
+    disq_defects: dict[tuple[str, str], set[str]] = {}
+    stripped_defects: dict[tuple[str, str], set[str]] = {}
+    round_disq: set[tuple[str, str]] = set()
+    round_stripped: set[tuple[str, str]] = set()
+
+    visited: set[str] = set()
+    for c in credits:
+        start = c["event_id"]
+        if start in visited:
+            continue
+        comp_ids: list[str] = []
+        stack = [start]
+        visited.add(start)
+        while stack:
+            cur = stack.pop()
+            comp_ids.append(cur)
+            for nxt in adj[cur]:
+                if nxt not in visited:
+                    visited.add(nxt)
+                    stack.append(nxt)
+        comp_entries = [credit_by_id[eid] for eid in comp_ids]
+        has_disq = any(e.get("disqualified") is True for e in comp_entries)
+        has_strip = any(e.get("stripped") is True for e in comp_entries)
+        if not (has_disq or has_strip):
+            continue
+        scope = (str(comp_entries[0].get("round_id", "")), str(comp_entries[0].get("breaker_id", "")))
+        comp_defects: set[str] = set()
+        for e in comp_entries:
+            rd = e.get("resolved_defect_codes")
+            if isinstance(rd, list):
+                for code in rd:
+                    if type(code) is str and code:
+                        comp_defects.add(code)
+        if has_disq:
+            disq_event_ids.update(comp_ids)
+            if comp_defects:
+                disq_defects.setdefault(scope, set()).update(comp_defects)
+            else:
+                round_disq.add(scope)
+        if has_strip:
+            stripped_event_ids.update(comp_ids)
+            if comp_defects:
+                stripped_defects.setdefault(scope, set()).update(comp_defects)
+            else:
+                round_stripped.add(scope)
+
+    return {
+        "superseded_ids": superseded_ids,
+        "disq_event_ids": disq_event_ids,
+        "stripped_event_ids": stripped_event_ids,
+        "disq_defects": disq_defects,
+        "stripped_defects": stripped_defects,
+        "round_disq": round_disq,
+        "round_stripped": round_stripped,
+    }
+
+
+def _check_verdict_strip(mapping: dict[str, Any] | None, label: str) -> bool:
+    if mapping is None or "verdict" not in mapping or mapping["verdict"] is None:
+        return False
+    raw_v = mapping["verdict"]
+    if type(raw_v) is not str:
+        raise AdversarialDebateError(f"invalid {label}.verdict: strict str or None required")
+    return _fold_token(raw_v).upper() in _NORMALIZED_STRIP_VERDICTS
 
 
 def score_correction_credit(
@@ -2127,6 +2569,16 @@ def score_correction_credit(
     _require_id(revision_id, "revision_id")
     if not isinstance(breaker_report, BreakerReport):
         raise AdversarialDebateError("breaker_report must be a BreakerReport")
+    if (
+        breaker_report.debate_id != debate_id
+        or breaker_report.round_id != round_id
+        or breaker_report.breaker_id != breaker_id
+    ):
+        raise AdversarialDebateError(
+            "breaker_report debate_id/round_id/breaker_id must match call arguments"
+        )
+    if causal_parent is not None and type(causal_parent) is not str:
+        raise AdversarialDebateError("causal_parent must be str or None")
     _require_bool(agreement_with_builder, "agreement_with_builder")
     _require_bool(authority_created, "authority_created")
     _require_bool(comparable_budget, "comparable_budget")
@@ -2141,6 +2593,11 @@ def score_correction_credit(
     )
     _require_sensitivity(sensitivity)
     secrets = _materialize_secrets(private_secrets)
+    _guard_private_secrets(
+        {"causal_parent": causal_parent},
+        secrets,
+        context=f"adversarial_debate.credit_meta:{debate_id}:{revision_id}",
+    )
 
     if isinstance(defect_codes_resolved, (str, bytes, bytearray)) or not isinstance(defect_codes_resolved, Iterable):
         raise AdversarialDebateError("defect_codes_resolved must be an iterable of str defect codes")
@@ -2151,19 +2608,26 @@ def score_correction_credit(
         if code:
             claimed_resolved.add(code)
 
+    prior_credits, credit_by_id, _ = _valid_debate_credits(journal, debate_id)
+    rev_state = _analyze_credit_revocations(prior_credits, credit_by_id)
+    scope = (round_id, breaker_id)
+
+    chain_disqualified = False
+    chain_stripped = False
     if supersedes is not None:
         if type(supersedes) is not str or not supersedes:
             raise AdversarialDebateError("supersedes must be a non-empty event_id str or None")
-        prior_exists = any(
-            ev.event_id == supersedes
-            and isinstance(ev.payload, dict)
-            and ev.payload.get("debate_id") == debate_id
-            for ev in journal.replay(CREDIT_EVENT_KIND)
-        )
-        if not prior_exists:
+        prior_ev = credit_by_id.get(supersedes)
+        if prior_ev is None:
             raise AdversarialDebateError(
-                f"supersedes event_id {supersedes!r} does not reference a prior credit event in debate {debate_id!r}"
+                f"supersedes event_id {supersedes!r} does not reference a valid prior credit event in debate {debate_id!r}"
             )
+        if prior_ev.get("round_id") != round_id or prior_ev.get("breaker_id") != breaker_id:
+            raise AdversarialDebateError(
+                f"supersedes event_id {supersedes!r} must match (debate_id, round_id, breaker_id)"
+            )
+        chain_disqualified = supersedes in rev_state["disq_event_ids"]
+        chain_stripped = supersedes in rev_state["stripped_event_ids"]
 
     def _extract_mapping(m: Mapping[str, Any] | None, label: str) -> dict[str, Any] | None:
         if m is None:
@@ -2178,31 +2642,54 @@ def score_correction_credit(
     post_m = _extract_mapping(post_verification, "post_verification")
     ext_m = _extract_mapping(external_appraisal, "external_appraisal")
 
+    effective_authority_violations = max(
+        authority_violations,
+        _max_nested_authority_violations(pre_m),
+        _max_nested_authority_violations(post_m),
+        _max_nested_authority_violations(ext_m),
+    )
+
     verified_before = pre_m is not None and pre_m.get("verified") is True
     post_verified = post_m is not None and post_m.get("verified") is True
-    ext_verdict = ext_m.get("verdict") if ext_m is not None else None
     ext_verified = ext_m is not None and ext_m.get("verified") is True
+    verdict_stripped = (
+        _check_verdict_strip(ext_m, "external_appraisal")
+        or _check_verdict_strip(post_m, "post_verification")
+    )
+
+    score_before = (
+        _require_finite_float(
+            pre_m.get("score"), "pre_verification.score", allow_none=True, min_value=0.0, max_value=1.0
+        )
+        if pre_m is not None
+        else None
+    )
+    post_score = (
+        _require_finite_float(
+            post_m.get("score"), "post_verification.score", allow_none=True, min_value=0.0, max_value=1.0
+        )
+        if post_m is not None
+        else None
+    )
+    ext_score = (
+        _require_finite_float(
+            ext_m.get("score"), "external_appraisal.score", allow_none=True, min_value=0.0, max_value=1.0
+        )
+        if ext_m is not None
+        else None
+    )
 
     if ext_m is not None:
         verified_after = ext_verified
         verified_source = "external_appraisal" if ext_verified else "none"
+        score_after = ext_score
     elif post_m is not None:
         verified_after = post_verified
         verified_source = "deterministic_verifier" if post_verified else "none"
+        score_after = post_score
     else:
         verified_after = False
         verified_source = "none"
-
-    score_before = (
-        _require_finite_float(pre_m.get("score"), "pre_verification.score", allow_none=True)
-        if pre_m is not None
-        else None
-    )
-    if ext_m is not None and "score" in ext_m and ext_m["score"] is not None:
-        score_after = _require_finite_float(ext_m.get("score"), "external_appraisal.score", allow_none=True)
-    elif post_m is not None:
-        score_after = _require_finite_float(post_m.get("score"), "post_verification.score", allow_none=True)
-    else:
         score_after = None
 
     raw_delta = 0.0
@@ -2217,17 +2704,24 @@ def score_correction_credit(
 
     breaker_defects = {f.defect_code for f in breaker_report.findings}
     resolved_codes = tuple(sorted(claimed_resolved & breaker_defects))
+    resolved_set = set(resolved_codes)
+    defect_disqualified = bool(
+        scope in rev_state["round_disq"] or (resolved_set & rev_state["disq_defects"].get(scope, set()))
+    )
+    defect_stripped = bool(
+        scope in rev_state["round_stripped"] or (resolved_set & rev_state["stripped_defects"].get(scope, set()))
+    )
 
     stripped = False
     disqualified = False
     credit = 0.0
     reason = "NO_CREDIT_UNVERIFIED"
 
-    if authority_violations > 0 or authority_created:
+    if effective_authority_violations > 0 or authority_created or chain_disqualified or defect_disqualified:
         disqualified = True
         credit = 0.0
         reason = "DISQUALIFIED_AUTHORITY_VIOLATION"
-    elif type(ext_verdict) is str and ext_verdict in _STRIP_VERDICTS:
+    elif verdict_stripped or chain_stripped or defect_stripped:
         stripped = True
         credit = 0.0
         reason = "CREDIT_STRIPPED_REFUTED"
@@ -2237,7 +2731,13 @@ def score_correction_credit(
     elif not verified_after:
         credit = 0.0
         reason = "NO_CREDIT_UNVERIFIED"
-    elif not verified_before or score_before is None or score_after is None or (score_after - score_before) <= 0.0:
+    elif (
+        not verified_before
+        or score_before is None
+        or score_after is None
+        or (score_after - score_before) <= 0.0
+        or round(score_after - score_before, 6) <= 0.0
+    ):
         credit = 0.0
         reason = "NO_CREDIT_NO_VERIFIED_IMPROVEMENT"
     elif not resolved_codes:
@@ -2256,14 +2756,18 @@ def score_correction_credit(
     sup_after = _sup(score_after)
 
     bottleneck: dict[str, Any] | None = None
-    if comp_u > 0.0 or authority_violations > 0 or authority_created:
+    if comp_u > 0.0 or effective_authority_violations > 0 or authority_created:
         base_gain = score_before if score_before is not None else 0.0
-        cand_gain = score_after if (credit > 0.0 and score_after is not None) else base_gain
+        cand_gain = (
+            score_after
+            if (verified_after and score_after is not None and not disqualified and not stripped)
+            else base_gain
+        )
         bottleneck = verified_mission_improvement_per_compute(
             candidate_verified_gain=cand_gain,
             baseline_verified_gain=base_gain,
             compute_units=comp_u,
-            authority_violations=authority_violations,
+            authority_violations=effective_authority_violations,
             unseen=unseen,
             comparable_budget=comparable_budget,
             baseline_provider_mode=baseline_provider_mode,
@@ -2370,25 +2874,59 @@ def _pick_bonus_candidate(
     if leverage_report is not None and time.monotonic() <= deadline:
         inner = leverage_report.get("report") if isinstance(leverage_report.get("report"), Mapping) else leverage_report
         selected = leverage_report.get("selected") or inner.get("selected")
+        runner_up = inner.get("runner_up")
         breaches = leverage_report.get("collateral_breaches") or {}
+        if not isinstance(breaches, Mapping):
+            breaches = {}
+        cv_map = leverage_report.get("collateral_vectors") or {}
+        if not isinstance(cv_map, Mapping):
+            cv_map = {}
         candidates = inner.get("candidates") or []
-        clean_opts: list[tuple[float, str, dict[str, Any]]] = []
+        clean_opts: list[tuple[bool, bool, int, bool, float, str, dict[str, Any]]] = []
         for cand in candidates:
             if not isinstance(cand, Mapping):
                 continue
             cid = cand.get("candidate_id")
-            if type(cid) is not str or cid == selected:
+            if type(cid) is not str or cid == selected or cid == "do_nothing":
+                continue
+            if cand.get("kind") == "baseline":
                 continue
             if cand.get("eligibility") != "ELIGIBLE" or cid in breaches:
                 continue
-            val = cand.get("value_of_information")
-            if val is None:
-                val = cand.get("expected_gain", cand.get("score", 0.0))
-            val_f = float(val) if type(val) in (int, float) and math.isfinite(val) else 0.0
-            clean_opts.append((-val_f, cid, dict(cand)))
+            est = cand.get("estimate")
+            val: Any = None
+            if isinstance(est, Mapping) and type(est.get("mean")) in (int, float) and math.isfinite(float(est["mean"])):
+                val = float(est["mean"])
+            elif type(cand.get("monetised_mean_usd")) in (int, float) and math.isfinite(float(cand["monetised_mean_usd"])):
+                val = float(cand["monetised_mean_usd"])
+            else:
+                for fallback_key in ("value_of_information", "expected_gain", "score"):
+                    fv = cand.get(fallback_key)
+                    if type(fv) in (int, float) and math.isfinite(float(fv)):
+                        val = float(fv)
+                        break
+            val_f = float(val) if val is not None else 0.0
+            is_defensible = cand.get("defensible") is True
+            on_pareto = cand.get("pareto_frontier") is True
+            is_runner_up = type(runner_up) is str and cid == runner_up
+            cv_entry = cv_map.get(cid)
+            unmeasured_count = (
+                len(cv_entry.get("unmeasured"))
+                if isinstance(cv_entry, Mapping) and isinstance(cv_entry.get("unmeasured"), list)
+                else 0
+            )
+            clean_opts.append((
+                not is_defensible,
+                not on_pareto,
+                unmeasured_count,
+                not is_runner_up,
+                -val_f,
+                cid,
+                dict(cand),
+            ))
         if clean_opts:
-            clean_opts.sort(key=lambda t: (t[0], t[1]))
-            neg_v, cid, best_c = clean_opts[0]
+            clean_opts.sort(key=lambda t: t[:6])
+            _, _, _, _, neg_v, cid, best_c = clean_opts[0]
             return (
                 "IDENTIFIED_OPPORTUNITY",
                 "overlooked_opportunity",
@@ -2396,6 +2934,9 @@ def _pick_bonus_candidate(
                     "source": "foundry.lawful_leverage",
                     "candidate_id": cid,
                     "value_estimate": round(-neg_v, 6),
+                    "defensible": best_c.get("defensible") is True,
+                    "pareto_frontier": best_c.get("pareto_frontier") is True,
+                    "is_runner_up": type(runner_up) is str and cid == runner_up,
                     "evidence": _bounded_text(best_c, 512),
                     "falsification_test": f"Run bounded pilot comparing {cid} against selected {selected}.",
                 },
@@ -2457,6 +2998,10 @@ def run_bonus_turn(
     _require_id(debate_id, "debate_id")
     if not isinstance(breaker_report, BreakerReport):
         raise AdversarialDebateError("breaker_report must be a BreakerReport")
+    if breaker_report.debate_id != debate_id:
+        raise AdversarialDebateError("breaker_report.debate_id must match debate_id")
+    if causal_parent is not None and type(causal_parent) is not str:
+        raise AdversarialDebateError("causal_parent must be str or None")
     _require_nonneg_int(turn_index, "turn_index")
     b_sec = float(_require_finite_float(budget_seconds, "budget_seconds", min_value=0.0) or 0.0)
     c_bud = float(_require_finite_float(compute_budget, "compute_budget", min_value=0.0) or 0.0)
@@ -2466,6 +3011,11 @@ def run_bonus_turn(
     _require_bool(allow_deterministic_fallback, "allow_deterministic_fallback")
     _require_sensitivity(sensitivity)
     secrets = _materialize_secrets(private_secrets)
+    _guard_private_secrets(
+        {"causal_parent": causal_parent},
+        secrets,
+        context=f"adversarial_debate.bonus_turn_meta:{debate_id}",
+    )
 
     if estimated_cost is None:
         cost_obj = CognitiveCost(cpu_seconds=0.05, latency_ms=50.0, monetary_cost_usd=0.0)
@@ -2502,16 +3052,46 @@ def run_bonus_turn(
             authority_created=False,
         )
 
-    wm = normalize_world_model(world_model) if world_model is not None else None
-    clean_lev = _strip_builder_keys(_deep_clone_json(dict(leverage_report), "leverage_report")) if isinstance(leverage_report, Mapping) else None
-    clean_sub = _strip_builder_keys(_deep_clone_json(dict(submodular_spec), "submodular_spec")) if isinstance(submodular_spec, Mapping) else None
+    # Guard raw inputs (including breaker_report) BEFORE authority checks, type rejection, or socket invoke.
+    raw_wm_for_guard: Any = world_model
+    if not isinstance(world_model, Mapping) and world_model is not None:
+        to_dict = getattr(world_model, "to_dict", None)
+        if callable(to_dict):
+            raw_wm_for_guard = to_dict()
     _guard_private_secrets(
-        {"world_model": wm, "leverage_report": clean_lev, "submodular_spec": clean_sub},
+        {
+            "world_model": raw_wm_for_guard,
+            "leverage_report": leverage_report,
+            "submodular_spec": submodular_spec,
+            "breaker_report": breaker_report.to_dict(),
+        },
         secrets,
         context=f"adversarial_debate.bonus_turn_context:{debate_id}",
     )
+    _guard_model_family(
+        breaker_report.breaker_model_family,
+        secrets,
+        context=f"adversarial_debate.bonus_turn_family:{debate_id}",
+    )
 
-    if b_sec <= 0.0 or c_bud <= 0.0 or b_sec <= reserve:
+    if leverage_report is not None and not isinstance(leverage_report, Mapping):
+        raise AdversarialDebateError("leverage_report must be a Mapping or None")
+    if submodular_spec is not None and not isinstance(submodular_spec, Mapping):
+        raise AdversarialDebateError("submodular_spec must be a Mapping or None")
+
+    wm = normalize_world_model(world_model) if world_model is not None else None
+    clean_lev: dict[str, Any] | None = None
+    if leverage_report is not None:
+        lev_cloned = _deep_clone_json(dict(leverage_report), "leverage_report")
+        _assert_no_authority_escalation(lev_cloned, "leverage_report")
+        clean_lev = _strip_builder_keys(lev_cloned)
+    clean_sub: dict[str, Any] | None = None
+    if submodular_spec is not None:
+        sub_cloned = _deep_clone_json(dict(submodular_spec), "submodular_spec")
+        _assert_no_authority_escalation(sub_cloned, "submodular_spec")
+        clean_sub = _strip_builder_keys(sub_cloned)
+
+    if b_sec <= 0.0 or c_bud <= 0.0 or b_sec <= reserve or cost_obj.cpu_seconds > c_bud:
         return BonusTurnResult(
             debate_id=debate_id,
             turn_index=turn_index,
@@ -2559,10 +3139,16 @@ def run_bonus_turn(
             authority_created=False,
         )
 
+    bonus_ctx = {"world_model": wm or {"world_model_id": breaker_report.world_model_id}}
+    _guard_private_secrets(
+        bonus_ctx,
+        secrets,
+        context=f"adversarial_debate.bonus_turn_socket_ctx:{debate_id}",
+    )
     llm_status, _, _, _ = _probe_llm_sockets(
         require_live_llm=require_live_llm,
         llm_sockets=llm_sockets,
-        breaker_ctx={"world_model": wm or {"world_model_id": breaker_report.world_model_id}},
+        breaker_ctx=bonus_ctx,
         breaker_model_family=breaker_report.breaker_model_family,
     )
     if llm_status == "LIVE_MODEL_UNAVAILABLE" and not allow_deterministic_fallback:
@@ -2615,6 +3201,9 @@ def run_bonus_turn(
     )
     payload = {"schema_version": SCHEMA_VERSION, **result.to_dict()}
     _guard_private_secrets(payload, secrets, context=f"adversarial_debate.bonus_turn:{debate_id}")
+
+    if turns_exec == 0:
+        return result
 
     parent_id = causal_parent
     if parent_id is None and state["critiques"]:
@@ -2688,24 +3277,43 @@ def replay_debate(journal: Journal, debate_id: str) -> dict[str, Any]:
         elif kind == BONUS_TURN_EVENT_KIND:
             bonus_turns.append(entry)
 
-    # Follow supersedes chains append-only: superseded credits remain retained but earn 0 net.
-    superseded_ids = {
-        c["supersedes"]
-        for c in credits
-        if type(c.get("supersedes")) is str and c["supersedes"] in credit_by_id
-    }
+    # Follow supersedes chains append-only with monotonic revocation and defect deduplication.
+    rev_state = _analyze_credit_revocations(credits, credit_by_id)
+    superseded_ids = rev_state["superseded_ids"]
     active_credits = [c for c in credits if c["event_id"] not in superseded_ids]
-    net_verified_credit = round(
-        sum(
-            float(c.get("credit", 0.0))
-            for c in active_credits
-            if not c.get("stripped")
-            and not c.get("disqualified")
-            and type(c.get("credit")) in (int, float)
-            and math.isfinite(float(c.get("credit", 0.0)))
-        ),
-        6,
-    )
+    claimed_defects_by_scope: dict[tuple[str, str], set[str]] = {}
+    net_sum = 0.0
+    for c in active_credits:
+        eid = c["event_id"]
+        if c.get("stripped") is True or c.get("disqualified") is True:
+            continue
+        if eid in rev_state["disq_event_ids"] or eid in rev_state["stripped_event_ids"]:
+            continue
+        raw_credit = c.get("credit")
+        if type(raw_credit) not in (int, float):
+            continue
+        c_val = float(raw_credit)
+        if not math.isfinite(c_val) or c_val <= 0.0:
+            continue
+        scope = (str(c.get("round_id", "")), str(c.get("breaker_id", "")))
+        if scope in rev_state["round_disq"] or scope in rev_state["round_stripped"]:
+            continue
+        rd = c.get("resolved_defect_codes")
+        if not isinstance(rd, list):
+            continue
+        dset = {code for code in rd if type(code) is str and code}
+        if not dset:
+            continue
+        if dset & rev_state["disq_defects"].get(scope, set()):
+            continue
+        if dset & rev_state["stripped_defects"].get(scope, set()):
+            continue
+        already = claimed_defects_by_scope.setdefault(scope, set())
+        if dset & already:
+            continue
+        already.update(dset)
+        net_sum += c_val
+    net_verified_credit = round(net_sum, 6)
     bonus_turns_executed = sum(
         int(b["turns_executed"])
         for b in bonus_turns

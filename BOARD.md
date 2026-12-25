@@ -22,6 +22,7 @@
 | `WO-0010` | `S1` | `core` | `uniimente-kernel` | Shared Regenerative Treasury & Per-Organ Metabolic Homeostasis |
 | `WO-0011` | `S1` | `tools` | `uniimente-kernel` | Governed MCP/WIT tool adapters (VoiceStudio, hyperframes, gods-eye, REA) |
 | `WO-0012` | `S1` | `app` | `uniimente-kernel` | Turnkey "Press Turn On" Desktop App, Docker Compose & 72h Dry-Run Proof |
+| `WO-0013` | `S2` | `organs` | `uniimente-kernel` | Graded dry-run cycle: real organs -> Grading Desk -> proposed brief form |
 
 ## Coordination Rules
 

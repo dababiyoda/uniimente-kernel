@@ -131,14 +131,14 @@ def test_each_grade_is_confirmed_then_shown_as_waiting_and_then_as_recorded(tmp_
         page = grade(items[0], "approve")
         assert "You signed &quot;Approve&quot; for item 1." in page
         assert "<b>2</b> to grade" in page and "waiting to be recorded" in page and "You signed: Approve." in page
-        again = _refused(lambda: grade(items[0], "reject", reason="a second tap"))
+        again = _refused(lambda: grade(items[0], "approve"))
         assert "already signed" in again and len(_files(home)) == 1
         grade(items[1], "approve_with_edits", edits="cut it\r\n<b>now</b>")
         grade(items[2], "reject", reason="r" * 1000)
         with Body(home) as body:
             assert {r["status"] for r in body.ingest_inbox()} == {"APPLIED"}
         page = get()
-        assert "<b>0</b> to grade · <b>3</b> graded" in page and "/grading/grade" not in page
+        assert "<b>0</b> to grade · <b>3</b> graded" in page and page.count("Changed your mind? Reject it") == 2
         assert "Grades on the record" in page and "cut it\n&lt;b&gt;now&lt;/b&gt;" in page
     with observe(home) as journal:
         kept = [(e.payload["item_id"], e.payload["verdict"], e.payload["reason"], e.payload["edits"])
@@ -173,8 +173,13 @@ def test_a_grade_already_on_the_record_is_not_signed_again(tmp_path):
         grading.record_grade(body.journal, item["item_id"], "approve", reason="first", actor="founder",
                              now=body.clock())
     with _desk(home, key) as (_, grade):
-        page = _refused(lambda: grade(item, "reject", reason="second"))
-    assert "already has a recorded grade" in page and _files(home) == []
+        assert "Your own grade is still open" in grade(item, "approve")         # record_grade alone proves no founder
+        with Body(home) as body:
+            assert [r["status"] for r in body.ingest_inbox()] == ["APPLIED"]
+    with _desk(home, key) as (_, grade):
+        for verdict, edits in (("approve", ""), ("approve_with_edits", "more")):
+            assert "already has your recorded grade" in _refused(lambda: grade(item, verdict, edits=edits))
+        assert _files(home) == []
 
 
 def test_a_grade_recorded_while_the_form_was_open_is_read_after_the_inbox(tmp_path):
@@ -186,8 +191,31 @@ def test_a_grade_recorded_while_the_form_was_open_is_read_after_the_inbox(tmp_pa
         grade(item, "approve")
         with Body(home) as body:
             assert [r["status"] for r in body.ingest_inbox()] == ["APPLIED"]
-        assert "already has a recorded grade" in _refused(lambda: grade(item, "reject", reason="second"))
+        assert "already has your recorded grade" in _refused(lambda: grade(item, "approve"))
         assert _files(home) == []
+
+
+@pytest.mark.parametrize("recorded_first", [True, False])
+def test_the_founder_can_always_take_an_approval_back(tmp_path, recorded_first):
+    """After the approval is recorded, and also while it still waits in the inbox: the reject is what counts."""
+    home, key, _, _ = make_body(tmp_path)
+    with Body(home) as body:
+        item = _item(body)
+    with _desk(home, key) as (get, grade):
+        grade(item, "approve")
+        if recorded_first:
+            with Body(home) as body:
+                body.ingest_inbox()
+            assert "Changed your mind? Reject it" in get()
+        assert "needs a reason" in _refused(lambda: grade(item, "reject"))
+        grade(item, "reject", reason="wrong buyer")
+        assert "already signed" in _refused(lambda: grade(item, "reject", reason="a double tap"))
+        with Body(home) as body:
+            body.ingest_inbox()
+        page = get()
+        assert "wrong buyer" in page and "Changed your mind" not in page and "<b>1</b> graded" in page
+    with observe(home) as journal:
+        assert grading.desk_snapshot(journal)["graded"][-1]["verdict"] == "reject"
 
 
 @pytest.mark.parametrize("edits,reason", [('"' * 1700, ""), ("a\n" * 900, "b\n" * 300 + "\\" * 300)])

@@ -1512,6 +1512,20 @@
    },
    {
     "repo": "uniimente-kernel",
+    "path": "work_orders/",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "the work orders and their schema, which the factory gates (scripts/ci) and scripts/factory_boot.py read for stations and file locks; they authorize no effect"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "BOARD.md",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "hand-kept summary of work_orders/; the gates read the work orders, not this board"
+   },
+   {
+    "repo": "uniimente-kernel",
     "path": "tools/",
     "disposition": "ADAPT",
     "source": "index",

@@ -1612,7 +1612,7 @@ def test_settle_recovers_verified_approve_and_edits_and_desk_renders_graded_reje
     console, server, port, opener = _start_console(home, key)
     try:
         desk_html = _req_get(port, console.owner_path, "/grading", opener)
-        assert "<h2>Graded items</h2>" in desk_html
+        assert "<h2>Grades on the record</h2>" in desk_html
         assert it_ok["item_id"] in desk_html
         assert "name=verdict value=reject" in desk_html
         assert "<script>alert(1)</script>" not in desk_html

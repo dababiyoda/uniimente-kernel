@@ -376,3 +376,56 @@ def test_on_a_real_body_an_assessed_signal_prints_the_brief_with_its_form_and_no
     assert "fs.write" not in spec["light_cone"]["capabilities"]     # so each write still asks the founder
     with observe(home) as journal:
         assert not any(m.startswith("m:brief-") for m in cycle._registered(journal))
+
+
+def _killed(tmp_path, organs, where):
+    """Run the command in a child that dies, with no clean-up at all, just before ``where`` is called again."""
+    owner, name, calls = where
+    if os.fork() == 0:
+        real, seen = getattr(owner, name), []
+
+        def dies(*args, **kwargs):
+            seen.append(1)
+            if len(seen) >= calls:
+                os._exit(9)
+            return real(*args, **kwargs)
+        setattr(owner, name, dies)
+        command(tmp_path / "body", organs, SIGNALS / "synthetic-orchard")
+        os._exit(0)
+    assert os.waitstatus_to_exitcode(os.wait()[1]) == 9
+
+
+@pytest.mark.parametrize("name", ["mark_body", "_move_key_out"])
+def test_a_crash_during_setup_leaves_a_folder_the_next_run_can_use(organs, tmp_path, name):
+    from greg import rehearsal
+    _killed(tmp_path, organs, (rehearsal if name == "mark_body" else cycle, name, 1))
+    home = tmp_path / "body"
+    assert home.exists() is (name == "_move_key_out") and not cycle._key_file(home).exists()
+    assert command(home, organs, SIGNALS / "synthetic-orchard") == 0
+    assert cycle._key_file(home).stat().st_mode & 0o077 == 0 and not (home / cycle.SETUP_KEY).exists()
+    assert json.loads((home / "body.json").read_text())["deliver_root"] == str(home / "deliveries")
+
+
+def test_work_a_crash_cut_off_is_done_again_as_a_new_mission_that_names_it(organs, tmp_path, capsys):
+    from greg import ventures
+    _killed(tmp_path, organs, (ventures, "_organ", 1))
+    home = tmp_path / "body"
+    assert command(home, organs, SIGNALS / "synthetic-orchard") == 0
+    with observe(home) as journal:
+        specs = [e.payload["spec"] for e in journal.replay("mission.registered")]
+        first, again = [s for s in specs if s["mission_id"].startswith("m:venture-")]
+        assert again["mission_id"] == first["mission_id"] + "-try2"
+        assert f"(Again: {first['mission_id']} was cut off" in again["founder_expression"]
+        assert cycle._done(journal, first["mission_id"], "assess-venture") is None       # never rewritten as done
+        assert len(grading.desk_snapshot(journal)["pending"]) == 2
+    capsys.readouterr()
+    assert command(home, organs, SIGNALS / "synthetic-orchard") == 0
+    assert "already on the desk" in capsys.readouterr().out
+
+
+def test_work_that_is_cut_off_every_time_is_given_up_and_said(monkeypatch):
+    tried = []
+    monkeypatch.setattr(cycle, "_run_try", lambda home, key, body, spec: (tried.append(spec), ("ACTIVE", True))[1])
+    verdict, last = cycle._run_mission(None, None, None, {"mission_id": "m:x", "founder_expression": "Do it."})
+    assert [t["mission_id"] for t in tried] == ["m:x", "m:x-try2", "m:x-try3"] and "cut off 3 times" in verdict
+    assert last["founder_expression"] == "Do it. (Again: m:x-try2 was cut off and its result is not known.)"

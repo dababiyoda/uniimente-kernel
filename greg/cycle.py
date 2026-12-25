@@ -22,6 +22,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -35,6 +36,8 @@ ORGAN = "venture-brief"
 BRIEF_EVENT = "cycle.brief"            # which form an item used; the desk item itself does not say
 LEARNED_EVENT = "cycle.learned"
 MAX_TICKS = 12
+MAX_TRIES = 3                          # of one mission, when a crash cut it off
+SETUP_KEY = "founder-key-not-moved-yet.pem"
 # DALEOBANKS's own platform settings (its config.py and .env.example)
 CREDENTIALS = re.compile(r"(X|TWITTER|LINKEDIN|MASTODON|TWILIO|BLUESKY)_\w*(KEY|SECRET|TOKEN|SID|PASSWORD)")
 _ROLE = re.compile(r"brief form (\w+), role (current|challenger), phase (fit|later|single)\Z")
@@ -179,6 +182,12 @@ def _registered(journal) -> dict:
     return {e.payload["mission_id"]: e.payload["spec"] for e in journal.replay("mission.registered")}
 
 
+def _latest(known: dict, mission_id: str):
+    """The last signed try of a mission: itself, or the one that replaced a try a crash cut off."""
+    tries = [mission_id] + [f"{mission_id}-try{n}" for n in range(2, MAX_TRIES + 1)]
+    return next((known[t] for t in reversed(tries) if t in known), None)
+
+
 def _done(journal, mission_id: str, action_id: str):
     return next((e for e in reversed(journal.replay("mission.action")) if e.payload.get("mission_id") == mission_id
                  and e.payload.get("action_id") == action_id and e.payload.get("status") == "DONE"
@@ -276,8 +285,26 @@ def _go_on(body) -> None:
         raise CycleStopped("STOP is in force: no further organ call, and nothing more goes to the desk")
 
 
-def _run_mission(home: Path, key, body, spec: dict) -> str:
-    """Sign, run and independently appraise one mission; VERIFIED, or why not."""
+def _run_mission(home: Path, key, body, spec: dict) -> tuple[str, dict]:
+    """Run one mission; VERIFIED or why not, and the try that says so. A crash can leave an action whose result
+    nobody knows. That try stays as it is, with its question open, and the same work is signed again as a new
+    mission that names it. This is safe only because every action here stays inside
+    this practice body's own folder; a real body never comes here."""
+    base = re.sub(r"-try\d+\Z", "", spec["mission_id"])
+    while True:
+        verdict, cut_off = _run_try(home, key, body, spec)
+        number = int((re.search(r"-try(\d+)\Z", spec["mission_id"]) or [0, 1])[1]) + 1
+        if not cut_off:
+            return verdict, spec
+        if number > MAX_TRIES:
+            return f"cut off {MAX_TRIES} times, so it is not tried again: use a new --home, and see the ledger", spec
+        words = re.sub(r" \(Again: .*\)\Z", "", spec["founder_expression"])
+        spec = {**spec, "mission_id": f"{base}-try{number}",
+                "founder_expression": f"{words} (Again: {spec['mission_id']} was cut off and its result is not known.)"}
+
+
+def _run_try(home: Path, key, body, spec: dict) -> tuple[str, bool]:
+    """Sign, run and independently appraise one try: the verdict, and whether its result is unknown."""
     from greg.body import send_signed
     mission_id = spec["mission_id"]
     _go_on(body)
@@ -290,15 +317,17 @@ def _run_mission(home: Path, key, body, spec: dict) -> str:
         body.engine.book.rebuild()
         mission = body.engine.book.missions.get(mission_id)
         state = mission.status if mission else state
-        if state in ("ACHIEVED", "BLOCKED", "ABANDONED", "FAILED"):
+        blocker = getattr(mission, "blocker", None)
+        cut_off = isinstance(blocker, dict) and blocker.get("type") == "reconciliation"
+        if cut_off or state in ("ACHIEVED", "BLOCKED", "ABANDONED", "FAILED"):
             break
     if state != "ACHIEVED":
-        return f"{state}: {getattr(mission, 'blocker', None) or 'see the ledger'}"
+        return f"{state}: {blocker or 'see the ledger'}", cut_off
     kept = [e.payload["verdict"] for e in body.journal.replay("mission.appraised")
             if e.payload.get("mission_id") == mission_id]
     if not kept:
         _go_on(body)               # the appraiser runs the organs again
-    return (kept or [body.appraise(mission_id)["verdict"]])[-1]
+    return (kept or [body.appraise(mission_id)["verdict"]])[-1], False
 
 
 def _to_desk(body, signal: dict, spec: dict, receipt: str) -> int:
@@ -379,6 +408,7 @@ def _is_rehearsal(home: Path) -> bool:
 
 
 def _create(home: Path, read_roots: list[Path]) -> None:
+    """Built beside HOME and renamed into place, so a crash leaves either no body or a whole one."""
     from greg.body import Body, init_body
     from greg.founder import generate_founder_key
     from greg.rehearsal import mark_body, refuse_rehearsal_directory
@@ -387,11 +417,21 @@ def _create(home: Path, read_roots: list[Path]) -> None:
         raise CycleRefused(f"{home} is not empty and holds no GREG body, or its rehearsal key is left over; "
                            "choose a new folder")
     home.parent.mkdir(parents=True, exist_ok=True)
-    init_body(home, read_roots=[str(p) for p in read_roots])
-    mark_body(home)                                            # before any key exists on it
-    public = generate_founder_key(_key_file(home), None)
-    with Body(home) as body:
-        body.enroll_founder(public)
+    with tempfile.TemporaryDirectory(prefix=f".{home.name}-setup-", dir=home.parent) as scratch:
+        new = Path(scratch) / "body"
+        init_body(new, read_roots=[str(p) for p in read_roots], deliver_root=home / "deliveries")
+        mark_body(new)                                         # before any key exists on it
+        public = generate_founder_key(new / SETUP_KEY, None)
+        with Body(new) as body:
+            body.enroll_founder(public)
+        os.rename(new, home)
+    _move_key_out(home)
+
+
+def _move_key_out(home: Path) -> None:
+    """The last step of the setup; done by the next run if a crash came between the two."""
+    if (home / SETUP_KEY).is_file() and not _key_file(home).exists():
+        os.rename(home / SETUP_KEY, _key_file(home))
 
 
 def run(home: Path, organs: dict, python: Path, signals_dir: Path, *, form: str | None = None, say=print) -> int:
@@ -412,6 +452,7 @@ def run(home: Path, organs: dict, python: Path, signals_dir: Path, *, form: str 
     roots = [Path(p).resolve() for p in (*organs.values(), python.parent.parent, signals_dir)]
     if not ours:
         _create(home, roots)
+    _move_key_out(home)
     allowed = [Path(p) for p in json.loads((home / "body.json").read_text())["read_roots"]]
     outside = [str(r) for r in roots if not any(r == p or p in r.parents for p in allowed)]
     if outside:
@@ -424,18 +465,18 @@ def run(home: Path, organs: dict, python: Path, signals_dir: Path, *, form: str 
             body.tick()                                        # takes in grades signed since the last run
             for signal in signals:
                 known = _registered(body.journal)
-                if signal["brief_id"] in known and _complete(body.journal, known[signal["brief_id"]]):
+                spec = _latest(known, signal["brief_id"])
+                if spec and _complete(body.journal, spec):
                     say(f"[{signal['name']}] already on the desk; a repeated signal does no new work")
                     continue
                 current = form or current_form(body.journal)
-                spec = known.get(signal["brief_id"])
                 if spec is None:
                     plan = brief_forms.learn(rows(body.journal, synthetic=signal["synthetic"]), current)["next"]
                     if plan is None:
                         say(f"[{signal['name']}] waits: grade the briefs already on the desk first")
                         continue
                 assess = assessment_mission(signal, organs, rehearsal=True)
-                verdict = _run_mission(home, key, body, known.get(assess["mission_id"], assess))
+                verdict, assess = _run_mission(home, key, body, _latest(known, assess["mission_id"]) or assess)
                 say(f"[{signal['name']}] assessed by RailScout and WealthMachine: {verdict}")
                 if verdict == "VERIFIED":
                     action = _done(body.journal, assess["mission_id"], "assess-venture")
@@ -445,7 +486,7 @@ def run(home: Path, organs: dict, python: Path, signals_dir: Path, *, form: str 
                                              current, organs, python, rehearsal=True)
                     signed_before = signal["brief_id"] in _registered(body.journal)
                     try:
-                        verdict = _run_mission(home, key, body, spec)
+                        verdict, spec = _run_mission(home, key, body, spec)
                     finally:
                         form_used |= not signed_before and signal["brief_id"] in _registered(body.journal)
                     say(f"[{signal['name']}] briefs checked by DALEOBANKS: {verdict}")

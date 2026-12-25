@@ -1,0 +1,10 @@
+[package]
+name = "greg-desktop"
+version = "0.1.0"
+description = "UNIIMENTE / GREG Turnkey Desktop Wrapper Scaffold (LIVE=false, loopback-only)"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+# Tauri v2 runtime dependency is enabled when building with the platform WebView toolchain:
+# tauri = { version = "2", features = [] }

@@ -17,6 +17,10 @@ import re
 import subprocess
 import sys
 
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.append(_SCRIPT_DIR)
+
 from check_work_order_locks import get_changed_file_statuses_raw_from_git
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,11 +34,46 @@ SECRET_PATTERNS = (
     ("private_key_block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----")),
 )
 
+# Exact (repo-relative POSIX path, secret rule label, sha256(exact line without EOL/BOM))
+# for verified non-secret literal PEM header checks and synthetic test fixture strings.
+# Changing even one byte, moving the line to another file, or adding another secret on the
+# same line invalidates the hash and triggers the leak guard normally.
+ALLOWLISTED_NON_SECRET_LINE_HASHES: frozenset[tuple[str, str, str]] = frozenset({
+    # greg/chromebook/install.sh:439 — PEM header comparison against encrypted key prefix
+    ("greg/chromebook/install.sh", "private_key_block", "db4b65d12b8d2834e7e636ef480904a7717e755b46bd976b73c7e2792d352e84"),
+    # greg/cli.py:400 — startswith() check for encrypted private key header
+    ("greg/cli.py", "private_key_block", "09c2a82b2ce502ddef7f836d848a02559bbda659584bdf8e4836f98fa1fcf638"),
+    # tests/integration/test_greg_confined_egress.py:335 — synthetic fixture token
+    ("tests/integration/test_greg_confined_egress.py", "github_pat", "d710fc5d34a677ea6b7b16b0392c82ad1970d195c7857106999d6943b98eb2c7"),
+    # tests/unit/test_greg_account_access.py:23 — synthetic TEST_ONLY fixture token
+    ("tests/unit/test_greg_account_access.py", "github_fine_pat", "4e3be23a308e975f36d367428e917e4febb01ac92b3f686ab4fc404329f9bc21"),
+    # tests/unit/test_greg_blockers.py:27 — synthetic planted test fixture token
+    ("tests/unit/test_greg_blockers.py", "openai_or_anthropic_key", "bd27937963967a60e94e827b33dacb59ddc921d88b638a2f0ae89fe1662ff05c"),
+    # tests/unit/test_greg_founder_key_errors.py:85 — synthetic malformed PEM test input
+    ("tests/unit/test_greg_founder_key_errors.py", "private_key_block", "8e1d6c32ec0ec72311b92e90d9e3b94fef394bb64e42e55f640c5a60b1b4678f"),
+    # tests/unit/test_greg_founder_key_errors.py:118 — synthetic malformed PEM test input
+    ("tests/unit/test_greg_founder_key_errors.py", "private_key_block", "1ccaddbbd5c4c88dbf5fec6804307f26fa9030a6a13b4ae57cc930e50cec5b08"),
+    # tests/unit/test_greg_founder_passphrase_prompt.py:68 — startswith() check for encrypted key header
+    ("tests/unit/test_greg_founder_passphrase_prompt.py", "private_key_block", "d98cae5bbf0ea4339d658202ac69edaf461b58609b475307fcde4f22b0d7f052"),
+    # tests/unit/test_greg_seed_consistency.py:306 — synthetic fake credential backup-redaction test input
+    ("tests/unit/test_greg_seed_consistency.py", "private_key_block", "08c76ed7d11c2f89b6bf951bc7795971ca9cacd3ca270e8e3495a39c9512d973"),
+})
+
+
+def _is_allowlisted_secret_line(rel: str, label: str, line_scan: str) -> bool:
+    """True iff exact (normalized rel path, rule label, line SHA-256) is allowlisted."""
+    norm_rel = rel.replace("\\", "/")
+    digest = hashlib.sha256(line_scan.encode("utf-8", "surrogateescape")).hexdigest()
+    return (norm_rel, label, digest) in ALLOWLISTED_NON_SECRET_LINE_HASHES
+
 DEFAULT_SCOPES = (
     "AGENTS.md",
     "CLAUDE.md",
     "GEMINI.md",
     "BOARD.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "docs/API_AND_SCHEMAS.md",
     "docs/FOUNDER_CANONICAL_ALIGNMENT.md",
     "docs/collaboration/PRODUCTION_LINE_SOP.md",
     "work_orders",
@@ -43,7 +82,14 @@ DEFAULT_SCOPES = (
     ".github/workflows/tier1-fast-pr.yml",
     ".github/workflows/tier2-merge-gate.yml",
     ".github/workflows/factory-retro.yml",
+    "greg",
+    "capital/metabolism.py",
+    "apps",
+    "deploy",
+    "requirements.lock",
     "scripts",
+    "scripts/generate_sbom.py",
+    "scripts/founder_merge_queue.sh",
     "tests/unit/test_factory_os.py",
 )
 
@@ -62,7 +108,7 @@ def load_denylist(path: Path) -> list[tuple[str, re.Pattern[str]]]:
     patterns: list[tuple[str, re.Pattern[str]]] = []
     idx = 0
     for lineno, raw_line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
-        entry = raw_line.strip()
+        entry = raw_line.strip().lstrip("\ufeff").strip()
         if not entry or entry.startswith("#"):
             continue
         idx += 1
@@ -88,17 +134,30 @@ def _path_digest(rel: str) -> str:
 def _match_path_labels(
     rel: str, active_denylist: list[tuple[str, re.Pattern[str]]]
 ) -> list[tuple[str, str]]:
-    """Match relative path, basename, and path segments against secrets and external denylist."""
+    """Match relative path, basename, cumulative directory prefixes, and segments against secrets and external denylist."""
     norm_rel = rel.replace("\\", "/")
-    candidates: list[str] = [rel]
+    base_candidates: list[str] = [rel]
     if norm_rel != rel:
-        candidates.append(norm_rel)
+        base_candidates.append(norm_rel)
     basename = PurePosixPath(norm_rel).name
-    if basename and basename not in candidates:
-        candidates.append(basename)
-    for part in norm_rel.split("/"):
-        if part and part not in candidates:
-            candidates.append(part)
+    if basename and basename not in base_candidates:
+        base_candidates.append(basename)
+    parts = [p for p in norm_rel.split("/") if p]
+    for i in range(1, len(parts)):
+        prefix = "/".join(parts[:i])
+        if prefix and prefix not in base_candidates:
+            base_candidates.append(prefix)
+    for part in parts:
+        if part and part not in base_candidates:
+            base_candidates.append(part)
+    # Include BOM-stripped variants so leading `\ufeff` cannot bypass `^`-anchored patterns.
+    candidates: list[str] = []
+    for cand in base_candidates:
+        if cand not in candidates:
+            candidates.append(cand)
+        stripped = cand.lstrip("\ufeff")
+        if stripped and stripped not in candidates:
+            candidates.append(stripped)
     matched: list[tuple[str, str]] = []
     seen_labels: set[str] = set()
     for cand in candidates:
@@ -274,6 +333,7 @@ def scan_paths(
         return cur, label, None, None
 
     def _walk_directory(start_dir: Path, fallback_label: str) -> None:
+        walk_root_real = Path(os.path.realpath(start_dir))
         queue: list[Path] = [start_dir]
         while queue:
             cur_root = queue.pop(0)
@@ -301,7 +361,7 @@ def scan_paths(
                 onerror=_on_walk_error,
                 followlinks=False,
             ):
-                dirnames[:] = sorted(d for d in dirnames if d != "__pycache__")
+                dirnames[:] = sorted(d for d in dirnames if d not in ("__pycache__", ".git"))
                 dp = Path(dirpath)
                 rel_dp = _format_rel(dp, fallback_label)
                 if rel_dp and rel_dp != ".":
@@ -317,12 +377,21 @@ def scan_paths(
                             else:
                                 try:
                                     d_real = Path(os.path.realpath(d_path))
-                                    d_real.relative_to(root_real)
+                                    d_rel_to_root = d_real.relative_to(root_real)
                                 except ValueError:
                                     findings.append(f"{_display_path(rel_d, active_denylist)}: ERROR: path escapes repository root")
                                 else:
                                     _check_symlink_target_str(d_path, rel_d)
-                                    if str(d_real) not in seen_dirs_real:
+                                    widens_above = (
+                                        d_real != walk_root_real
+                                        and walk_root_real.is_relative_to(d_real)
+                                    )
+                                    in_git_dir = ".git" in d_rel_to_root.parts
+                                    if (
+                                        not widens_above
+                                        and not in_git_dir
+                                        and str(d_real) not in seen_dirs_real
+                                    ):
                                         queue.append(d_real)
                     except OSError as exc:
                         findings.append(f"{_display_path(rel_d, active_denylist)}: ERROR: unreadable path ({type(exc).__name__})")
@@ -344,6 +413,9 @@ def scan_paths(
                             _check_symlink_target_str(x, rel_x)
                         if x.is_file():
                             _add_file(x)
+                        else:
+                            # Non-regular entries (FIFOs, sockets, devices): check path name without opening.
+                            _emit_path_findings(rel_x)
                     except OSError as exc:
                         findings.append(f"{_display_path(rel_x, active_denylist)}: ERROR: unreadable path ({type(exc).__name__})")
 
@@ -394,6 +466,10 @@ def scan_paths(
                 if rel_t and rel_t != ".":
                     _emit_path_findings(rel_t)
                 _walk_directory(p_abs, rel_t)
+            else:
+                # Non-regular targets (FIFOs, sockets, devices): check path name without opening.
+                if rel_t and rel_t != ".":
+                    _emit_path_findings(rel_t)
         except OSError as exc:
             findings.append(f"{_display_path(rel_t, active_denylist)}: ERROR: unreadable path ({type(exc).__name__})")
 
@@ -423,19 +499,78 @@ def scan_paths(
         if f.suffix.lower() in BINARY_SUFFIXES:
             continue
         try:
-            text = f.read_text(encoding="utf-8-sig", errors="ignore").lstrip("\ufeff")
+            raw_bytes = f.read_bytes()
         except OSError as exc:
             findings.append(f"{disp}: ERROR: unreadable file ({type(exc).__name__})")
             continue
-        for lineno, line in enumerate(text.splitlines(), start=1):
-            line_scan = line.lstrip("\ufeff")
-            for label, rx in SECRET_PATTERNS:
-                if rx.search(line_scan):
-                    findings.append(f"{disp}:{lineno}: matched secret pattern '{label}'")
-            for label, rx in active_denylist:
-                if rx.search(line_scan):
-                    findings.append(f"{disp}:{lineno}: matched private/excluded scope term '{label}'")
+        variants = _decode_text_variants(raw_bytes)
+        emitted_line_hits: set[tuple[int, str, str]] = set()
+        for text in variants:
+            for lineno, line in enumerate(text.splitlines(), start=1):
+                line_scan = line.lstrip("\ufeff")
+                for label, rx in SECRET_PATTERNS:
+                    if (
+                        rx.search(line_scan)
+                        and not _is_allowlisted_secret_line(rel, label, line_scan)
+                        and (lineno, "secret", label) not in emitted_line_hits
+                    ):
+                        emitted_line_hits.add((lineno, "secret", label))
+                        findings.append(f"{disp}:{lineno}: matched secret pattern '{label}'")
+                for label, rx in active_denylist:
+                    if rx.search(line_scan) and (lineno, "denylist", label) not in emitted_line_hits:
+                        emitted_line_hits.add((lineno, "denylist", label))
+                        findings.append(f"{disp}:{lineno}: matched private/excluded scope term '{label}'")
     return findings
+
+
+def _decode_text_variants(raw: bytes) -> list[str]:
+    """Decode raw bytes as UTF-8, plus UTF-32 / UTF-16 when BOMs or null-stride patterns appear."""
+    # Check UTF-32 BOMs BEFORE UTF-16 BOMs because UTF-32-LE starts with b"\xff\xfe\x00\x00".
+    if raw.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
+        return [raw.decode("utf-32", errors="ignore").lstrip("\ufeff")]
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return [raw.decode("utf-16", errors="ignore").lstrip("\ufeff")]
+    variants: list[str] = [raw.decode("utf-8-sig", errors="ignore").lstrip("\ufeff")]
+    if b"\x00" in raw and len(raw) >= 4:
+        # Handle UTF-32-LE/BE without BOM, including git diff chunks with leading leftover NUL bytes.
+        if len(raw) >= 8:
+            for offset in range(4):
+                chunk = raw[offset:]
+                if offset > 0 and any(b != 0 for b in raw[:offset]):
+                    break
+                if len(chunk) < 8:
+                    continue
+                lanes = [chunk[i::4] for i in range(4)]
+                ratios = [lane.count(0) / len(lane) for lane in lanes]
+                if ratios[0] < 0.1 and all(r >= 0.7 for r in ratios[1:]):
+                    decoded = chunk.decode("utf-32-le", errors="ignore").lstrip("\ufeff")
+                    if decoded and decoded not in variants:
+                        variants.append(decoded)
+                elif ratios[3] < 0.1 and all(r >= 0.7 for r in ratios[:3]):
+                    decoded = chunk.decode("utf-32-be", errors="ignore").lstrip("\ufeff")
+                    if decoded and decoded not in variants:
+                        variants.append(decoded)
+        # Handle UTF-16-LE/BE without BOM, including git diff chunks that may start with a lone NUL
+        # leftover from the preceding UTF-16-LE newline (`0a 00`).
+        candidates = [raw]
+        if raw.startswith(b"\x00"):
+            candidates.append(raw[1:])
+        for chunk in candidates:
+            if len(chunk) < 4:
+                continue
+            even = chunk[0::2]
+            odd = chunk[1::2]
+            even_nulls = even.count(0) / len(even)
+            odd_nulls = odd.count(0) / len(odd)
+            if odd_nulls >= 0.3 and even_nulls < 0.1:
+                decoded = chunk.decode("utf-16-le", errors="ignore").lstrip("\ufeff")
+                if decoded not in variants:
+                    variants.append(decoded)
+            elif even_nulls >= 0.3 and odd_nulls < 0.1:
+                decoded = chunk.decode("utf-16-be", errors="ignore").lstrip("\ufeff")
+                if decoded not in variants:
+                    variants.append(decoded)
+    return variants
 
 
 def scan_commit_history(
@@ -444,7 +579,7 @@ def scan_commit_history(
     *,
     denylist_patterns: list[tuple[str, re.Pattern[str]]] | None = None,
 ) -> list[str]:
-    """Scan every line added by any commit in base_ref..HEAD.
+    """Scan every commit message and every line added by any commit in base_ref..HEAD.
 
     A secret added and removed again inside one PR is absent from the net diff but is still
     published and merged with the history. --text stops a .gitattributes `-diff` hiding a file.
@@ -458,21 +593,71 @@ def scan_commit_history(
     )
     if proc.returncode != 0:
         raise RuntimeError(f"git log {base_ref}..HEAD failed: {proc.stderr.decode('utf-8', errors='replace').strip()}")
+    msg_proc = subprocess.run(
+        ["git", "-c", "core.quotepath=false", "-C", str(root), "log", "--no-show-signature",
+         "--format=%x1e%H%x1f%B", f"{base_ref}..HEAD"],
+        capture_output=True,
+        check=False,
+    )
+    if msg_proc.returncode != 0:
+        raise RuntimeError(
+            f"git log messages {base_ref}..HEAD failed: {msg_proc.stderr.decode('utf-8', errors='replace').strip()}"
+        )
     active = denylist_patterns or []
     findings: list[str] = []
+    for rec in msg_proc.stdout.decode("utf-8", errors="replace").split("\x1e"):
+        if not rec:
+            continue
+        full_hash, _, body = rec.partition("\x1f")
+        commit_short = full_hash.strip()[:12]
+        for lineno, line in enumerate(body.splitlines(), start=1):
+            for label, rx in (*SECRET_PATTERNS, *active):
+                if rx.search(line):
+                    findings.append(
+                        f"commit {commit_short} <commit-message>:{lineno}: matched '{label}' in commit message"
+                    )
     commit = path = ""
-    for line in proc.stdout.decode("utf-8", errors="replace").split("\n"):
-        if line.startswith("commit "):
-            commit = line[7:19]
+    in_hunk = False
+    combined_parents = 1
+    for raw_line in proc.stdout.split(b"\n"):
+        if raw_line.startswith(b"commit "):
+            commit = raw_line[7:19].decode("ascii", errors="replace")
+            in_hunk = False
+            combined_parents = 1
             continue
-        if line.startswith("+++ "):
-            path = line[4:].removeprefix("b/")
-        # Merge commits (-c) use one marker column per parent.
-        if not line.startswith(("+", " +")):
+        if raw_line.startswith((b"diff --git ", b"diff --cc ", b"diff --combined ")):
+            in_hunk = False
+            combined_parents = 1
             continue
-        for label, rx in (*SECRET_PATTERNS, *active):
-            if rx.search(line):
-                findings.append(f"commit {commit} {_display_path(path, active)}: matched '{label}' in an added line")
+        if raw_line.startswith(b"@@@ "):
+            m = re.match(rb"^(@+) ", raw_line)
+            combined_parents = max(len(m.group(1)) - 1, 2) if m else 2
+            in_hunk = True
+            continue
+        if raw_line.startswith(b"@@ "):
+            combined_parents = 1
+            in_hunk = True
+            continue
+        if not in_hunk:
+            if raw_line.startswith(b"+++ "):
+                path = raw_line[4:].decode("utf-8", errors="replace").removeprefix("b/")
+            continue
+        # Inside a hunk: `+++ <rest>` is an added line starting with `++ `, never a header.
+        if combined_parents > 1:
+            prefix = raw_line[:combined_parents]
+            if len(prefix) == combined_parents and b"+" in prefix and all(b in (ord(" "), ord("+")) for b in prefix):
+                payload = raw_line[combined_parents:]
+            else:
+                continue
+        elif raw_line.startswith(b"+"):
+            payload = raw_line[1:]
+        else:
+            continue
+        for text in _decode_text_variants(payload):
+            line_scan = text.lstrip("\ufeff")
+            for label, rx in (*SECRET_PATTERNS, *active):
+                if rx.search(line_scan) and not _is_allowlisted_secret_line(path, label, line_scan):
+                    findings.append(f"commit {commit} {_display_path(path, active)}: matched '{label}' in an added line")
     return list(dict.fromkeys(findings))
 
 
@@ -502,7 +687,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             denylist_patterns = load_denylist(denylist_path)
         except (OSError, ValueError) as exc:
-            print(f"ERROR: {exc}", file=sys.stderr)
+            print(f"ERROR: {_safe_ascii(str(exc))}", file=sys.stderr)
             return 1
     else:
         denylist_patterns = []
@@ -514,7 +699,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             statuses = get_changed_file_statuses_raw_from_git(args.root, args.base_ref)
         except RuntimeError as exc:
-            print(f"ERROR: {exc}", file=sys.stderr)
+            print(f"ERROR: {_safe_ascii(str(exc))}", file=sys.stderr)
             return 1
         seen_targets = set(targets)
         for st, raw_rel in statuses:

@@ -1,0 +1,11 @@
+{
+  "name": "UNIIMENTE / GREG Turnkey App",
+  "short_name": "GREG App",
+  "description": "Sovereign dry-run control plane for UNIIMENTE / GREG (LIVE=false)",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0b0f14",
+  "theme_color": "#0b0f14",
+  "orientation": "any",
+  "icons": []
+}

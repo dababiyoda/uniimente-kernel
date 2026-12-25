@@ -102,7 +102,7 @@ def render_contract(repo_name: str) -> str:
 3. **Parallelism Rules:**
    - Claim ONE Work Order (`work_orders/WO-XXXX.yaml`) on branch `wo/<id>-<slug>`.
    - Never edit paths locked by another active `S2` Work Order.
-   - Station independence is enforced by CI: `author_session (S2) != red_team_session (S3) != verifier_session (S4)` for `Standard` and `Constitutional` work.
+   - Station independence is checked by CI on self-declared session names (not cryptographically proven): `author_session (S2) != red_team_session (S3) != verifier_session (S4)` for `Standard` and `Constitutional` work.
    - Search existing code & the Alchemy Catalog before inventing.
 4. **Founder-Only Locks:** Never modify or merge `constitution/*`, `policy/consequence_gate.py`, set `LIVE=true`, commit secrets/credentials, spend real money, or publish externally without Alfonso's explicit authorization.
 """
@@ -291,25 +291,33 @@ def sync_repo(repo_dir: Path, repo_name: str, *, filenames: tuple[str, ...] = ("
     applied: list[tuple[Path, bool, bytes | None, int]] = []
     written: list[str] = []
     try:
-        for idx, (tmp_path, p, fn, existed, orig_bytes, orig_mode) in enumerate(staged):
+        for tmp_path, p, fn, existed, orig_bytes, orig_mode in staged:
             _validate_target_path(repo_dir, repo_root_real, fn)
             os.replace(tmp_path, p)
             applied.append((p, existed, orig_bytes, orig_mode))
             written.append(fn)
     except Exception:
         for p, existed, orig_bytes, orig_mode in reversed(applied):
+            rb_tmp: Path | None = None
+            rb_replaced = False
             try:
                 if existed and orig_bytes is not None:
                     rb_tmp = _write_temp_file(p.parent, orig_bytes, orig_mode)
                     os.replace(rb_tmp, p)
+                    rb_replaced = True
                 elif os.path.lexists(p):
                     p.unlink()
             except Exception as rb_exc:
                 print(f"WARN: rollback failed for {p}: {rb_exc}", file=sys.stderr)
+            finally:
+                if rb_tmp is not None and not rb_replaced:
+                    try:
+                        rb_tmp.unlink(missing_ok=True)
+                    except OSError:
+                        pass
         for rem_tmp, *_ in staged[len(applied):]:
             try:
-                if rem_tmp.exists():
-                    rem_tmp.unlink()
+                rem_tmp.unlink(missing_ok=True)
             except OSError:
                 pass
         raise

@@ -48,6 +48,8 @@ from greg.missions import MissionEngine, MissionError
 from greg import kill_conditions
 from greg import revocation   # its own line: the D-LIC-1 draft patch is anchored on the import line above
 from greg import bottlenecks  # its own line, for the same reason
+from greg.stopping import (_TRANSIENT_ERRNOS, atomic_write_json, merge_stop_file_enforcement,
+                           read_inbox_text_status, write_stop_status)
 from greg.workers import WORKER_CONFINEMENT, confinement_mode
 from identity.machine_passport import PassportRegistry
 from provenance.commit_witness import WitnessSigner
@@ -60,6 +62,15 @@ BODY_VERSION = "greg-body/0.1.0"
 # compile, about 15 ms.
 STANDBY_POLL_SECONDS = 1.0
 HOST_KEYS_SECONDS = 60.0       # how often a running body asks the host's own store whether a model key changed
+_LIVE_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
+_LIVE_FALSE_VALUES = frozenset({"0", "false", "no", "off"})
+_DRY_RUN_BLOCKED_CLASSES = frozenset({
+    "external_contact", "external_write", "financial", "irreversible", "legal", "public_publish"
+})
+
+
+def _env_live_value() -> str:
+    return str(os.environ.get("GREG_LIVE") or os.environ.get("LIVE") or "").strip().lower()
 
 
 class BodyError(RuntimeError):
@@ -111,7 +122,7 @@ APPRAISAL_ATTEMPTS = 3
 # ledger, so a restart keeps the wait). The bound and the final UNAVAILABLE are unchanged (acceptance H.G7).
 APPRAISAL_RETRY_SECONDS = 300
 APPRAISAL_HELD_SECONDS = 10
-STOP_JOIN_SECONDS = 60       # a stopped body waits this long for its interrupted workers to record their outcomes
+STOP_JOIN_SECONDS = 30       # a stopped body waits this long for its interrupted workers to record their outcomes
 APPRAISAL_TIMEOUT_SECONDS = 120
 
 
@@ -469,7 +480,7 @@ def refuse_shared_home(home: str | Path) -> None:
 
 def init_body(home: str | Path, *, read_roots: list[str], deliver_root: str | Path | None = None,
               local_model: str | None = None, confined_egress: bool = False,
-              worker_confinement: str = "required") -> dict:
+              worker_confinement: str = "required", dry_run_lock: bool = False) -> dict:
     """Create a new body directory. Refuses to overwrite an existing body.
 
     ``deliver_root`` is the founder-visible folder where deliverables (briefs,
@@ -502,6 +513,8 @@ def init_body(home: str | Path, *, read_roots: list[str], deliver_root: str | Pa
         config["models"] = {"order": ["ollama"], "ollama_model": local_model}
     if confined_egress:
         config["confined_egress"] = True
+    if dry_run_lock:
+        config["dry_run_lock"] = True
     if worker_confinement not in WORKER_CONFINEMENT:
         raise ValueError(f"worker_confinement must be one of {', '.join(WORKER_CONFINEMENT)}")
     if worker_confinement == "supervised":
@@ -541,6 +554,8 @@ class Body:
         self._builder_factory = builder if callable(builder) and not hasattr(builder, "build") else None
         self.builder = builder
         self.stop_requested = False
+        self.stop_watch = None        # greg.stopping.StopWatch while the main loop runs
+        self.owns_process = False     # `greg run` sets it: a STOP whose turn never returns may then end the process
         # The turn lock: held for a whole turn, and by a background dispatch everywhere but inside its adapter
         # (greg.background). The ledger, the Gate and the MissionBook are entered by one thread at a time.
         self._turn = threading.Lock()
@@ -552,6 +567,10 @@ class Body:
         if self.compiled.constitution_hash != self.config["constitution_hash"]:
             raise BodyError("Constitution changed since this body was created; an explicit founder-approved "
                             "migration is required (history is bound to the old constitution)")
+        env_live = _env_live_value()
+        if self.config.get("dry_run_lock") is True and env_live in _LIVE_TRUE_VALUES:
+            raise BodyError("dry_run_lock is active in body.json; refusing LIVE=true / GREG_LIVE=true")
+        self.dry_run_lock = bool(self.config.get("dry_run_lock") is True or env_live in _LIVE_FALSE_VALUES)
         self._require_published_head()
         refuse_shared_home(self.layout.home)
         # One writer. A final line torn by power loss or SIGKILL was never acknowledged:
@@ -576,6 +595,36 @@ class Body:
         self.registry = CapabilityRegistry()
         self.office = AuthorityOffice(compiled=self.compiled, passports=self.passports, signer=signer,
                                       ledger=self.ledger, registry=self.registry)
+        if self.dry_run_lock:
+            from greg.authority import ActionOutcome
+
+            _orig_act = self.office.act
+
+            def _dry_run_locked_act(*, manifest, cost_usd, target, params, mission_id, cone, attempt,
+                                    spent_usd, **kwargs):
+                consequence = manifest.consequence_class
+                if consequence in _DRY_RUN_BLOCKED_CLASSES or float(cost_usd or 0.0) > 0.0:
+                    scope = self.office.scope_digest(
+                        mission_id=mission_id, capability_id=manifest.capability_id, params=params,
+                        target=target, consequence_class=consequence, cost_usd=cost_usd,
+                        spent_usd=spent_usd, budget_usd=cone.budget_usd,
+                    )
+                    pid = self.office.proposal_id(scope, attempt)
+                    self.ledger.append("event", {
+                        "type": "greg.body.dry_run_lock_refused",
+                        "proposal_id": pid, "scope_digest": scope,
+                        "capability": manifest.capability_id, "consequence_class": consequence,
+                        "cost_usd": float(cost_usd or 0.0), "mission_id": mission_id,
+                    })
+                    return ActionOutcome(
+                        "REFUSED",
+                        [f"dry_run_lock active (LIVE=false): refused {consequence} / cost_usd={cost_usd}"],
+                        proposal_id=pid, scope_digest=scope,
+                    )
+                return _orig_act(manifest=manifest, cost_usd=cost_usd, target=target, params=params,
+                                 mission_id=mission_id, cone=cone, attempt=attempt, spent_usd=spent_usd, **kwargs)
+
+            self.office.act = _dry_run_locked_act
         from greg.cognition.catalog import initial_state
         for manifest, adapter in BUILTINS.values():
             self.registry.register(manifest, adapter, state=initial_state(manifest.capability_id))
@@ -788,6 +837,23 @@ class Body:
                     # nonce is spent there, so re-applying cannot help; say so instead of dropping it silently
                     raise MissionError("this signed decision is already recorded as accepted, but no answer counts "
                                        "for it; sign your answer again")
+            elif envelope.get("kind") == "CRITIQUE" and isinstance(envelope.get("body"), dict):
+                from greg import grading
+                if grading.is_grading_item(self.journal, envelope["body"].get("target_event_id")):
+                    head_before = self.journal.ledger.head
+                    if self.journal.retained("critique.recorded", "crit-" + digest[7:31]) is None:
+                        record = tribunal.critique(
+                            self.journal, self.engine, envelope["body"], digest,
+                            signer=prior[0].get("signer") or "founder",
+                        )
+                        grading.apply_signed_critique(
+                            self.journal, record, now=self.clock(),
+                            principal=prior[0].get("signer") or "founder", book=self.engine.book,
+                        )
+                    else:
+                        grading.settle(self.journal, now=self.clock(), book=self.engine.book)
+                    if self.journal.ledger.head != head_before:
+                        return {"status": "APPLIED", "digest": digest}
             return {"status": "ALREADY_APPLIED", "digest": digest}
         now = self.clock()
         verifier = self.verifier()
@@ -801,25 +867,58 @@ class Body:
         if kind != "BODY_STOP":
             self.engine.book.rebuild()
         try:
-            result = self._dispatch(kind, body, digest, principal=principal, envelope=env, now=now)
+            result = self._dispatch(kind, body, digest, principal=principal, envelope=env, now=now, channel=channel)
         except (MissionError, ValueError, KeyError, TypeError) as exc:
             if kind in NONCE_CONSUMED_ON_REJECT:   # verified, then refused: the nonce is spent (ingest_inbox records it)
                 exc.consumed = {"kind": kind, "digest": digest, "nonce": env["nonce"], "signer": principal}
             raise
-        self.journal.record("command.accepted", {"kind": kind, "digest": digest, "nonce": env["nonce"],
-                                                  "founder_key_id": env["founder_key_id"], "signer": principal,
-                                                  "issued_at": env["issued_at"], "accepted_at": iso(now),
-                                                  "envelope": env, "channel": channel,   # body: env["body"]
-                                                  "result": result}, key=digest)
+        kept = self.journal.retained("command.accepted", digest)      # a grading CRITIQUE wrote it in _dispatch
+        if kept is None or kept.payload.get("envelope") != env:       # anything else there is not this acceptance: refuse
+            self.journal.record("command.accepted", {"kind": kind, "digest": digest, "nonce": env["nonce"],
+                                                      "founder_key_id": env["founder_key_id"], "signer": principal,
+                                                      "issued_at": env["issued_at"], "accepted_at": iso(now),
+                                                      "envelope": env, "channel": channel,   # body: env["body"]
+                                                      "result": result}, key=digest)
         if kind == "DECISION":   # the answer counts from its acceptance (MissionBook): Goal Gravity reads it this tick
             self.engine.book.rebuild()
         return {"status": "APPLIED", "digest": digest, "result": result}
 
-    def _after_restore(self, env: dict, kind: str, principal: str) -> None:
+    def _authenticate_stop(self, path: Path) -> bool | None:
+        """Is this inbox file a BODY_STOP this body would accept now? Read off the turn (greg.stopping) while the turn
+        cannot read its inbox: the same verifier and restore rule as ``apply``, over a read-only view of the retained
+        history. Returns True if valid, False if definitively invalid, or None on transient OSError (e.g. EMFILE).
+        It records nothing and applies nothing; the turn does both before the body says it stopped."""
+        try:
+            raw, transient = read_inbox_text_status(path)
+            if raw is None:
+                return None if transient else False
+            envelope = json.loads(raw)
+        except OSError as exc:
+            return None if exc.errno in _TRANSIENT_ERRNOS else False
+        except (ValueError, RecursionError):
+            return False
+        if not isinstance(envelope, dict) or envelope.get("kind") != "BODY_STOP":
+            return False
+        now = self.clock()
+        try:
+            with observe(self.layout.home) as journal:
+                spent = consumed_nonces(journal)
+                verifier = FounderVerifier(body_id=self.config["body_id"], enrolled=founder_keys(journal),
+                                           seen_nonce=lambda nonce: nonce in spent, devices=device_delegations(journal))
+                try:
+                    env = verifier.verify(envelope, now=now)
+                    self._after_restore(env, "BODY_STOP", verifier.principal(env, now=now), journal=journal)
+                except (FounderAuthError, ValueError, KeyError, TypeError):
+                    return False
+        except OSError as exc:
+            return None if exc.errno in _TRANSIENT_ERRNOS else False
+        return True
+
+    def _after_restore(self, env: dict, kind: str, principal: str, *, journal: Journal | None = None) -> None:
         """A body restored from a backup (greg/recovery.py) knows nothing after its recovery point: it refuses any
         command issued before the restore, which the original may already have applied, and only the founder key
         releases the restore hold."""
-        restores = self.journal.replay("body.restored")
+        restores = (journal or self.journal).replay("body.restored")
         if not restores:
             return
         restore = restores[-1].payload
@@ -834,7 +933,7 @@ class Body:
         return bool(state) and state[-1].type == "greg.body.paused" and "restore_id" in state[-1].payload
 
     def _dispatch(self, kind: str, body: dict, digest: str, *, principal: str = "founder",
-                  envelope: dict | None = None, now: datetime | None = None):
+                  envelope: dict | None = None, now: datetime | None = None, channel: str = "direct"):
         if kind == "MISSION":
             return {"mission_id": self.engine.register(body, digest)}
         if kind == "DECISION":
@@ -870,6 +969,38 @@ class Body:
                     **({"compile_receipt": payload["compile_receipt"]} if "compile_receipt" in payload else {}),
                     **({"met": payload["met"]} if "met" in payload else {})}
         if kind == "CRITIQUE":
+            grading_target = False
+            if isinstance(body, dict):
+                from greg import grading
+                if grading.is_grading_item(self.journal, body.get("target_event_id")):
+                    grading.validate_signed_critique(
+                        self.journal,
+                        target_event_id=body["target_event_id"],
+                        verdict=body.get("verdict"),
+                        evidence_type=body.get("evidence_type"),
+                        text=body.get("text"),
+                        principal=principal,
+                        command_digest=digest,
+                    )
+                    required = {"target_event_id", "verdict", "evidence_type", "text"}
+                    grading_target = (
+                        required <= set(body)
+                        and not (set(body) - required - {"regression"})
+                        and body.get("verdict") in tribunal.VERDICTS
+                        and body.get("evidence_type") in tribunal.EVIDENCE_TYPES
+                    )
+            kept = self.journal.retained("command.accepted", digest)
+            if grading_target and envelope is not None and (kept is None or kept.payload.get("envelope") != envelope):
+                # Commit the verified envelope before critique.recorded/grading.graded so drift
+                # verification and post-crash settle() always see the signed founder command.
+                self.journal.record("command.accepted", {
+                    "kind": kind, "digest": digest, "nonce": envelope["nonce"],
+                    "founder_key_id": envelope["founder_key_id"], "signer": principal,
+                    "issued_at": envelope["issued_at"], "accepted_at": iso(now if now is not None else self.clock()),
+                    "envelope": envelope, "channel": channel,
+                    "result": {"target_event_id": body["target_event_id"], "target_type": "greg.grading.item",
+                               "verdict": body["verdict"]},
+                }, key=digest)
             record = tribunal.critique(self.journal, self.engine, body, digest, signer=principal)
             if record.get("epistemic"):   # founder evidence advances the held-out learning loop now
                 improvement.learn(self.journal, self.ledger, self.clock())
@@ -936,12 +1067,12 @@ class Body:
             # A founder stop is terminal until a human on this machine clears it: it must survive
             # login, reboot and supervisor restarts (launchd RunAtLoad would otherwise resume all
             # missions). A plain SIGTERM (e.g. an OS shutdown) is not a founder stop and is not persisted.
+            if self.stop_watch is not None:       # lists what runs now, before anything is told to stop
+                self.stop_watch.notice(getattr(self, "_command_arrived", None), "signed founder BODY_STOP")
             self.stop_requested = True
             record = {"command_digest": digest, "at": iso(self.clock()),
                       "clear_with": "greg run --clear-stop  (or: greg start --local)"}
-            tmp = self.layout.stop_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"reason": "signed founder BODY_STOP", **record}))
-            tmp.replace(self.layout.stop_file)
+            atomic_write_json(self.layout.stop_file, {"reason": "signed founder BODY_STOP", **record})
             self.journal.record("body.stop_persisted", record, key=[digest, "stop"])
             return {"stop": True, "persisted": True}
         if kind == "NODE_ENROLL":
@@ -1044,7 +1175,7 @@ class Body:
             # keep ingesting commands: a cancel of its mission or a detach of its capability interrupts it
             # (MissionEngine.interrupt_withdrawn); nothing else changes an act the Gate already admitted.
             self.ingest_inbox(only_kind="BODY_STOP")
-        return self.stop_requested or self.layout.stop_file.exists()
+        return self._stop_flag()
 
     def paused(self) -> bool:
         if self.layout.pause_file.exists():
@@ -1063,6 +1194,8 @@ class Body:
             except Exception as exc:   # anywhere in the file's handling, its rejection path included
                 if not self.paused():
                     raise     # a running body exits on it: its supervisor restarts it and the breaker counts the boot
+                if isinstance(exc, OSError) and exc.errno in _TRANSIENT_ERRNOS:
+                    continue  # transient read error (e.g. EMFILE): leave in inbox to retry next tick
                 try:
                     outcome = self._set_aside(path, exc)
                 except Exception as failed:
@@ -1134,6 +1267,7 @@ class Body:
             envelope = json.loads(path.read_text())
             if only_kind is not None and (not isinstance(envelope, dict) or envelope.get("kind") != only_kind):
                 return None
+            self._command_arrived = path.stat().st_ctime    # a STOP is measured from here, not from its acceptance
             outcome = self.apply(envelope, channel="inbox")
         except (FounderAuthError, MissionError, ValueError, KeyError, TypeError,
                 tribunal.CritiqueError) as exc:
@@ -1322,8 +1456,12 @@ class Body:
 
     def _stop_flag(self) -> bool:
         """STOP as read from inside a running adapter: no inbox read, so no ledger write off the turn. A founder's
-        signed BODY_STOP reaches it once a turn has ingested it (a new inbox file wakes the main loop)."""
-        return self.stop_requested or self.layout.stop_file.exists()
+        signed BODY_STOP reaches it once a turn has ingested it (a new inbox file wakes the main loop) or, when the
+        turn is held inside an adapter, once the stop watch has authenticated it (greg.stopping)."""
+        stopping = self.stop_requested or self.layout.stop_file.exists()
+        if stopping and self.stop_watch is not None:
+            self.stop_watch.notice()        # what runs now is listed before the caller ends any of it
+        return stopping
 
     def _tick(self) -> dict:
         if self.engine.background is not None:
@@ -1477,6 +1615,8 @@ class Body:
         if appraiser_answered(verdict):
             self.journal.record("mission.appraised", verdict, key=key)
             return
+        if self.stop_watch is not None and self._stop_flag():
+            return                                  # a STOP ended the run: no verdict, and no attempt is spent
         if self.monotonic() - started >= APPRAISAL_HELD_SECONDS:
             self._appraiser_gave_no_verdict = True
         attempt, why = len(prior) + 1, verdict["findings"][0]
@@ -1651,6 +1791,9 @@ class Body:
             self.engine.background = Background(self._turn, clock=self.clock, stop_check=self._stop_flag)
             # A Genesis builder call (a coding agent, up to its timeout) leaves the turn the same way.
             self.engine.builds = OffTurnBuilds(clock=self.clock)
+            # STOP is heard while the turn is held, ends what does not end itself, and is measured (K.G3).
+            from greg.stopping import StopWatch
+            self.stop_watch = self.engine.stop_watch = StopWatch(self).start()
             ticks = active = 0
             last_seen = None
             while True:
@@ -1699,21 +1842,32 @@ class Body:
                     if self.layout.stop_file.exists() or self._dropped() - waiting:
                         break
                     time.sleep(min(0.2, max(0.0, deadline - time.monotonic())))
+            self.stop_watch.loop_ended()
             # Every running dispatch records its outcome before the body says it stopped. A STOP has reached each
             # adapter through _stop_flag (the worker is terminated and recorded UNCERTAIN, as inline); a body that
             # ends for another reason lets its workers finish, as an inline turn did.
             unfinished = (self.engine.background.shutdown(STOP_JOIN_SECONDS) if self._stop_flag()
                           else self.engine.background.join())
             # A Genesis builder call still running is not waited for: its reservation stands (H.G7) and the
-            # restart charges it until it is reconciled; the stop record names it.
+            # restart charges it until it is reconciled; the stop record names it. A STOP ends its process below.
             builds_left = self.engine.builds.unfinished() if getattr(self.engine, "builds", None) else []
+            enforced = self.stop_watch.finish() if self._stop_flag() else None
+            self.last_enforced_stop = enforced
             with self._turn:
+                if self.stop_watch.authenticated:       # heard while the turn was held: accepted and recorded now
+                    self.ingest_inbox(only_kind="BODY_STOP")
                 self.engine.background.raise_failed()
                 self.journal.record("body.stopped", {"boot_id": self.boot_id, "reason": reason,
                                                      "at": iso(self.clock()), "ledger_head": self.ledger.head,
                                                      **({"dispatches_unfinished": unfinished} if unfinished else {}),
-                                                     **({"builds_unfinished": builds_left} if builds_left else {})},
+                                                     **({"builds_unfinished": builds_left} if builds_left else {}),
+                                                     **({"stop": enforced} if enforced else {})},
                                     key=[self.boot_id, "stopped"])
+                if enforced is not None:
+                    write_stop_status(self.layout.stop_file, {
+                        "state": "done", "boot_id": self.boot_id, "enforcement": enforced,
+                    })
+                    merge_stop_file_enforcement(self.layout.stop_file, enforced)
                 self._heartbeat("STOPPED", [])
                 # Sealed in the same critical section. A dispatch named unfinished above may be waiting for the
                 # turn; it must not get it between this block and close() and write after body.stopped. Its writes
@@ -1722,7 +1876,11 @@ class Body:
                 self.ledger = None
             return 0
         finally:
-            self.close()
+            try:
+                if self.stop_watch is not None:
+                    self.stop_watch.close()
+            finally:
+                self.close()
 
 
 @contextmanager
@@ -1906,10 +2064,16 @@ def status(home: str | Path) -> dict:
                      if mid in book.missions else None}
                     for mid, spec in registered.items()]
         from greg import goal_gravity
+        from greg.stopping import last_stop
+        dry_run_locked = bool(config.get("dry_run_lock") is True or _env_live_value() in _LIVE_FALSE_VALUES)
         return {
             "body_id": config["body_id"], "version": config["version"],
+            "dry_run_lock": dry_run_locked,
+            # the last STOP: seconds from its arrival to the confirmed end of each boundary, and what is not confirmed
+            "last_stop": last_stop(journal, layout.stop_file),
             "background": heartbeat, "boots": len(boots),
             "security": {"founder_keys_enrolled": founder, "chain_verified": ok, "chain": chain,
+                         "dry_run_lock": dry_run_locked,
                          "devices": [{k: d[k] for k in ("device_key_id", "label", "kinds", "expires_at")}
                                      for d in device_delegations(journal).values()],
                          # what each revocation voided, and the review a suspected compromise opened

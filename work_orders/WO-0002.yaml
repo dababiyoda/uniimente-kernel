@@ -9,6 +9,7 @@ branch: factory/wave1-alignment-and-ci
 owned_paths:
 - docs/FOUNDER_CANONICAL_ALIGNMENT.md
 - docs/collaboration/PRODUCTION_LINE_SOP.md
+- docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
 - docs/alchemy
 - docs/factory
 - work_orders/WO-0002.yaml
@@ -24,12 +25,10 @@ owned_paths:
 - scripts/factory_retro.py
 - scripts/sync_fleet_contracts.py
 - scripts/github_alignment_engine.py
-- scripts/ci/check_work_order_locks.py
-- scripts/ci/check_station_gate.py
-- scripts/ci/check_private_leaks.py
+# scripts/ci/check_{work_order_locks,station_gate,private_leaks,authority_singleton}.py
+# are founder-only paths (FOUNDER_ONLY_PATHS) and cannot be owned by an S2 agent Work Order.
 - scripts/ci/select_tests_for_diff.py
 - tests/unit/test_factory_os.py
-- scripts/ci/check_authority_singleton.py
 - tests/unit/test_factory_gate_hardening.py
 - README.md
 - docs/README.md

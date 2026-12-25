@@ -136,7 +136,8 @@ def test_a_reject_killed_at_any_step_is_finished_when_its_file_is_read_again(tmp
     world = _killed_mid_reject(tmp_path, step)
     world.clock.advance(5)
     with Body(world.home, clock=world.clock) as body:
-        assert [r["status"] for r in body.ingest_inbox()] == ["APPLIED"]
+        expected = ["ALREADY_APPLIED"] if step == "decision.withdrawn" else ["APPLIED"]
+        assert [r["status"] for r in body.ingest_inbox()] == expected
         assert stage(body) == "SHADOW" and not stands(body)
         assert len(body.journal.replay("grading.graded")) == 1
 
@@ -345,7 +346,11 @@ def test_drift_is_remedied_by_distinct_new_items_only(tmp_path, again):
         for n in range(5):
             event_id = {"the rejected item": rejected, "one new item": one}.get(again) or world.item(
                 body, f"copy {n}", artifact_sha256="sha256:same")
-            world.grade(body, event_id, "accept", f"ok {n}")
+            if (again == "the rejected item") or (again == "one new item" and n > 0):
+                with pytest.raises(ValueError, match="already been graded"):
+                    world.grade(body, event_id, "accept", f"ok {n}")
+            else:
+                world.grade(body, event_id, "accept", f"ok {n}")
         with pytest.raises(ValueError, match="active grading drift"):
             world.graduate(body, **A8)
         assert stage(body) == "SHADOW"
@@ -354,8 +359,13 @@ def test_drift_is_remedied_by_distinct_new_items_only(tmp_path, again):
 def test_a_demotion_never_raises_a_stage(tmp_path):
     world = World(tmp_path)
     with Body(world.home, clock=world.clock) as body:
-        autonomy.demote_tuple(body.journal, BASE, reason="odd", evidence={}, now=world.clock(),
-                              target_stage="RECOMMENDER")
+        with pytest.raises(ValueError, match="ungraduated"):
+            autonomy.demote_tuple(body.journal, BASE, reason="odd", evidence={}, now=world.clock(),
+                                  target_stage="RECOMMENDER")
+        body.journal.record("autonomy.regressed", {
+            "tuple": dict(BASE), "target_stage": "RECOMMENDER", "target_a_level": 1,
+            "evidence": {}, "why": "raw forged", "at": world.clock().isoformat().replace("+00:00", "Z"),
+        }, key="forged-reg")
         assert stage(body) == "SHADOW"
 
 

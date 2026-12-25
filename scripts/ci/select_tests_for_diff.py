@@ -23,7 +23,11 @@ from pathlib import Path, PurePosixPath
 import re
 import sys
 
-from check_work_order_locks import ROOT, _norm, get_changed_files_from_git
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.append(_SCRIPT_DIR)
+
+from check_work_order_locks import GATE_CLOSURE_PATHS, ROOT, _norm, get_changed_files_from_git
 
 GENERIC_STEMS = {"__init__", "main", "utils", "helpers", "common", "cli", "app", "api", "core"}
 FACTORY_OS_EXACT = {
@@ -41,6 +45,7 @@ FACTORY_OS_PREFIXES = (
 CRITICAL_PATH_TESTS: dict[str, tuple[str, ...]] = {
     "greg/body.py": ("tests/unit/test_greg_stopping.py",),
     "greg/workers.py": ("tests/unit/test_greg_stopping.py",),
+    "policy/engine.py": ("tests/unit/test_consequence_gate.py",),
 }
 
 
@@ -128,6 +133,11 @@ def select_tests(repo_root: Path, changed_files: list[str]) -> tuple[list[str], 
         for crit_test in CRITICAL_PATH_TESTS.get(rel, ()):
             if crit_test in all_tests_set:
                 matched_for_file.add(crit_test)
+
+        if (
+            (rel.startswith("policy/") and rel.endswith(".py")) or rel in GATE_CLOSURE_PATHS
+        ) and "tests/unit/test_consequence_gate.py" in all_tests_set:
+            matched_for_file.add("tests/unit/test_consequence_gate.py")
 
         tokens = _candidate_tokens(rel)
         for tok in tokens:

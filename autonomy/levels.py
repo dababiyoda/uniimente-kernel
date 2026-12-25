@@ -249,7 +249,7 @@ class AutonomyAuthority:
         try:
             env = self.verifier.verify(authorization, expected_kind=GRANT_KIND)
             principal = self.verifier.principal(env)
-        except (KeyError, TypeError, ValueError) as exc:   # FounderAuthError is a ValueError
+        except (KeyError, TypeError, ValueError) as exc:  # catches greg.founder.FounderAuthError (subclass of ValueError) without a cyclic import
             raise ValueError(f"the {GRANT_KIND} does not verify: {exc}") from exc
         if principal != "founder":
             raise ValueError(f"a {GRANT_KIND} must be signed by the founder key itself, not {principal}")

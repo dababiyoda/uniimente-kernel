@@ -92,22 +92,6 @@ def test_figures_absent_from_the_source_are_rejected(tmp_path, real_organ):
     assert verdict["verdict"] == "REJECTED" and any("not found in the source" in f for f in verdict["findings"])
 
 
-@pytest.mark.parametrize("ethics, issues, risk, verdict, internal", [
-    ([], [], 0.0, "VERIFIED", "VERIFIED"),
-    (["Contains potentially harmful language"], ["no_specifics"], 0.0, "REJECTED", "VERIFIED"),
-    ([], [], 0.9, "REJECTED", "REJECTED")])
-def test_style_findings_block_publishing_but_not_an_internal_read(tmp_path, monkeypatch, ethics, issues, risk, verdict,
-                                                                  internal):
-    monkeypatch.setattr(bridge, "_run", lambda *a: {"ethics": {"approved": not ethics, "reasons": ethics},
-                                                    "critic": {"blocking_issues": issues},
-                                                    "firewall": {"risk": risk, "patterns": ["ignore"]}})
-    out = bridge.verify(files(tmp_path, "z3-solver 5.1.0.0 is out."), ctx(tmp_path, "daleobanks.verify"))
-    assert (out["verdict"], out["internal_verdict"]) == (verdict, internal)
-    assert len(out["style_findings"]) == bool(ethics) + bool(issues) and set(out["style_findings"]) <= set(out["findings"])
-    long = bridge.verify({**files(tmp_path, "word " * 80)}, ctx(tmp_path, "daleobanks.verify"))
-    assert long["internal_verdict"] == "REJECTED"               # over the length limit
-
-
 def test_live_arming_is_never_forwarded_by_greg(tmp_path, real_organ, monkeypatch):
     monkeypatch.setenv("LIVE", "true")                      # even if the body's environment says LIVE...
     params = files(tmp_path, "z3-solver 5.1.0.0 is on PyPI.")

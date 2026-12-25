@@ -11,6 +11,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import posixpath
@@ -58,15 +59,76 @@ VALID_STATIONS = set(STATION_RANK.keys())
 ACTIVE_LOCK_STATIONS = {"S2", "S3", "S4", "S5", "S6"}
 VALID_TIERS = {"Lightweight", "Standard", "Constitutional"}
 GATE_PATH = "policy/consequence_gate.py"
+# Full transitive local AST import closure of policy/consequence_gate.py
+# (identity/__init__.py and identity/machine_passport.py are covered by "identity").
+GATE_CLOSURE_PATHS = (
+    GATE_PATH,
+    "policy/__init__.py",
+    "policy/engine.py",
+    "compiler/__init__.py",
+    "compiler/ucl_compiler.py",
+    "compiler/ucl_parser.py",
+    "provenance/__init__.py",
+    "provenance/commit_witness.py",
+    "provenance/digests.py",
+    "provenance/ledger.py",
+    "adapters/__init__.py",
+    "adapters/contract_validation.py",
+)
 FOUNDER_ONLY_PATHS = (
     "constitution",
     "authority",
     "identity",
-    GATE_PATH,
+    *GATE_CLOSURE_PATHS,
+    "governance/__init__.py",
+    "governance/integrity/__init__.py",
+    "governance/integrity/__main__.py",
     "governance/integrity/manifest.json",
     "governance/integrity/founder-keys.json",
+    "contracts/capability-grant.schema.json",
+    "scripts/ci/check_work_order_locks.py",
+    "scripts/ci/check_station_gate.py",
+    "scripts/ci/check_private_leaks.py",
+    "scripts/ci/check_authority_singleton.py",
+    ".github/workflows/pr-base-gate.yml",
+    ".github/workflows/tier1-fast-pr.yml",
+    ".github/workflows/tier2-merge-gate.yml",
     ".github/CODEOWNERS",
 )
+COMPILED_PYTHON_SUFFIXES = (".pyc", ".pyo", ".so", ".pyd")
+CORE_CI_JUDGE_STEMS = frozenset({
+    "check_work_order_locks",
+    "check_station_gate",
+    "check_private_leaks",
+    "check_authority_singleton",
+    "check_schema_refs",
+    "select_tests_for_diff",
+})
+PROTECTED_ROOT_MODULES = (
+    frozenset({"cryptography", "jsonschema", "yaml", "sitecustomize", "usercustomize"})
+    | frozenset(sys.stdlib_module_names)
+)
+FOUNDER_ONLY_PY_PATHS = tuple(p for p in FOUNDER_ONLY_PATHS if p.endswith(".py"))
+FOUNDER_KEYS_PATH = "governance/integrity/founder-keys.json"
+MANIFEST_ARTIFACT_PATHS = frozenset({
+    "constitution/constitution.ucl",
+    "constitution/sovereignty.ucl",
+    "constitution/shutdown-policy.ucl",
+    "constitution/amendment-policy.ucl",
+    "constitution/participant-rights.ucl",
+    "authority/authority-matrix.yaml",
+    "authority/legal-principals.yaml",
+    "authority/reserved-matters.yaml",
+    "identity/organ-registry.yaml",
+    "identity/agent-registry.yaml",
+    "identity/service-identities.yaml",
+    GATE_PATH,
+})
+WATCHED_INTEGRITY_TREES = {
+    "constitution": ".ucl",
+    "authority": ".yaml",
+    "identity": ".yaml",
+}
 
 
 INVISIBLE_FILLER_CHARS = frozenset({
@@ -102,41 +164,92 @@ class UniqueKeySafeLoader(yaml.SafeLoader):
     """YAML SafeLoader that rejects duplicate or unhashable mapping keys."""
 
 
+def _check_mapping_key(
+    node: yaml.MappingNode,
+    key_node: yaml.Node,
+    key: Any,
+    seen: dict[Any, Any],
+) -> None:
+    if isinstance(key, float) and math.isnan(key):
+        raise yaml.constructor.ConstructorError(
+            "while constructing a mapping",
+            node.start_mark,
+            "found NaN mapping key",
+            key_node.start_mark,
+        )
+    try:
+        hash(key)
+    except TypeError as exc:
+        raise yaml.constructor.ConstructorError(
+            "while constructing a mapping",
+            node.start_mark,
+            f"found unhashable key ({exc})",
+            key_node.start_mark,
+        ) from None
+    if key in seen:
+        raise yaml.constructor.ConstructorError(
+            "while constructing a mapping",
+            node.start_mark,
+            f"found duplicate key {key!r}",
+            key_node.start_mark,
+        )
+
+
 def _construct_unique_mapping(
     loader: UniqueKeySafeLoader, node: yaml.MappingNode, deep: bool = False
 ) -> dict[Any, Any]:
+    if not isinstance(node, yaml.MappingNode):
+        raise yaml.constructor.ConstructorError(
+            None,
+            None,
+            f"expected a mapping node, but found {node.id}",
+            node.start_mark,
+        )
+    # Inspect raw pairs BEFORE flatten_mapping so multiple `<<:` merge keys and
+    # pre-merge duplicate keys cannot be silently dropped by PyYAML.
+    raw_seen: dict[Any, bool] = {}
+    merge_count = 0
+    for key_node, _ in node.value:
+        if key_node.tag == "tag:yaml.org,2002:merge":
+            merge_count += 1
+            if merge_count > 1:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping",
+                    node.start_mark,
+                    "found multiple YAML merge ('<<') keys in mapping",
+                    key_node.start_mark,
+                )
+            continue
+        key = loader.construct_object(key_node, deep=deep)
+        _check_mapping_key(node, key_node, key, raw_seen)
+        raw_seen[key] = True
+
     loader.flatten_mapping(node)
     mapping: dict[Any, Any] = {}
     for key_node, value_node in node.value:
         key = loader.construct_object(key_node, deep=deep)
-        try:
-            hash(key)
-        except TypeError as exc:
-            raise yaml.constructor.ConstructorError(
-                "while constructing a mapping",
-                node.start_mark,
-                f"found unhashable key ({exc})",
-                key_node.start_mark,
-            ) from None
-        if key in mapping:
-            raise yaml.constructor.ConstructorError(
-                "while constructing a mapping",
-                node.start_mark,
-                f"found duplicate key {key!r}",
-                key_node.start_mark,
-            )
+        _check_mapping_key(node, key_node, key, mapping)
         mapping[key] = loader.construct_object(value_node, deep=deep)
     return mapping
+
+
+def _construct_unique_set(loader: UniqueKeySafeLoader, node: yaml.MappingNode) -> set[Any]:
+    mapping = _construct_unique_mapping(loader, node, deep=True)
+    return set(mapping.keys())
 
 
 UniqueKeySafeLoader.add_constructor(
     yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
     _construct_unique_mapping,
 )
+UniqueKeySafeLoader.add_constructor(
+    "tag:yaml.org,2002:set",
+    _construct_unique_set,
+)
 
 
 def load_yaml_unique(text: str) -> Any:
-    """Parse YAML text while failing closed on duplicate mapping keys."""
+    """Parse YAML text while failing closed on duplicate mapping/set keys, multiple merge keys, and NaN keys."""
     return yaml.load(text, Loader=UniqueKeySafeLoader)
 
 
@@ -203,12 +316,12 @@ def is_valid_session_id(value: Any) -> bool:
 
 
 def is_valid_branch_name(value: Any) -> bool:
-    """Strict printable ASCII git branch allowlist (non-empty, matches git check-ref-format)."""
+    """Strict printable ASCII git branch allowlist (non-empty, matches git check-ref-format --branch)."""
     if not isinstance(value, str) or not value or not value.isascii():
         return False
     if any(ord(ch) <= 32 or ord(ch) >= 127 or ch in BRANCH_FORBIDDEN_CHARS for ch in value):
         return False
-    if value.startswith(("/", ".")) or value.endswith(("/", ".")) or value == "@":
+    if value.startswith(("-", "/", ".")) or value.endswith(("/", ".")) or value in ("@", "HEAD"):
         return False
     if ".." in value or "@{" in value or "//" in value:
         return False
@@ -358,13 +471,132 @@ def shadows_gate_module(path: str) -> bool:
     return name.split(".")[0] in {"consequence_gate", "__init__"}
 
 
+def _shadows_engine_module(path: str) -> bool:
+    """True if Python could load `path` instead of, or before, policy/engine.py."""
+    parts = posixpath.normpath(_norm(path)).casefold().split("/")
+    if parts[0] != "policy" or len(parts) < 2:
+        return False
+    name = parts[2] if parts[1] == "__pycache__" and len(parts) > 2 else parts[1]
+    return name.split(".")[0] == "engine"
+
+
+def _shadows_gate_closure_modules(path: str) -> list[str]:
+    """Return Gate closure modules that Python could load `path` instead of, or before."""
+    parts = posixpath.normpath(_norm(path)).casefold().split("/")
+    if len(parts) < 2:
+        return []
+    pkg = parts[0]
+    name = parts[2] if parts[1] == "__pycache__" and len(parts) > 2 else parts[1]
+    stem = name.split(".")[0]
+    hits: list[str] = []
+    for mod_path in GATE_CLOSURE_PATHS:
+        m_pkg, m_file = mod_path.split("/", 1)
+        m_stem = m_file[:-3].casefold()
+        if pkg == m_pkg.casefold() and stem in {m_stem, "__init__"}:
+            # Parent package __init__ shadows every protected module inside pkg;
+            # keep policy/sub/__init__.py excluded since len(parts) checked on parts[1].
+            if stem == "__init__" and mod_path != f"{m_pkg}/__init__.py":
+                continue
+            hits.append(mod_path)
+    return hits
+
+
+def _is_compiled_python_artifact(path: str) -> bool:
+    """True if normalized `path` has a `__pycache__` segment or ends in .pyc/.pyo/.so/.pyd (case-insensitive)."""
+    np = _norm(path)
+    if not np:
+        return False
+    for candidate in (np, posixpath.normpath(np)):
+        parts = candidate.casefold().split("/")
+        if any(part == "__pycache__" for part in parts):
+            return True
+        if parts and parts[-1].endswith(COMPILED_PYTHON_SUFFIXES):
+            return True
+    return False
+
+
+def _ci_judge_script_stems(repo_root: Path | None = None) -> set[str]:
+    """Return casefolded stems of all core and on-disk `scripts/ci/*.py` judge scripts."""
+    stems = set(CORE_CI_JUDGE_STEMS)
+    for base in (ROOT, repo_root):
+        if base is None:
+            continue
+        ci_dir = base / "scripts/ci"
+        try:
+            if ci_dir.is_dir():
+                for entry in ci_dir.glob("*.py"):
+                    stems.add(entry.stem.casefold())
+        except OSError:
+            continue
+    return stems
+
+
+def _matched_ci_judge_dir_shadow(path: str, *, repo_root: Path | None = None) -> str | None:
+    """Return judge script stem if `path` creates/modifies `scripts/ci/<stem>` or `scripts/ci/<stem>/...`."""
+    np = _norm(path)
+    if not np:
+        return None
+    judge_stems = _ci_judge_script_stems(repo_root)
+    for candidate in (np, posixpath.normpath(np)):
+        parts = candidate.casefold().split("/")
+        if len(parts) >= 3 and parts[0] == "scripts" and parts[1] == "ci" and parts[2] in judge_stems:
+            return parts[2]
+    return None
+
+
+def _shadows_root_dependency(path: str) -> bool:
+    """True if `path` at repo root can shadow stdlib, Gate third-party libraries, or Python startup hooks."""
+    np = _norm(path)
+    if not np:
+        return False
+    for candidate in (np, posixpath.normpath(np)):
+        parts = candidate.casefold().split("/")
+        if not parts:
+            continue
+        top = parts[0]
+        if len(parts) == 1:
+            if top.endswith(".pth"):
+                return True
+            if top.endswith((".py", *COMPILED_PYTHON_SUFFIXES)) and top.split(".")[0] in PROTECTED_ROOT_MODULES:
+                return True
+        elif top in PROTECTED_ROOT_MODULES:
+            return True
+    return False
+
+
+def _shadows_founder_py_modules(path: str) -> list[str]:
+    """Return founder-only `.py` paths shadowed via case alias, package folder, compiled file, or `__pycache__`."""
+    np = _norm(path)
+    if not np:
+        return []
+    parts = posixpath.normpath(np).casefold().split("/")
+    if len(parts) < 2:
+        return []
+    hits: list[str] = []
+    for mod_path in FOUNDER_ONLY_PY_PATHS:
+        m_dir, m_file = mod_path.rsplit("/", 1)
+        dir_parts = m_dir.casefold().split("/")
+        m_stem = m_file[:-3].casefold()
+        if len(parts) <= len(dir_parts) or parts[: len(dir_parts)] != dir_parts:
+            continue
+        rest = parts[len(dir_parts) :]
+        target_name = rest[1] if rest[0] == "__pycache__" and len(rest) >= 2 else rest[0]
+        stem = target_name.split(".")[0]
+        if stem == m_stem:
+            hits.append(mod_path)
+    return hits
+
+
 def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> list[str]:
     """Return founder-only paths equal to, inside, or enclosed by `path`.
 
     Applies Unicode `.casefold()` so mixed-case aliases (e.g., `Policy/Consequence_Gate.py`)
     are caught on all platforms, normalizes internal `..` segments via `posixpath.normpath`,
-    treats repo-root selectors (`.`, `/`) as enclosing every founder-only path, and resolves
-    symlinks when `repo_root` is provided.
+    treats repo-root selectors (`.`, `/`) as enclosing every founder-only path, blocks
+    compiled/package shadows of founder-only `.py` modules (including `governance/integrity/*`
+    and `scripts/ci/*`) and root-level dependency shadows (`jsonschema.py`, `yaml.py`,
+    `cryptography.py`, stdlib, `sitecustomize.py`, `*.pth`), and resolves symlinks when
+    `repo_root` is provided.
     """
     raw = str(path or "")
     raw_stripped = raw.strip()
@@ -375,34 +607,36 @@ def matched_founder_only_paths(path: str, *, repo_root: Path | None = None) -> l
         # Non-empty raw path normalizing to "" means ".", "/", "./", etc. (encloses repo root).
         return list(FOUNDER_ONLY_PATHS)
 
-    hit_set: set[str] = set()
-    np_cf = np.casefold()
-    np_collapsed = posixpath.normpath(np)
-    np_collapsed_cf = np_collapsed.casefold()
-    if np_collapsed_cf == ".":
-        hit_set.update(FOUNDER_ONLY_PATHS)
-    else:
+    def _collect_hits(candidate_path: str) -> None:
+        cand_cf = candidate_path.casefold()
+        cand_collapsed = posixpath.normpath(candidate_path)
+        cand_collapsed_cf = cand_collapsed.casefold()
+        if cand_collapsed_cf == ".":
+            hit_set.update(FOUNDER_ONLY_PATHS)
+            return
         for fp in FOUNDER_ONLY_PATHS:
             fp_cf = fp.casefold()
-            if _segments_overlap(np_cf, fp_cf) or _segments_overlap(np_collapsed_cf, fp_cf):
+            if _segments_overlap(cand_cf, fp_cf) or _segments_overlap(cand_collapsed_cf, fp_cf):
                 hit_set.add(fp)
-        if shadows_gate_module(np):
+        if shadows_gate_module(candidate_path):
             hit_set.add(GATE_PATH)
+        if _shadows_engine_module(candidate_path):
+            hit_set.add("policy/engine.py")
+        hit_set.update(_shadows_gate_closure_modules(candidate_path))
+        hit_set.update(_shadows_founder_py_modules(candidate_path))
+        if _shadows_root_dependency(candidate_path):
+            hit_set.add(GATE_PATH)
+
+    hit_set: set[str] = set()
+    np_collapsed = posixpath.normpath(np)
+    _collect_hits(np)
 
     if repo_root is not None:
         candidate = raw if (raw and not raw.startswith("/") and ".." not in PurePosixPath(np).parts) else np_collapsed
         if candidate and not candidate.startswith(("/", "../")) and candidate != "..":
             resolved_rel, escapes = resolve_repo_path_escape_and_target(repo_root, candidate)
             if not escapes and resolved_rel is not None:
-                if resolved_rel == ".":
-                    hit_set.update(FOUNDER_ONLY_PATHS)
-                else:
-                    res_cf = resolved_rel.casefold()
-                    for fp in FOUNDER_ONLY_PATHS:
-                        if _segments_overlap(res_cf, fp.casefold()):
-                            hit_set.add(fp)
-                    if shadows_gate_module(resolved_rel):
-                        hit_set.add(GATE_PATH)
+                _collect_hits(resolved_rel)
 
     return [fp for fp in FOUNDER_ONLY_PATHS if fp in hit_set]
 
@@ -450,11 +684,11 @@ def parse_utc(ts: str) -> datetime | None:
             return None
     try:
         dt = datetime.fromisoformat(ts[:-1] + "+00:00" if ts.endswith("Z") else ts)
-    except ValueError:
+        if dt.tzinfo is None or dt.utcoffset() is None:
+            return None
+        return dt.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
         return None
-    if dt.tzinfo is None or dt.utcoffset() is None:
-        return None
-    return dt.astimezone(timezone.utc)
 
 
 def _check_work_orders_dir_root(root_dir: Path) -> None:
@@ -483,24 +717,60 @@ def _check_wo_dir_confinement(wo_dir: Path, *, repo_root: Path | None = None) ->
         _check_work_orders_dir_root(wo_dir.parent)
     if repo_root is not None:
         _check_work_orders_dir_root(repo_root)
-        root_abs = Path(os.path.abspath(repo_root))
-        wo_abs = Path(os.path.abspath(wo_dir))
-        try:
-            rel = wo_abs.relative_to(root_abs)
-        except ValueError:
-            rel = None
-        if rel is not None:
-            cur = root_abs
-            for part in rel.parts:
+        # Do NOT collapse `..` via os.path.abspath before walking intermediate segments:
+        # otherwise `repo/sub/../work_orders` with symlinked `sub` skips the symlink check.
+        root_norm_str = os.path.normpath(str(repo_root if repo_root.is_absolute() else (Path.cwd() / repo_root)))
+        root_real = Path(os.path.realpath(repo_root))
+        root_real_str = str(root_real)
+        wo_raw_str = str(wo_dir if wo_dir.is_absolute() else os.path.join(os.getcwd(), str(wo_dir)))
+        wo_parts_raw = [p for p in wo_raw_str.split(os.sep) if p not in ("", ".")]
+        matched_base: Path | None = None
+        rel_parts: list[str] | None = None
+        for base_path, base_str in ((Path(root_norm_str), root_norm_str), (root_real, root_real_str)):
+            base_parts = [p for p in base_str.split(os.sep) if p not in ("", ".")]
+            if len(wo_parts_raw) >= len(base_parts) and wo_parts_raw[: len(base_parts)] == base_parts:
+                matched_base = base_path
+                rel_parts = wo_parts_raw[len(base_parts) :]
+                break
+        if matched_base is not None and rel_parts is not None:
+            cur = matched_base
+            for part in rel_parts:
+                if part == "..":
+                    raise ValueError(f"{wo_dir.name}: '..' segment in Work Orders directory path refused")
                 cur = cur / part
                 if cur.is_symlink():
                     raise ValueError(f"{cur.name}: symlinked path component in Work Orders directory refused")
-            root_real = Path(os.path.realpath(repo_root))
             wo_real = Path(os.path.realpath(wo_dir))
             try:
                 wo_real.relative_to(root_real)
             except ValueError:
                 raise ValueError(f"{wo_dir.name}: Work Orders directory escapes repository root") from None
+            if wo_dir.name.casefold() == "work_orders" and wo_real != root_real / "work_orders":
+                raise ValueError(
+                    f"{wo_dir.name}: Work Orders directory does not resolve to canonical repository work_orders/"
+                )
+        else:
+            root_abs = Path(os.path.abspath(repo_root))
+            wo_abs = Path(os.path.abspath(wo_dir))
+            try:
+                rel = wo_abs.relative_to(root_abs)
+            except ValueError:
+                rel = None
+            if rel is not None:
+                cur = root_abs
+                for part in rel.parts:
+                    cur = cur / part
+                    if cur.is_symlink():
+                        raise ValueError(f"{cur.name}: symlinked path component in Work Orders directory refused")
+                wo_real = Path(os.path.realpath(wo_dir))
+                try:
+                    wo_real.relative_to(root_real)
+                except ValueError:
+                    raise ValueError(f"{wo_dir.name}: Work Orders directory escapes repository root") from None
+                if wo_dir.name.casefold() == "work_orders" and wo_real != root_real / "work_orders":
+                    raise ValueError(
+                        f"{wo_dir.name}: Work Orders directory does not resolve to canonical repository work_orders/"
+                    )
 
 
 def load_work_orders(wo_dir: Path, *, repo_root: Path | None = None) -> list[tuple[Path, dict[str, Any]]]:
@@ -600,6 +870,8 @@ def load_work_orders_from_git_ref(repo_root: Path, base_ref: str) -> dict[str, d
     for entry in wo_entry_proc.stdout.decode("utf-8", errors="surrogateescape").split("\0"):
         if not entry:
             continue
+        if "\t" not in entry:
+            raise RuntimeError(f"unexpected git ls-tree entry for {base_ref}: {entry!r}")
         meta, name = entry.split("\t", 1)
         mode = meta.split()[0] if meta.split() else ""
         if mode == "120000":
@@ -842,6 +1114,7 @@ def validate_wo_schema(
     wo: dict[str, Any],
     *,
     repo_root: Path | None = None,
+    founder_authorized: set[str] | None = None,
 ) -> list[str]:
     """Validate a single Work Order mapping against SCHEMA.yaml, path safety, and active-lock invariants.
 
@@ -896,14 +1169,25 @@ def validate_wo_schema(
                         esc = check_symlink_escape(repo_root, op)
                         if esc:
                             errors.append(f"{name}: {esc}")
-            if tier != "Constitutional":
-                for op in owned:
-                    fo_hits = matched_founder_only_paths(op, repo_root=repo_root)
-                    if fo_hits:
+            for op in owned:
+                if not is_invalid_repo_path(op):
+                    if _is_compiled_python_artifact(op):
                         errors.append(
-                            f"{name}: FOUNDER-ONLY PATH REFUSED: '{op}' touches or encloses protected path(s) "
-                            f"{fo_hits}; requires authority_tier: Constitutional"
+                            f"{name}: COMPILED PYTHON ARTIFACT REFUSED: '{op}' "
+                            "(__pycache__, .pyc, .pyo, .so, and .pyd paths are forbidden)"
                         )
+                    ci_dir_hit = _matched_ci_judge_dir_shadow(op, repo_root=repo_root)
+                    if ci_dir_hit:
+                        errors.append(
+                            f"{name}: CI JUDGE SHADOW DIRECTORY REFUSED: '{op}' "
+                            f"shadows 'scripts/ci/{ci_dir_hit}.py'"
+                        )
+                fo_hits = matched_founder_only_paths(op, repo_root=repo_root)
+                norm_op = _norm_repo_path(op) if "_norm_repo_path" in globals() else posixpath.normpath(op.replace("\\", "/"))
+                if fo_hits and norm_op not in (founder_authorized or set()):
+                    errors.append(
+                        f"{name}: {_founder_refusal_guidance(op, fo_hits, verb='touches or encloses protected path(s)')}"
+                    )
             if station_valid and station in ACTIVE_LOCK_STATIONS and not owned:
                 errors.append(
                     f"{name}: active {station} Work Order must declare valid non-empty "
@@ -924,6 +1208,7 @@ def validate_work_orders(
     now: datetime | None = None,
     *,
     repo_root: Path | None = None,
+    founder_authorized: set[str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Return (errors, warnings) across all Work Order YAML files."""
     now = now or datetime.now(timezone.utc)
@@ -941,7 +1226,7 @@ def validate_work_orders(
 
     for path, wo in orders:
         name = path.name
-        errors.extend(validate_wo_schema(name, wo, repo_root=effective_root))
+        errors.extend(validate_wo_schema(name, wo, repo_root=effective_root, founder_authorized=founder_authorized))
         missing = [k for k in REQUIRED if k not in wo]
         if missing:
             continue
@@ -1012,7 +1297,7 @@ def check_base_work_order_protection(
         ]
     base_wo = base_orders[matched_key]
     base_station = str(base_wo.get("station") or "").strip()
-    base_branch = str(base_wo.get("branch") or "").strip()
+    base_branch = base_wo.get("branch") if isinstance(base_wo.get("branch"), str) else ""
     base_id = str(base_wo.get("id") or PurePosixPath(rel).name)
     if base_station in ACTIVE_LOCK_STATIONS and branch_clean is not None and base_branch != branch_clean:
         # Expired S2 WOs retain base-ref lock protection until explicitly released.
@@ -1082,18 +1367,101 @@ def check_base_lock_overlap(
     return errors
 
 
-def founder_authorized_paths(repo_root: Path, base_ref: str, changed: list[str]) -> set[str]:
-    """Return the changed founder-only paths whose exact new bytes the founder signed.
+def collect_work_order_founder_paths(wo_dir: Path, repo_root: Path | None) -> list[str]:
+    """Return unique valid owned_paths entries across Work Orders that touch founder-only paths."""
+    try:
+        orders = load_work_orders(wo_dir, repo_root=repo_root)
+    except Exception:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for _, wo in orders:
+        owned = wo.get("owned_paths")
+        if not isinstance(owned, list):
+            continue
+        for op in owned:
+            if not isinstance(op, str) or is_invalid_repo_path(op) or op in seen:
+                continue
+            if matched_founder_only_paths(op, repo_root=repo_root):
+                seen.add(op)
+                out.append(op)
+    return out
+
+
+def _is_integrity_authorizable_path(path: str) -> bool:
+    """True iff `python -m governance.integrity authorize` accepts `path`."""
+    norm = posixpath.normpath(_norm(path))
+    if norm in MANIFEST_ARTIFACT_PATHS:
+        return True
+    if norm in WATCHED_INTEGRITY_TREES:
+        return True
+    parts = norm.split("/")
+    if len(parts) == 2 and parts[0] in WATCHED_INTEGRITY_TREES and parts[1].endswith(WATCHED_INTEGRITY_TREES[parts[0]]):
+        return True
+    return False
+
+
+def _founder_refusal_guidance(rel: str, fo_hits: list[str], *, verb: str = "touches or shadows") -> str:
+    """Return an accurate founder-only refusal message matching what integrity commands actually accept."""
+    norm = posixpath.normpath(_norm(rel))
+    if norm == FOUNDER_KEYS_PATH:
+        return (
+            f"FOUNDER-ONLY PATH REFUSED: '{rel}' {verb} {fo_hits}; it needs a founder signature "
+            "(note: `python -m governance.integrity authorize` refuses founder-keys.json. "
+            "For initial genesis enrollment, commit directly with founder override or set repo variable "
+            "FOUNDER_GENESIS_KEY_ID=<ed25519:...> matching `python -m governance.integrity enroll`; "
+            "for later rotations, append a signed INTEGRITY_KEYS record via `python -m governance.integrity keys`)"
+        )
+    if _is_integrity_authorizable_path(rel):
+        return (
+            f"FOUNDER-ONLY PATH REFUSED: '{rel}' {verb} {fo_hits}; it needs a founder signature "
+            "over its exact bytes that verifies with the base ref's keys (python -m governance.integrity authorize)"
+        )
+    return (
+        f"FOUNDER-ONLY PATH REFUSED: '{rel}' {verb} {fo_hits}; it needs a founder signature or direct founder merge "
+        "(note: `python -m governance.integrity authorize` refuses non-manifest/non-watched paths; "
+        "Alfonso must review and merge this path directly because record v1 has no authorize route for it)"
+    )
+
+
+def _load_json_no_dups(raw: bytes) -> Any:
+    """Parse JSON while rejecting duplicate object keys."""
+    def _pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for k, v in items:
+            if k in out:
+                raise ValueError(f"duplicate JSON key {k!r}")
+            out[k] = v
+        return out
+
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=_pairs)
+
+
+def founder_authorized_paths(
+    repo_root: Path,
+    base_ref: str,
+    changed: list[str],
+    *,
+    extra_paths: list[str] | None = None,
+) -> set[str]:
+    """Return founder-only paths whose exact HEAD bytes carry verified founder authorization.
 
     Nothing the PR writes can authorize itself: the baseline and the founder public keys
     are read from the base ref, and the verifier is `governance.integrity` beside this
     script. Only the signed records come from the PR, and they must extend the base's.
+    `extra_paths` lets `--verify-all` validate current tree bytes for merged historical
+    Work Orders whose `owned_paths` touch founder-only files.
     """
-    wanted = [p for p in changed if matched_founder_only_paths(p, repo_root=repo_root)]
+    changed_set = set(changed)
+    wanted = [
+        p
+        for p in dict.fromkeys([*changed, *(extra_paths or ())])
+        if matched_founder_only_paths(p, repo_root=repo_root)
+    ]
     if not wanted:
         return set()
     if str(ROOT) not in sys.path:
-        sys.path.insert(0, str(ROOT))
+        sys.path.append(str(ROOT))
     from governance import integrity
 
     def blob(ref: str, path: str) -> bytes:
@@ -1112,7 +1480,8 @@ def founder_authorized_paths(repo_root: Path, base_ref: str, changed: list[str])
             manifest = integrity.load_manifest(base_dir)
             keys = integrity.load_founder_keys(base_dir)
             before = integrity.load_authorizations(base_dir)
-        after = integrity.authorizations_from(json.loads(blob("HEAD", integrity.AUTHORIZATIONS)))
+            before_keys_raw = _load_json_no_dups(blob(base_ref, integrity.FOUNDER_KEYS))
+        after = integrity.authorizations_from(_load_json_no_dups(blob("HEAD", integrity.AUTHORIZATIONS)))
         if after[: len(before)] != before:
             raise ValueError("the authorization record was rewritten instead of extended")
         state = integrity.authorized_state(manifest, keys, after)
@@ -1124,8 +1493,54 @@ def founder_authorized_paths(repo_root: Path, base_ref: str, changed: list[str])
         entry = subprocess.run(["git", "-C", str(repo_root), "ls-tree", "-z", "HEAD", "--", path],
                                capture_output=True, check=False).stdout
         # A signature covers the bytes of a regular file, never a symlink or a deletion.
-        if state.counts.get(path) and entry.startswith((b"100644 ", b"100755 ")) \
-                and hashlib.sha256(blob("HEAD", path)).hexdigest() == state.digests[path]:
+        if not entry.startswith((b"100644 ", b"100755 ")):
+            continue
+        if path == integrity.FOUNDER_KEYS:
+            try:
+                before_raw_bytes = blob(base_ref, integrity.FOUNDER_KEYS)
+                after_raw_bytes = blob("HEAD", integrity.FOUNDER_KEYS)
+                after_keys_raw = _load_json_no_dups(after_raw_bytes)
+                integrity.founder_keys_from(after_keys_raw)
+                if (
+                    set(after_keys_raw) != set(before_keys_raw)
+                    or after_keys_raw.get("version") != before_keys_raw.get("version")
+                    or after_keys_raw.get("purpose") != before_keys_raw.get("purpose")
+                ):
+                    raise ValueError("founder-keys.json metadata or keys schema changed")
+                before_genesis = before_keys_raw["genesis"]
+                after_genesis = after_keys_raw["genesis"]
+                before_changes = before_keys_raw["changes"]
+                after_changes = after_keys_raw["changes"]
+                if after_genesis != before_genesis:
+                    if not before_genesis and not before_changes and len(after_genesis) == 1 and not after_changes:
+                        enrolled_kid = integrity.key_id(after_genesis[0]["public_key"])
+                        expected_kid = os.environ.get("FOUNDER_GENESIS_KEY_ID", "").strip()
+                        if expected_kid and enrolled_kid == expected_kid:
+                            authorized.add(path)
+                            continue
+                        if expected_kid:
+                            raise ValueError(
+                                f"founder-keys.json genesis key_id {enrolled_kid} does not match "
+                                f"FOUNDER_GENESIS_KEY_ID {expected_kid}"
+                            )
+                        raise ValueError(
+                            "founder-keys.json initial genesis enrollment requires founder commit/override "
+                            "or repo variable FOUNDER_GENESIS_KEY_ID matching the single enrolled key_id "
+                            f"({enrolled_kid})"
+                        )
+                    raise ValueError("founder-keys.json genesis was modified")
+                if after_changes[: len(before_changes)] != before_changes:
+                    raise ValueError("founder-keys.json changes log was rewritten instead of extended")
+                if path in changed_set and len(after_changes) <= len(before_changes):
+                    raise ValueError("founder-keys.json changed without appending a signed INTEGRITY_KEYS record")
+                if len(after_changes) > 0:
+                    authorized.add(path)
+                elif path not in changed_set and before_genesis and after_raw_bytes == before_raw_bytes:
+                    authorized.add(path)
+            except ValueError as exc:
+                print(f"NOTE: founder-keys.json change refused ({exc})")
+            continue
+        if state.counts.get(path) and hashlib.sha256(blob("HEAD", path)).hexdigest() == state.digests[path]:
             authorized.add(path)
     return authorized
 
@@ -1137,10 +1552,7 @@ def check_founder_only_diff(rel: str, fo_hits: list[str], founder_authorized: se
     """
     if rel in (founder_authorized or set()):
         return []
-    return [
-        f"FOUNDER-ONLY PATH REFUSED: '{rel}' touches or shadows {fo_hits}; it needs a founder signature "
-        "over its exact bytes that verifies with the base ref's keys (python -m governance.integrity authorize)"
-    ]
+    return [_founder_refusal_guidance(rel, fo_hits)]
 
 
 def validate_new_work_order_self_cover(
@@ -1152,6 +1564,7 @@ def validate_new_work_order_self_cover(
     repo: str | None,
     now: datetime,
     repo_root: Path | None = None,
+    founder_authorized: set[str] | None = None,
 ) -> tuple[list[str], list[str], tuple[Path, dict[str, Any]] | None]:
     """Validate a newly added (`A`) canonical `work_orders/WO-*.yaml` as self-covering."""
     if is_invalid_repo_path(rel):
@@ -1179,7 +1592,7 @@ def validate_new_work_order_self_cover(
         return [f"{name}: SYMLINK WORK ORDER REFUSED: '{rel}' must be a regular file, not a symlink"], [], None
     if not target.is_file():
         return [f"UNOWNED DIFF FILE: newly added '{rel}' not found under {wo_dir}"], [], None
-    errs, warns = validate_work_orders(wo_dir, now=now, repo_root=effective_root)
+    errs, warns = validate_work_orders(wo_dir, now=now, repo_root=effective_root, founder_authorized=founder_authorized)
     match = next(((p, wo) for p, wo in orders if p.name == name), None)
     if match is None:
         return errs or [f"parse error: failed to load newly added '{rel}'"], warns, None
@@ -1247,7 +1660,7 @@ def validate_new_work_order_self_cover(
                 f"{name}: newly added active Work Order repo '{wo.get('repo')}' does not match '{repo}'"
             )
     if branch_clean is not None and wo_station in ACTIVE_LOCK_STATIONS:
-        wo_branch = str(wo.get("branch") or "").strip()
+        wo_branch = wo.get("branch") if isinstance(wo.get("branch"), str) else ""
         if wo_branch != branch_clean:
             _add_err(
                 f"{name}: newly added active Work Order branch '{wo_branch or '<empty>'}' "
@@ -1261,7 +1674,7 @@ def validate_new_work_order_self_cover(
         repo=repo,
     )
     for p, o in covering:
-        o_branch = str(o.get("branch") or "").strip()
+        o_branch = o.get("branch") if isinstance(o.get("branch"), str) else ""
         o_station = str(o.get("station") or "").strip()
         o_id = str(o.get("id") or p.name)
         if branch_clean is not None and o_branch != branch_clean:
@@ -1307,6 +1720,30 @@ def _inspect_diff_path_security(
             except OSError as exc:
                 errors.append(f"UNREADABLE PATH: '{rel}' ({type(exc).__name__})")
                 continue
+        if _is_compiled_python_artifact(raw_rel):
+            errors.append(
+                f"COMPILED PYTHON ARTIFACT REFUSED: '{rel}' "
+                "(__pycache__, .pyc, .pyo, .so, and .pyd files are forbidden in PR diffs)"
+            )
+        ci_dir_hit = _matched_ci_judge_dir_shadow(raw_rel, repo_root=effective_root)
+        if ci_dir_hit:
+            errors.append(
+                f"CI JUDGE SHADOW DIRECTORY REFUSED: '{rel}' shadows 'scripts/ci/{ci_dir_hit}.py'"
+            )
+        if effective_root is not None:
+            resolved_rel, escapes = resolve_repo_path_escape_and_target(effective_root, raw_rel)
+            if not escapes and resolved_rel is not None:
+                if _is_compiled_python_artifact(resolved_rel) and not _is_compiled_python_artifact(raw_rel):
+                    errors.append(
+                        f"COMPILED PYTHON ARTIFACT REFUSED: symlink '{rel}' targets '{resolved_rel}' "
+                        "(__pycache__, .pyc, .pyo, .so, and .pyd files are forbidden in PR diffs)"
+                    )
+                res_ci_dir = _matched_ci_judge_dir_shadow(resolved_rel, repo_root=effective_root)
+                if res_ci_dir and res_ci_dir != ci_dir_hit:
+                    errors.append(
+                        f"CI JUDGE SHADOW DIRECTORY REFUSED: symlink '{rel}' targets '{resolved_rel}', "
+                        f"shadowing 'scripts/ci/{res_ci_dir}.py'"
+                    )
         hits = matched_founder_only_paths(raw_rel, repo_root=effective_root)
         if hits:
             fo_hits_set.update(hits)
@@ -1384,6 +1821,17 @@ def validate_diff_coverage(
             continue
 
         if fo_hits:
+            for target in dict.fromkeys([rel, *fo_hits]):
+                for path, wo in find_covering_work_orders(
+                    orders, target, allowed_stations=ACTIVE_LOCK_STATIONS | {"DONE"}, repo=repo
+                ):
+                    if path not in validated_schema_paths:
+                        errors.extend(
+                            validate_wo_schema(
+                                path.name, wo, repo_root=effective_root, founder_authorized=founder_authorized
+                            )
+                        )
+                        validated_schema_paths.add(path)
             fo_errs = check_founder_only_diff(rel, fo_hits, founder_authorized)
             if fo_errs:
                 errors.extend(fo_errs)
@@ -1405,7 +1853,7 @@ def validate_diff_coverage(
 
         if rel in added_raw and is_work_order_yaml_path(rel):
             sc_errs, sc_warns, _ = validate_new_work_order_self_cover(
-                wo_dir, orders, rel, branch_clean=branch_clean, repo=repo, now=now, repo_root=effective_root
+                wo_dir, orders, rel, branch_clean=branch_clean, repo=repo, now=now, repo_root=effective_root, founder_authorized=founder_authorized
             )
             errors.extend(sc_errs)
             warnings.extend(sc_warns)
@@ -1413,7 +1861,7 @@ def validate_diff_coverage(
 
         own = next((wo for p, wo in orders if f"work_orders/{p.name}" == rel), None)
         if is_own_release(base_orders, own, rel, branch_clean=branch_clean):
-            errors.extend(validate_wo_schema(PurePosixPath(rel).name, own, repo_root=effective_root))
+            errors.extend(validate_wo_schema(PurePosixPath(rel).name, own, repo_root=effective_root, founder_authorized=founder_authorized))
             continue
 
         if is_work_order_yaml_path(rel) and not is_canonical_work_order_yaml_path(rel):
@@ -1433,7 +1881,7 @@ def validate_diff_coverage(
 
         for path, wo in covering:
             if path not in validated_schema_paths:
-                errors.extend(validate_wo_schema(path.name, wo, repo_root=effective_root))
+                errors.extend(validate_wo_schema(path.name, wo, repo_root=effective_root, founder_authorized=founder_authorized))
                 validated_schema_paths.add(path)
 
         if branch_clean:
@@ -1506,8 +1954,24 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: invalid --repo slug: {args.repo!r}")
         return 1
 
+    founder_authorized: set[str] = set()
+    wo_fo_paths: list[str] = []
+    if args.base_ref is not None:
+        if run_verify_all:
+            wo_fo_paths = collect_work_order_founder_paths(args.dir, args.repo_root)
+        try:
+            _pre_changed = [
+                raw_p
+                for _st, raw_p in get_changed_file_statuses_raw_from_git(args.repo_root, args.base_ref)
+            ] if args.changed_files is None else list(args.changed_files)
+            founder_authorized = founder_authorized_paths(
+                args.repo_root, args.base_ref, _pre_changed, extra_paths=wo_fo_paths
+            )
+        except RuntimeError:
+            founder_authorized = set()
+
     if run_verify_all:
-        ve, vw = validate_work_orders(args.dir, repo_root=args.repo_root)
+        ve, vw = validate_work_orders(args.dir, repo_root=args.repo_root, founder_authorized=founder_authorized)
         errors.extend(ve)
         warnings.extend(vw)
 
@@ -1552,7 +2016,9 @@ def main(argv: list[str] | None = None) -> int:
                     typechanged_files.add(raw_path)
         changed_count = len(changed)
         founder_authorized = (
-            founder_authorized_paths(args.repo_root, args.base_ref, changed) if args.base_ref is not None else set()
+            founder_authorized_paths(args.repo_root, args.base_ref, changed, extra_paths=wo_fo_paths)
+            if args.base_ref is not None
+            else set()
         )
         if not changed:
             print("NOTE: empty diff (0 changed files); diff lock coverage check satisfied")

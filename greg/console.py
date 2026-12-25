@@ -881,23 +881,33 @@ def _submit_grade_form(console: Console, form: dict) -> Path:
     edits = form.get("edits", "").strip()
     if verdict == "reject" and not reason:
         raise ValueError("reject requires a non-empty reason")
+    from greg import grading as _desk
     with observe(console.home, actor="spiffe://uniimente.internal/greg/console-grading-reader") as journal:
-        item_ev = next((e for e in journal.replay("grading.item") if e.payload.get("item_id") == item_id), None)
-    if item_ev is None:
-        raise ValueError(f"unknown grading item {item_id!r}")
-    if verdict == "approve":
-        crit_verdict = "accept"
-        text = reason[:4000] or "approved in grading desk"
-    elif verdict == "reject":
-        crit_verdict = "reject"
-        text = reason[:4000]
-    else:
-        crit_verdict = "note"
-        text = "approve_with_edits: " + json.dumps(
-            {"reason": reason[:1000], "edits": edits[:2000]}, ensure_ascii=False
+        item_ev = next((e for e in journal.replay(_desk.ITEM_EVENT) if e.payload.get("item_id") == item_id), None)
+        if item_ev is None:
+            raise ValueError(f"unknown grading item {item_id!r}")
+        if verdict != "reject" and _desk._has_verified_founder_grade(journal, item_id):
+            raise ValueError(f"item {item_id!r} has already been graded")
+        if verdict == "approve":
+            crit_verdict = "accept"
+            text = reason[:4000] or "approved in grading desk"
+        elif verdict == "reject":
+            crit_verdict = "reject"
+            text = reason[:4000]
+        else:
+            crit_verdict = "note"
+            suffix = json.dumps({"reason": reason[:1000], "edits": edits[:2000]}, ensure_ascii=False)
+            if len(suffix) > _desk.MAX_EDIT_TEXT_LEN:
+                raise ValueError(f"approve_with_edits payload exceeds {_desk.MAX_EDIT_TEXT_LEN} characters")
+            text = _desk.APPROVE_WITH_EDITS_PREFIX + suffix
+        _desk.validate_signed_critique(
+            journal,
+            target_event_id=item_ev.event_id,
+            verdict=crit_verdict,
+            evidence_type="founder_judgment",
+            text=text,
+            principal="founder",
         )
-        if len(text) > 4000:
-            raise ValueError("approve_with_edits text exceeds 4000 characters")
     return console.sign("CRITIQUE", {
         "target_event_id": item_ev.event_id,
         "verdict": crit_verdict,
@@ -916,9 +926,12 @@ def _submit_graduate_form(console: Console, form: dict) -> Path:
             body = json.loads(raw_json)
         except json.JSONDecodeError as exc:
             raise ValueError(f"invalid payload_json: {exc}") from exc
-        chosen = form.get("target_stage", "").strip()
-        if chosen and isinstance(body, dict) and chosen != body.get("target_stage"):
-            raise ValueError(f"target_stage {chosen} was chosen, but the payload says {body.get('target_stage')}")
+        form_stage = form.get("target_stage", "").strip()
+        if form_stage and isinstance(body, dict) and body.get("target_stage") != form_stage:
+            raise ValueError(
+                f"target_stage {form_stage!r} was chosen, but payload_json target_stage says "
+                f"{body.get('target_stage')!r}"
+            )
     else:
         raw_criteria = form.get("criteria_json", "").strip()
         if raw_criteria:
@@ -1040,6 +1053,29 @@ def render_grading_desk(console: Console) -> bytes:
                    + "".join(rows) + "</table></section>")
     else:
         out.append("<section><h2>Pending dry-run items</h2><p class=muted>No items awaiting review.</p></section>")
+    if snap["graded"]:
+        g_item_rows = []
+        for g in snap["graded"]:
+            iid = g["item_id"]
+            reject_form = (
+                f"<form method=post action=/grading/grade>"
+                f"<input type=hidden name=csrf value='{_e(console.csrf)}'>"
+                f"<input type=hidden name=item_id value='{_e(iid)}'>"
+                f"<input type=hidden name=verdict value=reject>"
+                f"<input name=reason placeholder='Required reject reason'>"
+                f"<button class=danger type=submit{' disabled' if not can else ''}>Reject</button>"
+                f"</form>"
+            )
+            g_item_rows.append(
+                f"<tr><td><code>{_e(iid)}</code><br><span class=muted>{_e(g.get('organ'))}</span></td>"
+                f"<td>{_e(g.get('verdict'))} <span class=muted>({_e(g.get('actor'))} · "
+                f"verified: {_e(bool(g.get('verified')))})</span></td>"
+                f"<td>{_e(g.get('reason') or '—')}</td>"
+                f"<td>{reject_form}</td></tr>"
+            )
+        out.append("<section><h2>Graded items</h2><table>"
+                   "<tr><th>Item</th><th>Verdict</th><th>Reason</th><th>Override</th></tr>"
+                   + "".join(g_item_rows) + "</table></section>")
     if snap["drift_alerts"]:
         alerts = "".join(
             f"<li><b>{_e(a.get('organ'))}</b>: {_e(a.get('reason'))} "
@@ -1064,6 +1100,10 @@ def render_grading_desk(console: Console) -> bytes:
                    + g_rows + "</table></section>")
     else:
         out.append("<section><h2>Effective tuple stages</h2><p class=muted>No graduated tuples yet.</p></section>")
+    from greg import autonomy as _grad_mod
+    stage_opts = "<option value=''>(from JSON)</option>" + "".join(
+        f"<option value='{_e(s)}'>{_e(s)}</option>" for s in _grad_mod.LEVELS
+    )
     disabled_attr = " disabled" if not can else ""
     out.append(
         "<section><h2>Signed graduation envelope (founder key only)</h2>"
@@ -1121,7 +1161,7 @@ def make_handler(console: Console):
                       "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
                       "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
             self.send_header("Content-Security-Policy", policy)
-            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Referrer-Policy", "same-origin")
             self.send_header("X-Content-Type-Options", "nosniff")
             if establish_session:
                 self.send_header("Set-Cookie", f"{OWNER_COOKIE}={console._session}; "
@@ -1220,9 +1260,12 @@ def make_handler(console: Console):
                 return self._send(403, PRIVATE, "text/plain; charset=utf-8")
             origin = self.headers.get("Origin")
             port = self.server.server_address[1]
-            if origin not in (None, "null", f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
+            if origin not in (None, f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
                 return self._send(403, b"cross-origin request refused")
-            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return self._send(400, b"invalid Content-Length")
             if not 0 < length <= MAX_BODY:
                 return self._send(413, b"bounded form required")
             form = {k: v[0] for k, v in parse_qs(self.rfile.read(length).decode("utf-8", "replace"),

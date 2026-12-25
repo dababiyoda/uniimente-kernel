@@ -53,6 +53,7 @@ A Body that owns its process also reports its STOP as not confirmed, although no
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import errno
 import json
@@ -122,18 +123,26 @@ def _starters() -> dict[int, int]:
     return out
 
 
+_SIGNAL_STATE = threading.local()
+
+
 def _signal(pid: int, started: str, signum: int) -> bool:
     """Signal exactly this process: the pid is held open and its start time read again, so a reused pid is not hit."""
+    _SIGNAL_STATE.fd_exhausted = False
     try:
         fd = os.pidfd_open(pid)
-    except OSError:
+    except OSError as exc:
+        _SIGNAL_STATE.fd_exhausted = _is_fd_exhausted(exc)
         return False
     try:
         if Path(f"/proc/{pid}/stat").read_text(errors="replace").rsplit(")", 1)[1].split()[19] == started:
             signal.pidfd_send_signal(fd, signum)
             return True
         return False
-    except (OSError, ValueError, IndexError):
+    except OSError as exc:
+        _SIGNAL_STATE.fd_exhausted = _is_fd_exhausted(exc)
+        return False
+    except (ValueError, IndexError):
         return False
     finally:
         os.close(fd)
@@ -155,6 +164,7 @@ _TRANSIENT_ERRNOS = frozenset({
 #   4. _REGISTRY_LOCK
 # weakref.finalize callbacks never acquire watch._lock or watch._labels_lock.
 _REGISTRY_LOCK = threading.RLock()
+_OWNER_PID: int | None = None
 _ACTIVE_WATCHES: weakref.WeakSet["StopWatch"] = weakref.WeakSet()
 _PATCHED_POPEN_WRAPPERS: dict[type, list[tuple[object, object]]] = {}
 _PATCHED_THREAD_WRAPPERS: dict[type, list[tuple[object, object]]] = {}
@@ -162,6 +172,32 @@ _IN_FLIGHT_POPENS = 0
 _CLOSING: weakref.WeakSet["StopWatch"] = weakref.WeakSet()             # their Body is ending: nothing may launch
 _LEFT_RUNNING: weakref.WeakSet[threading.Thread] = weakref.WeakSet()   # a stopped Body's threads: never launch again
 _SUBREAPER_ORIG: int | None = None
+_EMERGENCY_FD_COUNT = 6
+
+
+def _is_fd_exhausted(exc: OSError) -> bool:
+    return exc.errno in (errno.EMFILE, errno.ENFILE)
+
+
+def _open_emergency_fds(count: int = _EMERGENCY_FD_COUNT) -> list[int]:
+    """Reserve a few low-numbered descriptors so STOP can still read inbox/proc and pidfd_open under EMFILE."""
+    fds: list[int] = []
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
+    for _ in range(count):
+        try:
+            fds.append(os.open(os.devnull, flags))
+        except OSError:
+            break
+    return fds
+
+
+def _close_emergency_fds(holder: list[int]) -> None:
+    while holder:
+        fd = holder.pop()
+        try:
+            os.close(fd)
+        except OSError:
+            pass
 
 
 def _process_stat_strict(pid: int) -> tuple[str, int, int, str] | None:
@@ -196,13 +232,23 @@ def _status_path(stop_file: Path) -> Path:
 def _open_status_fd(stop_file: Path) -> int | None:
     if not stop_file.parent.is_dir():
         return None
-    flags = os.O_CREAT | os.O_RDWR
-    if hasattr(os, "O_NOFOLLOW"):
-        flags |= os.O_NOFOLLOW
+    target = _status_path(stop_file)
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
     try:
-        return os.open(_status_path(stop_file), flags, 0o600)
+        fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_RDWR | nofollow, 0o600)
+    except FileExistsError:
+        try:
+            return os.open(target, os.O_RDWR | nofollow)
+        except OSError:
+            return None
     except OSError:
         return None
+    # Newly created placeholder: record explicit idle state so a 0-byte file always means truncation/damage.
+    try:
+        os.write(fd, b'{"state": "idle"}')
+    except OSError:
+        pass
+    return fd
 
 
 def _close_status_holder(holder: list[int | None]) -> None:
@@ -236,13 +282,122 @@ def _write_status_fd(holder: list[int | None], payload: dict) -> bool:
         return False
 
 
+def atomic_write_json(target: Path, payload: dict) -> None:
+    """Atomically write JSON via a unique O_CREAT|O_EXCL|O_NOFOLLOW temp file beside ``target``."""
+    raw = json.dumps(payload).encode("utf-8")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    for _ in range(8):
+        tmp = target.with_name(f".{target.name}.{os.getpid()}.{os.urandom(6).hex()}.tmp")
+        try:
+            fd = os.open(tmp, flags, 0o600)
+        except FileExistsError:
+            continue
+        break
+    else:
+        raise OSError(errno.EEXIST, f"could not create unique temp file beside {target}")
+    try:
+        view = memoryview(raw)
+        written = 0
+        while written < len(view):
+            n = os.write(fd, view[written:])
+            if n <= 0:
+                raise OSError(errno.EIO, "short write")
+            written += n
+    except BaseException:
+        os.close(fd)
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    os.close(fd)
+    os.replace(tmp, target)
+
+
+def _read_regular_text(path: Path, max_bytes: int = MAX_INBOX_BYTES) -> tuple[str, str | None, os.stat_result | None]:
+    """Read UTF-8 text from a bounded regular non-symlink file.
+
+    Returns ``("missing", None, None)``, ``("damaged", None, None)``, or ``("ok", text, stat_result)``.
+    """
+    flags = os.O_RDONLY
+    if hasattr(os, "O_NONBLOCK"):
+        flags |= os.O_NONBLOCK
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR):
+            return "missing", None, None
+        return "damaged", None, None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > max_bytes:
+            return "damaged", None, None
+        if info.st_size == 0:
+            return "empty", None, info
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(fd, min(65536, max_bytes - total + 1))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                return "damaged", None, None
+            chunks.append(chunk)
+        return "ok", b"".join(chunks).decode("utf-8"), info
+    except (OSError, UnicodeDecodeError):
+        return "damaged", None, None
+    finally:
+        os.close(fd)
+
+
+def merge_stop_file_enforcement(stop_file: Path, enforced: dict, *, preserve_signed: bool = True,
+                                create: bool = False, default_reason: str | None = None) -> None:
+    """Attach ``enforcement`` to ``stop_file`` without following symlinks or overwriting a founder's reason."""
+    try:
+        state, raw, _info = _read_regular_text(stop_file)
+        if state == "missing":
+            if not create:
+                return
+            kept: dict = {"reason": default_reason if default_reason is not None else enforced.get("cause")}
+        elif state == "damaged":
+            try:
+                lst = stop_file.lstat()
+            except OSError:
+                return
+            if not stat.S_ISREG(lst.st_mode):
+                return
+            kept = {"reason": default_reason if default_reason is not None else enforced.get("cause")}
+        else:
+            assert raw is not None
+            try:
+                parsed = json.loads(raw)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict):
+                if preserve_signed and "command_digest" in parsed:
+                    return
+                kept = dict(parsed)
+                if not kept.get("reason"):
+                    kept["reason"] = default_reason if default_reason is not None else enforced.get("cause")
+            elif raw.strip():
+                kept = {"reason": raw.strip()}
+            else:
+                kept = {"reason": default_reason if default_reason is not None else enforced.get("cause")}
+        atomic_write_json(stop_file, {**kept, "enforcement": enforced})
+    except OSError:
+        pass
+
+
 def write_stop_status(stop_file: Path, payload: dict) -> bool:
     """Atomically write STOP.status beside ``stop_file``; never creates ``stop_file`` itself."""
     target = _status_path(stop_file)
-    tmp = target.with_name(target.name + ".tmp")
     try:
-        tmp.write_text(json.dumps(payload))
-        tmp.replace(target)
+        atomic_write_json(target, payload)
         return True
     except OSError:
         return False
@@ -592,6 +747,10 @@ def _launch_refused() -> bool:
 def _make_tracked_popen_init(orig):
     def _tracked_popen_init(self, *args, **kwargs):
         global _IN_FLIGHT_POPENS
+        # In a forked child (including CPython's fork_exec preexec_fn calling find_library -> Popen),
+        # parent locks may be held by vanished threads: never touch parent locks or registries.
+        if _OWNER_PID is not None and os.getpid() != _OWNER_PID:
+            return orig(self, *args, **kwargs)
         with _REGISTRY_LOCK:                  # one step: a launch is refused, or every later scan waits for it
             refused = _launch_refused()
             if not refused:
@@ -605,6 +764,9 @@ def _make_tracked_popen_init(orig):
             orig(self, *args, **kwargs)
             pid = getattr(self, "pid", None)
             if isinstance(pid, int) and pid > 0:
+                for watch in watches:
+                    if not watch._detached and watch.owns_process:
+                        watch._launched_any = True
                 try:
                     _record_launch(pid, self)
                 except Exception:
@@ -631,6 +793,8 @@ def _make_tracked_popen_init(orig):
 
 def _make_tracked_thread_start(orig):
     def _tracked_thread_start(self, *args, **kwargs):
+        if _OWNER_PID is not None and os.getpid() != _OWNER_PID:
+            return orig(self, *args, **kwargs)
         # Preserve Thread.start()'s exact RuntimeError before reading self.name.
         if not getattr(self, "_initialized", False):
             return orig(self, *args, **kwargs)
@@ -707,7 +871,16 @@ def _restore_class_wrappers(registry: dict[type, list[tuple[object, object]]], a
 
 
 def _attach_watch(watch: "StopWatch") -> None:
-    global _SUBREAPER_ORIG
+    global _SUBREAPER_ORIG, _OWNER_PID, _REGISTRY_LOCK, _IN_FLIGHT_POPENS
+    me_pid = os.getpid()
+    if _OWNER_PID is not None and _OWNER_PID != me_pid:
+        _REGISTRY_LOCK = threading.RLock()
+        _ACTIVE_WATCHES.clear()
+        _CLOSING.clear()
+        _LEFT_RUNNING.clear()
+        _IN_FLIGHT_POPENS = 0
+        _SUBREAPER_ORIG = None
+    _OWNER_PID = me_pid
     with _REGISTRY_LOCK:
         _ACTIVE_WATCHES.add(watch)
         _install_class_wrapper(_PATCHED_POPEN_WRAPPERS, subprocess.Popen, "__init__", _make_tracked_popen_init)
@@ -734,10 +907,12 @@ def _maybe_restore_globals() -> None:
             _SUBREAPER_ORIG = None
 
 
-def _cleanup_watch_resources(registry: OwnedProcessRegistry, status_holder: list[int | None]) -> None:
+def _cleanup_watch_resources(registry: OwnedProcessRegistry, status_holder: list[int | None],
+                             emergency_holder: list[int]) -> None:
     # Never acquire watch._lock or watch._labels_lock inside a weakref.finalize callback.
     registry.close()
     _close_status_holder(status_holder)
+    _close_emergency_fds(emergency_holder)
     _maybe_restore_globals()
 
 
@@ -751,6 +926,8 @@ def _detach_watch(watch: "StopWatch") -> None:
         _CLOSING.discard(watch)
     watch._registry.close()
     _close_status_holder(watch._status_holder)
+    with watch._emergency_lock:
+        _close_emergency_fds(watch._emergency_fds)
     _maybe_restore_globals()
 
 
@@ -778,6 +955,7 @@ class StopWatch:
         self._unowned_adopted: set[tuple[int, str]] = set()
         self._unowned_adopted_live: set[tuple[int, str]] = set()
         self._signalled_any = False
+        self._launched_any = False
         self._labels_lock = threading.RLock()
         self._labels: dict[int, dict] = {}    # thread -> the dispatch whose adapter it runs
         self._owned_spawned_threads: weakref.WeakSet[threading.Thread] = weakref.WeakSet()
@@ -799,11 +977,45 @@ class StopWatch:
         self._unread = False                           # /proc could not be read at the last look
         stop_file = getattr(getattr(body, "layout", None), "stop_file", None)
         self._status_holder: list[int | None] = [_open_status_fd(stop_file) if isinstance(stop_file, Path) else None]
+        self._emergency_lock = threading.Lock()
+        self._emergency_depth = 0
+        self._emergency_fds: list[int] = _open_emergency_fds()
         table = process_table() or {}
         self._before = {(pid, p[2]) for pid, p in table.items() if p[0] == os.getpid()}
         self._thread = threading.Thread(target=self._watch, name="greg-stop", daemon=True)
         _attach_watch(self)
-        self._finalizer = weakref.finalize(self, _cleanup_watch_resources, self._registry, self._status_holder)
+        self._finalizer = weakref.finalize(
+            self, _cleanup_watch_resources, self._registry, self._status_holder, self._emergency_fds
+        )
+
+    def _has_emergency_fds(self) -> bool:
+        with self._emergency_lock:
+            return bool(self._emergency_fds) or self._emergency_depth > 0
+
+    @contextlib.contextmanager
+    def _with_emergency_fds(self):
+        with self._emergency_lock:
+            if self._emergency_depth == 0:
+                _close_emergency_fds(self._emergency_fds)
+            self._emergency_depth += 1
+        try:
+            yield
+        finally:
+            with self._emergency_lock:
+                self._emergency_depth -= 1
+                if self._emergency_depth == 0 and not self._detached:
+                    needed = _EMERGENCY_FD_COUNT - len(self._emergency_fds)
+                    if needed > 0:
+                        self._emergency_fds.extend(_open_emergency_fds(needed))
+
+    def _send_signal(self, pid: int, started: str, signum: int) -> bool:
+        _SIGNAL_STATE.fd_exhausted = False
+        if _signal(pid, started, signum):
+            return True
+        if not getattr(_SIGNAL_STATE, "fd_exhausted", False) or not self._has_emergency_fds():
+            return False
+        with self._with_emergency_fds():
+            return _signal(pid, started, signum)
 
     def _record_status(self, payload: dict) -> None:
         if _write_status_fd(self._status_holder, payload):
@@ -882,10 +1094,15 @@ class StopWatch:
             except Exception:                 # an unreadable file or table is read again at the next poll
                 continue
 
-    def _read_waiting_stop(self) -> None:
+    def _read_waiting_stop(self, *, _reserved: bool = False) -> None:
         try:
-            paths = sorted(self.body.layout.inbox.glob("*.json"))
-        except OSError:
+            inbox = self.body.layout.inbox
+            # os.listdir raises EMFILE/ENFILE, whereas Path.glob silently returns [].
+            paths = sorted(inbox / name for name in os.listdir(inbox) if name.endswith(".json"))
+        except OSError as exc:
+            if _is_fd_exhausted(exc) and not _reserved and self._has_emergency_fds():
+                with self._with_emergency_fds():
+                    self._read_waiting_stop(_reserved=True)
             return
         for path in paths:
             try:                              # one unreadable entry must not hide the STOP behind it
@@ -897,6 +1114,10 @@ class StopWatch:
                         < TURN_SECONDS:
                     continue
                 verdict = self.body._authenticate_stop(path)
+                if verdict is None and not _reserved and self._has_emergency_fds():
+                    with self._with_emergency_fds():
+                        self._read_waiting_stop(_reserved=True)
+                    return
                 if verdict:
                     self.authenticated = True
                     self.notice(info.st_ctime, "signed founder BODY_STOP")
@@ -1041,11 +1262,15 @@ class StopWatch:
         with self._labels_lock:
             return self._left_threads_unlocked()
 
-    def _observe(self) -> None:
+    def _observe(self, *, _reserved: bool = False) -> None:
         """Follow every process the Body started and its descendants; note when each is gone (caller holds the lock)."""
         try:
             table, now = process_table(), time.monotonic()
-        except OSError:                       # no free descriptor, say: nothing is known, so nothing is noted as gone
+        except OSError as exc:                # no free descriptor, say: nothing is known, so nothing is noted as gone
+            if _is_fd_exhausted(exc) and not _reserved and self._has_emergency_fds():
+                with self._with_emergency_fds():
+                    self._observe(_reserved=True)
+                return
             self._unread, self._clean_scans = True, 0
             return
         self._unread = False
@@ -1063,9 +1288,13 @@ class StopWatch:
             children.setdefault(parent, []).append(pid)
         me = os.getpid()
         if self.owns_process:
-            # Walk descendants only from positively registered/tracked GREG roots, never from foreign adopted orphans.
-            known_root_pids = self._registry.pids() | {pid for pid, _ in self._rows}
-            todo = [pid for pid in children.get(me, ()) if pid in known_root_pids]
+            if self._launched_any:
+                todo = [pid for pid in children.get(me, ())
+                        if (pid, table[pid][2]) not in self._before
+                        and (pid, table[pid][2]) not in self._unowned_adopted]
+            else:
+                known_root_pids = self._registry.pids() | {pid for pid, _ in self._rows}
+                todo = [pid for pid in children.get(me, ()) if pid in known_root_pids]
             seen_pids = set(todo)
             while todo:
                 parent_pid = todo.pop()
@@ -1112,7 +1341,14 @@ class StopWatch:
                 if launching or self._registry.has_unobserved():
                     self._unattributed.add(child)
                     continue
-                # Orphan adopted onto thread 1 with no registered lineage: foreign sibling, never killed.
+                if self._launched_any:
+                    # A command launched by this owning Body exited after detaching a child (e.g. setsid sleep &):
+                    # adopt and end it on STOP. Pre-existing operator helpers live in self._before and survive.
+                    self._unattributed.discard(child)
+                    self._rows[child] = {"label": self._label(None), "program": table[pid][3], "at_stop": False,
+                                         "processes": {}}
+                    continue
+                # Orphan adopted with no launch ever performed by this watch: foreign sibling, never killed.
                 self._unowned_adopted.add(child)
                 continue
             # An embedded Body may see a process without knowing which thread started it.
@@ -1255,7 +1491,7 @@ class StopWatch:
             row["label"]["ended_by_stop"] = True          # before the signal: its adapter may return at once
             self._signalled_any = True
             ident = (pid, started)
-            if _signal(pid, started, signum):
+            if self._send_signal(pid, started, signum):
                 process["how"] = next_how
                 if (self.owns_process and ident not in self._before
                         and not self._registry.has_pid(ident)
@@ -1263,7 +1499,7 @@ class StopWatch:
                     self._signalled_orphans.add(ident)
 
     # -- every descendant, followed or not (only a Body that owns its process) -------
-    def _scan(self) -> None:
+    def _scan(self, *, _reserved: bool = False) -> None:
         """Count a scan as clean when nothing descends from this process, not even a newly dead child.
 
         This process adopts every orphan, so a descendant always hangs from a child of this process, and a child that
@@ -1281,7 +1517,11 @@ class StopWatch:
             self._own_children |= {pid for pid, thread in starters.items() if thread != me}
         try:
             names = [int(name) for name in os.listdir("/proc") if name.isdigit()]
-        except OSError:
+        except OSError as exc:
+            if _is_fd_exhausted(exc) and not _reserved and self._has_emergency_fds():
+                with self._with_emergency_fds():
+                    self._scan(_reserved=True)
+                return
             self._clean_scans = 0
             return
         unread = False
@@ -1296,6 +1536,10 @@ class StopWatch:
             if st is not None:
                 stats[pid] = st
                 children.setdefault(st[1], []).append(pid)
+        if unread and not _reserved and self._has_emergency_fds():
+            with self._with_emergency_fds():
+                self._scan(_reserved=True)
+            return
         left, dead, foreign, unowned = set(), set(), set(), set()
         moved = any(pid not in stats or stats[pid][1] != me for pid in direct)     # reaped while this was read
         todo = list(children.get(me, ()))
@@ -1327,7 +1571,7 @@ class StopWatch:
             if ident in row["processes"]:
                 row["label"]["ended_by_stop"] = True
                 targets.append(row["processes"][ident])
-        if _signal(pid, started, signal.SIGKILL):
+        if self._send_signal(pid, started, signal.SIGKILL):
             for proc_entry in targets:
                 proc_entry["how"] = "killed"
 
@@ -1523,16 +1767,8 @@ class StopWatch:
             })
             path = self.body.layout.stop_file
             if self.cause != "signal":        # a founder's or a local STOP lasts; a signal leaves nothing behind
-                try:
-                    try:
-                        kept = json.loads(path.read_text())
-                    except (OSError, ValueError):
-                        kept = {"reason": self.cause}
-                    tmp = path.with_suffix(".tmp")
-                    tmp.write_text(json.dumps({**kept, "enforcement": record}))
-                    tmp.replace(path)
-                except OSError:
-                    pass                      # STOP.status already holds the forced-exit record via pre-opened fd
+                merge_stop_file_enforcement(path, record, preserve_signed=False, create=True,
+                                            default_reason=self.cause)
         finally:
             try:
                 os._exit(0)
@@ -1557,16 +1793,18 @@ def _resolve_forced_body_process(forced: dict) -> dict:
     return forced
 
 
-def _read_status_json(stop_file: Path) -> tuple[dict | None, os.stat_result | None]:
+def _read_status_json(stop_file: Path) -> tuple[str, dict | None, os.stat_result | None]:
     target = _status_path(stop_file)
+    state, raw, st = _read_regular_text(target)
+    if state != "ok" or raw is None or st is None:
+        return state, None, None
     try:
-        st = target.stat()
-        if not stat.S_ISREG(st.st_mode) or st.st_size == 0 or st.st_size > MAX_INBOX_BYTES:
-            return None, None
-        data = json.loads(target.read_text())
-        return (data if isinstance(data, dict) else None), st
-    except (OSError, ValueError):
-        return None, None
+        data = json.loads(raw)
+    except ValueError:
+        return "damaged", None, None
+    if not isinstance(data, dict) or not isinstance(data.get("state"), str):
+        return "damaged", None, None
+    return "ok", data, st
 
 
 def last_stop(journal, stop_file: Path) -> dict | None:
@@ -1596,14 +1834,15 @@ def last_stop(journal, stop_file: Path) -> dict | None:
                 last_stopped_digest = last_persisted_digest
                 last = {"at": event.payload["at"], **event.payload["stop"]}
     try:
-        stop_stat = stop_file.stat()
+        stop_stat = stop_file.lstat()
         stop_exists = True
     except OSError as exc:
         stop_stat = None
         stop_exists = exc.errno not in (errno.ENOENT, errno.ENOTDIR)
+    status_state, status_data, status_stat = _read_status_json(stop_file)
     if stop_exists:
         try:
-            data = json.loads(stop_file.read_text())
+            data = json.loads(stop_file.read_text()) if stat.S_ISREG(stop_stat.st_mode) else None
         except (OSError, ValueError):
             data = None
         forced = data.get("enforcement") if isinstance(data, dict) else None
@@ -1625,12 +1864,14 @@ def last_stop(journal, stop_file: Path) -> dict | None:
                     return forced
             return forced
         if isinstance(data, dict) and "command_digest" in data:
+            status_ok = status_state == "ok" and (status_data or {}).get("state") == "done"
             if (last is not None and last.get("confirmed") is True
-                    and data["command_digest"] != last_stopped_digest):
-                return {"at": data.get("at"), "confirmed": False,
-                        "not_confirmed": ["STOP file present; no measured end of this stop is recorded"]}
+                    and (data["command_digest"] != last_stopped_digest or not status_ok)):
+                why = ("STOP status file missing or damaged; cannot confirm stop"
+                       if data["command_digest"] == last_stopped_digest and not status_ok
+                       else "STOP file present; no measured end of this stop is recorded")
+                return {"at": data.get("at"), "confirmed": False, "not_confirmed": [why]}
             return last
-        status_data, status_stat = _read_status_json(stop_file)
         if (stop_stat is not None and status_data is not None and status_stat is not None
                 and status_data.get("state") == "forced_exit"
                 and isinstance(status_data.get("enforcement"), dict)
@@ -1639,7 +1880,9 @@ def last_stop(journal, stop_file: Path) -> dict | None:
             return _resolve_forced_body_process(dict(status_data["enforcement"]))
         return {"at": data.get("at") if isinstance(data, dict) else None, "confirmed": False,
                 "not_confirmed": ["STOP file present; no measured end of this stop is recorded"]}
-    status_data, _status_stat = _read_status_json(stop_file)
+    if status_state in ("damaged", "empty"):
+        return {"at": None, "confirmed": False,
+                "not_confirmed": ["STOP status file unreadable or damaged; cannot confirm stop"]}
     if status_data is not None and status_data.get("state") in ("pending", "forced_exit"):
         s_boot = status_data.get("boot_id")
         superseded = False

@@ -279,9 +279,9 @@ def test_supervised_runs_mark_their_children_and_kill_the_tree(tmp_path, last):
 @pytest.mark.parametrize("keeper", [True, False], ids=["with the keeper", "the leader alone"])
 def test_a_detached_child_that_wiped_its_environment_dies_with_the_run(tmp_path, monkeypatch, keeper):
     """It left the session, its parent exited, and it carries no lease token: only a parent link still names it, to the
-    worker's leader, which is a subreaper, and after that to the keeper (greg.workers._keeper_spec_for). Each layer alone does."""
+    worker's leader, which is a subreaper, and after that to the keeper (greg.workers._keep). Each layer alone does."""
     if not keeper:
-        monkeypatch.setattr(workers, "_keeper_spec_for", lambda body, preexec_fn: (False, None))
+        monkeypatch.setattr(workers, "_keep", lambda body, preexec_fn: preexec_fn)
     pids = tmp_path / "pids.txt"
     child = f"import os, time; os.setsid(); open({str(pids)!r}, 'w').write(str(os.getpid())); time.sleep(60)"
     code = ("import os, sys, time\n"

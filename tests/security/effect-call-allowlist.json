@@ -654,7 +654,7 @@
     "confinement:greg.capabilities.run_isolated"
    ],
    "justification": "the two spawns: with the isolating preexec when isolate_network, confine or confine_to apply, otherwise with preexec=None; the callers that pass isolate_network other than True are listed as run_isolated sites",
-   "pin": "4552a12b9aa15d859a1c5cd05b3ba1825ada4c8681b3607bb84a557b9a42f9c7"
+   "pin": "8f410eeda6333d509c10215712174b106464f133f459fa619ca03b9e75a60ac0"
   },
   {
    "module": "greg/cathedral.py",
@@ -1266,20 +1266,19 @@
     "supervised-worker:greg.workers.supervised_run",
     "confinement:greg.capabilities.run_isolated"
    ],
-   "justification": "the supervised worker path itself: file-backed bounded output, STOP polled, on Linux delegates to the exec-based single-threaded keeper (_spawn_keeper) when preexec_fn has a keeper spec, otherwise invokes Popen directly, and kills the worker's whole tree on stop, timeout or exit",
-   "pin": "94d0976375f2ed72ff19b6cda9b258dcc299f8cc54a5013a2e3411e22f81f64d"
+   "justification": "the supervised worker path itself: file-backed bounded output, STOP polled, on Linux a keeper process between the body and the worker (_keep), and the worker's whole tree killed on stop, timeout or exit",
+   "pin": "8dd29164f74957b949e0a66c52fbf330384b4d1a26eeeea5ad44d24d85191727"
   },
   {
    "module": "greg/workers.py",
-   "qualname": "_spawn_keeper",
-   "callee": "subprocess.Popen",
+   "qualname": "_keep.split",
+   "callee": "os.fork",
    "count": 1,
    "serves": [
-    "supervised-worker:greg.workers.supervised_run",
-    "confinement:greg.capabilities.run_isolated"
+    "supervised-worker:greg.workers.supervised_run"
    ],
-   "justification": "starts the fresh single-threaded keeper helper via sys.executable -I -c _KEEPER_SCRIPT with no preexec_fn in the multithreaded Body (eliminating fork-between-exec lock hangs), passing the JSON confinement spec over an unlinked TemporaryFile and reading launch errors from a private close-on-exec pipe",
-   "pin": "cbb0405ff29347f076f1dbe63fe469152804d768b6ae12a2604322ba6b846ed0"
+   "justification": "in the child supervised_run just started, before exec: the parent half becomes the keeper, which only waits, ends what the worker leaves and exits; the other half runs the caller's preexec_fn and then the supervised argv",
+   "pin": "be770ec45d5bde0054d4fa27c9aa81811ea7a0aab86689c0db94b097101469ee"
   },
   {
    "module": "tools/offline_test.py",

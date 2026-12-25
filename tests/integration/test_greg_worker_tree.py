@@ -178,10 +178,9 @@ def test_a_closing_body_that_waits_for_nobody_still_ends_the_whole_tree(tmp_path
 def test_kill_worker_tree_lets_the_keeper_reap_its_worker_instead_of_killing_the_keeper(tmp_path):
     """kill_worker_tree leaves a registered keeper alive so orphans land on it and it reaps its worker."""
     leader_file = tmp_path / "leader"
-    proc = workers._spawn_keeper(
+    proc = subprocess.Popen(
         [sys.executable, "-c", f"import os, time; open({str(leader_file)!r}, 'w').write(str(os.getpid())); time.sleep(60)"],
-        incoming=subprocess.DEVNULL, outgoing=subprocess.DEVNULL, errors=subprocess.DEVNULL,
-        cwd=tmp_path, env={"PATH": "/usr/bin:/bin"}, pass_fds=(), spec=None, body_pid=os.getpid(),
+        cwd=tmp_path, preexec_fn=workers._keep(os.getpid(), None), start_new_session=True,
     )
     try:
         work.wait_for(lambda: leader_file.exists() and leader_file.read_text().strip().isdigit(),

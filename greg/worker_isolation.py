@@ -390,16 +390,6 @@ def prepare_worker(argv, cwd, timeout_seconds, provider, reviewed=False, config_
         if backend == "landlock":
             _install_landlock(read_paths, [cwd, runtime])
     preexec.parent = os.getpid()
-    preexec._keeper_spec = {
-        "kind": "worker_isolation",
-        "cpu_limit": cpu_limit,
-        "memory_limit": _MEMORY_LIMIT,
-        "process_limit": process_limit,
-        "file_bytes": file_bytes,
-        "read_paths": [str(p) for p in read_paths],
-        "write_paths": [str(cwd), str(runtime)],
-        "backend": backend,
-    }
 
     confined_argv = [str(executable), *argv[1:]]
     if door is not None:

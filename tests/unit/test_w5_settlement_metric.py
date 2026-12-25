@@ -1163,7 +1163,7 @@ def test_iter2_rank_by_superiority_version_duplicates_cross_field_eligible_and_g
         {"method": "va0001_cs099", "version": "1", "verified_count": 10000, "verified_accuracy": 0.0001, "correct_count": 1, "composite_score": 0.99, "credit": 0.99},
         {"method": "legacy_tiny_cr", "version": "1", "verified_count": 10, "composite_score": 0.99, "credit": 1e-320},
         {"method": "conflicting_ver", "version": "1", "method_version": "2", "verified_count": 10, "verified_accuracy": 1.0, "correct_count": 10, "composite_score": 0.99, "credit": 0.99},
-        {"method": "bad_total_rec", "version": "1", "verified_count": 10, "total_receipts": "bad", "verified_accuracy": 1.0, "correct_count": 10, "composite_score": 0.95, "credit": 0.0},
+        {"method": "bad_total_rec", "version": "1", "verified_count": 10, "total_receipts": "bad", "verified_accuracy": 1.0, "correct_count": 10, "composite_score": 0.95, "credit": 0.95},
     ]
     demoted_tier2 = {"legacy_tiny_cr"}
     for p in poison_rows:
@@ -1179,6 +1179,14 @@ def test_iter2_rank_by_superiority_version_duplicates_cross_field_eligible_and_g
             else ["good_real", p["method"], "untried"]
         )
         assert r_p["executed_order"] == expected_order, f"poisoned row bypassed: {p}"
+        if p["method"] not in demoted_tier2:
+            r_p_after = learned_routing.rank_by_superiority(
+                [{"method": "good_real", "version": "1", "eligible": True}, {"method": "untried", "version": "1", "eligible": True}, {"method": p["method"], "version": "1", "eligible": True}],
+                {"by_geometry": {gk: [p, good_real]}},
+                gk,
+                mode="learned",
+            )
+            assert r_p_after["executed_order"] == ["good_real", "untried", p["method"]], f"poisoned row promoted to Tier 0: {p}"
 
     # 4. eligible="false" excluded as ineligible; by_geometry entry with mismatched geometry_key ignored.
     r_elig = learned_routing.rank_by_superiority(
@@ -1332,6 +1340,13 @@ def test_iter3_rank_by_superiority_bounds_parity_versions_and_method_id():
             mode="learned",
         )
         assert r_btr["executed_order"] == ["good_real", bad_tr["method"], "untried"], f"bypassed total_receipts guard: {bad_tr}"
+        r_btr_after = learned_routing.rank_by_superiority(
+            [{"method": "good_real", "version": "1", "eligible": True}, {"method": "untried", "version": "1", "eligible": True}, {"method": bad_tr["method"], "version": "1", "eligible": True}],
+            {"by_geometry": {gk: [bad_tr, good_real]}},
+            gk,
+            mode="learned",
+        )
+        assert r_btr_after["executed_order"] == ["good_real", "untried", bad_tr["method"]], f"promoted to Tier 0 past total_receipts guard: {bad_tr}"
 
     # R2 / F4 / chal2_2 #4: candidate conflicting version/method_version (both directions + StrSub), nan, unhashable.
     class _StrSub(str):
@@ -1386,7 +1401,7 @@ def test_iter3_rank_by_superiority_bounds_parity_versions_and_method_id():
 
     for target_m, other_m in ((True, 1), (1, True)):
         r_mb = learned_routing.rank_by_superiority(
-            [{"method": "u", "version": "1", "eligible": True}, {"method": target_m, "version": "1", "eligible": True}],
+            [{"method": target_m, "version": "1", "eligible": True}, {"method": "u", "version": "1", "eligible": True}],
             {
                 "by_geometry": {
                     gk: [
@@ -1398,7 +1413,8 @@ def test_iter3_rank_by_superiority_bounds_parity_versions_and_method_id():
             gk,
             mode="learned",
         )
-        assert r_mb["executed_order"] == ["u", target_m]
+        assert r_mb["executed_order"] == [target_m, "u"]
+        assert r_mb["executed_order"][0] is target_m
 
     lying_t2 = {"method": _LyingStrMethod("evil_fake"), "version": "1", "verified_count": 5, "verified_accuracy": 0.0, "correct_count": 0, "composite_score": 0.0, "credit": 0.0}
     lying_t0 = {"method": _LyingStrMethod("evil_fake"), "version": "1", "verified_count": 5, "verified_accuracy": 1.0, "correct_count": 5, "composite_score": 0.99, "credit": 0.99}

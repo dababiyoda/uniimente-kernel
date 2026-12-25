@@ -775,26 +775,24 @@ def verify(family, data, answer, proof_class, *, deadline=None):
             dissent.extend(empty_proof(data, output, deadline))
     elif family == "flow":
         from .flow import CertificateError, certify_min_cost, normalize_min_cost
-        checks["artifact_input_digest"] = digest(data) == artifact.get("input_digest")
+        checks["artifact_input_digest"] = _exact_eq(digest(data), artifact.get("input_digest"))
         try:
             req = normalize_min_cost(data)
             claim = {"status": output.get("status"),
                      **({"flows": output.get("flows")} if output.get("status") == "optimal" else {})}
             cert = certify_min_cost(req, claim)
             checks["flow_certified"] = True
-            checks["flow_status_matches"] = output.get("status") == cert["status"]
+            checks["flow_status_matches"] = _exact_eq(output.get("status"), cert["status"])
             if cert["status"] == "optimal":
-                tc = output.get("total_cost")
-                ac = artifact.get("cost")
-                checks["flow_cost_matches"] = not isinstance(tc, bool) and tc == cert["total_cost"]
-                checks["flow_shipments_match"] = output.get("shipments") == cert["shipments"]
-                checks["artifact_cost_matches"] = not isinstance(ac, bool) and ac == cert["total_cost"]
-                checks["artifact_flows_match"] = artifact.get("flows") == output.get("flows")
+                checks["flow_cost_matches"] = _exact_eq(output.get("total_cost"), cert["total_cost"])
+                checks["flow_shipments_match"] = _exact_eq(output.get("shipments"), cert["shipments"])
+                checks["artifact_cost_matches"] = _exact_eq(artifact.get("cost"), cert["total_cost"])
+                checks["artifact_flows_match"] = _exact_eq(artifact.get("flows"), output.get("flows"))
             else:
                 expected_cut = {"sites": cert["sites"], "net_supply": cert["net_supply"],
                                 "capacity_leaving": cert["capacity_leaving"],
                                 "most_deliverable": cert["most_deliverable"]}
-                checks["flow_cut_matches"] = output.get("cut") == expected_cut
+                checks["flow_cut_matches"] = _exact_eq(output.get("cut"), expected_cut)
                 checks["artifact_cost_none"] = artifact.get("cost") is None
         except (CertificateError, CognitionError, ValueError, TypeError, KeyError) as exc:
             checks["flow_certified"] = False
@@ -802,28 +800,25 @@ def verify(family, data, answer, proof_class, *, deadline=None):
         dissent.append("Exact integer flow certified on supplied capacities and costs; real-world demand and transit validity remain unverified.")
     elif family == "spanning":
         from .spanning import CertificateError, certify_spanning, normalize_spanning
-        checks["artifact_input_digest"] = digest(data) == artifact.get("input_digest")
+        checks["artifact_input_digest"] = _exact_eq(digest(data), artifact.get("input_digest"))
         try:
             req = normalize_spanning(data)
             cert = certify_spanning(req, {"edges": output.get("edges")})
             checks["spanning_certified"] = True
             reported_edges = sorted(output.get("edges") or [])
-            checks["spanning_edges_match"] = reported_edges == cert["edges"]
-            st = output.get("total")
-            sc = output.get("components")
-            ac = artifact.get("cost")
-            checks["spanning_total_matches"] = not isinstance(st, bool) and st == cert["total"]
-            checks["spanning_components_match"] = not isinstance(sc, bool) and sc == cert["components"]
-            checks["spanning_connected_matches"] = output.get("connected") is cert["connected"]
-            checks["artifact_cost_matches"] = not isinstance(ac, bool) and ac == cert["total"]
-            checks["artifact_path_matches"] = sorted(artifact.get("path") or []) == cert["edges"]
+            checks["spanning_edges_match"] = _exact_eq(reported_edges, cert["edges"])
+            checks["spanning_total_matches"] = _exact_eq(output.get("total"), cert["total"])
+            checks["spanning_components_match"] = _exact_eq(output.get("components"), cert["components"])
+            checks["spanning_connected_matches"] = _exact_eq(output.get("connected"), cert["connected"])
+            checks["artifact_cost_matches"] = _exact_eq(artifact.get("cost"), cert["total"])
+            checks["artifact_path_matches"] = _exact_eq(sorted(artifact.get("path") or []), cert["edges"])
         except (CertificateError, CognitionError, ValueError, TypeError, KeyError) as exc:
             checks["spanning_certified"] = False
             dissent.append(str(exc))
         dissent.append("Minimum spanning forest certified by exact cycle property; real-world link reliability remains unverified.")
     elif family == "advantage":
         from .advantage import FOUNDRY_MECHANISM, OPERATORS, compile_map, lawful
-        checks["artifact_input_digest"] = digest(data) == artifact.get("input_digest")
+        checks["artifact_input_digest"] = _exact_eq(digest(data), artifact.get("input_digest"))
         checks["authority_created_false"] = output.get("authority_created") is False
         try:
             expected = compile_map(data["leverage_map"], data["request"])
@@ -836,20 +831,20 @@ def verify(family, data, answer, proof_class, *, deadline=None):
                     and c.get("lawful") is True
                     and str(c.get("estimate_status", "")).startswith("UNESTIMATED")
                     and c.get("operator") in FOUNDRY_MECHANISM
-                    and c.get("canonical_foundry_mechanisms") == list(FOUNDRY_MECHANISM[c["operator"]])
+                    and _exact_eq(c.get("canonical_foundry_mechanisms"), list(FOUNDRY_MECHANISM[c["operator"]]))
                     and c["operator"] in op_map
                     and not lawful(op_map[c["operator"]])
                     for c in cands
                 )
                 checks["candidates_match_recompute"] = (
-                    cands == expected["candidates"]
-                    and output.get("bottlenecks") == expected["bottlenecks"]
+                    _exact_eq(cands, expected["candidates"])
+                    and _exact_eq(output.get("bottlenecks"), expected["bottlenecks"])
                 )
-                checks["artifact_strategies_match"] = artifact.get("strategies") == [c["id"] for c in expected["candidates"]]
+                checks["artifact_strategies_match"] = _exact_eq(artifact.get("strategies"), [c["id"] for c in expected["candidates"]])
             checks["artifact_value_unestimated"] = (
                 artifact.get("value") is None
                 and isinstance(artifact.get("payoffs"), dict)
-                and artifact["payoffs"].get("status") == "UNESTIMATED"
+                and _exact_eq(artifact["payoffs"].get("status"), "UNESTIMATED")
             )
         except (CognitionError, ValueError, TypeError, KeyError) as exc:
             checks["advantage_recomputed"] = False
@@ -859,9 +854,12 @@ def verify(family, data, answer, proof_class, *, deadline=None):
         from collections import defaultdict
         from .compiler import SETTLED_MIN_N
         from .settlement import _wilson
-        checks["artifact_input_digest"] = digest(data) == artifact.get("input_digest")
-        checks["claim_matches_artifact"] = output.get("claim") == artifact.get("claim") == "outcome_review"
-        checks["authority_created_false"] = output.get("authority_created") is False and output.get("writes") == "none"
+        checks["artifact_input_digest"] = _exact_eq(digest(data), artifact.get("input_digest"))
+        checks["claim_matches_artifact"] = (
+            _exact_eq(output.get("claim"), artifact.get("claim"))
+            and _exact_eq(output.get("claim"), "outcome_review")
+        )
+        checks["authority_created_false"] = output.get("authority_created") is False and _exact_eq(output.get("writes"), "none")
         try:
             outcomes = data["outcomes"]
             usable = data.get("usable", [])
@@ -894,14 +892,13 @@ def verify(family, data, answer, proof_class, *, deadline=None):
                                 "the missions checked different things about one input; compare their checks first"),
                 })
             expected_unexercised = sorted(set(usable) - {o["method"] for o in outcomes})
-            so = output.get("settled_outcomes")
-            checks["settled_count_matches"] = not isinstance(so, bool) and so == len(outcomes)
-            checks["cells_match_recompute"] = output.get("cells") == expected_cells
+            checks["settled_count_matches"] = _exact_eq(output.get("settled_outcomes"), len(outcomes))
+            checks["cells_match_recompute"] = _exact_eq(output.get("cells"), expected_cells)
             checks["contradictions_match_recompute"] = (
-                output.get("contradictions") == expected_contra
-                and artifact.get("contradictions") == expected_contra
+                _exact_eq(output.get("contradictions"), expected_contra)
+                and _exact_eq(artifact.get("contradictions"), expected_contra)
             )
-            checks["unexercised_match_recompute"] = output.get("unexercised") == expected_unexercised
+            checks["unexercised_match_recompute"] = _exact_eq(output.get("unexercised"), expected_unexercised)
         except (ValueError, TypeError, KeyError) as exc:
             checks["outcome_review_recomputed"] = False
             dissent.append(str(exc))
@@ -1000,6 +997,30 @@ def verify(family, data, answer, proof_class, *, deadline=None):
 # never more than the caller's deadline leaves. Running out is "undecided", never a pass or a refutation.
 CROSS_CHECK_BUDGET_S = 1.5
 MINIMALITY_CAP = 16  # cores larger than this are re-checked but not tested for minimality
+
+
+def _exact_eq(a, b) -> bool:
+    """Recursive type-strict equality: True != 1, False != 0, 1 != 1.0, NaN-safe."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, float):
+        if math.isnan(a) or math.isnan(b):
+            return False
+        return a == b
+    if isinstance(a, dict):
+        if len(a) != len(b):
+            return False
+        try:
+            a_keys = {(type(k), k) for k in a}
+            b_keys = {(type(k), k) for k in b}
+        except TypeError:
+            return False
+        if a_keys != b_keys:
+            return False
+        return all(_exact_eq(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)):
+        return len(a) == len(b) and all(_exact_eq(x, y) for x, y in zip(a, b))
+    return a == b
 
 
 def empty_proof(data, output, deadline=None) -> list[str]:

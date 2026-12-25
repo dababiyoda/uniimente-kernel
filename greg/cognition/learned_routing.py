@@ -282,9 +282,13 @@ def rank_by_superiority(
         bucket = [e for e in (ledger_data.get("entries") or []) if e.get("geometry_key") == geometry_key]
     by_method = {}
     for entry in bucket:
-        if entry.get("verified_count", 0) <= 0:
+        vc = entry.get("verified_count", 0)
+        if isinstance(vc, bool) or not isinstance(vc, (int, float)) or vc <= 0:
             continue
-        m_key = (entry.get("method"), entry.get("version", entry.get("method_version")))
+        ver = entry.get("version")
+        if ver is None:
+            ver = entry.get("method_version")
+        m_key = (entry.get("method"), ver)
         by_method[m_key] = entry
         # Also allow fallback match by method id alone if version omitted on candidate dict.
         prev = by_method.get((entry.get("method"), None))

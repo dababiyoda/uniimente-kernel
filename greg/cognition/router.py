@@ -68,9 +68,17 @@ _ARITH_PREFIX_RE = re.compile(
     re.I,
 )
 _HUMAN_LEGAL_CUE_RE = re.compile(
-    r"\b(?:consent|victim|legal|lawsuit|liability|rights?|fiduciary|ethics|moral|privacy\s+breach|irreversible\s+harm)\b",
+    r"(?<![A-Za-z0-9])(?:consent|victim|legal|illegal|unlawful|non[-\s]?consensual|court\s+order|subpoena|lawsuit|liability|rights?|fiduciary|ethics|moral|privacy\s+breach|irreversible\s+harm)(?![A-Za-z0-9])",
     re.I,
 )
+
+
+def _normalize_geom_map(raw_geom: Any) -> Any:
+    if isinstance(raw_geom, RichProblemGeometry):
+        return raw_geom.to_dict()
+    if isinstance(raw_geom, ProblemGeometry):
+        return asdict(raw_geom)
+    return raw_geom
 
 
 @dataclass(frozen=True)
@@ -514,7 +522,9 @@ def classify_geometry(
     if isinstance(request_or_text, Mapping) and "operation" in request_or_text and "data" in request_or_text:
         op = request_or_text.get("operation")
         raw_geom = request_or_text.get("geometry")
-        raw_geom_map = raw_geom.to_dict() if isinstance(raw_geom, RichProblemGeometry) else raw_geom
+        if raw_geom is not None and not isinstance(raw_geom, (RichProblemGeometry, ProblemGeometry, Mapping)):
+            raise CognitionError("geometry must be a ProblemGeometry, RichProblemGeometry, or mapping")
+        raw_geom_map = _normalize_geom_map(raw_geom)
         inner_cc = raw_geom_map.get("consequence_class") if isinstance(raw_geom_map, Mapping) else None
         eff_cc = _max_consequence_class(consequence_class, inner_cc)
         # Resolve operation -> catalog family.
@@ -575,8 +585,11 @@ def classify_geometry(
         if isinstance(raw_geom, RichProblemGeometry):
             eff_cc = _max_consequence_class(consequence_class, raw_geom.consequence_class)
             geom = raw_geom if eff_cc == raw_geom.consequence_class else replace(raw_geom, consequence_class=eff_cc)
+        elif isinstance(raw_geom, (ProblemGeometry, Mapping)):
+            raw_geom_map = _normalize_geom_map(raw_geom)
+            geom = _build_rich_geometry(raw_geom_map, consequence_class=consequence_class)
         else:
-            geom = _build_rich_geometry(raw_geom, consequence_class=consequence_class)
+            raise CognitionError("geometry must be a ProblemGeometry, RichProblemGeometry, or mapping")
         route_key = route_geometry(geom)
         spec = GEOMETRY_ROUTES[route_key]
         epi = "UNRESOLVED_ABSTAIN" if route_key in ("capability_deficit", "human_value_legal") else "SUPPORTED"
@@ -602,6 +615,12 @@ def classify_geometry(
     elif isinstance(request_or_text, Mapping) and isinstance(request_or_text.get("raw_text"), str):
         text = request_or_text["raw_text"]
         eff_cc = _max_consequence_class(consequence_class, request_or_text.get("consequence_class"))
+        if request_or_text.get("geometry") is not None:
+            raw_geom = request_or_text["geometry"]
+            if not isinstance(raw_geom, (RichProblemGeometry, ProblemGeometry, Mapping)):
+                raise CognitionError("geometry must be a ProblemGeometry, RichProblemGeometry, or mapping")
+            raw_geom_map = _normalize_geom_map(raw_geom)
+            eff_cc = _max_consequence_class(eff_cc, raw_geom_map.get("consequence_class"))
     else:
         raise CognitionError("classify_geometry requires a typed request dict, geometry dict, or raw_text string")
 
@@ -637,7 +656,22 @@ def classify_geometry(
             extracted_expression=arith_expr, reasons=("aggressive_layer_shortcut", *guard_reasons),
         )
 
-    # 3c. Wave 1 Tier-0 exact deterministic grammar compiler (100% coverage or refuse).
+    # 3c. Mandatory handoff check for unambiguous legal/consent/victim-protection cues BEFORE Tier-0.
+    if _HUMAN_LEGAL_CUE_RE.search(text):
+        geom = RichProblemGeometry(
+            epistemic_class="normative", consequence_class=eff_cc,
+            human_value_content=True, legal_content=True, uncertainty=0.5,
+        )
+        return GeometryClassification(
+            geometry=geom, route_key="human_value_legal", primary_family="human",
+            primary_operation="human_review", challenger=None,
+            shortcut_used=True, wake_tissue=False, epistemic_state="UNRESOLVED_ABSTAIN",
+            disposition="handoff", origin="deterministic_classifier",
+            abstention_state="HUMAN_REVIEW_REQUIRED",
+            reasons=("human_value_or_legal_requires_handoff",),
+        )
+
+    # 3d. Wave 1 Tier-0 exact deterministic grammar compiler (100% coverage or refuse).
     t0 = compile_tier0(text)
     if t0.ok and t0.ast is not None:
         route_key = _route_key_from_ast(t0.ast)
@@ -662,21 +696,6 @@ def classify_geometry(
             epistemic_state="SUPPORTED", disposition=disp_info["disposition"],
             origin="deterministic_grammar", abstention_state="NONE",
             translation=t0.to_dict(), reasons=tuple(disp_info["reasons"]),
-        )
-
-    # 3d. Mandatory handoff check for unambiguous legal/consent/victim-protection requests.
-    if _HUMAN_LEGAL_CUE_RE.search(text):
-        geom = RichProblemGeometry(
-            epistemic_class="normative", consequence_class=eff_cc,
-            human_value_content=True, legal_content=True, uncertainty=0.5,
-        )
-        return GeometryClassification(
-            geometry=geom, route_key="human_value_legal", primary_family="human",
-            primary_operation="human_review", challenger=None,
-            shortcut_used=True, wake_tissue=False, epistemic_state="UNRESOLVED_ABSTAIN",
-            disposition="handoff", origin="deterministic_classifier",
-            abstention_state="HUMAN_REVIEW_REQUIRED",
-            reasons=("human_value_or_legal_requires_handoff",),
         )
 
     # 3e. Ambiguous prose: invoke Wave 1 blind dual-channel reversal (fail closed if absent/unavailable/drifting).
@@ -796,9 +815,8 @@ def route_and_solve(
             "execution_authority": "none",
         }
 
-    raw_input = request["raw_text"] if isinstance(request, Mapping) and "raw_text" in request else request
     cls = classify_geometry(
-        raw_input, formalizer=formalizer, backtranslator=backtranslator,
+        request, formalizer=formalizer, backtranslator=backtranslator,
         consequence_class=cc, live=live,
     )
     if cls.abstention_state != "NONE":

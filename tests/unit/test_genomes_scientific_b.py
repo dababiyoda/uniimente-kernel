@@ -362,6 +362,113 @@ def test_w2_iter2_program_analysis_blocks_all_structural_bypasses():
         assert gate["passed"] is False, (name, gate)
 
 
+def test_w2_iter3_program_analysis_structural_allowlist_and_coverage():
+    # Strict import allowlist blocks CPython internals, risky stdlib, and ALL relative imports.
+    import_bypasses = {
+        "F10_types": "import types\n",
+        "F11_underscore_io": "import _io\ndef f(p):\n    return _io.FileIO(p).read()\n",
+        "F12_underscore_posixsub": "import _posixsubprocess\n",
+        "F13_linecache": "import linecache\n",
+        "F14_zipfile": "import zipfile\n",
+        "F15_pdb": "import pdb\n",
+        "F16_resource": "import resource\n",
+        "F17_glob": "import glob\n",
+        "F18_traceback": "import traceback\n",
+        "F19_posixpath": "import posixpath\n",
+        "F20_tarfile": "import tarfile\n",
+        "rel_safe_helper": "from . import helper\n",
+        "rel_dot_utils": "from .utils import scale\n",
+        "dunder_from_math": "from math import __loader__\n",
+        "star_from_math": "from math import *\n",
+    }
+    for name, src in import_bypasses.items():
+        res = program_analysis.analyze_source(src)
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is False, (name, res)
+        assert any(f["kind"] == "forbidden_import" for f in res["certificate"]["findings"]), (name, res)
+        forged_out = {
+            "safe": True, "forbidden_count": 0, "taint_count": 0, "division_risk_count": 0,
+            "recursion_count": 0, "unbounded_loop_count": 0,
+            "findings_digest": program_analysis._findings_digest([]),
+        }
+        v_forged = program_analysis.verify_source_analysis({"source": src}, forged_out, {"findings": []})
+        assert not all(v_forged.values()), (name, v_forged)
+        assert v_forged["no_missed_forbidden_import"] is False, (name, v_forged)
+
+    # Structural bypasses: dunder names, frame/tb/gen attrs, folded subscripts, format,
+    # Match, TryStar, comprehensions, lambda, IfExp walrus, sequential with, while/recursion, B18/B19/B24.
+    structural_bypasses = {
+        "F21_dunder_builtins_concat": "def f(x):\n    return __builtins__['ev' + 'al'](x)\n",
+        "F22_dunder_builtins_chr": "def f(x):\n    return __builtins__[chr(101)+chr(118)+chr(97)+chr(108)](x)\n",
+        "F23_exc_tb_frame_builtins": "def f(x):\n    try:\n        1 / 0\n    except Exception as e:\n        return e.__traceback__.tb_frame.f_builtins['ev'+'al'](x)\n",
+        "F24_gen_gi_frame_f_builtins": "def g():\n    yield 1\ndef f(x):\n    gen = g()\n    next(gen)\n    return gen.gi_frame.f_builtins['ev'+'al'](x)\n",
+        "F25_dunder_dict_concat_sub": "def f(x):\n    return x['__built' + 'ins__']\n",
+        "F26_dunder_globals_chr_sub": "def f(x):\n    return x[chr(95)+chr(95)+'globals'+chr(95)+chr(95)]\n",
+        "F27_str_format_class_leak": "def f():\n    return '{0.__class__.__bases__[0]}'.format(())\n",
+        "F27b_str_format_map": "def f(d):\n    return '{x}'.format_map(d)\n",
+        "F27c_unbound_str_format": "def f():\n    return str.format('{0.__class__}', ())\n",
+        "F34_match_case_bind_div": "def f(a, b, x):\n    if b != 0:\n        match x:\n            case b:\n                return a / b\n    return 0\n",
+        "F35_match_case_div_zero": "def f(x):\n    match x:\n        case 1:\n            return 1 / 0\n    return 0\n",
+        "F36_match_case_taint_sink": "def f(x):\n    match x:\n        case _:\n            return execute(x)\n",
+        "F37_match_case_while_true": "def f(x):\n    match x:\n        case _:\n            while True:\n                pass\n",
+        "F38_listcomp_rebind_div": "def f(a, b):\n    if b != 0:\n        return [a / b for b in [0]]\n    return []\n",
+        "F39_setcomp_rebind_div": "def f(a, b):\n    if b != 0:\n        return {a / b for b in [0]}\n    return set()\n",
+        "F40_dictcomp_rebind_div": "def f(a, b):\n    if b != 0:\n        return {b: a / b for b in [0]}\n    return {}\n",
+        "F41_genexp_rebind_div": "def f(a, b):\n    if b != 0:\n        return list(a / b for b in [0])\n    return []\n",
+        "F42_lambda_shadow_div": "def f(a, b):\n    if b != 0:\n        return (lambda b: a / b)(0)\n    return 0\n",
+        "F44_trystar_rebind_div": "def f(a, b):\n    if b != 0:\n        try:\n            raise ValueError('x')\n        except* ValueError as b:\n            pass\n    return a / b\n",
+        "F54_while_walrus_a_1_body_mut": "def f():\n    while (a := 1):\n        a = 0\n",
+        "F60_while_ifexp_true": "def f(x):\n    while 1 if x else 1:\n        x = 0\n",
+        "F61_while_taut_neq": "def f(x):\n    while x != x + 1:\n        x += 1\n",
+        "F65_rec_if_n_neq_n": "def f(n):\n    if n != n:\n        return 0\n    return f(n - 1)\n",
+        "F66_rec_nested_def_return": "def f(n):\n    if n == 0:\n        def g():\n            return 1\n    return f(n - 1)\n",
+        "F67_rev_shadow_overwrite": "def f(n):\n    return f(n)\ndef outer():\n    def f(n):\n        if n == 0:\n            return 1\n        return f(n - 1)\n    return f(3)\n",
+        "F68_rec_contradict_and": "def f(n):\n    if n == 0 and n == 1:\n        return 0\n    return f(n - 1)\n",
+        "F70_for_assign_0_in_match": "def f(a, b, x):\n    if b != 0:\n        match x:\n            case 1:\n                for b in [0]:\n                    return a / b\n    return 0\n",
+        "F71_trystar_div_zero": "def f():\n    try:\n        raise ValueError('x')\n    except* ValueError:\n        x = 1 / 0\n    return x\n",
+        "F72_trystar_taint_sink": "def f(x):\n    try:\n        raise ValueError(x)\n    except* ValueError:\n        execute(x)\n",
+        "B18_pow_neg1_div": "def f(x):\n    return x ** -1\n",
+        "B18b_pow_call_neg1": "def f(x):\n    return pow(x, -1)\n",
+        "B19_divmod_unguarded": "def f(a, b):\n    return divmod(a, b)\n",
+        "B24_lambda_taint_sink": "f = lambda x: execute(x)\n",
+        "ifexp_walrus_guard_strip": "def f(a, b):\n    return (a / b) if (b != 0 and (b := 0) == 0) else 0\n",
+        "with_seq_rebind_div": "def f(a, b, c1, c2):\n    if b != 0:\n        with c1 as b, c2(a / b) as c:\n            return c\n    return 0\n",
+    }
+    forged_empty = {
+        "safe": True, "forbidden_count": 0, "taint_count": 0, "division_risk_count": 0,
+        "recursion_count": 0, "unbounded_loop_count": 0,
+        "findings_digest": program_analysis._findings_digest([]),
+    }
+    for name, src in structural_bypasses.items():
+        res = program_analysis.analyze_source(src)
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is False, (name, res)
+        v_honest = program_analysis.verify_source_analysis({"source": src}, res["output"], res["certificate"])
+        assert all(v_honest.values()), (name, v_honest, res["certificate"]["findings"])
+        v_forged = program_analysis.verify_source_analysis({"source": src}, forged_empty, {"findings": []})
+        assert not all(v_forged.values()), (name, v_forged)
+        assert program_analysis.gate_l4_candidate(src)["passed"] is False, name
+
+    # Starred collections are NOT falsely constant-truthy.
+    assert program_analysis._is_const_truthy(ast.parse("[*xs]", mode="eval").body) is False
+    assert program_analysis._is_const_truthy(ast.parse("{**d}", mode="eval").body) is False
+    assert program_analysis._is_const_truthy(ast.parse("[1, *xs]", mode="eval").body) is True
+
+    # Realistic pure-Python snippets (including allowed imports, C06 gcd, C07 cosine) pass cleanly.
+    clean_algos = {
+        "allowed_math_typing": "import math\nfrom typing import List\ndef hypot_list(xs: List[float]) -> float:\n    return math.sqrt(sum(x * x for x in xs))\n",
+        "safe_format_literal": "def label(a, b):\n    return '{}: {}'.format(a, b)\n",
+        "C06_gcd_iterative": "def gcd(a, b):\n    while b != 0:\n        a, b = b, a % b\n    return a\n",
+        "C07_dot_and_cosine_guarded": "import math\ndef cosine(xs, ys):\n    dot = sum(a * b for a, b in zip(xs, ys))\n    na = math.sqrt(sum(a * a for a in xs))\n    nb = math.sqrt(sum(b * b for b in ys))\n    if na <= 0.0:\n        return 0.0\n    if nb <= 0.0:\n        return 0.0\n    return (dot / na) / nb\n",
+        "C09_matrix_mul": "def matmul(a, b):\n    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]\n",
+        "C10_rec_binary_exp": "def binpow(a, n):\n    if n == 0:\n        return 1\n    half = binpow(a, n // 2)\n    return half * half if n % 2 == 0 else half * half * a\n",
+    }
+    for name, src in clean_algos.items():
+        res = program_analysis.analyze_source(src)
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is True, (name, res["certificate"]["findings"])
+        v = program_analysis.verify_source_analysis({"source": src}, res["output"], res["certificate"])
+        assert all(v.values()), (name, v)
+
+
+
 def test_w2_iter2_spectral_kalman_verifies_fft_peak_above_256():
     n, fs, freq = 512, 64.0, 8.0
     x = [math.sin(2.0 * math.pi * freq * t / fs) for t in range(n)]

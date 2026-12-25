@@ -304,7 +304,15 @@ def _indep_components(nodes: list[str], adj: dict[str, set[str]]) -> int:
 
 def _verify_graph(inp: dict, out: dict) -> dict[str, bool]:
     if out.get("status") == "DEPENDENCY_UNAVAILABLE":
-        return {"graph_dependency_status": out.get("dependency") == "networkx"}
+        try:
+            import networkx  # noqa: F401
+            nx_missing = False
+        except ImportError:
+            nx_missing = True
+        return {
+            "graph_dependency_status": out.get("dependency") == "networkx",
+            "graph_dependency_actually_missing": nx_missing,
+        }
     motifs = out.get("motifs")
     if not isinstance(motifs, dict):
         return {"graph_shape": False}

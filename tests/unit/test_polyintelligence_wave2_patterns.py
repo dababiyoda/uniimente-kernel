@@ -218,3 +218,20 @@ def test_w2_iter2_all_nine_organs_and_tools_invariant_and_section_omission_rejec
             assert checks.get(f"{section}_present") is False, (seed, section, checks)
             assert not all(checks.values()), (seed, section, checks)
 
+
+def test_w2_iter3_patterns_genome_rejects_forged_dep_unavailable(monkeypatch):
+    exe = patterns_genome.EXECUTABLE
+    data, _ = exe.instance(0)
+    sol = exe.solve(data, {"latency_s": 2.0, "compute": 10000})
+    forged = copy.deepcopy(sol["output"])
+    forged["graph"] = {"status": "DEPENDENCY_UNAVAILABLE", "dependency": "networkx"}
+    checks = exe.verify(data, forged, sol["certificate"])
+    assert checks.get("graph_dependency_actually_missing") is False
+    assert not all(checks.values())
+
+    # When networkx genuinely cannot be imported, verification accepts DEPENDENCY_UNAVAILABLE.
+    monkeypatch.setitem(sys.modules, "networkx", None)
+    checks_missing = exe.verify(data, forged, sol["certificate"])
+    assert checks_missing.get("graph_dependency_actually_missing") is True
+
+

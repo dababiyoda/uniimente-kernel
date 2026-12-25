@@ -257,3 +257,33 @@ def test_w2_iter2_attribute_tissue_credit_handles_shapley_abstain():
     assert r_perm["authority_created"] is False
 
 
+def test_w2_iter3_settlement_cognition_error_and_learned_routing_hygiene():
+    from greg.cognition.contracts import CognitionError
+
+    with pytest.raises(CognitionError, match="method_ids"):
+        settlement.attribute_tissue_credit({"receipt_id": "sha256:e"}, lambda s: 0.0, method_ids=[])
+    with pytest.raises(CognitionError, match="callable"):
+        settlement.attribute_tissue_credit({"receipt_id": "sha256:e"}, "not-callable", method_ids=["a"])
+    with pytest.raises(CognitionError, match="positive sum"):
+        settlement.SuperiorityWeights(accuracy=0.0, calibration=0.0, latency=0.0, cost=0.0)
+
+    gk = "gk-iter3"
+    cands = [
+        {"method": "m_other", "version": "1.0", "eligible": True},
+        {"method": "m_bool", "version": "1.0", "eligible": True},
+        {"method": "m_mv", "version": "1.0", "eligible": True},
+    ]
+    led = {
+        "by_geometry": {
+            gk: [
+                {"method": "m_bool", "version": "1.0", "geometry_key": gk, "verified_count": True, "composite_score": 0.99, "credit": 0.99},
+                {"method": "m_mv", "version": None, "method_version": "1.0", "geometry_key": gk, "verified_count": 3, "composite_score": 0.95, "credit": 0.95},
+                {"method": "m_other", "version": "1.0", "geometry_key": gk, "verified_count": 3, "composite_score": 0.80, "credit": 0.80},
+            ]
+        }
+    }
+    res = learned_routing.rank_by_superiority(cands, led, gk, mode="learned")
+    assert res["executed_order"] == ["m_mv", "m_other", "m_bool"]
+
+
+

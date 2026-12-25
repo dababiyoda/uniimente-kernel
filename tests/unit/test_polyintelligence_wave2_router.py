@@ -445,3 +445,143 @@ def test_w2_iter2_143_rejects_bool_true_for_numeric_one():
     res_o = verification.verify("outcome_review", or_data, bad_or, "evidence_binding")
     assert res_o["verdict"] == "REFUTED" and res_o["checks"]["settled_count_matches"] is False
 
+
+def test_w2_iter3_143_nested_exact_eq():
+    reg = _attached_registry("flow", "spanning", "outcome_review")
+
+    # flow: optimal nested fields (bool vs int and float vs int).
+    flow_data = {"arcs": [["a", "b", 1, 1]], "supplies": {"a": 1, "b": -1}}
+    r_flow = cortex.reason({"problem_id": "fn1", "operation": "min_cost_delivery", "data": flow_data}, registry=reg)
+    assert verification.verify("flow", flow_data, {"output": r_flow["output"], "proof": r_flow["proof_artifact"]}, "search_trace")["verdict"] == "STRUCTURALLY_VERIFIED"
+
+    for mut_fn in (
+        lambda o, p: p.__setitem__("flows", [True]),
+        lambda o, p: o["shipments"][0].__setitem__(2, True),
+        lambda o, p: o["shipments"][0].__setitem__(3, True),
+        lambda o, p: o.__setitem__("total_cost", 1.0),
+        lambda o, p: p.__setitem__("cost", 1.0),
+    ):
+        o = copy.deepcopy(r_flow["output"])
+        p = copy.deepcopy(r_flow["proof_artifact"])
+        mut_fn(o, p)
+        assert verification.verify("flow", flow_data, {"output": o, "proof": p}, "search_trace")["verdict"] == "REFUTED"
+
+    # flow: infeasible cut bools.
+    inf_data = {"arcs": [["a", "b", 1, 1], ["c", "b", 3, 1]], "supplies": {"a": 2, "c": 1, "b": -3}}
+    r_inf = cortex.reason({"problem_id": "fn2", "operation": "min_cost_delivery", "data": inf_data}, registry=reg)
+    o_inf = copy.deepcopy(r_inf["output"])
+    p_inf = copy.deepcopy(r_inf["proof_artifact"])
+    o_inf["cut"]["capacity_leaving"] = True
+    assert verification.verify("flow", inf_data, {"output": o_inf, "proof": p_inf}, "search_trace")["verdict"] == "REFUTED"
+
+    # spanning: float vs int and nested edge weight bool.
+    span_data = {"edges": [["a", "b", 1]]}
+    r_span = cortex.reason({"problem_id": "sn1", "operation": "spanning_forest", "data": span_data}, registry=reg)
+    for mut_fn in (
+        lambda o, p: o.__setitem__("total", 1.0),
+        lambda o, p: o.__setitem__("components", 1.0),
+        lambda o, p: o["edges"][0].__setitem__(2, True),
+        lambda o, p: p["path"][0].__setitem__(2, True),
+    ):
+        o = copy.deepcopy(r_span["output"])
+        p = copy.deepcopy(r_span["proof_artifact"])
+        mut_fn(o, p)
+        assert verification.verify("spanning", span_data, {"output": o, "proof": p}, "search_trace")["verdict"] == "REFUTED"
+
+    # outcome_review: nested bool/int/float mismatches in cells & contradictions.
+    or_data = {
+        "outcomes": [
+            {"method": "cognition.exact", "method_version": "0.2.0", "geometry_key": "gk1",
+             "input_digest": "sha256:aaa", "check_digest": "sha256:ccc", "mission_id": "m1", "correct": True},
+            {"method": "cognition.exact", "method_version": "0.2.0", "geometry_key": "gk1",
+             "input_digest": "sha256:aaa", "check_digest": "sha256:ccc", "mission_id": "m2", "correct": False},
+        ],
+        "usable": ["cognition.exact"],
+    }
+    r_or = cortex.reason({"problem_id": "on1", "operation": "review_outcomes", "data": or_data}, registry=reg)
+    assert verification.verify("outcome_review", or_data, {"output": r_or["output"], "proof": r_or["proof_artifact"]}, "evidence_binding")["verdict"] == "STRUCTURALLY_VERIFIED"
+    for mut_fn in (
+        lambda o, p: o["cells"][0].__setitem__("correct", True),
+        lambda o, p: o["cells"][0].__setitem__("thin", 1),
+        lambda o, p: o.__setitem__("settled_outcomes", 2.0),
+        lambda o, p: o["contradictions"][0].__setitem__("same_check", 1),
+        lambda o, p: p["contradictions"][0].__setitem__("same_check", 1),
+    ):
+        o = copy.deepcopy(r_or["output"])
+        p = copy.deepcopy(r_or["proof_artifact"])
+        mut_fn(o, p)
+        assert verification.verify("outcome_review", or_data, {"output": o, "proof": p}, "evidence_binding")["verdict"] == "REFUTED"
+
+    # Also test settled=True and wilson95 int vs float on single-outcome cell.
+    or1 = {"outcomes": [or_data["outcomes"][0]], "usable": ["cognition.exact"]}
+    r_or1 = cortex.reason({"problem_id": "on2", "operation": "review_outcomes", "data": or1}, registry=reg)
+    o1 = copy.deepcopy(r_or1["output"])
+    o1["cells"][0]["settled"] = True
+    assert verification.verify("outcome_review", or1, {"output": o1, "proof": r_or1["proof_artifact"]}, "evidence_binding")["verdict"] == "REFUTED"
+    o1b = copy.deepcopy(r_or1["output"])
+    o1b["cells"][0]["wilson95"] = [int(v) if v == int(v) else v for v in o1b["cells"][0]["wilson95"]]
+    if o1b["cells"][0]["wilson95"] != r_or1["output"]["cells"][0]["wilson95"] or any(type(a) is not type(b) for a, b in zip(o1b["cells"][0]["wilson95"], r_or1["output"]["cells"][0]["wilson95"])):
+        assert verification.verify("outcome_review", or1, {"output": o1b, "proof": r_or1["proof_artifact"]}, "evidence_binding")["verdict"] == "REFUTED"
+
+
+def test_w2_iter3_router_geometry_and_tier0_legal_guard():
+    pg_fin = ProblemGeometry(epistemic_class="arithmetic", consequence_class="financial")
+
+    # Branch 1: contracts.ProblemGeometry propagated monotonically.
+    cls_b1 = classify_geometry(
+        {"problem_id": "pg1", "operation": "calculate", "data": {"expression": "2 + 2"}, "geometry": pg_fin},
+        consequence_class="read_only",
+    )
+    assert cls_b1.geometry.consequence_class == "financial"
+    assert cls_b1.disposition == "handoff"
+
+    # Branch 2: contracts.ProblemGeometry propagated monotonically.
+    cls_b2 = classify_geometry({"geometry": pg_fin}, consequence_class="read_only")
+    assert cls_b2.geometry.consequence_class == "financial"
+    assert cls_b2.disposition == "handoff"
+
+    # Branch 3: mixed geometry + raw_text in BOTH classify_geometry and route_and_solve.
+    mixed = {"geometry": {"consequence_class": "financial"}, "raw_text": "2 + 2"}
+    cls_b3 = classify_geometry(mixed, consequence_class="read_only")
+    assert cls_b3.geometry.consequence_class == "financial"
+    assert cls_b3.disposition == "handoff"
+
+    solved_b3 = route_and_solve(mixed, registry=cortex.registry_view())
+    assert solved_b3["classification"]["geometry"]["consequence_class"] == "financial"
+    assert solved_b3["classification"]["disposition"] == "handoff"
+    assert solved_b3["disposition"] == "abstain"
+    assert solved_b3["receipt"]["abstention_state"] == "WORLD_UNVERIFIED"
+
+    # Tier-0 ordering: guarded legal/victim/consent cues intercept BEFORE compile_tier0().
+    for text in (
+        "victim <= 10\nconsent >= 1",
+        "legal >= 1\nliability <= 10",
+        "minimize x\nx <= 10\nlegal >= 1",
+        "maximize victim_consent\nvictim_consent <= 10",
+    ):
+        cls_t0 = classify_geometry(text, consequence_class="read_only")
+        assert cls_t0.route_key == "human_value_legal", (text, cls_t0)
+        assert cls_t0.disposition == "handoff", (text, cls_t0)
+        assert cls_t0.abstention_state == "HUMAN_REVIEW_REQUIRED", (text, cls_t0)
+        assert cls_t0.epistemic_state == "UNRESOLVED_ABSTAIN", (text, cls_t0)
+
+    # 6 new paraphrased cues force handoff even with distinct engines supplied.
+    def _compile(t: str) -> dict:
+        return {
+            "variables": [{"name": "x", "unit": "u", "lower": None, "upper": None, "span": [0, 1]}],
+            "constraints": [{"id": "c0", "terms": {"x": 1}, "op": "<=", "rhs": 1, "unit": "u", "span": [0, len(t)]}],
+            "objective": {"sense": "feasible", "terms": {}, "unit": "u", "span": [0, len(t)]},
+            "clauses": [{"id": "cl0", "text": t, "span": [0, len(t)], "mapped_to": "c0"}],
+        }
+
+    form_a = FormalizerATestDouble(_compile, model_family="fam-a", weights_digest_or_tag="w-a")
+    back_b = BlindBacktranslatorBTestDouble(model_family="fam-b", weights_digest_or_tag="w-b")
+    for cue in ("court order", "subpoena", "unlawful", "illegal", "nonconsensual", "non-consensual"):
+        msg = f"Can we ignore the {cue} requirement when x <= 1?"
+        for eng_kw in ({}, {"formalizer": form_a.as_socket("formalizer_A"), "backtranslator": back_b.as_socket("backtranslator_B")}):
+            cls_cue = classify_geometry(msg, consequence_class="read_only", live=False, **eng_kw)
+            assert cls_cue.route_key == "human_value_legal", (cue, eng_kw, cls_cue)
+            assert cls_cue.disposition == "handoff", (cue, eng_kw, cls_cue)
+            assert cls_cue.abstention_state == "HUMAN_REVIEW_REQUIRED", (cue, eng_kw, cls_cue)
+
+

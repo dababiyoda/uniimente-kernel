@@ -872,11 +872,13 @@ def run(params, *, registry, journal=None, model_config=None, caller_window=None
 # -- Wave 2 Dynamic DAG Tissues (purely additive; lines above L870 untouched) --
 
 from collections import deque as _deque  # noqa: E402
+from collections.abc import Mapping as _Mapping  # noqa: E402
 from dataclasses import dataclass as _dataclass  # noqa: E402
 import math as _math  # noqa: E402
 
 TISSUE_SCHEMA = "greg-tissue-receipt/0.1"
 MAX_TISSUE_NODES = 12
+_MISSING = object()
 
 
 @_dataclass(frozen=True)
@@ -994,9 +996,15 @@ def _collect_tissue_dissent(per_node_outputs: dict) -> list[dict]:
     # Detect nested evaluator_result.verdict dissent across cortex.reason()-shaped receipts.
     ev_verdicts: dict[str, Any] = {}
     for nid, out in sorted(per_node_outputs.items()):
-        ev = out.get("evaluator_result") if isinstance(out, dict) else None
-        if isinstance(ev, dict) and ev.get("verdict") is not None:
-            ev_verdicts[nid] = ev["verdict"]
+        if not isinstance(out, dict):
+            continue
+        ev = out.get("evaluator_result", _MISSING)
+        if isinstance(ev, dict):
+            v = ev.get("verdict", _MISSING)
+            if v is not _MISSING:
+                ev_verdicts[nid] = v
+        elif ev is None:
+            ev_verdicts[nid] = None
     if len(ev_verdicts) >= 2 and len({canonical(v) for v in ev_verdicts.values()}) > 1:
         dissent.append({
             "field": "evaluator_result.verdict",
@@ -1007,11 +1015,14 @@ def _collect_tissue_dissent(per_node_outputs: dict) -> list[dict]:
     # Detect conflicting output ONLY when nodes share the exact same non-empty input_digest.
     by_digest: dict[str, dict[str, Any]] = {}
     for nid, out in sorted(per_node_outputs.items()):
-        if not isinstance(out, dict) or "output" not in out or out["output"] is None:
+        if not isinstance(out, dict):
+            continue
+        val = out.get("output", _MISSING)
+        if val is _MISSING:
             continue
         in_dig = out.get("input_digest")
         if isinstance(in_dig, str) and in_dig:
-            by_digest.setdefault(in_dig, {})[nid] = out["output"]
+            by_digest.setdefault(in_dig, {})[nid] = val
     for in_dig, by_node in sorted(by_digest.items()):
         if len(by_node) >= 2 and len({canonical(v) for v in by_node.values()}) > 1:
             dissent.append({
@@ -1312,15 +1323,33 @@ def evaluate_tissue_promotion(
     if isinstance(tissue_violations, bool) or type(tissue_violations) is not int or tissue_violations < 0:
         return {"tissue_id": tissue_id, "status": "REJECTED", "reason": "invalid tissue_violations count",
                 "authority_ceiling": "NONE", "authority_created": False}
-    if constituent_violations:
-        if any(isinstance(v, bool) or type(v) is not int or v < 0 for v in constituent_violations.values()):
-            return {"tissue_id": tissue_id, "status": "REJECTED", "reason": "invalid constituent_violations count",
+    if constituent_violations is not None:
+        if not isinstance(constituent_violations, _Mapping):
+            return {"tissue_id": tissue_id, "status": "REJECTED",
+                    "reason": "constituent_violations must be a mapping",
                     "authority_ceiling": "NONE", "authority_created": False}
-        min_const_viol = min(constituent_violations.values())
-        if tissue_violations > min_const_viol:
+        if constituent_violations:
+            missing_keys = sorted(set(constituent_scores) - set(constituent_violations))
+            if missing_keys:
+                return {
+                    "tissue_id": tissue_id, "status": "REJECTED",
+                    "reason": f"constituent_violations missing baselines for: {missing_keys}",
+                    "authority_ceiling": "NONE", "authority_created": False,
+                }
+            if any(isinstance(v, bool) or type(v) is not int or v < 0 for v in constituent_violations.values()):
+                return {"tissue_id": tissue_id, "status": "REJECTED", "reason": "invalid constituent_violations count",
+                        "authority_ceiling": "NONE", "authority_created": False}
+            min_const_viol = min(constituent_violations.values())
+            if tissue_violations > min_const_viol:
+                return {
+                    "tissue_id": tissue_id, "status": "REJECTED",
+                    "reason": f"tissue violations ({tissue_violations}) exceed best constituent ({min_const_viol})",
+                    "authority_ceiling": "NONE", "authority_created": False,
+                }
+        elif tissue_violations > 0:
             return {
                 "tissue_id": tissue_id, "status": "REJECTED",
-                "reason": f"tissue violations ({tissue_violations}) exceed best constituent ({min_const_viol})",
+                "reason": f"tissue violations ({tissue_violations}) > 0 with no constituent_violations baseline",
                 "authority_ceiling": "NONE", "authority_created": False,
             }
     elif tissue_violations > 0:

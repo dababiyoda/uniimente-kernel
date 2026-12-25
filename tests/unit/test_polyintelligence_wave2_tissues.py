@@ -266,3 +266,56 @@ def test_w2_iter2_tissue_dissent_cortex_receipt_shape_and_same_digest():
     assert rec_diff["state"] == "ANSWERED"
     assert rec_diff["dissent"] == []
 
+
+def test_w2_iter3_promotion_partial_violations_and_dissent_none():
+    scores_t = [0.92, 0.90, 0.88, 0.91, 0.89, 0.93]
+    scores_c = {
+        "a": [0.80, 0.81, 0.79, 0.82, 0.80, 0.81],
+        "b": [0.85, 0.84, 0.83, 0.86, 0.84, 0.85],
+    }
+    # Partial constituent_violations omitting 'b' must NOT promote tissue_violations=1.
+    partial = composition.evaluate_tissue_promotion(
+        "t-partial", scores_t, scores_c, tissue_violations=1, constituent_violations={"a": 2},
+    )
+    assert partial["status"] == "REJECTED"
+    assert "b" in partial["reason"]
+
+    # Non-mapping constituent_violations (list) must return REJECTED cleanly (no AttributeError).
+    bad_list = composition.evaluate_tissue_promotion(
+        "t-list", scores_t, scores_c, tissue_violations=0, constituent_violations=[5],  # type: ignore[arg-type]
+    )
+    assert bad_list["status"] == "REJECTED"
+    bad_empty_list = composition.evaluate_tissue_promotion(
+        "t-elist", scores_t, scores_c, tissue_violations=0, constituent_violations=[],  # type: ignore[arg-type]
+    )
+    assert bad_empty_list["status"] == "REJECTED"
+
+    # _collect_tissue_dissent detects None vs 0 / 4 and verdict="REFUTED" vs None.
+    same_digest = "sha256:nonedissent"
+    dag_none = composition.TissueDAG(
+        "tissue-none-dissent",
+        (
+            composition.TissueNode(
+                "n1", "solver",
+                lambda _ctx: {
+                    "input_digest": same_digest,
+                    "output": None,
+                    "evaluator_result": {"verdict": None},
+                },
+            ),
+            composition.TissueNode(
+                "n2", "challenger",
+                lambda _ctx: {
+                    "input_digest": same_digest,
+                    "output": 0,
+                    "evaluator_result": {"verdict": "REFUTED"},
+                },
+            ),
+        ),
+    )
+    rec = composition.run_tissue(dag_none, {}, registry=cortex.registry_view())
+    assert rec["state"] == "ANSWERED_WITH_DISSENT"
+    fields = {d["field"] for d in rec["dissent"]}
+    assert {"output", "evaluator_result.verdict"} <= fields
+
+

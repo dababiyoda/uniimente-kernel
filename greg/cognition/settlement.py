@@ -1873,6 +1873,7 @@ def outcome_calibration(journal, *, alpha: float = 0.05):
 
 from dataclasses import asdict as _asdict, dataclass as _dataclass  # noqa: E402
 import math as _math  # noqa: E402
+from .contracts import CognitionError  # noqa: E402
 
 SUPERIORITY_SCHEMA = "greg-superiority-ledger/0.1"
 _STRIP_VERDICTS = frozenset({"APPRAISAL_REFUTED", "REPLICATION_FAILED", "FOUNDER_REJECTED", "REFUTED"})

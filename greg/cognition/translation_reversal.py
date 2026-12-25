@@ -48,6 +48,7 @@ from .contracts import CognitionError, canonical
 from .engines import CognitiveEngineSocket, _no_dup_json_pairs
 from .verification import (
     CORTEX_NUMBER_RE,
+    _ASCII_MODEL_FAMILY_RE,
     normalize_model_family,
     scan_prompt_injection,
     scan_prompt_injection_data,
@@ -1551,6 +1552,33 @@ _PROSE_OP_MAP = {
     "equal to": "==",
     "equals": "==",
 }
+_NEGATION_RE = re.compile(r"\b(?:not|never|cannot|can't|no\s+longer)\b", re.I)
+_NEGATED_COMP_FALLBACK_RE = re.compile(
+    r"\b(?:not|never|cannot|can't|no\s+longer)\s+(?:be\s+)?"
+    r"(?:equal(?:\s+to|s)?|at\s+(?:most|least)|capped\s+at|up\s+to"
+    r"|(?:strictly\s+)?(?:less|greater|more)\s+than|minimum\s+of|maximum\s+of"
+    r"|exceed(?:s)?|<=|>=|==|!=|<|>|=)",
+    re.I,
+)
+_JSON_UESC_PROBE_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
+_BRACED_JSON_KEY_RE = re.compile(r'\{[^{}]{0,2048}"[A-Za-z_][\w-]*"\s*:')
+_OBJ_CONSTRAINT_INTRO_RE = re.compile(r"\b(?:subject\s+to|s\.t\.|such\s+that|where|with)\b", re.I)
+_CLAUSE_SPLIT_RE = re.compile(r"[\n.;,]|\b(?:and|but)\b", re.I)
+
+
+def _decode_uesc_for_probe(text: str) -> str:
+    cur = text
+    for _ in range(3):
+        if "\\u" not in cur:
+            break
+        try:
+            nxt = _JSON_UESC_PROBE_RE.sub(lambda m: chr(int(m.group(1), 16)), cur)
+        except (ValueError, TypeError):
+            break
+        if nxt == cur:
+            break
+        cur = nxt
+    return cur
 
 
 def _extract_raw_constraint_statements(
@@ -1626,7 +1654,7 @@ def _extract_raw_var_decls(raw_text: str) -> list[tuple[str, Fraction, Fraction,
     return out
 
 
-def _extract_raw_objectives(raw_text: str) -> list[tuple[str, dict[str, Fraction], str | None, int, int]]:
+def _extract_raw_objectives(raw_text: str) -> list[tuple[str, dict[str, Fraction], Fraction, str | None, int, int]]:
     out = []
     stripped = raw_text.strip()
     if stripped.startswith("{") and stripped.endswith("}"):
@@ -1648,9 +1676,9 @@ def _extract_raw_objectives(raw_text: str) -> list[tuple[str, dict[str, Fraction
                 rest = rest[:u_m.start()].strip()
         parsed_obj = _parse_linear_expr_consts(rest)
         if parsed_obj is not None:
-            _, terms_f, _const_f, _raw_consts = parsed_obj
+            _, terms_f, const_f, _raw_consts = parsed_obj
             r_sense = "min" if sense_raw.lower().startswith("min") else "max"
-            out.append((r_sense, terms_f, r_unit, start, end))
+            out.append((r_sense, terms_f, const_f, r_unit, start, end))
     return out
 
 
@@ -1663,9 +1691,14 @@ def _extract_prose_comparators(raw_text: str) -> list[tuple[str, Fraction, int, 
     if lines and lines[0][0].startswith("|"):
         return out
     for stmt, start, _end in lines:
-        if _VAR_DECL_RE.match(stmt) or _CHAINED_BOUND_RE.match(stmt) or _OBJ_RE.match(stmt):
+        if _VAR_DECL_RE.match(stmt) or _CHAINED_BOUND_RE.match(stmt):
             continue
         for m in _PROSE_COMP_RE.finditer(stmt):
+            seg = stmt[:m.start()]
+            delims = list(_CLAUSE_SPLIT_RE.finditer(seg))
+            local_prefix = seg[delims[-1].end():] if delims else seg
+            if _NEGATION_RE.search(local_prefix):
+                continue
             phrase = re.sub(r"\s+", " ", m.group("phrase").strip().lower())
             op = _PROSE_OP_MAP.get(phrase)
             if op is None:
@@ -1677,6 +1710,35 @@ def _extract_prose_comparators(raw_text: str) -> list[tuple[str, Fraction, int, 
                 continue
             out.append((op, num_f, start + m.start(), start + m.end()))
     return out
+
+
+def _find_negated_prose_comparators(raw_text: str) -> list[tuple[int, int, str]]:
+    """Detect negated prose/symbolic comparator clauses that must fail closed rather than flip polarity."""
+    found: list[tuple[int, int, str]] = []
+    stripped = raw_text.strip()
+    if stripped.startswith("{") and stripped.endswith("}"):
+        return found
+    lines = _split_lines_with_spans(raw_text)
+    if lines and lines[0][0].startswith("|"):
+        return found
+    for stmt, start, _end in lines:
+        if _VAR_DECL_RE.match(stmt) or _CHAINED_BOUND_RE.match(stmt):
+            continue
+        clean_spans: list[tuple[int, int]] = []
+        for m in _PROSE_COMP_RE.finditer(stmt):
+            seg = stmt[:m.start()]
+            delims = list(_CLAUSE_SPLIT_RE.finditer(seg))
+            local_prefix = seg[delims[-1].end():] if delims else seg
+            if _NEGATION_RE.search(local_prefix):
+                found.append((start + m.start(), start + m.end(), stmt[max(0, m.start() - 24):m.end()]))
+            else:
+                clean_spans.append((m.start(), m.end()))
+        for nm in _NEGATED_COMP_FALLBACK_RE.finditer(stmt):
+            # Ignore phrases already legitimately consumed by _PROSE_COMP_RE (e.g. "must not exceed", "not more than").
+            if any(cs <= nm.start() and nm.end() <= ce for cs, ce in clean_spans):
+                continue
+            found.append((start + nm.start(), start + nm.end(), nm.group(0)))
+    return found
 
 
 def _constraint_exact_rhs_fraction(c: Mapping[str, Any]) -> Fraction:
@@ -1809,7 +1871,12 @@ def _model_free_judge(
     structured_expected: dict[str, Any] | None = None
     stripped_raw = raw_text.strip()
     is_braced_json = stripped_raw.startswith("{") and stripped_raw.endswith("}")
-    looks_like_json = is_braced_json or bool(re.search(r'"\s*(?:variables|constraints|objective)\s*"\s*:', raw_text))
+    probe_raw = _decode_uesc_for_probe(raw_text)
+    looks_like_json = (
+        is_braced_json
+        or bool(re.search(r'"\s*(?:variables|constraints|objective|clauses)\s*"\s*:', probe_raw))
+        or ("{" in probe_raw and "}" in probe_raw and bool(_BRACED_JSON_KEY_RE.search(probe_raw)))
+    )
     if looks_like_json:
         if is_braced_json:
             start_off = raw_text.index(stripped_raw)
@@ -1847,6 +1914,7 @@ def _model_free_judge(
         looks_like_md_table = bool(raw_lines) and (
             raw_lines[0][0].startswith("|")
             or any(_TABLE_SEP_RE.match(line) for line, _, _ in raw_lines)
+            or any(line.count("|") >= 2 for line, _, _ in raw_lines)
         )
         if looks_like_md_table:
             structured_expected = _compile_markdown_table(raw_lines)
@@ -2067,11 +2135,17 @@ def _model_free_judge(
             elif r_unit is None and av_unit is not None and not raw_var_units_used.get(r_name):
                 fail("unit_mismatch_with_source", f"AST invented unit {av_unit!r} for unitless variable {r_name!r}", [r_s, r_e])
 
-        # 5c. Per-objective terms/sense/unit binding (catches TR_OBJ_INVENT_MINUS_Y).
+        # 5c. Per-objective terms/sense/constant/unit binding (catches TR_OBJ_INVENT_MINUS_Y and const drop).
         raw_objs = _extract_raw_objectives(raw_text)
-        for r_sense, r_terms_f, r_o_unit, r_s, r_e in raw_objs:
+        for r_sense, r_terms_f, r_const_f, r_o_unit, r_s, r_e in raw_objs:
             if ast_sense != r_sense:
                 fail("objective_sense_inverted", f"source objective uses {r_sense!r} but AST has {ast_sense!r}", [r_s, r_e])
+            if r_const_f != 0:
+                fail(
+                    "ambiguous_objective_constant",
+                    f"source objective contains non-zero constant {r_const_f} that cannot be discarded or moved to a constraint",
+                    [r_s, r_e],
+                )
             try:
                 ast_o_terms_f = {str(k): _norm_num(v, allow_fraction=False) for k, v in ((obj_raw.get("terms") or {}) if isinstance(obj_raw, Mapping) else {}).items()}
             except (ValueError, ZeroDivisionError, OverflowError):
@@ -2144,14 +2218,20 @@ def _model_free_judge(
                             [r_s, r_e],
                         )
 
-        # 5d. Prose comparator checks with local subject binding (fail closed on ambiguous equal-RHS).
+        # 5d. Structural negation guard + prose comparator checks with local subject & unit-stealing binding.
+        for neg_s, neg_e, neg_frag in _find_negated_prose_comparators(raw_text):
+            fail(
+                "negated_prose_comparator",
+                f"negated comparator clause {neg_frag!r} must abstain rather than invert polarity",
+                [neg_s, neg_e],
+            )
         prose_comps = _extract_prose_comparators(raw_text)
         if prose_comps:
             matched_idx: set[int] = set()
             prev_end = 0
             for p_op, p_num_f, p_s, p_e in prose_comps:
                 seg = raw_text[prev_end:p_s]
-                delims = list(re.finditer(r"[\n.;,]|\b(?:and|but)\b", seg, re.I))
+                delims = list(_CLAUSE_SPLIT_RE.finditer(seg))
                 local_slice = seg[delims[-1].end():] if delims else seg
                 local_vars = {
                     vn for vn in ast_vars_by_name
@@ -2191,12 +2271,90 @@ def _model_free_judge(
                     break
                 if found_idx is not None:
                     matched_idx.add(found_idx)
+                    mc = ast_cons[found_idx]
+                    c_unit = _norm_unit(mc.get("unit"))
+                    if c_unit is not None:
+                        c_vars = list((mc.get("terms") or {}).keys()) if isinstance(mc.get("terms"), Mapping) else []
+                        tail = _CLAUSE_SPLIT_RE.split(raw_text[p_e:min(len(raw_text), p_e + 24)], maxsplit=1)[0]
+                        comp_window = raw_text[p_s:p_e] + tail
+                        comp_has_unit = bool(_RAW_UNIT_SCAN_RE.search(comp_window)) or any(
+                            sym in comp_window for sym in _CURRENCY_SYMBOL_UNITS
+                        )
+                        if not comp_has_unit and c_vars and not any(raw_var_units_used.get(vn) for vn in c_vars):
+                            fail(
+                                "unit_mismatch_with_source",
+                                f"AST invented unit {c_unit!r} for unitless prose constraint {raw_text[p_s:p_e]!r}",
+                                [p_s, p_e],
+                            )
                 else:
                     fail(
                         "inequality_polarity_mismatch",
                         f"prose comparator {raw_text[p_s:p_e]!r} requires ({p_op!r}, {p_num_f}) not matched in AST constraints",
                         [p_s, p_e],
                     )
+
+        # 5e. Check symbolic constraints appended on objective lines (e.g. "Minimize x subject to x <= 5 and ...").
+        def _check_obj_subclause(sub_seg: str, seg_s: int, seg_e: int) -> None:
+            ops = list(_OP_RE.finditer(sub_seg))
+            if not ops:
+                return
+            if len(ops) > 1:
+                fail("ambiguous_mixed_prose", f"objective constraint clause {sub_seg.strip()!r} has multiple operators", [seg_s, seg_e])
+                return
+            om = ops[0]
+            if _NEGATION_RE.search(sub_seg[:om.start()]):
+                fail("negated_prose_comparator", f"negated symbolic constraint {sub_seg.strip()!r}", [seg_s, seg_e])
+                return
+            sub_op = _CANON_OP.get(om.group(1), om.group(1))
+            lhs_raw = sub_seg[:om.start()].strip()
+            rhs_raw = sub_seg[om.end():].strip().rstrip(".")
+            u_m = _UNIT_SUFFIX_RE.search(rhs_raw)
+            if u_m and _norm_unit(u_m.group(1) or u_m.group(2)) is not None:
+                rhs_raw = rhs_raw[:u_m.start()].strip()
+            try:
+                parsed_lhs = _parse_linear_expr(lhs_raw)
+                rhs_f = _norm_num(rhs_raw)
+            except (ValueError, ZeroDivisionError, OverflowError):
+                parsed_lhs, rhs_f = None, None
+            matched_obj_con = False
+            for c in ast_cons:
+                if not isinstance(c, Mapping):
+                    continue
+                if _CANON_OP.get(str(c.get("op", "")), str(c.get("op", ""))) != sub_op:
+                    continue
+                if parsed_lhs is not None and rhs_f is not None:
+                    _, r_terms_f, r_const_f = parsed_lhs
+                    try:
+                        c_rhs_f = _constraint_exact_rhs_fraction(c)
+                        c_terms_f = {str(k): _norm_num(v, allow_fraction=False) for k, v in (c.get("terms") or {}).items()}
+                    except (ValueError, ZeroDivisionError, OverflowError):
+                        continue
+                    if c_rhs_f == (rhs_f - r_const_f) and c_terms_f == r_terms_f:
+                        matched_obj_con = True
+                        break
+                else:
+                    matched_obj_con = True
+                    break
+            if not matched_obj_con:
+                fail(
+                    "inequality_polarity_mismatch",
+                    f"objective-line constraint {sub_seg.strip()!r} is not conserved in AST constraints",
+                    [seg_s, seg_e],
+                )
+
+        for stmt, l_s, l_e in _split_lines_with_spans(raw_text):
+            if not _OBJ_RE.match(stmt):
+                continue
+            m_st = _OBJ_CONSTRAINT_INTRO_RE.search(stmt)
+            if not m_st:
+                continue
+            sub_text = stmt[m_st.end():]
+            base_off = l_s + m_st.end()
+            pos = 0
+            for part_m in _CLAUSE_SPLIT_RE.finditer(sub_text):
+                _check_obj_subclause(sub_text[pos:part_m.start()], base_off + pos, base_off + part_m.start())
+                pos = part_m.end()
+            _check_obj_subclause(sub_text[pos:], base_off + pos, l_e)
 
     # 6. Backtranslation checks (ALL AST types including schedules: count, polarity, no_overlap, sense, Counter nums, alias leak).
     if backtranslation is not None:
@@ -2435,13 +2593,15 @@ def _count_distinct_families(participants: list[tuple[str, str]]) -> tuple[list[
     normalized weights_digest_or_tag for two calls to count as >= 2 families.
     """
     valid = [
-        (_norm_fam_tag(f), strip_invisible_unicode(d).strip().lower() if isinstance(d, str) else "")
+        (nf, strip_invisible_unicode(d).strip().lower() if isinstance(d, str) else "")
         for f, d in participants
-        if _norm_fam_tag(f)
+        if (nf := _norm_fam_tag(f))
     ]
     if not valid:
         return [], 0
     fams = sorted({f for f, _ in valid})
+    if any(not _ASCII_MODEL_FAMILY_RE.fullmatch(f) for f in fams):
+        return fams, 1
     if len(fams) < 2:
         return fams, 1
     # Check whether any two distinct families also have distinct non-empty weights digests.

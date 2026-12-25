@@ -558,6 +558,34 @@ class CognitiveReceipt:
             or geom.reversibility == "irreversible"
         )
 
+        def _has_correlated_marker(ev: dict, ev_findings: list) -> bool:
+            raw_indep_local = ev.get("independence")
+            indep_local = raw_indep_local if isinstance(raw_indep_local, dict) else {}
+            eval_shared_local = ev.get("shared_dependencies")
+            has_distinct = "distinct_model_families" in indep_local
+            indep_d = indep_local.get("distinct_model_families")
+            distinct_corr = has_distinct and (
+                isinstance(indep_d, bool)
+                or not isinstance(indep_d, int)
+                or indep_d < 2
+            )
+            shared_corr = False
+            if isinstance(eval_shared_local, dict):
+                for sk, sv in eval_shared_local.items():
+                    if isinstance(sk, str) and sk.strip().lower() == "correlated_model_family" and sv is not False:
+                        shared_corr = True
+            elif isinstance(eval_shared_local, (list, tuple, set, frozenset)):
+                shared_corr = any(
+                    isinstance(item, str) and item.strip().lower() == "correlated_model_family"
+                    for item in eval_shared_local
+                )
+            return (
+                shared_corr
+                or indep_local.get("correlated_model_family") is True
+                or distinct_corr
+                or any(isinstance(f, dict) and f.get("kind") == "correlated_model_family" for f in ev_findings)
+            )
+
         if self.proof_type == "cortex_receipt":
             if not isinstance(self.proof_artifact, dict):
                 raise CognitionError("cortex_receipt proof_artifact must be a dict")
@@ -572,30 +600,83 @@ class CognitiveReceipt:
             inner_blocking_raw = inner_verifier.get("blocking")
             inner_findings = inner_verifier.get("findings") or []
             inner_has_critical = any(
-                isinstance(f, dict) and f.get("severity") == "critical" for f in inner_findings
+                isinstance(f, dict) and str(f.get("severity", "")).strip().lower() == "critical"
+                for f in inner_findings
             )
             inner_disp = (projected.get("disposition") or {}).get("kind")
             inner_state = (projected.get("output") or {}).get("state")
-            outer_ev = self.evaluator_result if isinstance(self.evaluator_result, dict) else {}
-            outer_verdict = outer_ev.get("verdict")
-            outer_blocking_raw = outer_ev.get("blocking")
-            outer_checks = outer_ev.get("checks")
-            outer_checks_ok = (not isinstance(outer_checks, dict)) or all(v is True for v in outer_checks.values())
             if inner_disp == "recommend":
+                outer_ev_is_dict = isinstance(self.evaluator_result, dict)
+                outer_ev = self.evaluator_result if outer_ev_is_dict else {}
+                outer_verdict = outer_ev.get("verdict")
+                outer_blocking_raw = outer_ev.get("blocking")
+                outer_checks = outer_ev.get("checks")
+                outer_checks_ok = (
+                    outer_checks is None
+                    or (isinstance(outer_checks, dict) and all(v is True for v in outer_checks.values()))
+                )
+                outer_findings = outer_ev.get("findings")
+                outer_findings_ok = outer_findings is None or (
+                    isinstance(outer_findings, list)
+                    and not any(
+                        isinstance(f, dict) and str(f.get("severity", "")).strip().lower() == "critical"
+                        for f in outer_findings
+                    )
+                )
+                outer_correlated = _has_correlated_marker(
+                    outer_ev,
+                    outer_findings if isinstance(outer_findings, list) else [],
+                )
+                outer_dual_certified = outer_ev.get("dual_solver_certified") is True
+                selected_keys = set((projected.get("route") or {}).get("selected") or [])
+                inner_elig_ok = all(
+                    e.get("may_recommend") is not False
+                    for e in (projected.get("eligibility") or [])
+                    if isinstance(e, dict) and e.get("key") in selected_keys
+                )
+                # bridge._geometry() maps harm["rights"] == "unknown" -> rights_impact=True while
+                # bridge._vector() preserves cv.rights=None (not asserted low/high/critical). Only allow
+                # that exact read_only/internal_write Cortex bridge mapping through Case A; every other
+                # rights_impact=True (or any asserted cv.rights) remains blocked.
+                inner_harm = (projected.get("geometry") or {}).get("consequence_vector") or {}
+                bridge_unknown_rights = (
+                    isinstance(inner_harm, dict)
+                    and inner_harm.get("rights") == "unknown"
+                    and cv.rights is None
+                    and self.consequence_class in ("read_only", "internal_write")
+                    and geom.consequence_class in ("read_only", "internal_write")
+                )
+                human_authority_case_a = (
+                    self.epistemic_class in (
+                        "normative", "legal", "institutional_acceptance", "unknown", "unresolved"
+                    )
+                    or geom.epistemic_class in (
+                        "normative", "legal", "institutional_acceptance", "unknown", "unresolved"
+                    )
+                    or geom.legal_content
+                    or (geom.rights_impact and not bridge_unknown_rights)
+                    or geom.human_value_content
+                    or geom.reversibility == "irreversible"
+                )
                 recommend_allowed = (
-                    inner_blocking_raw is False
+                    outer_ev_is_dict
+                    and inner_blocking_raw is False
                     and not inner_has_critical
+                    and inner_elig_ok
                     and inner_state == "OK"
                     and self.abstention_state == "NONE"
+                    and self.formal_validity in (None, "VALID_CONDITIONAL_ON_MODEL", "NOT_APPLICABLE")
                     and outer_verdict in (None, "STRUCTURALLY_VERIFIED", "VERIFIED")
                     and (outer_blocking_raw is None or outer_blocking_raw is False)
                     and outer_checks_ok
+                    and outer_findings_ok
+                    and (not outer_correlated or outer_dual_certified)
                     and self.consequence_class in ("read_only", "internal_write")
                     and geom.consequence_class in ("read_only", "internal_write")
                     and not cv.prohibited
                     and not cv.high
                     and not geom_abstain
-                    and not human_authority
+                    and not human_authority_case_a
                 )
                 if not recommend_allowed:
                     raise CognitionError(
@@ -688,6 +769,13 @@ class CognitiveReceipt:
                         "detail": str(cname),
                         "target": self.method,
                     })
+        elif raw_checks is not None:
+            findings.append({
+                "severity": "critical",
+                "kind": "native_check_failed",
+                "detail": "checks_not_dict",
+                "target": self.method,
+            })
         blocking = (
             self.abstention_state == "REFUTED"
             or verdict == "REFUTED"
@@ -699,23 +787,7 @@ class CognitiveReceipt:
             "note": str(raw_indep or "greg native verifier"),
         }
         eval_shared = self.evaluator_result.get("shared_dependencies")
-        has_indep_distinct = "distinct_model_families" in independence
-        indep_distinct = independence.get("distinct_model_families")
-        indep_distinct_correlated = has_indep_distinct and (
-            isinstance(indep_distinct, bool)
-            or not isinstance(indep_distinct, int)
-            or indep_distinct < 2
-        )
-        eval_shared_correlated = (
-            (isinstance(eval_shared, dict) and bool(eval_shared.get("correlated_model_family")))
-            or (isinstance(eval_shared, (list, tuple, set, frozenset)) and "correlated_model_family" in eval_shared)
-        )
-        has_correlated = (
-            eval_shared_correlated
-            or independence.get("correlated_model_family") is True
-            or indep_distinct_correlated
-            or any(isinstance(f, dict) and f.get("kind") == "correlated_model_family" for f in findings)
-        )
+        has_correlated = _has_correlated_marker(self.evaluator_result, findings)
         # Note: binding dual_solver_certified to a typed dual-solver proof artifact belongs to Wave 2 tissues.
         dual_certified = self.evaluator_result.get("dual_solver_certified") is True
         verdict_ok = verdict in ("STRUCTURALLY_VERIFIED", "VERIFIED")
@@ -784,7 +856,7 @@ class CognitiveReceipt:
             shared_deps.update(deepcopy(eval_shared))
         elif isinstance(eval_shared, (list, tuple, set, frozenset)):
             for item in eval_shared:
-                if item == "correlated_model_family":
+                if isinstance(item, str) and item.strip().lower() == "correlated_model_family":
                     shared_deps["correlated_model_family"] = ["unknown"]
                 elif isinstance(item, str) and item.strip():
                     shared_deps.setdefault(item.strip(), True)

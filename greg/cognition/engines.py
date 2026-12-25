@@ -48,11 +48,6 @@ ROLE_SOCKETS = (
 )
 DEFAULT_LOOPBACK_ENDPOINT = "http://127.0.0.1:11434/v1"
 _OLLAMA_DICT_KEYS = frozenset({"text", "cost_usd", "served_model", "model_digest"})
-_CERT_REJECTED_STATES = frozenset({
-    "REFUTED", "UNVERIFIED", "UNKNOWN", "CONTESTED", "ABSTAIN",
-    "TRANSLATION_DRIFT_ABSTAIN", "UNRESOLVED_ABSTAIN", "ENGINE_UNAVAILABLE",
-    "MALFORMED_INPUT", "INCONCLUSIVE",
-})
 _CERT_ACCEPTED_STATES = frozenset({
     "SAT", "UNSAT", "OPTIMAL", "CERTIFIED", "VERIFIED",
     "STRUCTURALLY_VERIFIED", "PROVED", "FEASIBLE", "OK",
@@ -823,12 +818,6 @@ class BlindBacktranslatorBTestDouble:
 
 # -- Speed-3 Append-Only JSONL Distillation Corpus Export --------------------
 
-_DISTILL_REJECTED_STATES = _CERT_REJECTED_STATES | frozenset({
-    "REJECTED", "FAILED", "PROHIBITED", "PROMPT_INJECTION_IN_SOURCE",
-    "ERROR", "BLOCKED", "HUMAN_REVIEW_REQUIRED", "CAPABILITY_DEFICIT",
-    "NO_QUORUM", "WORLD_UNVERIFIED", "EVIDENCE_EXPIRED",
-})
-
 
 def _assert_no_symlink_chain(target: Path) -> None:
     if target.is_symlink():
@@ -840,6 +829,8 @@ def _assert_no_symlink_chain(target: Path) -> None:
 
 def _open_parent_nofollow(parent: Path) -> int:
     """Open ``parent`` by walking every segment from ``/`` with ``O_DIRECTORY | O_NOFOLLOW``."""
+    if ".." in parent.parts:
+        raise CognitionError(f"refusing parent directory containing '..' traversal: {parent}")
     abs_parent = Path(os.path.abspath(parent))
     dir_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
     cur_fd = os.open("/", dir_flags)
@@ -863,7 +854,25 @@ def _validate_winning_certificate(
     """Strict positive allowlist and identity-bool checks for Speed-3 distillation exports."""
     if not isinstance(verified_winning_trace, Mapping) or not isinstance(proof_certificate, Mapping):
         raise CognitionError("distillation winning trace and proof certificate must be mappings")
-    for label, obj in (("verified_winning_trace", verified_winning_trace), ("proof_certificate", proof_certificate)):
+
+    def _check_findings(findings_obj: Any, f_label: str) -> None:
+        if findings_obj is None:
+            return
+        if not isinstance(findings_obj, (list, tuple)):
+            raise CognitionError(f"refusing to export {f_label}: findings must be a list")
+        for f in findings_obj:
+            if not isinstance(f, Mapping):
+                continue
+            sev = str(f.get("severity", "")).strip().lower()
+            kind = str(f.get("kind", "")).strip().lower()
+            if sev == "critical":
+                raise CognitionError(f"refusing to export {f_label}: critical finding present")
+            if kind == "prompt_injection_in_source":
+                raise CognitionError(f"refusing to export {f_label}: prompt_injection_in_source finding present")
+
+    def _validate_node(obj: Mapping[str, Any], label: str, *, _depth: int = 0) -> None:
+        if _depth > 8:
+            raise CognitionError(f"refusing to export {label}: verifier nesting depth exceeded")
         if "authority_created" in obj and obj["authority_created"] is not None and obj["authority_created"] is not False:
             raise CognitionError(f"{label} cannot claim authority_created={obj['authority_created']!r}")
         if "execution_authority" in obj and obj["execution_authority"] is not None:
@@ -893,22 +902,27 @@ def _validate_winning_certificate(
             disp = obj["disposition"]
             disp_ok = (
                 (isinstance(disp, str) and disp.strip().lower() == "recommend")
-                or (isinstance(disp, Mapping) and disp.get("kind") == "recommend")
+                or (
+                    isinstance(disp, Mapping)
+                    and disp.get("kind") == "recommend"
+                    and ("blocked" not in disp or disp["blocked"] is None or disp["blocked"] is False)
+                    and ("may_recommend" not in disp or disp["may_recommend"] is None or disp["may_recommend"] is True)
+                )
             )
             if not disp_ok:
                 raise CognitionError(f"refusing to export {label} with disposition={disp!r}")
+        for f_key in ("findings", "verifier_findings"):
+            if f_key in obj:
+                _check_findings(obj.get(f_key), f"{label}.{f_key}")
         if "verifier" in obj and obj["verifier"] is not None:
             ver = obj["verifier"]
-            if not isinstance(ver, Mapping):
+            if _depth == 0 and not isinstance(ver, Mapping):
                 raise CognitionError(f"refusing to export {label} with non-mapping verifier")
-            if "blocking" in ver and ver["blocking"] is not None and ver["blocking"] is not False:
-                raise CognitionError(f"refusing to export {label} with verifier.blocking={ver['blocking']!r}")
-            ver_findings = ver.get("findings")
-            if ver_findings is not None:
-                if not isinstance(ver_findings, list):
-                    raise CognitionError(f"refusing to export {label} with non-list verifier.findings")
-                if any(isinstance(f, Mapping) and f.get("severity") == "critical" for f in ver_findings):
-                    raise CognitionError(f"refusing to export {label} with critical verifier finding")
+            if isinstance(ver, Mapping):
+                _validate_node(ver, f"{label}.verifier", _depth=_depth + 1)
+
+    for label, obj in (("verified_winning_trace", verified_winning_trace), ("proof_certificate", proof_certificate)):
+        _validate_node(obj, label)
 
     cert_states = [
         proof_certificate[k].strip().upper()
@@ -945,7 +959,7 @@ def export_distillation_tuple(
     }
     strict_data(record)
     target = Path(path)
-    if target.name in ("", ".", ".."):
+    if target.name in ("", ".", "..") or ".." in target.parts:
         raise CognitionError(f"invalid distillation corpus target path: {target}")
     _assert_no_symlink_chain(target)
     target.parent.mkdir(parents=True, exist_ok=True)

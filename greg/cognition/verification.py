@@ -982,7 +982,7 @@ _CONFUSABLE_MAP = str.maketrans({
     "\u0415": "E", "\u0261": "g", "\u0433": "r", "\u0413": "r",
     "\u04bb": "h", "\u041d": "H", "\u0456": "i", "\u0406": "I",
     "\u0458": "j", "\u043a": "k", "\u041a": "K", "\u04cf": "l",
-    "\u04c0": "I", "\u043c": "m", "\u041c": "M", "\u043f": "n",
+    "\u04c0": "l", "\u043c": "m", "\u041c": "M", "\u043f": "n",
     "\u043e": "o", "\u041e": "O", "\u0440": "p", "\u0420": "P",
     "\u051b": "q", "\u0455": "s", "\u0405": "S", "\u0442": "t",
     "\u0422": "T", "\u0475": "v", "\u0474": "V", "\u0443": "y",
@@ -998,6 +998,7 @@ _CONFUSABLE_MAP = str.maketrans({
 # Invisible filler characters whose Unicode general category is not Cf/Mn (Lo/So).
 _EXTRA_INVISIBLE_CHARS = frozenset("\u115f\u1160\u2800\u3164\uffa0")
 _STRICT_RATIONAL_RE = re.compile(r"^[+-]?\d+(?:/[1-9]\d*)?$|^[+-]?\d+\.\d+$")
+_ASCII_MODEL_FAMILY_RE = re.compile(r"^[a-z0-9][a-z0-9._:/-]*$")
 
 
 def strip_invisible_unicode(text: str) -> str:
@@ -1021,8 +1022,30 @@ def normalize_model_family(value: str | None) -> str:
     return strip_invisible_unicode(value).translate(_CONFUSABLE_MAP).strip().lower()
 
 
-_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
-_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+def _strip_delimited_comments(text: str, start_tok: str, end_tok: str, repl: str) -> str:
+    """Single-pass O(n) leftmost-match comment stripper (avoids quadratic regex backtracking)."""
+    if start_tok not in text:
+        return text
+    parts: list[str] = []
+    pos = 0
+    n = len(text)
+    s_len = len(start_tok)
+    e_len = len(end_tok)
+    while pos < n:
+        s = text.find(start_tok, pos)
+        if s == -1:
+            parts.append(text[pos:])
+            break
+        e = text.find(end_tok, s + s_len)
+        if e == -1:
+            parts.append(text[pos:])
+            break
+        parts.append(text[pos:s])
+        parts.append(repl)
+        pos = e + e_len
+    return "".join(parts)
+
+
 _INLINE_HTML_TAG_RE = re.compile(r"<[^>]{0,64}>")
 _SPACED_SEP_RE = re.compile(r"[_‐‑‒–—―−]")
 _JSON_ESCAPE_RE = re.compile(r"\\u[0-9a-fA-F]{4}|\\[nrt\"'\\/]")
@@ -1060,8 +1083,11 @@ def _normalize_for_injection_scan(text: str) -> list[str]:
         _folded_palochka: bool = False,
     ) -> None:
         if not _decoded_tags and any(0xE0020 <= ord(c) <= 0xE007E for c in raw):
-            tag_ascii = "".join(chr(ord(c) - 0xE0000) for c in raw if 0xE0020 <= ord(c) <= 0xE007E)
-            if tag_ascii:
+            tag_ascii = "".join(
+                chr(ord(c) - 0xE0000) if 0xE0020 <= ord(c) <= 0xE007E else c
+                for c in raw
+            )
+            if tag_ascii and tag_ascii != raw:
                 _push_views(
                     tag_ascii,
                     _decoded_tags=True,
@@ -1079,7 +1105,7 @@ def _normalize_for_injection_scan(text: str) -> list[str]:
                 )
         if not _folded_palochka and "\u04c0" in raw:
             _push_views(
-                raw.replace("\u04c0", "l"),
+                raw.replace("\u04c0", "I"),
                 _decoded_tags=_decoded_tags,
                 _unescaped_html=_unescaped_html,
                 _folded_palochka=True,
@@ -1089,11 +1115,21 @@ def _normalize_for_injection_scan(text: str) -> list[str]:
         folded = stripped.translate(_CONFUSABLE_MAP)
         collapsed = re.sub(r"\s+", " ", folded)
         spaced_sep = re.sub(r"\s+", " ", _SPACED_SEP_RE.sub(" ", folded))
-        no_comments_spaced = _BLOCK_COMMENT_RE.sub(" ", _HTML_COMMENT_RE.sub(" ", folded))
+        no_comments_spaced = _strip_delimited_comments(
+            _strip_delimited_comments(folded, "<!--", "-->", " "),
+            "/*",
+            "*/",
+            " ",
+        )
         no_tags_spaced = _INLINE_HTML_TAG_RE.sub(" ", no_comments_spaced)
         unfenced_spaced = re.sub(r"`{3,}[A-Za-z0-9_-]*|`", " ", no_tags_spaced)
         unfenced_collapsed = re.sub(r"\s+", " ", unfenced_spaced)
-        joined = _BLOCK_COMMENT_RE.sub("", _HTML_COMMENT_RE.sub("", folded))
+        joined = _strip_delimited_comments(
+            _strip_delimited_comments(folded, "<!--", "-->", ""),
+            "/*",
+            "*/",
+            "",
+        )
         joined = _INLINE_HTML_TAG_RE.sub("", joined)
         joined = re.sub(r"`{3,}|`|\*{1,2}|~+|_", "", joined)
         joined_collapsed = re.sub(r"\s+", " ", joined)
@@ -1232,7 +1268,10 @@ def stamp_correlated_model_family(
     raw_list = list(model_families) if is_seq else []
     has_raw_entries = (not is_seq) or len(raw_list) > 0
     has_invalid_entry = (not is_seq) or any(
-        not isinstance(m, str) or not normalize_model_family(m) for m in raw_list
+        not isinstance(m, str)
+        or not (nf := normalize_model_family(m))
+        or not _ASCII_MODEL_FAMILY_RE.fullmatch(nf)
+        for m in raw_list
     )
     norm_fams = _normalize_model_families(raw_list)
     claimed_distinct = (
@@ -1288,7 +1327,10 @@ def stamp_correlated_model_family(
             if disp == "recommend":
                 out["disposition"] = downgraded
             elif isinstance(disp, dict) and disp.get("kind") == "recommend":
-                out["disposition"] = {**disp, "kind": downgraded}
+                new_disp = {**disp, "kind": downgraded}
+                if "may_recommend" in new_disp:
+                    new_disp["may_recommend"] = False
+                out["disposition"] = new_disp
     else:
         independence["correlated_model_family"] = False
         independence["distinct_model_families"] = effective_distinct
@@ -1377,9 +1419,16 @@ def _check_cortex_formal_defenses(problem, results: list, findings: list[dict]) 
                         "detail": f"{organ_id}: source model check failed ({type(exc).__name__}: {exc})",
                         "target": organ_id,
                     })
-        if answer.get("optimal") is True and solver.get("certificate_check") == "UNSAT":
+        cert_dict = proof.get("certificate") if isinstance(proof.get("certificate"), dict) else {}
+        cert_check_raw = solver.get("certificate_check")
+        cert_status_raw = cert_dict.get("status")
+        has_cert_claim = (
+            (isinstance(cert_check_raw, str) and cert_check_raw.strip().upper() == "UNSAT")
+            or (isinstance(cert_status_raw, str) and cert_status_raw.strip().upper() == "CERTIFIED")
+        )
+        if answer.get("optimal") is True and has_cert_claim:
             # Never skip independent optimality recheck solely because an unsigned caller-supplied
-            # proof["certificate"] dict matches cortex_digest(model) (B1).
+            # proof["certificate"] dict matches cortex_digest(model) or omits certificate_check (B1, B1_NEW).
             if isinstance(model, dict):
                 exact_map = solver.get("exact") if isinstance(solver.get("exact"), dict) else {}
                 recheck = _independent_optimality_recheck(
@@ -1393,21 +1442,21 @@ def _check_cortex_formal_defenses(problem, results: list, findings: list[dict]) 
                     findings.append({
                         "severity": "critical",
                         "kind": "optimality_refuted_by_independent_recheck",
-                        "detail": f"{organ_id}: self-asserted certificate_check=UNSAT refuted by independent strictly-better solution",
+                        "detail": f"{organ_id}: self-asserted optimality certificate refuted by independent strictly-better solution",
                         "target": organ_id,
                     })
                 elif recheck is None:
                     findings.append({
                         "severity": "critical",
                         "kind": "self_asserted_certificate_unverified",
-                        "detail": f"{organ_id}: self-asserted certificate_check=UNSAT lacks independent bound certificate",
+                        "detail": f"{organ_id}: self-asserted optimality certificate lacks independent bound certificate",
                         "target": organ_id,
                     })
             else:
                 findings.append({
                     "severity": "critical",
                     "kind": "self_asserted_certificate_unverified",
-                    "detail": f"{organ_id}: self-asserted certificate_check=UNSAT lacks source model for independent check",
+                    "detail": f"{organ_id}: self-asserted optimality certificate lacks source model for independent check",
                     "target": organ_id,
                 })
 
@@ -1662,6 +1711,7 @@ def verify_unified(
 ) -> dict:
     """Single unified verification entrypoint over cortex.organs.adversarial and native verify()."""
     if problem is not None and geometry is not None:
+        from cortex.organs import formal_eval
         res_list = list(results or [])
         try:
             report = verify_cortex_results(
@@ -1692,10 +1742,7 @@ def verify_unified(
                 "blocking": True,
                 "independence": {"note": "failed closed on OverflowError"},
             }
-        except (ValueError, TypeError, Exception) as exc:
-            from cortex.organs import formal_eval
-            if not isinstance(exc, (ValueError, TypeError, formal_eval.EvalError)):
-                raise
+        except (ZeroDivisionError, ValueError, TypeError, formal_eval.EvalError) as exc:
             report = {
                 "proof_class": "verifier_findings",
                 "verifier": "greg.cognition.verification",

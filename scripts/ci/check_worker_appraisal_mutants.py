@@ -218,7 +218,7 @@ MUTANTS = [
      '    for _ in range(rounds):\n', '    for _ in range(0):\n',
      'tests/integration/test_greg_lease_governs_worker.py::test_supervised_runs_mark_their_children_and_kill_the_tree'),
     ('a detached child leaves the worker tree', 'greg/workers.py',
-     '        libc.prctl(36, 1, 0, 0, 0) ', '        pass ',
+     '        _LIBC.prctl(36, 1, 0, 0, 0) ', '        pass ',
      'tests/integration/test_greg_lease_governs_worker.py::test_a_detached_child_that_wiped_its_environment_dies_with_the_run'),
     ('the tree is killed before it is all frozen', 'greg/workers.py',
      '        for _scan in range(rounds):\n', '        for _scan in range(1):\n',

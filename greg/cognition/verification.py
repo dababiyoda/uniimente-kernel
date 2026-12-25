@@ -1269,6 +1269,7 @@ def stamp_correlated_model_family(
     has_raw_entries = (not is_seq) or len(raw_list) > 0
     has_invalid_entry = (not is_seq) or any(
         not isinstance(m, str)
+        or not _ASCII_MODEL_FAMILY_RE.fullmatch(m.strip().lower())
         or not (nf := normalize_model_family(m))
         or not _ASCII_MODEL_FAMILY_RE.fullmatch(nf)
         for m in raw_list

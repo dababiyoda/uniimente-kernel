@@ -1552,12 +1552,12 @@ _PROSE_OP_MAP = {
     "equal to": "==",
     "equals": "==",
 }
-_NEGATION_RE = re.compile(r"\b(?:not|never|cannot|can't|no\s+longer)\b", re.I)
+_NEGATION_RE = re.compile(r"\b(?:not|never|cannot|[a-z]+n['’]t|no\s+longer)\b", re.I)
 _NEGATED_COMP_FALLBACK_RE = re.compile(
-    r"\b(?:not|never|cannot|can't|no\s+longer)\s+(?:be\s+)?"
+    r"\b(?:not|never|cannot|[a-z]+n['’]t|no\s+longer)\s+(?:be\s+)?"
     r"(?:equal(?:\s+to|s)?|at\s+(?:most|least)|capped\s+at|up\s+to"
     r"|(?:strictly\s+)?(?:less|greater|more)\s+than|minimum\s+of|maximum\s+of"
-    r"|exceed(?:s)?|<=|>=|==|!=|<|>|=)",
+    r"|exceed(?:s)?|<=|>=|==|!=|<|>|=|≤|≥|≠|≡)",
     re.I,
 )
 _JSON_UESC_PROBE_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
@@ -1667,6 +1667,7 @@ def _extract_raw_objectives(raw_text: str) -> list[tuple[str, dict[str, Fraction
         if not m_obj:
             continue
         sense_raw, rest = m_obj.groups()
+        rest = _OBJ_CONSTRAINT_INTRO_RE.split(rest, maxsplit=1)[0].strip()
         r_unit: str | None = None
         u_m = _UNIT_SUFFIX_RE.search(rest)
         if u_m:
@@ -2333,8 +2334,12 @@ def _model_free_judge(
                         matched_obj_con = True
                         break
                 else:
-                    matched_obj_con = True
-                    break
+                    fail(
+                        "ambiguous_mixed_prose",
+                        f"objective constraint clause {sub_seg.strip()!r} could not be parsed unambiguously",
+                        [seg_s, seg_e],
+                    )
+                    return
             if not matched_obj_con:
                 fail(
                     "inequality_polarity_mismatch",
@@ -2592,6 +2597,10 @@ def _count_distinct_families(participants: list[tuple[str, str]]) -> tuple[list[
     Requires BOTH distinct non-empty normalized model_family AND distinct non-empty
     normalized weights_digest_or_tag for two calls to count as >= 2 families.
     """
+    has_invalid_raw = any(
+        not isinstance(f, str) or not _ASCII_MODEL_FAMILY_RE.fullmatch(f.strip().lower())
+        for f, _ in participants
+    )
     valid = [
         (nf, strip_invisible_unicode(d).strip().lower() if isinstance(d, str) else "")
         for f, d in participants
@@ -2600,7 +2609,7 @@ def _count_distinct_families(participants: list[tuple[str, str]]) -> tuple[list[
     if not valid:
         return [], 0
     fams = sorted({f for f, _ in valid})
-    if any(not _ASCII_MODEL_FAMILY_RE.fullmatch(f) for f in fams):
+    if has_invalid_raw or any(not _ASCII_MODEL_FAMILY_RE.fullmatch(f) for f in fams):
         return fams, 1
     if len(fams) < 2:
         return fams, 1

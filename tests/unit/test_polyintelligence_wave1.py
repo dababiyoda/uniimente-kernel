@@ -2127,3 +2127,299 @@ def test_wave1_iter5_closure_regressions(tmp_path):
     )
     assert rr_na.distinct_model_families == 1 and rr_na.disposition == "bounded_test" and "correlated_model_family" in rr_na.shared_dependencies
 
+
+def test_wave1_iter6_residual_closures(tmp_path):
+    """Regression suite for Wave 1 Iter 6 residual closures and valid positive controls."""
+    import glob
+    from pathlib import Path
+
+    from cortex.contracts import digest as cortex_digest
+    from greg.cognition import bridge
+    from greg.cognition.contracts import CognitionError
+    from greg.cognition.translation_reversal import _count_distinct_families
+
+    bb_beta = BlindBacktranslatorBTestDouble(model_family="beta", weights_digest_or_tag="w-b").as_socket("backtranslator_B")
+    fa_alpha = lambda a: FormalizerATestDouble(lambda _, x=a: x, model_family="alpha", weights_digest_or_tag="w-a").as_socket()
+
+    def _mk_ast(raw, vars_, cons, obj=None):
+        return {
+            "variables": vars_,
+            "constraints": cons,
+            "objective": obj or {"sense": "feasible", "terms": {}},
+            "clauses": [{"id": "cl0", "text": raw, "span": [0, len(raw)], "mapped_to": "c1"}],
+        }
+
+    xy_vars = [{"name": "x", "lower": 0, "upper": 10}, {"name": "y", "lower": 0, "upper": 10}]
+
+    # 1a. reviewer_w1_9 #1 & challenger_w1_9 §4.2: step 5e fails closed on unparseable symbolic constraint.
+    for raw, cons, obj in (
+        (
+            "Minimize x + y subject to total x <= 10 and total y <= 5",
+            [{"id": "c1", "terms": {"x": 1}, "op": "<=", "rhs": 5}, {"id": "c2", "terms": {"y": 1}, "op": "<=", "rhs": 10}],
+            {"sense": "min", "terms": {"x": 1, "y": 1}},
+        ),
+        (
+            "var x in [0, 10]\nvar y in [0, 10]\nMinimize x subject to spend x <= 5",
+            [{"id": "c1", "terms": {"y": 1}, "op": "<=", "rhs": 5}],
+            {"sense": "min", "terms": {"x": 1}},
+        ),
+        (
+            "var x in [0, 10]\nvar y in [0, 10]\nMinimize x subject to spend x <= 5 and spend y <= 10",
+            [{"id": "c1", "terms": {"x": 1}, "op": "<=", "rhs": 10}, {"id": "c2", "terms": {"y": 1}, "op": "<=", "rhs": 5}],
+            {"sense": "min", "terms": {"x": 1}},
+        ),
+    ):
+        a = _mk_ast(raw, xy_vars, cons, obj)
+        rr = reverse_check(raw, formalizer=fa_alpha(a), backtranslator=bb_beta, consequence_class="read_only", dual_solver_certified=True)
+        assert rr.status == "TRANSLATION_DRIFT_ABSTAIN", (raw, rr)
+        assert rr.disposition == "abstain"
+        assert any(d["kind"] == "ambiguous_mixed_prose" for d in rr.drifts), (raw, rr.drifts)
+
+    # 1b. reviewer_w1_9 #2 & challenger_w1_9 §4.1: objective lines carrying "subject to" checked by 5c.
+    for raw, cons, obj, expected_kind in (
+        (
+            "Minimize x subject to x <= 5",
+            [{"id": "c1", "terms": {"x": 1}, "op": "<=", "rhs": 5}],
+            {"sense": "min", "terms": {"y": 1}},
+            "objective_binding_mismatch",
+        ),
+        (
+            "Minimize x + 2 subject to y <= 2",
+            [{"id": "c1", "terms": {"y": 1}, "op": "<=", "rhs": 2}],
+            {"sense": "min", "terms": {"x": 2}},
+            "ambiguous_objective_constant",
+        ),
+        (
+            "var x in [0, 10]\nvar y in [0, 10]\nMinimize x + 2 subject to x <= 5",
+            [{"id": "c1", "terms": {"x": 1}, "op": "<=", "rhs": 5}, {"id": "c2", "terms": {"y": 1}, "op": "<=", "rhs": 2}],
+            {"sense": "min", "terms": {"x": 1}},
+            "ambiguous_objective_constant",
+        ),
+        (
+            "var x in [0, 10]\nvar y in [0, 10]\nMinimize x + y subject to x <= 5",
+            [{"id": "c1", "terms": {"x": 1}, "op": "<=", "rhs": 5}],
+            {"sense": "min", "terms": {"x": 1}},
+            "objective_binding_mismatch",
+        ),
+        (
+            "var x in [0, 10]\nvar y in [0, 10]\nMinimize x + y subject to x <= 5",
+            [{"id": "c1", "terms": {"x": 1}, "op": "<=", "rhs": 5}],
+            {"sense": "min", "terms": {"x": 1, "y": -1}},
+            "objective_binding_mismatch",
+        ),
+    ):
+        a = _mk_ast(raw, xy_vars, cons, obj)
+        rr = reverse_check(raw, formalizer=fa_alpha(a), backtranslator=bb_beta, consequence_class="read_only", dual_solver_certified=True)
+        assert rr.status == "TRANSLATION_DRIFT_ABSTAIN", (raw, rr)
+        assert rr.disposition == "abstain"
+        assert any(d["kind"] == expected_kind for d in rr.drifts), (raw, rr.drifts)
+
+    # Valid positive control for "Minimize x + y subject to x <= 5".
+    ok_st_raw = "var x in [0, 10]\nvar y in [0, 10]\nMinimize x + y subject to x <= 5"
+    ok_st_ast = _mk_ast(ok_st_raw, xy_vars, [{"id": "c1", "terms": {"x": 1}, "op": "<=", "rhs": 5}], {"sense": "min", "terms": {"x": 1, "y": 1}})
+    rr_ok_st = reverse_check(ok_st_raw, formalizer=fa_alpha(ok_st_ast), backtranslator=bb_beta, consequence_class="read_only", dual_solver_certified=True)
+    assert rr_ok_st.status == "VERIFIED" and rr_ok_st.disposition == "recommend" and rr_ok_st.drifts == [], rr_ok_st
+
+    # 1c. challenger_w1_9 §4.3: n't contractions (straight & curly) and Unicode comparators fail closed.
+    for neg_raw, bad_op, rhs in (
+        ("Spend x isn't equal to 10.", "==", 10),
+        ("Spend x isn\u2019t equal to 10.", "==", 10),
+        ("Spend x isn't at most 10.", "<=", 10),
+        ("Spend x isn't capped at 10.", "<=", 10),
+        ("Spend x isn't at least 5.", ">=", 5),
+        ("Spend x doesn't equal 10.", "==", 10),
+        ("Spend x won't exceed 10.", ">=", 10),
+        ("Spend x won't be at most 10.", "<=", 10),
+        ("Spend x mustn't equal 10.", "==", 10),
+        ("Spend x mustn't exceed 10.", ">=", 10),
+        ("Spend x is not \u2264 10.", "<=", 10),
+        ("Spend x is not \u2265 5.", ">=", 5),
+        ("Spend x is not \u2260 5.", "!=", 5),
+        ("Spend x is not \u2261 5.", "==", 5),
+    ):
+        a = _mk_ast(neg_raw, [{"name": "x", "lower": None, "upper": None}], [{"id": "c1", "terms": {"x": 1}, "op": bad_op, "rhs": rhs}])
+        rr = reverse_check(neg_raw, formalizer=fa_alpha(a), backtranslator=bb_beta, consequence_class="read_only", dual_solver_certified=True)
+        assert rr.status == "TRANSLATION_DRIFT_ABSTAIN", (neg_raw, rr)
+        assert rr.disposition == "abstain"
+        assert any(d["kind"] == "negated_prose_comparator" for d in rr.drifts), (neg_raw, rr.drifts)
+
+    # Valid positive controls preserved.
+    for ok_raw, ok_op, rhs in (
+        ("Cost x must not exceed 10", "<=", 10),
+        ("x is not less than 5", ">=", 5),
+        ("x is not more than 10", "<=", 10),
+        ("Cost x cannot exceed 10", "<=", 10),
+    ):
+        a = _mk_ast(ok_raw, [{"name": "x", "lower": None, "upper": None}], [{"id": "c1", "terms": {"x": 1}, "op": ok_op, "rhs": rhs}])
+        rr = reverse_check(ok_raw, formalizer=fa_alpha(a), backtranslator=bb_beta, consequence_class="read_only", dual_solver_certified=True)
+        assert rr.status == "VERIFIED" and rr.disposition == "recommend" and rr.drifts == [], (ok_raw, rr)
+
+    # 1d & 2. challenger_w1_10 #2 (B7_NEW_STRIP_DELETE_BYPASS): raw ASCII check before stripping.
+    for bad_fams in (
+        ["llama3", "ll\U000e0061ma3"],
+        ["llama3", "l\U000e006cama3"],
+        ["llama3", "l\u2800ama3"],
+        ["llama3", "l\u3164ama3"],
+        ["llama3", "caf\u00e9"],
+    ):
+        sr = verification.stamp_correlated_model_family(
+            {"findings": [], "independence": {}, "disposition": {"kind": "recommend", "may_recommend": True}},
+            distinct_model_families=2,
+            model_families=bad_fams,
+        )
+        assert sr["independence"]["correlated_model_family"] is True, (bad_fams, sr)
+        assert sr["independence"]["distinct_model_families"] <= 1, (bad_fams, sr)
+        assert sr["disposition"] == {"kind": "bounded_test", "may_recommend": False}, (bad_fams, sr)
+        _fams, n_dist = _count_distinct_families([(f, f"d{i}") for i, f in enumerate(bad_fams)])
+        assert n_dist <= 1, (bad_fams, n_dist)
+
+    for good_fams in (
+        ["llama3", "qwen2.5:7b"],
+        ["claude-3.5", "gpt-4o"],
+        ["gpt_4/v1", "anthropic/claude-3"],
+    ):
+        sr_ok = verification.stamp_correlated_model_family(
+            {"findings": [], "independence": {}, "disposition": {"kind": "recommend", "may_recommend": True}},
+            distinct_model_families=2,
+            model_families=good_fams,
+        )
+        assert sr_ok["independence"]["correlated_model_family"] is False, (good_fams, sr_ok)
+        assert sr_ok["independence"]["distinct_model_families"] == 2, (good_fams, sr_ok)
+        assert sr_ok["disposition"] == {"kind": "recommend", "may_recommend": True}, (good_fams, sr_ok)
+        _fams, n_dist_ok = _count_distinct_families([(f, f"d{i}") for i, f in enumerate(good_fams)])
+        assert n_dist_ok == 2, (good_fams, n_dist_ok)
+
+    # 3a. reviewer_w1_9 #3: Case B uppercase/mixed/padded CRITICAL severity blocks recommend.
+    for sev in ("CRITICAL", "Critical", " critical "):
+        p_cb = _native_receipt(
+            evaluator_result={"verdict": "STRUCTURALLY_VERIFIED", "findings": [{"severity": sev, "kind": "refuted"}]},
+        ).to_cortex_v02()
+        assert p_cb["verifier"]["blocking"] is True and p_cb["disposition"]["kind"] == "abstain", (sev, p_cb)
+
+    # 3b. challenger_w1_10 #1 (CASE_A_INNER_GEOM_BYPASS): inner geometry/consequence_vector/formal_validity enforced.
+    def _rehash(doc):
+        out = deepcopy(doc)
+        out["receipt_id"] = cortex_digest({k: v for k, v in out.items() if k != "receipt_id"})
+        return out
+
+    def _case_a_benign(art):
+        ep = "strategic" if art["geometry"].get("epistemic_class") == "strategic" else "deductive"
+        cv_out = {"rights": None} if (art["geometry"].get("consequence_vector") or {}).get("rights") == "unknown" else {}
+        return CognitiveReceipt(
+            problem_id=art["problem"]["problem_id"],
+            geometry={"epistemic_class": ep, "consequence_class": "internal_write", "domain": "cortex"},
+            consequence_class="internal_write",
+            consequence_vector=cv_out,
+            method="cognition.cortex.formal.z3",
+            method_version="0.2.0",
+            epistemic_class=ep,
+            input_digest=art["problem"]["payload_digest"],
+            evidence_refs=[], assumptions=[], excluded_variables=[],
+            output={"answer": art["output"]["answer"]},
+            uncertainty={"statement": art["uncertainty"]},
+            proof_type="cortex_receipt", proof_artifact=art,
+            alternative_methods_considered=[], method_selection_reason="t",
+            strongest_counterargument="", falsification_condition="",
+            abstention_state="NONE", missing_information=[],
+            compute_cost={"solver_calls": 1, "model_calls": 0}, money_cost=0.0, latency=0.01,
+            evaluator=art["verifier"]["verifier"],
+            evaluator_result={"verdict": "STRUCTURALLY_VERIFIED", "findings": []},
+            formal_validity="VALID_CONDITIONAL_ON_MODEL",
+        )
+
+    for ex_name in ("receipt-deterrence-internal-control.json", "receipt-formal-recommend.json"):
+        base_doc = json.loads(Path("docs/cortex/examples", ex_name).read_text(encoding="utf-8"))
+        assert _case_a_benign(base_doc).to_cortex_v02() == base_doc, ex_name
+        mutations = [
+            lambda d: d["geometry"].__setitem__("consequence_class", "external_contact"),
+            lambda d: d["geometry"].__setitem__("consequence_class", "financial"),
+            lambda d: d["geometry"].__setitem__("consequence_class", "irreversible"),
+            lambda d: d["geometry"]["consequence_vector"].__setitem__("physical", "high"),
+            lambda d: d["geometry"]["consequence_vector"].__setitem__("rights", "high"),
+            lambda d: d["geometry"]["consequence_vector"].__setitem__("rights", "low"),
+            lambda d: d["geometry"].__setitem__("epistemic_class", "legal"),
+            lambda d: d["geometry"].__setitem__("epistemic_class", "normative_value"),
+            lambda d: d["geometry"].__setitem__("epistemic_class", "institutional_acceptance"),
+            lambda d: d["geometry"].__setitem__("reversibility", "irreversible"),
+            lambda d: d["truth"].__setitem__("formal_validity", "not_established"),
+        ]
+        for mut in mutations:
+            tampered = deepcopy(base_doc)
+            mut(tampered)
+            tampered = _rehash(tampered)
+            with pytest.raises(CognitionError, match="inner cortex disposition=recommend violates outer or inner fail-closed allowlist"):
+                _case_a_benign(tampered).to_cortex_v02()
+
+    # 12/12 real Cortex examples still round-trip cleanly BOTH direct and bridge.py-wrapped.
+    example_paths = sorted(glob.glob("docs/cortex/examples/receipt-*.json"))
+    assert len(example_paths) == 12
+    for ep in example_paths:
+        doc = json.loads(Path(ep).read_text(encoding="utf-8"))
+        wrapped = CognitiveReceipt(
+            problem_id=doc["problem"]["problem_id"],
+            geometry=bridge._geometry(doc["geometry"]),
+            consequence_class=(doc["geometry"] or {}).get("consequence_class") or "read_only",
+            consequence_vector=bridge._vector(doc["geometry"]),
+            method=bridge.ROUTER,
+            method_version="0.2.0",
+            epistemic_class=bridge._geometry(doc["geometry"])["epistemic_class"],
+            input_digest=doc["problem"]["payload_digest"],
+            evidence_refs=doc["inputs"]["evidence_refs"],
+            assumptions=list(doc["assumptions"]),
+            excluded_variables=[],
+            output={"answer": doc["output"]["answer"], "state": doc["output"]["state"], "disposition": doc["disposition"]["kind"]},
+            uncertainty={"conditional_on_input": True, "world_confidence": None, "statement": doc["uncertainty"]},
+            proof_type="cortex_receipt",
+            proof_artifact=doc,
+            alternative_methods_considered=list(doc["eligibility"]) + list(doc["alternatives"]),
+            method_selection_reason=doc["route"]["rationale"],
+            strongest_counterargument="",
+            falsification_condition="",
+            abstention_state=bridge._abstention(doc),
+            missing_information=list(doc["accountability"]["missing_information"]),
+            compute_cost={"solver_calls": doc["expenditure"]["solver_calls"], "model_calls": doc["expenditure"]["model_calls"]},
+            money_cost=0.0,
+            latency=0.01,
+            evaluator=doc["verifier"]["verifier"],
+            evaluator_result={"verdict": "REFUTED" if doc["verifier"]["blocking"] else "STRUCTURALLY_VERIFIED", "findings": doc["verifier"]["findings"], "independence": doc["verifier"]["independence"]},
+            formal_validity=bridge._FORMAL.get(doc["truth"]["formal_validity"], "UNKNOWN"),
+            outcome=doc["outcome"],
+        )
+        assert wrapped.to_cortex_v02() == doc, f"bridge round-trip failed on {ep}"
+
+    # 4. challenger_w1_9 §4.4: engines._validate_winning_certificate() disposition key allowlist & strict bools.
+    dp = tmp_path / "distill6.jsonl"
+    for bad_disp in (
+        {"kind": "recommend", "blocking": True},
+        {"kind": "recommend", "findings": [{"severity": "critical"}]},
+        {"kind": "recommend", "status": "BLOCKED"},
+        {"kind": "recommend", "verdict": "REFUTED"},
+        {"kind": "recommend", "abstention_state": "ABSTAIN"},
+        {"kind": "recommend", "refuted": True},
+        {"kind": "recommend", "verified": False},
+        {"kind": "recommend", "allow_recommend": False},
+        {"kind": "recommend", "allowed": False},
+        {"kind": "recommend", "downgraded_to": "handoff"},
+        {"kind": "recommend", "blocked": 0},
+        {"kind": "recommend", "blocked": None},
+        {"kind": "recommend", "may_recommend": 1},
+        {"kind": "recommend", "may_recommend": None},
+    ):
+        with pytest.raises(CognitionError):
+            export_distillation_tuple(
+                dp, problem_geometry="lp", raw_input="x",
+                verified_winning_trace={"disposition": bad_disp},
+                refuted_or_drifted_trace=None,
+                proof_certificate={"status": "SAT"},
+            )
+    for good_disp in (
+        {"kind": "recommend", "next_step": "proceed", "reason": "verified"},
+        {"kind": "recommend", "blocked": False, "may_recommend": True},
+    ):
+        export_distillation_tuple(
+            dp, problem_geometry="lp", raw_input="x",
+            verified_winning_trace={"disposition": good_disp},
+            refuted_or_drifted_trace=None,
+            proof_certificate={"status": "SAT"},
+        )
+    assert len(load_distillation_corpus(dp)) == 2

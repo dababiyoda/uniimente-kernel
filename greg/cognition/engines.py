@@ -900,13 +900,15 @@ def _validate_winning_certificate(
                 raise CognitionError(f"refusing to export {label} with outcome_state={oc_val!r}")
         if "disposition" in obj and obj["disposition"] is not None:
             disp = obj["disposition"]
+            _allowed_disp_keys = frozenset({"kind", "next_step", "reason", "blocked", "may_recommend"})
             disp_ok = (
                 (isinstance(disp, str) and disp.strip().lower() == "recommend")
                 or (
                     isinstance(disp, Mapping)
+                    and set(disp.keys()) <= _allowed_disp_keys
                     and disp.get("kind") == "recommend"
-                    and ("blocked" not in disp or disp["blocked"] is None or disp["blocked"] is False)
-                    and ("may_recommend" not in disp or disp["may_recommend"] is None or disp["may_recommend"] is True)
+                    and ("blocked" not in disp or (type(disp["blocked"]) is bool and disp["blocked"] is False))
+                    and ("may_recommend" not in disp or (type(disp["may_recommend"]) is bool and disp["may_recommend"] is True))
                 )
             )
             if not disp_ok:

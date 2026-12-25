@@ -638,14 +638,41 @@ class CognitiveReceipt:
                 # bridge._vector() preserves cv.rights=None (not asserted low/high/critical). Only allow
                 # that exact read_only/internal_write Cortex bridge mapping through Case A; every other
                 # rights_impact=True (or any asserted cv.rights) remains blocked.
-                inner_harm = (projected.get("geometry") or {}).get("consequence_vector") or {}
+                inner_geom = projected.get("geometry")
+                inner_geom_is_dict = isinstance(inner_geom, dict)
+                inner_harm_raw = inner_geom.get("consequence_vector") if inner_geom_is_dict else None
+                inner_harm_is_dict = inner_harm_raw is None or isinstance(inner_harm_raw, dict)
+                inner_harm = inner_harm_raw if isinstance(inner_harm_raw, dict) else {}
+                inner_harm_ok = (
+                    inner_harm_is_dict
+                    and all(v in ("none", "unknown") for v in inner_harm.values())
+                )
+                inner_truth = projected.get("truth")
+                inner_fv_ok = (
+                    isinstance(inner_truth, dict)
+                    and inner_truth.get("formal_validity") in ("not_applicable", "valid_given_encoding")
+                )
+                inner_geom_ok = (
+                    inner_geom_is_dict
+                    and inner_geom.get("consequence_class") in ("read_only", "internal_write")
+                    and inner_geom.get("reversibility") != "irreversible"
+                    and inner_geom.get("epistemic_class") not in (
+                        "normative", "normative_value", "legal", "institutional_acceptance", "unknown", "unresolved"
+                    )
+                    and inner_harm_ok
+                )
                 bridge_unknown_rights = (
-                    isinstance(inner_harm, dict)
+                    inner_geom_is_dict
+                    and inner_harm_is_dict
                     and inner_harm.get("rights") == "unknown"
                     and cv.rights is None
                     and self.consequence_class in ("read_only", "internal_write")
                     and geom.consequence_class in ("read_only", "internal_write")
+                    and inner_geom.get("consequence_class") in ("read_only", "internal_write")
+                    and not geom.legal_content
+                    and not geom.human_value_content
                 )
+                inner_rights_ok = inner_harm.get("rights") != "unknown" or bridge_unknown_rights
                 human_authority_case_a = (
                     self.epistemic_class in (
                         "normative", "legal", "institutional_acceptance", "unknown", "unresolved"
@@ -664,6 +691,9 @@ class CognitiveReceipt:
                     and not inner_has_critical
                     and inner_elig_ok
                     and inner_state == "OK"
+                    and inner_geom_ok
+                    and inner_rights_ok
+                    and inner_fv_ok
                     and self.abstention_state == "NONE"
                     and self.formal_validity in (None, "VALID_CONDITIONAL_ON_MODEL", "NOT_APPLICABLE")
                     and outer_verdict in (None, "STRUCTURALLY_VERIFIED", "VERIFIED")
@@ -780,7 +810,7 @@ class CognitiveReceipt:
             self.abstention_state == "REFUTED"
             or verdict == "REFUTED"
             or bool(self.evaluator_result.get("blocking"))
-            or any(isinstance(f, dict) and f.get("severity") == "critical" for f in findings)
+            or any(isinstance(f, dict) and str(f.get("severity", "")).strip().lower() == "critical" for f in findings)
         )
         raw_indep = self.evaluator_result.get("independence")
         independence = deepcopy(raw_indep) if isinstance(raw_indep, dict) else {

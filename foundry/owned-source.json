@@ -626,6 +626,7 @@
     "greg/cognition/verification.py",
     "greg/cognition/wasm_metabolism.py",
     "greg/cognition/worker.py",
+    "greg/cognition/world_model.py",
     "greg/cognition/worlds.py",
     "greg/cognitive_worker.py",
     "greg/compounding.py",

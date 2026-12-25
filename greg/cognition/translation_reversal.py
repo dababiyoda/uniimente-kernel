@@ -1562,7 +1562,7 @@ _NEGATED_COMP_FALLBACK_RE = re.compile(
 )
 _JSON_UESC_PROBE_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
 _BRACED_JSON_KEY_RE = re.compile(r'\{[^{}]{0,2048}"[A-Za-z_][\w-]*"\s*:')
-_OBJ_CONSTRAINT_INTRO_RE = re.compile(r"\b(?:subject\s+to|s\.t\.|such\s+that|where|with)\b", re.I)
+_OBJ_CONSTRAINT_INTRO_RE = re.compile(r"\b(?:subject\s+to|such\s+that|where|with)\b|\bs\.t\.(?!\w)", re.I)
 _CLAUSE_SPLIT_RE = re.compile(r"[\n.;,]|\b(?:and|but)\b", re.I)
 
 
@@ -1667,7 +1667,7 @@ def _extract_raw_objectives(raw_text: str) -> list[tuple[str, dict[str, Fraction
         if not m_obj:
             continue
         sense_raw, rest = m_obj.groups()
-        rest = _OBJ_CONSTRAINT_INTRO_RE.split(rest, maxsplit=1)[0].strip()
+        rest = _OBJ_CONSTRAINT_INTRO_RE.split(rest, maxsplit=1)[0].strip().rstrip(",;:").strip()
         r_unit: str | None = None
         u_m = _UNIT_SUFFIX_RE.search(rest)
         if u_m:

@@ -2423,3 +2423,125 @@ def test_wave1_iter6_residual_closures(tmp_path):
             proof_certificate={"status": "SAT"},
         )
     assert len(load_distillation_corpus(dp)) == 2
+
+
+def test_wave1_iter7_st_and_trailing_punct_closures():
+    """Regression suite for Wave 1 Iter 7: s.t. word boundary and trailing punctuation before objective intro."""
+    bb_beta = BlindBacktranslatorBTestDouble(model_family="beta", weights_digest_or_tag="w-b").as_socket("backtranslator_B")
+    fa_alpha = lambda a: FormalizerATestDouble(lambda _, x=a: x, model_family="alpha", weights_digest_or_tag="w-a").as_socket()
+
+    def _mk_ast(raw, vars_, cons, obj):
+        lines = raw.splitlines()
+        clauses = []
+        off = 0
+        for idx, line in enumerate(lines):
+            clauses.append({"id": f"cl{idx}", "text": line, "span": [off, off + len(line)], "mapped_to": "c1"})
+            off += len(line) + 1
+        return {
+            "variables": vars_,
+            "constraints": cons,
+            "objective": obj,
+            "clauses": clauses,
+        }
+
+    xy_vars = [{"name": "x", "lower": 0, "upper": 10}, {"name": "y", "lower": 0, "upper": 10}]
+    xy_units = [{"name": "x", "lower": 0, "upper": 10, "unit": "units"}, {"name": "y", "lower": 0, "upper": 10, "unit": "units"}]
+    xy_sec = [{"name": "x", "lower": 0, "upper": 10, "unit": "s"}, {"name": "y", "lower": 0, "upper": 10, "unit": "s"}]
+
+    # 1. Swapped objective (2x+3y -> 3x+2y) AND flipped constraint (<= -> >=) with s.t.
+    raw_swap_flip = "var x in [0, 10] units\nvar y in [0, 10] units\nminimize 2x + 3y s.t. x + y <= 8 units"
+    ast_swap_flip = _mk_ast(
+        raw_swap_flip,
+        xy_units,
+        [{"id": "c1", "terms": {"x": 1, "y": 1}, "op": ">=", "rhs": 8, "unit": "units"}],
+        {"sense": "min", "terms": {"x": 3, "y": 2}},
+    )
+    rr_sf = reverse_check(raw_swap_flip, formalizer=fa_alpha(ast_swap_flip), backtranslator=bb_beta, consequence_class="read_only", dual_solver_certified=True)
+    assert rr_sf.status == "TRANSLATION_DRIFT_ABSTAIN" and rr_sf.disposition == "abstain", rr_sf
+    sf_kinds = {d["kind"] for d in rr_sf.drifts}
+    assert "objective_binding_mismatch" in sf_kinds and "inequality_polarity_mismatch" in sf_kinds, rr_sf.drifts
+
+    # 2-8. Additional s.t. and trailing-comma adversarial mutations reaching steps 5c/5e with valid clauses and matching bounds.
+    cases = [
+        # Flipped polarity x <= 5 -> x >= 5
+        (
+            "var x in [0, 10]\nvar y in [0, 10]\nMinimize x s.t. x <= 5",
+            xy_vars,
+            [{"id": "c1", "terms": {"x": 1}, "op": ">=", "rhs": 5}],
+            {"sense": "min", "terms": {"x": 1}},
+            "inequality_polarity_mismatch",
+        ),
+        # Dropped objective term: min x + y -> min x
+        (
+            "var x in [0, 10]\nvar y in [0, 10]\nMinimize x + y s.t. x <= 5",
+            xy_vars,
+            [{"id": "c1", "terms": {"x": 1}, "op": "<=", "rhs": 5}],
+            {"sense": "min", "terms": {"x": 1}},
+            "objective_binding_mismatch",
+        ),
+        # Sign-flipped objective term: min x + y -> min x - y
+        (
+            "var x in [0, 10]\nvar y in [0, 10]\nMinimize x + y s.t. x <= 5",
+            xy_vars,
+            [{"id": "c1", "terms": {"x": 1}, "op": "<=", "rhs": 5}],
+            {"sense": "min", "terms": {"x": 1, "y": -1}},
+            "objective_binding_mismatch",
+        ),
+        # Wrong objective var: min x -> min y
+        (
+            "var x in [0, 10]\nvar y in [0, 10]\nMinimize x s.t. x <= 5",
+            xy_vars,
+            [{"id": "c1", "terms": {"x": 1}, "op": "<=", "rhs": 5}],
+            {"sense": "min", "terms": {"y": 1}},
+            "objective_binding_mismatch",
+        ),
+        # Swapped unparseable constraints: spend x <= 10 and spend y <= 5 -> x <= 5, y <= 10
+        (
+            "var x in [0, 10]\nvar y in [0, 10]\nMinimize x + y s.t. spend x <= 10 and spend y <= 5",
+            xy_vars,
+            [{"id": "c1", "terms": {"x": 1}, "op": "<=", "rhs": 5}, {"id": "c2", "terms": {"y": 1}, "op": "<=", "rhs": 10}],
+            {"sense": "min", "terms": {"x": 1, "y": 1}},
+            "ambiguous_mixed_prose",
+        ),
+        # Stolen objective constant + 2 -> y <= 2 s (unit 's' matches so unit_mismatch doesn't mask 5c)
+        (
+            "var x in [0, 10] s\nvar y in [0, 10] s\nMinimize x + 2 s.t. x <= 5",
+            xy_sec,
+            [{"id": "c1", "terms": {"x": 1}, "op": "<=", "rhs": 5, "unit": "s"}, {"id": "c2", "terms": {"y": 1}, "op": "<=", "rhs": 2, "unit": "s"}],
+            {"sense": "min", "terms": {"x": 1}},
+            "ambiguous_objective_constant",
+        ),
+        # Trailing comma before 'subject to' with swapped objective 2x+3y -> 3x+2y
+        (
+            "var x in [0, 10] units\nvar y in [0, 10] units\nminimize 2x + 3y, subject to x + y <= 8 units",
+            xy_units,
+            [{"id": "c1", "terms": {"x": 1, "y": 1}, "op": "<=", "rhs": 8, "unit": "units"}],
+            {"sense": "min", "terms": {"x": 3, "y": 2}},
+            "objective_binding_mismatch",
+        ),
+    ]
+    for raw, vars_, cons, obj, expected_kind in cases:
+        ast = _mk_ast(raw, vars_, cons, obj)
+        rr = reverse_check(raw, formalizer=fa_alpha(ast), backtranslator=bb_beta, consequence_class="read_only", dual_solver_certified=True)
+        assert rr.status == "TRANSLATION_DRIFT_ABSTAIN" and rr.disposition == "abstain", (raw, rr)
+        assert any(d["kind"] == expected_kind for d in rr.drifts), (raw, expected_kind, rr.drifts)
+
+    # Valid positive controls (matching ASTs).
+    ok_cases = [
+        (
+            "var x in [0, 10]\nvar y in [0, 10]\nMinimize x + y s.t. x <= 5",
+            xy_vars,
+            [{"id": "c1", "terms": {"x": 1}, "op": "<=", "rhs": 5}],
+            {"sense": "min", "terms": {"x": 1, "y": 1}},
+        ),
+        (
+            "var x in [0, 10] units\nvar y in [0, 10] units\nminimize 2x + 3y, subject to x + y <= 8 units",
+            xy_units,
+            [{"id": "c1", "terms": {"x": 1, "y": 1}, "op": "<=", "rhs": 8, "unit": "units"}],
+            {"sense": "min", "terms": {"x": 2, "y": 3}},
+        ),
+    ]
+    for raw, vars_, cons, obj in ok_cases:
+        ast = _mk_ast(raw, vars_, cons, obj)
+        rr = reverse_check(raw, formalizer=fa_alpha(ast), backtranslator=bb_beta, consequence_class="read_only", dual_solver_certified=True)
+        assert rr.status == "VERIFIED" and rr.disposition == "recommend" and rr.drifts == [], (raw, rr)

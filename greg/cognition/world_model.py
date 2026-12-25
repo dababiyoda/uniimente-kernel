@@ -59,6 +59,8 @@ DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}\Z")
 SYNTHETIC_SOURCE_PREFIX = "SYNTHETIC_CASE_STUDY"
 
 _NON_ALNUM_RUN_RE = re.compile(r"[^a-z0-9]+")
+_SYNTHETIC_TOKEN_RE = re.compile(r"[sc]yntheti[cs]_?[cs]a[cs]e_?[cs]tudy")
+_FORMAT_SEP_CHARS = frozenset(("\u00a0", "\u180e", "\u00ad", "\u2060", "\u202e", "\u202c"))
 _CONFUSABLE_DICT: dict[int, str] = {
     # Cyrillic lowercase lookalikes
     ord("\u0430"): "a",
@@ -90,7 +92,7 @@ _CONFUSABLE_DICT: dict[int, str] = {
     ord("\u0422"): "T",
     ord("\u0423"): "Y",
     ord("\u0425"): "X",
-    # Greek uppercase/lowercase lookalikes
+    # Greek uppercase/lowercase lookalikes & small-cap Y
     ord("\u0391"): "A",
     ord("\u0392"): "B",
     ord("\u0395"): "E",
@@ -106,19 +108,26 @@ _CONFUSABLE_DICT: dict[int, str] = {
     ord("\u03a5"): "Y",
     ord("\u03a7"): "X",
     ord("\u03b1"): "a",
+    ord("\u03b2"): "b",
     ord("\u03b5"): "e",
+    ord("\u03b6"): "z",
     ord("\u03b7"): "h",
     ord("\u03b9"): "i",
     ord("\u03ba"): "k",
+    ord("\u03bc"): "m",
     ord("\u03bd"): "v",
     ord("\u03bf"): "o",
     ord("\u03c1"): "p",
+    ord("\u03c3"): "s",
     ord("\u03c4"): "t",
     ord("\u03c5"): "u",
     ord("\u03c7"): "x",
+    ord("\u03f2"): "c",
+    ord("\u03f9"): "c",
+    ord("\u028f"): "y",
 }
 _CONFUSABLE_MAP = str.maketrans(_CONFUSABLE_DICT)
-_CYRILLIC_ES_AS_S_MAP = str.maketrans({**_CONFUSABLE_DICT, ord("\u0421"): "S", ord("\u0441"): "s"})
+del _CONFUSABLE_DICT
 
 _PROVENANCE_EXACT_KEYS = frozenset({
     "source_ref",
@@ -295,6 +304,13 @@ _CONTRADICTION_KIND_VALUES = frozenset(m.value for m in ContradictionKind)
 _CONTRADICTION_SEVERITY_VALUES = frozenset(m.value for m in ContradictionSeverity)
 _RESOLUTION_STATUS_VALUES = frozenset(m.value for m in ResolutionStatus)
 _EDGE_SIGN_VALUES = frozenset(m.value for m in EdgeSign)
+_MODEL_STATUS_RANK = MappingProxyType({
+    FactStatus.CONTRADICTED.value: 0,
+    FactStatus.MISSING_DATA.value: 1,
+    FactStatus.UNRESOLVED_ABSTAIN.value: 2,
+    FactStatus.CONTESTED.value: 3,
+    FactStatus.SUPPORTED.value: 4,
+})
 
 
 def _require_id(value: Any, label: str, *, exc: type[WorldModelError] = WorldModelError) -> str:
@@ -385,20 +401,16 @@ def _parse_iso_aware(value: Any, label: str, *, exc: type[WorldModelError] = Wor
 
 
 def _is_synthetic_source_ref(source_ref: str) -> bool:
-    nfkc = unicodedata.normalize("NFKC", source_ref)
-    cleaned = "".join(
-        " " if ch == "\u00a0" else ch
-        for ch in nfkc
-        if unicodedata.category(ch) != "Cf"
-    )
-    folded = cleaned.translate(_CONFUSABLE_MAP).casefold()
-    normalized = _NON_ALNUM_RUN_RE.sub("_", folded).strip("_")
-    if "synthetic_case_study" in normalized:
-        return True
-    if "\u0421" in cleaned or "\u0441" in cleaned:
-        alt_folded = cleaned.translate(_CYRILLIC_ES_AS_S_MAP).casefold()
-        alt_normalized = _NON_ALNUM_RUN_RE.sub("_", alt_folded).strip("_")
-        if "synthetic_case_study" in alt_normalized:
+    nfkd = unicodedata.normalize("NFKD", source_ref)
+    stripped = "".join(ch for ch in nfkd if unicodedata.category(ch) != "Mn")
+    for repl in ("", " "):
+        variant = "".join(
+            repl if (unicodedata.category(ch) == "Cf" or ch in _FORMAT_SEP_CHARS) else ch
+            for ch in stripped
+        )
+        folded = variant.casefold().translate(_CONFUSABLE_MAP)
+        normalized = _NON_ALNUM_RUN_RE.sub("_", folded).strip("_")
+        if _SYNTHETIC_TOKEN_RE.search(normalized):
             return True
     return False
 
@@ -1340,30 +1352,43 @@ def _evaluate_model_metrics(
         model_status = FactStatus.MISSING_DATA.value
     elif open_material_or_critical or any(f.status == FactStatus.CONTRADICTED.value for f in facts):
         model_status = FactStatus.CONTRADICTED.value
-    elif any(
+    elif has_unresolved_missing and any(
         f.status == FactStatus.MISSING_DATA.value or (f.value is None and f.uncertainty_interval is None)
         for f in required_facts
+    ):
+        model_status = FactStatus.MISSING_DATA.value
+    elif not required_facts and any(
+        f.status == FactStatus.MISSING_DATA.value or (f.value is None and f.uncertainty_interval is None)
+        for f in facts
     ):
         model_status = FactStatus.MISSING_DATA.value
     elif (
         not internal_consistency
         or any(f.status == FactStatus.UNRESOLVED_ABSTAIN.value for f in required_facts)
         or bool(invalidated_nodes)
+        or (not required_facts and any(f.status == FactStatus.UNRESOLVED_ABSTAIN.value for f in facts))
     ):
         model_status = FactStatus.UNRESOLVED_ABSTAIN.value
     elif open_minor or any(f.status == FactStatus.CONTESTED.value for f in facts):
         model_status = FactStatus.CONTESTED.value
+    elif not required_facts:
+        model_status = FactStatus.UNRESOLVED_ABSTAIN.value
     else:
         model_status = FactStatus.SUPPORTED.value
 
-    required_conflicted = any(
+    any_fact_conflicted = any(
         f.status in (FactStatus.CONTRADICTED.value, FactStatus.CONTESTED.value)
+        for f in facts
+    )
+    required_invalidated = any(
+        f.validity == NodeValidity.INVALIDATED.value
         for f in required_facts
     )
     evidence_grounded = (
         bool(required_facts)
         and not has_unresolved_missing
-        and not required_conflicted
+        and not any_fact_conflicted
+        and not required_invalidated
         and not open_material_or_critical
         and all(
             len(f.provenance) >= 1
@@ -1514,7 +1539,7 @@ def _record_version_internal(
     strict_units: bool = True,
     validate_refs: bool = True,
     as_of: str | None = None,
-    sensitivity: str = "internal",
+    sensitivity: str | None = None,
     causal_parent: str | None = None,
     private_secrets: Iterable[str] = (),
     _extra_precheck_payloads: Iterable[Any] = (),
@@ -1523,7 +1548,7 @@ def _record_version_internal(
     secrets_t = _materialize_secrets(private_secrets)
     wm_id = _require_id(world_model_id, "world_model_id")
     fr_id = _require_id(framing_id, "framing_id")
-    if type(sensitivity) is not str or sensitivity not in SENSITIVITY:
+    if sensitivity is not None and (type(sensitivity) is not str or sensitivity not in SENSITIVITY):
         raise WorldModelError(f"invalid sensitivity: {sensitivity!r} not in {SENSITIVITY}")
     if parent_version_id is not None:
         _require_id(parent_version_id, "parent_version_id")
@@ -1579,18 +1604,35 @@ def _record_version_internal(
     invalidated_t = tuple(sorted(f.fact_key for f in facts_sorted if f.validity == NodeValidity.INVALIDATED.value))
     newly_inv_t = tuple(sorted({_require_fact_key(k, "newly_invalidated_node") for k in newly_invalidated_nodes}))
 
+    eff_sensitivity = "internal" if sensitivity is None else sensitivity
     parent_ev_id = _parent_event_id_override
-    if validate_refs and (parent_version_id is not None or disagreements_t):
+    if (validate_refs and (parent_version_id is not None or disagreements_t)) or (
+        parent_version_id is not None and _parent_event_id_override is None
+    ):
         history = replay_world_model(journal, wm_id)
         by_id = history.by_id
         if parent_version_id is not None:
             if parent_version_id not in by_id:
-                raise WorldModelError(f"unknown parent_version_id: {parent_version_id!r}")
-            if parent_ev_id is None:
-                parent_ev_id = by_id[parent_version_id].event_id
-        for did in disagreements_t:
-            if did not in by_id:
-                raise WorldModelError(f"unknown disagreements_with version_id: {did!r}")
+                if validate_refs:
+                    raise WorldModelError(f"unknown parent_version_id: {parent_version_id!r}")
+            else:
+                if parent_version_id in history.incomplete_versions:
+                    raise WorldModelIntegrityError(
+                        f"cannot fork from incomplete parent version {parent_version_id!r}"
+                    )
+                if parent_ev_id is None:
+                    parent_ev_id = by_id[parent_version_id].event_id
+                parent_sensitivity = _find_event_sensitivity(journal, by_id[parent_version_id].event_id)
+                if sensitivity is None:
+                    eff_sensitivity = parent_sensitivity
+                elif SENSITIVITY.index(sensitivity) < SENSITIVITY.index(parent_sensitivity):
+                    raise WorldModelError(
+                        f"cannot downgrade sensitivity from {parent_sensitivity!r} to {sensitivity!r}"
+                    )
+        if validate_refs:
+            for did in disagreements_t:
+                if did not in by_id:
+                    raise WorldModelError(f"unknown disagreements_with version_id: {did!r}")
 
     metrics = _evaluate_model_metrics(
         facts=facts_sorted,
@@ -1637,7 +1679,7 @@ def _record_version_internal(
         version_payload,
         key=[wm_id, resolved_vid],
         causal_parent=effective_causal_parent,
-        sensitivity=sensitivity,
+        sensitivity=eff_sensitivity,
     )
 
     ctr_event_ids: list[str] = []
@@ -1647,7 +1689,7 @@ def _record_version_internal(
             cp,
             key=[wm_id, resolved_vid, c.contradiction_id],
             causal_parent=version_ev.event_id,
-            sensitivity=sensitivity,
+            sensitivity=eff_sensitivity,
         )
         ctr_event_ids.append(cev.event_id)
 
@@ -1697,7 +1739,7 @@ def record_version(
     strict_units: bool = True,
     validate_refs: bool = True,
     as_of: str | None = None,
-    sensitivity: str = "internal",
+    sensitivity: str | None = None,
     causal_parent: str | None = None,
     private_secrets: Iterable[str] = (),
 ) -> WorldModelVersion:
@@ -2473,20 +2515,20 @@ def replay_world_model(journal: Journal, world_model_id: str) -> WorldModelHisto
         if truth_note != TRUTH_NOTE:
             raise WorldModelIntegrityError(f"version {vid!r} truth_note mismatch")
 
+        try:
+            recomputed = _evaluate_model_metrics(
+                facts=facts_t,
+                edges=edges_t,
+                contradictions=ver_ctrs,
+                invalidated_nodes=inv_nodes_t,
+                strict_units=False,
+                as_of=as_of_val,
+            )
+        except WorldModelError as err:
+            raise WorldModelIntegrityError(
+                f"version {vid!r} metric recomputation failed: {err}"
+            ) from err
         if not missing_ctrs:
-            try:
-                recomputed = _evaluate_model_metrics(
-                    facts=facts_t,
-                    edges=edges_t,
-                    contradictions=ver_ctrs,
-                    invalidated_nodes=inv_nodes_t,
-                    strict_units=False,
-                    as_of=as_of_val,
-                )
-            except WorldModelError as err:
-                raise WorldModelIntegrityError(
-                    f"version {vid!r} metric recomputation failed: {err}"
-                ) from err
             for metric_key, expected_val in recomputed.items():
                 if metric_key == "consistency_findings":
                     if findings_t != expected_val:
@@ -2501,6 +2543,40 @@ def replay_world_model(journal: Journal, world_model_id: str) -> WorldModelHisto
                             f"version {vid!r} metric {metric_key!r} mismatch: "
                             f"stored={stored_val!r} computed={expected_val!r}"
                         )
+        else:
+            for exact_key in (
+                "has_synthetic_provenance",
+                "provenance_complete",
+                "has_unresolved_missing",
+            ):
+                stored_val = payload[exact_key]
+                expected_val = recomputed[exact_key]
+                if stored_val != expected_val or type(stored_val) is not type(expected_val):
+                    raise WorldModelIntegrityError(
+                        f"version {vid!r} metric {exact_key!r} mismatch: "
+                        f"stored={stored_val!r} computed={expected_val!r}"
+                    )
+            for mono_key in (
+                "internal_consistency",
+                "evidence_grounded",
+                "externally_verified",
+            ):
+                if payload[mono_key] is True and recomputed[mono_key] is False:
+                    raise WorldModelIntegrityError(
+                        f"version {vid!r} metric {mono_key!r} violates monotonicity: "
+                        f"stored=True partial=False"
+                    )
+            missing_findings = sorted(set(recomputed["consistency_findings"]) - set(findings_t))
+            if missing_findings:
+                raise WorldModelIntegrityError(
+                    f"version {vid!r} consistency_findings missing partial findings: {missing_findings}"
+                )
+            partial_status = recomputed["model_status"]
+            if _MODEL_STATUS_RANK[model_status] > _MODEL_STATUS_RANK[partial_status]:
+                raise WorldModelIntegrityError(
+                    f"version {vid!r} model_status {model_status!r} is stronger than partial "
+                    f"evaluation {partial_status!r}"
+                )
 
         final_ctrs_map[vid] = ver_ctrs
         versions.append(
@@ -2656,7 +2732,12 @@ def replay_world_model(journal: Journal, world_model_id: str) -> WorldModelHisto
 def get_version(journal: Journal, world_model_id: str, version_id: str) -> WorldModelVersion | None:
     """Return one :class:`WorldModelVersion` by ID from ``Journal``, or ``None``."""
     _require_id(version_id, "version_id")
-    return replay_world_model(journal, world_model_id).by_id.get(version_id)
+    history = replay_world_model(journal, world_model_id)
+    if version_id in history.incomplete_versions:
+        raise WorldModelIntegrityError(
+            f"world model version {version_id!r} is incomplete; inspect replay_world_model()"
+        )
+    return history.by_id.get(version_id)
 
 
 def compare_versions(version_a: WorldModelVersion, version_b: WorldModelVersion) -> dict[str, Any]:

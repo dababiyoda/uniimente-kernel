@@ -1595,3 +1595,236 @@ def test_noop_metadata_diffs_sensitivity_downgrade_and_compare_versions_details(
     )
     assert r_up["changed"] is True
     assert j.spine.latest(r_up["version_event_id"]).sensitivity == "restricted"  # type: ignore[union-attr]
+
+
+def test_iter3_partial_replay_get_version_unicode_optional_record_version_and_isolated_edge_diffs() -> None:
+    ref = _primary_ref()
+    ver_ref = _primary_ref(
+        "doc:audit-ext", "audited", externally_verified=True,
+        verification_ref="aud-iter3", expires_at="2027-01-01T00:00:00Z",
+    )
+    syn_ref = _syn_ref()
+
+    # 1. Isolated compare_versions edge_diffs tests (sign-only and strength-only).
+    f_src = make_fact("v", unit={}, status="SUPPORTED", value=10, provenance=(ref,))
+    f_dst = make_fact("t", unit={}, status="SUPPORTED", value=20, provenance=(ref,))
+    j_edge = _make_journal()
+    va_sign = record_version(
+        j_edge, "wm-cmp-sign", framing_id="a", facts=(f_src, f_dst),
+        causal_edges=(CausalEdge("v", "t", "m", sign="positive", strength="high", provenance=(ref,)),),
+    )
+    vb_sign = record_version(
+        j_edge, "wm-cmp-sign", framing_id="b", facts=(f_src, f_dst),
+        causal_edges=(CausalEdge("v", "t", "m", sign="negative", strength="high", provenance=(ref,)),),
+    )
+    diff_sign = compare_versions(va_sign, vb_sign)
+    assert len(diff_sign["edge_diffs"]["only_in_a"]) == 1
+    assert len(diff_sign["edge_diffs"]["only_in_b"]) == 1
+    assert diff_sign["edge_diffs"]["only_in_a"][0]["sign"] == "positive"
+    assert diff_sign["edge_diffs"]["only_in_b"][0]["sign"] == "negative"
+
+    va_str = record_version(
+        j_edge, "wm-cmp-str", framing_id="a", facts=(f_src, f_dst),
+        causal_edges=(CausalEdge("v", "t", "m", sign="positive", strength="high", provenance=(ref,)),),
+    )
+    vb_str = record_version(
+        j_edge, "wm-cmp-str", framing_id="b", facts=(f_src, f_dst),
+        causal_edges=(CausalEdge("v", "t", "m", sign="positive", strength="low", provenance=(ref,)),),
+    )
+    diff_str = compare_versions(va_str, vb_str)
+    assert len(diff_str["edge_diffs"]["only_in_a"]) == 1
+    assert len(diff_str["edge_diffs"]["only_in_b"]) == 1
+    assert diff_str["edge_diffs"]["only_in_a"][0]["strength"] == "high"
+    assert diff_str["edge_diffs"]["only_in_b"][0]["strength"] == "low"
+
+    # 2. Phantom contradiction_ids cannot bypass metric verification on replay, and get_version refuses incomplete versions.
+    syn_facts, syn_edges = _pricing_model_facts(syn_ref)
+    j_syn = _make_journal()
+    v_syn = record_version(j_syn, "wm-phantom-syn", framing_id="f1", facts=syn_facts, causal_edges=syn_edges)
+    syn_ev = j_syn.spine.latest(v_syn.event_id)
+    assert syn_ev is not None
+    phantom_syn_base = {
+        **syn_ev.payload,
+        "contradiction_ids": ["ctr-phantom"],
+        "contradictions_digest": digest([{"id": "ctr-phantom"}]),
+    }
+    for bad_patch, match in (
+        ({"has_synthetic_provenance": False}, "has_synthetic_provenance"),
+        ({"provenance_complete": False}, "provenance_complete"),
+        ({"has_unresolved_missing": True}, "has_unresolved_missing"),
+        ({"evidence_grounded": True}, "monotonicity"),
+        ({"externally_verified": True}, "monotonicity"),
+    ):
+        jt = _make_journal()
+        _emit_raw(jt, VERSION_EVENT_KIND, syn_ev.event_id, _re_sign_version({**phantom_syn_base, **bad_patch}))
+        with pytest.raises(WorldModelIntegrityError, match=match):
+            replay_world_model(jt, "wm-phantom-syn")
+
+    # Missing formula finding and open-critical contradiction monotonicity/status-rank checks when missing_ctrs non-empty.
+    bad_unit_facts = [
+        syn_facts[0],
+        syn_facts[1],
+        make_fact("revenue", unit={"hectare": 1}, status="SUPPORTED", value=4500.0, formula_term="price*volume", provenance=(syn_ref,)),
+    ]
+    j_bu = _make_journal()
+    v_bu = record_version(j_bu, "wm-phantom-f", framing_id="f1", facts=bad_unit_facts, causal_edges=syn_edges, strict_units=False)
+    bu_ev = j_bu.spine.latest(v_bu.event_id)
+    assert bu_ev is not None
+    jt_formula = _make_journal()
+    _emit_raw(
+        jt_formula, VERSION_EVENT_KIND, bu_ev.event_id,
+        _re_sign_version({
+            **bu_ev.payload,
+            "contradiction_ids": ["ctr-phantom"],
+            "contradictions_digest": digest([{"id": "ctr-phantom"}]),
+            "consistency_findings": [],
+        }),
+    )
+    with pytest.raises(WorldModelIntegrityError, match="missing partial findings"):
+        replay_world_model(jt_formula, "wm-phantom-f")
+
+    pf, pe = _pricing_model_facts(ver_ref)
+    ctr_crit = _two_position_contradiction("price", severity="critical")
+    ctr_ph = make_contradiction(
+        fact_keys=("volume",), kind="VALUE_CONFLICT", description="phantom second conflict",
+        positions=(
+            ContradictionPosition(label="v1", value=90.0, unit={"tCO2e": 1}, provenance=(ref,)),
+            ContradictionPosition(label="v2", value=110.0, unit={"tCO2e": 1}, provenance=(ref,)),
+        ),
+    )
+    j_p2 = _make_journal()
+    vp2 = record_version(
+        j_p2, "wm-1of2-strict", framing_id="f1", facts=pf, causal_edges=pe,
+        contradictions=(ctr_crit, ctr_ph), as_of="2026-12-25T00:00:00Z",
+    )
+    vp2_ev = j_p2.spine.latest(vp2.event_id)
+    c1_ev = j_p2.spine.latest(fact_id(CONTRADICTION_EVENT_KIND, ["wm-1of2-strict", vp2.version_id, ctr_crit.contradiction_id]))
+    assert vp2_ev is not None and c1_ev is not None
+    for bad_patch, match in (
+        ({"internal_consistency": True}, "monotonicity"),
+        ({"evidence_grounded": True}, "monotonicity"),
+        ({"externally_verified": True}, "monotonicity"),
+        ({"consistency_findings": []}, "missing partial findings"),
+        ({"model_status": "SUPPORTED"}, "stronger than partial"),
+        ({"model_status": "CONTESTED"}, "stronger than partial"),
+    ):
+        jt = _make_journal()
+        _emit_raw(jt, VERSION_EVENT_KIND, vp2_ev.event_id, _re_sign_version({**vp2_ev.payload, **bad_patch}))
+        _emit_raw(jt, CONTRADICTION_EVENT_KIND, c1_ev.event_id, dict(c1_ev.payload))
+        with pytest.raises(WorldModelIntegrityError, match=match):
+            replay_world_model(jt, "wm-1of2-strict")
+
+    j_1of2 = _make_journal()
+    _emit_raw(j_1of2, VERSION_EVENT_KIND, vp2_ev.event_id, dict(vp2_ev.payload))
+    _emit_raw(j_1of2, CONTRADICTION_EVENT_KIND, c1_ev.event_id, dict(c1_ev.payload))
+    assert replay_world_model(j_1of2, "wm-1of2-strict").incomplete_versions == (vp2.version_id,)
+    with pytest.raises(WorldModelIntegrityError, match="incomplete"):
+        get_version(j_1of2, "wm-1of2-strict", vp2.version_id)
+
+    # Honest mid-write crash on a resolved-contradiction externally_verified=True version still replays & heals.
+    ctr_res = resolve_contradiction(
+        ctr_crit, resolution_status="RESOLVED_BY_EVIDENCE",
+        resolution_note="settled invoice", resolution_evidence_refs=("inv:iter3",),
+    )
+    j_res_src = _make_journal()
+    v_res_ok = record_version(
+        j_res_src, "wm-res-crash", framing_id="f1", facts=pf, causal_edges=pe,
+        contradictions=(ctr_res,), as_of="2026-12-25T00:00:00Z",
+    )
+    assert v_res_ok.externally_verified is True
+    v_res_ev = j_res_src.spine.latest(v_res_ok.event_id)
+    assert v_res_ev is not None
+    j_res_crash = _make_journal()
+    _emit_raw(j_res_crash, VERSION_EVENT_KIND, v_res_ev.event_id, dict(v_res_ev.payload))
+    assert replay_world_model(j_res_crash, "wm-res-crash").incomplete_versions == (v_res_ok.version_id,)
+    record_version(
+        j_res_crash, "wm-res-crash", framing_id="f1", facts=pf, causal_edges=pe,
+        contradictions=(ctr_res,), as_of="2026-12-25T00:00:00Z",
+    )
+    assert replay_world_model(j_res_crash, "wm-res-crash").incomplete_versions == ()
+    assert get_version(j_res_crash, "wm-res-crash", v_res_ok.version_id).externally_verified is True  # type: ignore[union-attr]
+
+    # 3. Extended Unicode/Cf/Mn/Cyrillic-Es/Greek/no-sep synthetic anti-laundering & benign primary refs.
+    extra_syn_variants = (
+        "synthetic\u200bcase\u200bstudy:x",
+        "SYNTHETIC\u200bCASE\u200bSTUDY:x",
+        "synthetic\xadcase\xadstudy:x",
+        "synthetic\u202ecase\u202cstudy:x",
+        "SYNTHETIC\u180eCASE\u180eSTUDY:x",
+        "SYNTHETIC\u2060CASE\u2060STUDY:x",
+        "S\u200bYNTHETIC_CASE_STUDY:x",
+        "\u0421YNTHETI\u0421_\u0421ASE_\u0421TUDY:x",
+        "\u0441yntheti\u0441_\u0441ase_\u0441tudy:x",
+        "S\u0301YNTHETIC_CASE_STUDY:x",
+        "\u03f9YNTHETI\u03f2_CASE_STUDY:x",
+        "syntheticcasestudy:x",
+        "SYNTHETICCASESTUDY:x",
+        "s\u028fnthetic_case_study:x",
+    )
+    for bad_ref in extra_syn_variants:
+        with pytest.raises(WorldModelError, match="synthetic"):
+            ProvenanceRef(bad_ref, "q", source_quality="primary", externally_verified=True, verification_ref="v1")
+        assert ProvenanceRef(bad_ref, "q", source_quality="synthetic").source_quality == "synthetic"
+    for ok_ref in ("primary:field_survey_2026", "carbon_registry:verra_001"):
+        assert ProvenanceRef(ok_ref, "q", source_quality="primary", externally_verified=True, verification_ref="v1").externally_verified is True
+
+    # 4. All-optional MISSING_DATA / SUPPORTED, required INVALIDATED, and optional CONTRADICTED/CONTESTED.
+    j_opt = _make_journal()
+    f_opt_miss = make_fact("om", unit={}, status="MISSING_DATA", required=False)
+    f_opt_sup = make_fact("os", unit={}, status="SUPPORTED", value=1.0, provenance=(ver_ref,), required=False)
+    v_opt_miss = record_version(j_opt, "wm-opt", framing_id="all-miss", facts=(f_opt_miss,), as_of="2026-12-25T00:00:00Z")
+    assert v_opt_miss.model_status == "MISSING_DATA" and v_opt_miss.evidence_grounded is False
+    v_opt_mix_miss = record_version(j_opt, "wm-opt", framing_id="mix-miss", facts=(f_opt_sup, f_opt_miss), as_of="2026-12-25T00:00:00Z")
+    assert v_opt_mix_miss.model_status == "MISSING_DATA" and v_opt_mix_miss.evidence_grounded is False
+    v_opt_sup = record_version(j_opt, "wm-opt", framing_id="all-sup", facts=(f_opt_sup,), as_of="2026-12-25T00:00:00Z")
+    assert v_opt_sup.model_status == "UNRESOLVED_ABSTAIN" and v_opt_sup.evidence_grounded is False
+
+    f_req_ok = make_fact("ok", unit={}, status="SUPPORTED", value=1.0, provenance=(ver_ref,), required=True)
+    f_opt_ctr = make_fact("oc", unit={}, status="CONTRADICTED", value=2.0, provenance=(ver_ref,), required=False)
+    f_opt_con = make_fact("on", unit={}, status="CONTESTED", value=2.0, provenance=(ver_ref,), required=False)
+    v_opt_ctr = record_version(j_opt, "wm-opt", framing_id="opt-ctr", facts=(f_req_ok, f_opt_ctr), as_of="2026-12-25T00:00:00Z")
+    assert v_opt_ctr.model_status == "CONTRADICTED" and v_opt_ctr.evidence_grounded is False and v_opt_ctr.externally_verified is False
+    v_opt_con = record_version(j_opt, "wm-opt", framing_id="opt-con", facts=(f_req_ok, f_opt_con), as_of="2026-12-25T00:00:00Z")
+    assert v_opt_con.model_status == "CONTESTED" and v_opt_con.evidence_grounded is False and v_opt_con.externally_verified is False
+
+    vp_ok = record_version(j_opt, "wm-opt-inv", framing_id="base", facts=pf, causal_edges=pe, as_of="2026-12-25T00:00:00Z")
+    r_inv_req = apply_fact_change(
+        j_opt, "wm-opt-inv", "price",
+        make_fact("price", unit={"USD": 1, "tCO2e": -1}, status="SUPPORTED", value=48.0, provenance=(ver_ref,)),
+        parent_version_id=vp_ok.version_id,
+    )
+    assert r_inv_req["version"].fact_map["revenue"].validity == NodeValidity.INVALIDATED.value
+    assert r_inv_req["version"].evidence_grounded is False
+    assert r_inv_req["version"].externally_verified is False
+
+    # 5. record_version() inherits sensitivity, refuses downgrades, and refuses incomplete parents.
+    j_rv = _make_journal()
+    v_restricted = record_version(j_rv, "wm-rv-guard", framing_id="f0", facts=pf, causal_edges=pe, sensitivity="restricted")
+    for bad_sens in ("public", "internal"):
+        with pytest.raises(WorldModelError, match="downgrade sensitivity"):
+            record_version(
+                j_rv, "wm-rv-guard", framing_id="down", facts=pf, causal_edges=pe,
+                parent_version_id=v_restricted.version_id, sensitivity=bad_sens,
+            )
+    v_inh = record_version(
+        j_rv, "wm-rv-guard", framing_id="inh", facts=pf, causal_edges=pe,
+        parent_version_id=v_restricted.version_id,
+    )
+    assert j_rv.spine.latest(v_inh.event_id).sensitivity == "restricted"  # type: ignore[union-attr]
+
+    v_absent_child = record_version(
+        j_rv, "wm-rv-absent", framing_id="abs", facts=pf, causal_edges=pe,
+        parent_version_id="v-not-yet-recorded", validate_refs=False,
+    )
+    assert j_rv.spine.latest(v_absent_child.event_id).sensitivity == "internal"  # type: ignore[union-attr]
+
+    with pytest.raises(WorldModelIntegrityError, match="incomplete parent"):
+        record_version(
+            j_1of2, "wm-1of2-strict", framing_id="fork-bad", facts=pf, causal_edges=pe,
+            parent_version_id=vp2.version_id, validate_refs=True,
+        )
+    with pytest.raises(WorldModelIntegrityError, match="incomplete parent"):
+        record_version(
+            j_1of2, "wm-1of2-strict", framing_id="fork-bad-noval", facts=pf, causal_edges=pe,
+            parent_version_id=vp2.version_id, validate_refs=False,
+        )

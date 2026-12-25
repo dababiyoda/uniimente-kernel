@@ -2740,3 +2740,252 @@ def test_iter3_unicode_canary_authority_overflow_and_confinement(
                 llm_sockets={"w": _WeirdSock(out=bad_out, as_obj=as_obj)},
             )
             assert rep_bo.llm_debate_status == "LIVE_MODEL_UNAVAILABLE", (repr(bad_out), as_obj)
+
+
+# ------------------------------------------------------------------ 10. Iter 5 closure suite
+
+
+def test_iter5_key_redaction_order_ctrl_escapes_spaces_and_provenance() -> None:
+    wm_clean = _clean_wm_dict(externally_verified=True, causal_edges=[])
+    b_secret = "BONUS_SECRET_TOKEN_42"
+    invoked: list[Any] = []
+
+    class _SpySock:
+        model_family = "sock-alpha"
+        binding = object()
+
+        def invoke(self, *args, **kwargs):
+            invoked.append(args[1])
+            return {"abstention_state": "NONE", "output": {"ok": True}, "error": None}
+
+    # 1. Mixed outer obfuscated key + inner exact secret: zero key echo in locations/str(exc), zero socket calls.
+    outer_key_variants = (
+        ("lower", b_secret.lower()),
+        ("zwsp", "BO\u200bNUS_SECRET_TOKEN_42"),
+        ("ctrl_null", "BO\x00NUS_SECRET_TOKEN_42"),
+        ("nbsp", "BO\u00a0NUS_SECRET_TOKEN_42"),
+        ("cyr_O", "B\u041eNUS_SECRET_TOKEN_42"),
+        ("u03f2", "bonus_se\u03f2ret_token_42"),
+        ("esc_lower", r"\u0062onus_secret_token_42"),
+    )
+    j_k = _journal()
+    rep_clean = AD.run_breaker_critique(wm_clean, debate_id="deb-i5-k", round_id="r1")
+    for label, obf_key in outer_key_variants:
+        with pytest.raises(TOM.CanaryLeakError) as exc_info:
+            AD.run_bonus_turn(
+                j_k,
+                debate_id="deb-i5-k",
+                breaker_report=rep_clean,
+                leverage_report={obf_key: {"nested": b_secret}},
+                require_live_llm=True,
+                llm_sockets={"s": _SpySock()},
+                evsi_estimate=2.0,
+                private_secrets=(b_secret,),
+            )
+        locs_text = " ".join(exc_info.value.locations)
+        assert obf_key not in locs_text and obf_key not in str(exc_info.value), (label, exc_info.value.locations)
+        assert "$.leverage_report.<key:0>" in exc_info.value.locations, (label, exc_info.value.locations)
+        assert "$.leverage_report.<redacted_key:0>.nested" in exc_info.value.locations, (label, exc_info.value.locations)
+
+        wm_map = _clean_wm_dict(externally_verified=True, causal_edges=[])
+        wm_map["extra_map"] = {obf_key: {"nested": b_secret}}
+        with pytest.raises(TOM.CanaryLeakError) as wm_exc:
+            AD.run_breaker_critique(
+                wm_map,
+                debate_id="deb-i5-wm",
+                round_id="r1",
+                require_live_llm=True,
+                llm_sockets={"s": _SpySock()},
+                private_secrets=(b_secret,),
+            )
+        wm_locs = " ".join(wm_exc.value.locations)
+        assert obf_key not in wm_locs and obf_key not in str(wm_exc.value), (label, wm_exc.value.locations)
+        assert "$.world_model.extra_map.<key:0>" in wm_exc.value.locations, (label, wm_exc.value.locations)
+        assert "$.world_model.extra_map.<redacted_key:0>.nested" in wm_exc.value.locations, (label, wm_exc.value.locations)
+
+        wm_fk = _clean_wm_dict(
+            externally_verified=True,
+            causal_edges=[],
+            facts=[{"fact_key": obf_key, "status": "SUPPORTED", "value": b_secret, "validity": "VALID"}],
+        )
+        with pytest.raises(TOM.CanaryLeakError) as fk_exc:
+            AD.run_breaker_critique(
+                wm_fk,
+                debate_id="deb-i5-fk",
+                round_id="r1",
+                require_live_llm=True,
+                llm_sockets={"s": _SpySock()},
+                private_secrets=(b_secret,),
+            )
+        fk_locs = " ".join(fk_exc.value.locations)
+        assert obf_key not in fk_locs and obf_key not in str(fk_exc.value), (label, fk_exc.value.locations)
+        assert b_secret.lower() not in fk_locs.lower() and b_secret.lower() not in str(fk_exc.value).lower(), (label, str(fk_exc.value))
+    assert invoked == []
+
+    # Generator private_secrets stays materialized for raw >=4-char / folded <4-char exact backstop.
+    gen_secret = "A\u200bB\u200bC"
+    with pytest.raises(TOM.CanaryLeakError):
+        AD._guard_private_secrets({"a": gen_secret}, (s for s in (gen_secret,)), context="test.gen_short")
+    # Non-secret string with % and backslash stays unaffected.
+    AD._guard_private_secrets({"note": "100% done \\ path / ok"}, (b_secret, "ABCD"), context="test.clean_note")
+
+    # 2. Control escapes (literal & repr-formatted) + Zl/Zp/non-ASCII Zs in sockets & contradiction.description -> 0 journal events.
+    sec = "SECRET99"
+    ctrl_and_space_cases = (
+        ("lit_n", r"SEC\nRET99", "SEC\nRET99"),
+        ("lit_r", r"SEC\rRET99", "SEC\rRET99"),
+        ("lit_t", r"SEC\tRET99", "SEC\tRET99"),
+        ("lit_b", r"SEC\bRET99", "SEC\bRET99"),
+        ("lit_f", r"SEC\fRET99", "SEC\fRET99"),
+        ("lit_v", r"SEC\vRET99", "SEC\vRET99"),
+        ("lit_a", r"SEC\aRET99", "SEC\aRET99"),
+        ("u2028", "SEC\u2028RET99", "SEC\u2028RET99"),
+        ("u2029", "SEC\u2029RET99", "SEC\u2029RET99"),
+        ("u202f", "SEC\u202fRET99", "SEC\u202fRET99"),
+        ("u2009", "SEC\u2009RET99", "SEC\u2009RET99"),
+        ("u3000", "SEC\u3000RET99", "SEC\u3000RET99"),
+        ("u1680", "SEC\u1680RET99", "SEC\u1680RET99"),
+    )
+
+    class _AbstSock:
+        model_family = "sock-a"
+        binding = object()
+
+        def __init__(self, abst_val: str):
+            self._abst_val = abst_val
+
+        def invoke(self, *args, **kwargs):
+            return {"abstention_state": self._abst_val, "output": None, "error": None}
+
+    for label, desc_val, abst_val in ctrl_and_space_cases:
+        for fallback in (True, False):
+            j_s = _journal()
+            with pytest.raises(TOM.CanaryLeakError):
+                AD.run_debate_round(
+                    j_s,
+                    debate_id=f"deb-i5-ab-{label}-{int(fallback)}",
+                    round_id="r1",
+                    builder_submission=_builder(wm_clean, debate_id=f"deb-i5-ab-{label}-{int(fallback)}"),
+                    world_model=wm_clean,
+                    require_live_llm=True,
+                    llm_sockets={"a": _AbstSock(abst_val)},
+                    allow_deterministic_fallback=fallback,
+                    private_secrets=(sec,),
+                )
+            assert list(j_s.replay()) == [], (label, "abst", fallback)
+
+            j_n = _journal()
+            with pytest.raises(TOM.CanaryLeakError):
+                AD.run_debate_round(
+                    j_n,
+                    debate_id=f"deb-i5-nm-{label}-{int(fallback)}",
+                    round_id="r1",
+                    builder_submission=_builder(wm_clean, debate_id=f"deb-i5-nm-{label}-{int(fallback)}"),
+                    world_model=wm_clean,
+                    require_live_llm=True,
+                    llm_sockets={abst_val: _AbstSock("ABSTAIN")},
+                    allow_deterministic_fallback=fallback,
+                    private_secrets=(sec,),
+                )
+            assert list(j_n.replay()) == [], (label, "name", fallback)
+
+        wm_ctr = _clean_wm_dict(
+            externally_verified=True,
+            causal_edges=[],
+            contradictions=[{"contradiction_id": "c1", "description": desc_val, "status": "OPEN"}],
+        )
+        j_c = _journal()
+        with pytest.raises(TOM.CanaryLeakError):
+            AD.run_debate_round(
+                j_c,
+                debate_id=f"deb-i5-ctr-{label}",
+                round_id="r1",
+                builder_submission=_builder(wm_ctr, debate_id=f"deb-i5-ctr-{label}"),
+                world_model=wm_ctr,
+                private_secrets=(sec,),
+            )
+        assert list(j_c.replay()) == [], (label, "ctr")
+
+    # 4-char secret split by literal control escape & non-ASCII Zs.
+    for val in (r"A\nBCD", r"A\rBCD", r"A\tBCD", "A\u202fBCD", "A\u2028BCD"):
+        with pytest.raises(TOM.CanaryLeakError):
+            AD._guard_private_secrets({"v": val}, ("ABCD",), context="test.4char")
+
+    # Correlated model family: c\u202flaude vs claude -> True; gemini control -> False.
+    class _FamSock:
+        binding = object()
+
+        def __init__(self, fam: str):
+            self.model_family = fam
+
+        def invoke(self, *args, **kwargs):
+            return {"abstention_state": "NONE", "output": {"ok": True}, "error": None}
+
+    two_socks = {"c": _FamSock("claude"), "o": _FamSock("openai")}
+    rep_corr = AD.run_breaker_critique(
+        wm_clean,
+        debate_id="deb-i5-fam",
+        round_id="r1",
+        builder_model_family="c\u202flaude",
+        require_live_llm=True,
+        llm_sockets=two_socks,
+    )
+    assert rep_corr.correlated_model_family is True
+    rep_ctrl = AD.run_breaker_critique(
+        wm_clean,
+        debate_id="deb-i5-fam",
+        round_id="r2",
+        builder_model_family="gemini",
+        require_live_llm=True,
+        llm_sockets=two_socks,
+    )
+    assert rep_ctrl.correlated_model_family is False
+
+    # 3. _fact_has_synthetic_provenance fail-closed on empty/invisible str provenance & non-str sq/source_ref.
+    class _MyStr(str):
+        pass
+
+    # Non-JSON bytes & str subclasses tested directly (JSON round-trip rejects bytes and strips str subclasses).
+    for direct_prov in (
+        [{"source_quality": b"synthetic"}],
+        [{"source_quality": _MyStr("synthetic")}],
+        [{"source_ref": b"synthetic:1"}],
+        [{"source_ref": _MyStr("doc://primary")}],
+    ):
+        assert AD._fact_has_synthetic_provenance({"provenance": direct_prov}) is True, repr(direct_prov)
+
+    bad_prov_values: list[Any] = [
+        "",
+        "   ",
+        "\u200b",
+        "\u202f\u2028",
+        [{"source_quality": 123}],
+        [{"source_quality": True}],
+        [{"source_quality": ["synthetic"]}],
+        [{"source_quality": {"a": "synthetic"}}],
+        [{"source_ref": 123}],
+        [{"source_ref": ["synthetic:1"]}],
+        [{"source_ref": False}],
+    ]
+    for bad_prov in bad_prov_values:
+        wm_bp = _clean_wm_dict(
+            externally_verified=True,
+            causal_edges=[],
+            facts=[{"fact_key": "d", "status": "SUPPORTED", "value": 1, "validity": "VALID", "provenance": bad_prov}],
+        )
+        rep_bp = AD.run_breaker_critique(wm_bp, debate_id="deb-i5-bp", round_id="r1")
+        assert "UNVERIFIED_SYNTHETIC_CLAIM" in _defects(rep_bp), repr(bad_prov)
+    for ok_prov in (
+        None,
+        "doc://primary-audit",
+        [{"source_quality": None, "source_ref": None}],
+        [{"source_quality": "primary", "source_ref": "doc://primary-audit"}],
+    ):
+        wm_op = _clean_wm_dict(
+            externally_verified=True,
+            causal_edges=[],
+            facts=[{"fact_key": "d", "status": "SUPPORTED", "value": 1, "validity": "VALID", "provenance": ok_prov}],
+        )
+        rep_op = AD.run_breaker_critique(wm_op, debate_id="deb-i5-op", round_id="r1")
+        assert rep_op.recommended_disposition_cap == "recommend", (repr(ok_prov), rep_op.findings)
+        assert "UNVERIFIED_SYNTHETIC_CLAIM" not in _defects(rep_op), repr(ok_prov)

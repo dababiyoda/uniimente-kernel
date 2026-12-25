@@ -142,6 +142,16 @@ _ALLOWED_FACT_VALIDITIES = frozenset({"VALID", "UPDATED", "INVALIDATED"})
 _JSON_U_RE = re.compile(r"(?<!\\)\\u([0-9a-fA-F]{4})")
 _JSON_U8_RE = re.compile(r"(?<!\\)\\U([0-9a-fA-F]{8})")
 _HEX_X_RE = re.compile(r"(?<!\\)\\x([0-9a-fA-F]{2})")
+_CTRL_ESC_MAP: dict[str, str] = {
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    "b": "\b",
+    "f": "\f",
+    "v": "\v",
+    "a": "\a",
+}
+_CTRL_ESC_RE = re.compile(r"(?<!\\)\\([nrtbfva])")
 _ALLOWED_POSITIVE_VERDICTS = frozenset({
     "ACCEPTED",
     "APPROVED",
@@ -186,6 +196,10 @@ def _sub_unicode_escape(match: re.Match[str]) -> str:
     return match.group(0) if (cp > 0x10FFFF or 0xD800 <= cp <= 0xDFFF) else chr(cp)
 
 
+def _sub_ctrl_escape(match: re.Match[str]) -> str:
+    return _CTRL_ESC_MAP[match.group(1)]
+
+
 def _apply_confusables(text: str) -> str:
     """Apply world_model + verification confusable maps, falling back if either import fails."""
     wm_ok = False
@@ -210,14 +224,23 @@ def _apply_confusables(text: str) -> str:
 
 
 def _fold_token(value: str) -> str:
-    """Fold Unicode (confusables -> strip NBSP -> NFKD -> strip Cf/Mn/Cc/tags/VS -> NFKC -> confusables)."""
-    pre = _apply_confusables(value.replace("\u00a0", ""))
+    """Fold Unicode (strip Zl/Zp/non-ASCII Zs -> confusables -> NFKD -> strip Cf/Mn/Cc/Zl/Zp/non-ASCII Zs/tags/VS -> NFKC -> confusables)."""
+    pre_stripped = "".join(
+        ch
+        for ch in value
+        if not (
+            (cat := unicodedata.category(ch)) in ("Zl", "Zp")
+            or (cat == "Zs" and ch != " ")
+        )
+    )
+    pre = _apply_confusables(pre_stripped)
     nfkd = unicodedata.normalize("NFKD", pre)
     cleaned = "".join(
         ch
         for ch in nfkd
         if ch not in _EXTRA_INVISIBLE_CHARS
-        and unicodedata.category(ch) not in ("Cf", "Mn", "Cc")
+        and (cat := unicodedata.category(ch)) not in ("Cf", "Mn", "Cc", "Zl", "Zp")
+        and not (cat == "Zs" and ch != " ")
         and not (0xE0000 <= ord(ch) <= 0xE007F)
         and not (0xFE00 <= ord(ch) <= 0xFE0F)
         and not (0xE0100 <= ord(ch) <= 0xE01EF)
@@ -421,6 +444,8 @@ def _scan_folded_secret_hits(payload: Any, folded_needles: tuple[str, ...]) -> l
             nxt = _JSON_U8_RE.sub(_sub_unicode_escape, nxt)
         if r"\x" in nxt:
             nxt = _HEX_X_RE.sub(_sub_unicode_escape, nxt)
+        if "\\" in nxt:
+            nxt = _CTRL_ESC_RE.sub(_sub_ctrl_escape, nxt)
         return nxt
 
     locations: list[str] = []
@@ -494,17 +519,16 @@ def _guard_private_secrets(payload: Any, private_secrets: Iterable[str], *, cont
         return
     from greg.cognition.epistemic_tom import CanaryLeakError, assert_no_private_leak
 
-    assert_no_private_leak(payload, secrets, context=context)
     folded_needles = tuple(
         needle
         for needle in dict.fromkeys(_fold_canary(s) for s in secrets)
         if len(needle) >= 4
     )
-    if not folded_needles:
-        return
-    hits = _scan_folded_secret_hits(payload, folded_needles)
-    if hits:
-        raise CanaryLeakError(context=context, hit_count=len(hits), locations=tuple(hits))
+    if folded_needles:
+        hits = _scan_folded_secret_hits(payload, folded_needles)
+        if hits:
+            raise CanaryLeakError(context=context, hit_count=len(hits), locations=tuple(hits))
+    assert_no_private_leak(payload, secrets, context=context)
 
 
 def _guard_model_family(value: Any, secrets: tuple[str, ...], *, context: str) -> None:
@@ -1605,7 +1629,7 @@ def _fact_has_synthetic_provenance(fact: Mapping[str, Any]) -> bool:
     elif isinstance(provs, (list, tuple)):
         provs_iter = list(provs)
     elif isinstance(provs, str):
-        return _text_mentions_synthetic(provs)
+        return (not _fold_token(provs)) or _text_mentions_synthetic(provs)
     else:
         return True
     for prov in provs_iter:
@@ -1616,12 +1640,17 @@ def _fact_has_synthetic_provenance(fact: Mapping[str, Any]) -> bool:
         if not isinstance(prov, Mapping):
             return True
         sq = prov.get("source_quality")
-        if type(sq) is str and _text_mentions_synthetic(sq):
-            return True
+        if sq is not None:
+            if type(sq) is not str:
+                return True
+            if _text_mentions_synthetic(sq):
+                return True
         if prov.get("synthetic") is not None and prov.get("synthetic") is not False:
             return True
         src_ref = prov.get("source_ref")
-        if type(src_ref) is str:
+        if src_ref is not None:
+            if type(src_ref) is not str:
+                return True
             if _text_mentions_synthetic(src_ref):
                 return True
             try:

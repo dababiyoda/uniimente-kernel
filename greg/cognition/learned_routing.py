@@ -309,10 +309,17 @@ def rank_by_superiority(
             )
         elif not isinstance(bucket, (list, tuple)):
             bucket = ()
+    _UNMEASURED_PROVIDER_MARKERS = ("test_double", "unconfigured", "unavailable", "unmeasured")
     by_method = {}
+    by_fallback = {}
     for entry in bucket:
         if not isinstance(entry, Mapping):
             continue
+        pm = entry.get("provider_mode")
+        if isinstance(pm, str):
+            norm_pm = pm.strip().casefold()
+            if not norm_pm or any(m in norm_pm for m in _UNMEASURED_PROVIDER_MARKERS):
+                continue
         vc = entry.get("verified_count", 0)
         if type(vc) is not int or vc <= 0:
             continue
@@ -320,18 +327,46 @@ def rank_by_superiority(
         cr = entry.get("credit", 0.0)
         if not _is_finite_real(cs) or not _is_finite_real(cr):
             continue
+        cs_f = float(cs)
+        cr_f = float(cr)
+        if cs_f < 0.0 or cr_f < 0.0:
+            continue
+        has_va = "verified_accuracy" in entry
+        has_cc = "correct_count" in entry
+        is_zero_acc = False
+        if has_va:
+            va = entry.get("verified_accuracy")
+            if not _is_finite_real(va):
+                continue
+            va_f = float(va)
+            if va_f < 0.0 or va_f > 1.0:
+                continue
+            if va_f == 0.0:
+                is_zero_acc = True
+        if has_cc:
+            cc = entry.get("correct_count")
+            if type(cc) is not int or cc < 0 or cc > vc:
+                continue
+            if cc == 0:
+                is_zero_acc = True
+        if not has_va and not has_cc:
+            # Legacy mock ledger dicts omit verified_accuracy and correct_count; treat credit <= 0 as zero-credit.
+            is_zero_acc = cr_f <= 0.0
+        tier = 2 if is_zero_acc else 0
         method_id = entry.get("method")
         ver = entry.get("version")
         if ver is None:
             ver = entry.get("method_version")
         if not _hashable(method_id) or not _hashable(ver):
             continue
+        rank_tuple = (tier, -cs_f, -cr_f)
         m_key = (method_id, ver)
-        by_method[m_key] = entry
-        # Also allow fallback match by method id alone if version omitted on candidate dict.
-        prev = by_method.get((method_id, None))
-        if prev is None or float(cs) > float(prev.get("composite_score", 0.0)):
-            by_method[(method_id, None)] = entry
+        by_method[m_key] = (rank_tuple, entry)
+        # Also allow fallback match by method id alone if version omitted on candidate dict;
+        # compare full (tier, -composite_score, -credit) so Tier-2 never overwrites Tier-0.
+        prev = by_fallback.get(method_id)
+        if prev is None or rank_tuple < prev[0]:
+            by_fallback[method_id] = (rank_tuple, entry)
 
     def _entry_for(cand):
         method_id = cand.get("method")
@@ -339,7 +374,7 @@ def rank_by_superiority(
         if not _hashable(method_id) or not _hashable(ver):
             return None
         if ver is None:
-            return by_method.get((method_id, None))
+            return by_fallback.get(method_id)
         return by_method.get((method_id, ver))
 
     any_verified = any(_entry_for(c) is not None for c in eligible)
@@ -349,10 +384,13 @@ def rank_by_superiority(
         indexed = list(enumerate(eligible))
         def _sort_key(pair):
             idx, cand = pair
-            entry = _entry_for(cand)
-            if entry is None:
+            rec = _entry_for(cand)
+            if rec is None:
                 return (1, 0.0, 0.0, idx)
-            return (0, -float(entry.get("composite_score", 0.0)), -float(entry.get("credit", 0.0)), idx)
+            rank_tuple, _ = rec
+            if rank_tuple[0] == 2:
+                return (2, 0.0, 0.0, idx)
+            return (rank_tuple[0], rank_tuple[1], rank_tuple[2], idx)
         indexed.sort(key=_sort_key)
         ranked_eligible = [cand for _, cand in indexed]
 

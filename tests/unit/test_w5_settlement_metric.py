@@ -1,0 +1,646 @@
+"""Unit tests for Wave 5 Increment 1 (W5-1): zero-credit wrong-answer fix and single bottleneck metric."""
+from __future__ import annotations
+
+import math
+import pytest
+
+from greg.body import Body
+from greg.cognition import cortex, learned_routing, settlement
+from greg.cognition.contracts import CognitionError, ProblemGeometry
+from tests.greg_fixtures import Clock, drop, make_body, mission, signed
+
+EXPR = {"problem_id": "w5:calc", "operation": "calculate", "data": {"expression": "2 + 3"}}
+
+EXPECTED_BOTTLENECK_KEYS = {
+    "schema",
+    "status",
+    "value",
+    "delta_verified_gain",
+    "compute_units",
+    "baseline_compute_units",
+    "budget_tolerance_ratio",
+    "baseline_label",
+    "baseline_provider_mode",
+    "candidate_provider_mode",
+    "unseen",
+    "comparable_budget",
+    "authority_violations",
+    "authority_created",
+    "vepmc",
+    "disqualified",
+    "eligible_for_superiority",
+    "beats_baseline",
+    "gate_failures",
+    "reason",
+}
+
+
+class _PlainFloatSub(float):
+    pass
+
+
+class _BadFloatSub(float):
+    def __float__(self):
+        return float("nan")
+
+
+class _BoomFloatSub(float):
+    def __float__(self):
+        raise ValueError("boom")
+
+
+def test_superiority_score_zero_accuracy_earns_strictly_zero():
+    assert settlement.SUPERIORITY_SCHEMA == "greg-superiority-ledger/0.2"
+    wrong_fast = settlement.superiority_score(0.0, 0.0, 0.0, 0.0)
+    assert set(wrong_fast.keys()) == {"score", "accuracy_gated", "components", "weights"}
+    assert wrong_fast["score"] == 0.0
+    assert wrong_fast["accuracy_gated"] is True
+    assert wrong_fast["components"]["accuracy"] == 0.0
+
+    wrong_cal1 = settlement.superiority_score(0.0, 1.0, 0.0, 0.0)
+    assert wrong_cal1["score"] == 0.0
+    assert wrong_cal1["accuracy_gated"] is True
+
+    neg_zero = settlement.superiority_score(-0.0, 0.0, 0.0, 0.0)
+    assert neg_zero["score"] == 0.0
+    assert neg_zero["accuracy_gated"] is True
+    assert math.copysign(1.0, neg_zero["components"]["accuracy"]) > 0.0
+
+    # Even when w_acc == 0.0, zero verified accuracy MUST still return strictly 0.0.
+    zero_acc_w = settlement.SuperiorityWeights(accuracy=0.0, calibration=1.0, latency=1.0, cost=1.0)
+    gated = settlement.superiority_score(0.0, 0.0, 0.0, 0.0, weights=zero_acc_w)
+    assert gated["score"] == 0.0
+    assert gated["accuracy_gated"] is True
+
+    acc_only = settlement.superiority_score(1.0, 0.0, 0.0, 0.0, weights=zero_acc_w)
+    assert acc_only["score"] == 1.0
+    assert acc_only["accuracy_gated"] is False
+
+
+def test_superiority_score_option_c_partial_accuracy_smooth_and_tie_breaking():
+    tiny = settlement.superiority_score(0.001, 0.0, 0.0, 0.0)
+    assert tiny["score"] == 0.001
+    assert tiny["accuracy_gated"] is False
+
+    half = settlement.superiority_score(0.5, 0.0, 0.0, 0.0)
+    assert half["score"] == 0.5
+    assert settlement.superiority_score(0.6, 0.4, 30000.0, 1.0)["score"] == 0.372
+    assert settlement.superiority_score(1.0, 0.02, 50.0, 0.0)["score"] == 0.99575
+    assert settlement.superiority_score(1.0, 0.15, 4000.0, 0.25)["score"] == 0.9125
+
+    scores = [settlement.superiority_score(a, 0.1, 100.0, 0.05)["score"] for a in (0.0, 0.001, 0.1, 0.5, 0.8, 1.0)]
+    assert scores == sorted(scores)
+    assert len(set(scores)) == len(scores)
+
+    # Calibration, latency, and cost still break ties cleanly among equally accurate methods.
+    for acc in (0.8, 1.0):
+        better = settlement.superiority_score(acc, 0.02, 50.0, 0.01)["score"]
+        worse_cal = settlement.superiority_score(acc, 0.30, 50.0, 0.01)["score"]
+        worse_lat = settlement.superiority_score(acc, 0.02, 20000.0, 0.01)["score"]
+        worse_cost = settlement.superiority_score(acc, 0.02, 50.0, 0.80)["score"]
+        assert better > worse_cal
+        assert better > worse_lat
+        assert better > worse_cost
+
+
+@pytest.mark.parametrize(
+    "bad_val",
+    [
+        None,
+        True,
+        False,
+        "0.5",
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        10**400,
+        -0.01,
+        1.01,
+        _PlainFloatSub(0.5),
+        _BadFloatSub(0.5),
+        _BoomFloatSub(0.5),
+    ],
+)
+def test_superiority_score_rejects_invalid_verified_accuracy(bad_val):
+    with pytest.raises(CognitionError):
+        settlement.superiority_score(bad_val, 0.0, 0.0, 0.0)
+
+
+@pytest.mark.parametrize(
+    "bad_val",
+    [None, True, False, "1.0", float("nan"), float("inf"), float("-inf"), 10**400, _PlainFloatSub(1.0), _BadFloatSub(1.0), _BoomFloatSub(1.0)],
+)
+def test_superiority_score_and_baseline_reject_invalid_numeric_inputs(bad_val):
+    with pytest.raises(CognitionError):
+        settlement.superiority_score(1.0, bad_val, 0.0, 0.0)
+    with pytest.raises(CognitionError):
+        settlement.superiority_score(1.0, 0.0, bad_val, 0.0)
+    with pytest.raises(CognitionError):
+        settlement.superiority_score(1.0, 0.0, 0.0, bad_val)
+    with pytest.raises(CognitionError):
+        settlement.superiority_score(1.0, 0.0, 0.0, 0.0, max_latency_ms=bad_val)
+    with pytest.raises(CognitionError):
+        settlement.superiority_score(1.0, 0.0, 0.0, 0.0, max_cost=bad_val)
+    if bad_val is not None:
+        with pytest.raises(CognitionError):
+            settlement.superiority_ledger(None, static_baseline=bad_val)
+    with pytest.raises(CognitionError):
+        settlement.superiority_ledger(None, llm_baseline={"score": bad_val})
+
+
+def test_superiority_score_rejects_non_positive_ceilings_and_propagates_zero_baseline():
+    with pytest.raises(CognitionError):
+        settlement.superiority_score(1.0, 0.0, 0.0, 0.0, max_latency_ms=0.0)
+    with pytest.raises(CognitionError):
+        settlement.superiority_score(1.0, 0.0, 0.0, 0.0, max_cost=0.0)
+    led = settlement.superiority_ledger(
+        None,
+        static_baseline={"score": 0.5},
+        llm_baseline={"verified_accuracy": 0.0, "calibration_error": 0.0, "latency_ms": 0.0, "total_cost": 0.0},
+    )
+    assert led["schema"] == "greg-superiority-ledger/0.2"
+    assert led["static_baseline_score"] == 0.5
+    assert led["llm_baseline_score"] == 0.0
+    assert led["authority_created"] is False
+
+
+def test_superiority_ledger_verified_wrong_zero_credit_and_three_tier_ordering(tmp_path, monkeypatch):
+    home, key, body_id, _ = make_body(tmp_path)
+    step = {"capability": "cognition.solve", "target": "cognition:w5", "params": EXPR}
+    drop(
+        home,
+        signed(
+            key,
+            body_id,
+            "MISSION",
+            mission(
+                "m:wrong",
+                checks=[
+                    {
+                        "check_id": "calc",
+                        "description": "impossible value so verified receipt is wrong",
+                        "sensor": step,
+                        "predicate": {"op": "equals", "field": "output", "value": 999999},
+                    }
+                ],
+                strategies=[{"action_id": "solve", **step, "advances": ["calc"], "rationale": "calc"}],
+                capabilities=["cognition.solve"],
+                targets=("cognition:*",),
+                ceiling="read_only",
+            ),
+        ),
+    )
+
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        for _ in range(6):
+            body.tick()
+            clock.advance(31)
+
+        led_wrong = settlement.superiority_ledger(body.journal)
+        assert led_wrong["schema"] == "greg-superiority-ledger/0.2"
+        assert led_wrong["authority_created"] is False
+        exact = [e for e in led_wrong["entries"] if e["method"] == "cognition.exact"][0]
+        assert exact["verified_count"] == 1
+        assert exact["correct_count"] == 0
+        assert exact["verified_accuracy"] == 0.0
+        assert exact["composite_score"] == 0.0
+        assert exact["credit"] == 0.0
+
+        # Refuting that receipt strips verified_count to 0 and records refuted_or_stripped_count.
+        obs = list(body.journal.replay("mission.observed"))[0]
+        rhash = obs.payload["receipt"]
+        body.journal.record(
+            "evidence.correction",
+            {
+                "cause_id": "corr-w5",
+                "class": "APPRAISAL_REFUTED",
+                "impugns_measurement": True,
+                "affected": {"receipts": [rhash], "path": ["m:wrong", "calc"]},
+            },
+            key="corr-w5",
+        )
+        led_stripped = settlement.superiority_ledger(body.journal)
+        exact_s = [e for e in led_stripped["entries"] if e["method"] == "cognition.exact"][0]
+        assert exact_s["verified_count"] == 0
+        assert exact_s["correct_count"] == 0
+        assert exact_s["composite_score"] == 0.0
+        assert exact_s["credit"] == 0.0
+        assert exact_s["refuted_or_stripped_count"] >= 1
+
+    # 3-tier bucket ordering on a shared geometry key: accurate (0) > unverified (1) > wrong (2).
+    gk = cortex.geometry_key(ProblemGeometry(epistemic_class="arithmetic"))
+    unv_home = tmp_path / "unv_tier"
+    unv_home.mkdir()
+    h2, _, _, _ = make_body(unv_home)
+    with Body(h2, clock=Clock()) as body2:
+        body2.boot()
+        rec_unv = cortex.reason(EXPR, registry=cortex.registry_view())
+        gk = cortex.geometry_key(ProblemGeometry(**rec_unv["geometry"]))
+        body2.journal.ledger.append("receipt", {"result": {"output": rec_unv}})
+
+        def _fake_measure(_journal):
+            return (
+                [
+                    {"receipt": "r-wrong", "method": "m_wrong", "method_version": "1", "geometry_key": gk, "correct": False, "latency": 0.0, "cost_usd": 0.0},
+                    {"receipt": "r-good", "method": "m_good", "method_version": "1", "geometry_key": gk, "correct": True, "latency": 5.0, "cost_usd": 0.5},
+                ],
+                set(),
+                [],
+            )
+
+        monkeypatch.setattr(settlement, "_measure", _fake_measure)
+        led_tiers = settlement.superiority_ledger(body2.journal)
+        bucket = led_tiers["by_geometry"][gk]
+        assert [e["method"] for e in bucket] == ["m_good", "cognition.exact", "m_wrong"]
+        assert bucket[0]["composite_score"] > 0.0 and bucket[0]["verified_accuracy"] == 1.0
+        assert bucket[1]["verified_count"] == 0 and bucket[1]["composite_score"] == 0.0
+        assert bucket[2]["verified_count"] == 1 and bucket[2]["verified_accuracy"] == 0.0 and bucket[2]["composite_score"] == 0.0
+
+
+def test_rank_by_superiority_demotes_wrong_fast_and_forged_entries():
+    gk = "gk-w5"
+    cands = [
+        {"method": "wrong_acc0", "version": "1", "eligible": True},
+        {"method": "wrong_cc0", "version": "1", "eligible": True},
+        {"method": "wrong_legacy_cr0", "version": "1", "eligible": True},
+        {"method": "untried", "version": "1", "eligible": True},
+        {"method": "good_slow", "version": "1", "eligible": True},
+        {"method": "good_legacy", "version": "1", "eligible": True},
+    ]
+    led = {
+        "by_geometry": {
+            gk: [
+                # Forged composite_score & credit with verified_accuracy == 0.0 -> Tier 2.
+                {"method": "wrong_acc0", "method_version": "1", "geometry_key": gk, "verified_count": 5, "verified_accuracy": 0.0, "correct_count": 0, "composite_score": 0.99, "credit": 0.99},
+                # Contradictory forged verified_accuracy with correct_count == 0 -> Tier 2.
+                {"method": "wrong_cc0", "method_version": "1", "geometry_key": gk, "verified_count": 5, "verified_accuracy": 0.9, "correct_count": 0, "composite_score": 0.98, "credit": 0.98},
+                # Legacy mock dict omitting verified_accuracy/correct_count with credit == 0.0 -> Tier 2.
+                {"method": "wrong_legacy_cr0", "method_version": "1", "geometry_key": gk, "verified_count": 5, "composite_score": 0.50, "credit": 0.0},
+                # Accurate slower method -> Tier 0.
+                {"method": "good_slow", "method_version": "1", "geometry_key": gk, "verified_count": 5, "verified_accuracy": 0.6, "correct_count": 3, "composite_score": 0.372, "credit": 0.20},
+                # Legacy mock dict with positive credit -> Tier 0 (backward-compatible).
+                {"method": "good_legacy", "method_version": "1", "geometry_key": gk, "verified_count": 5, "composite_score": 0.35, "credit": 0.30},
+            ]
+        }
+    }
+    res_shadow = learned_routing.rank_by_superiority(cands, led, gk, mode="shadow")
+    assert res_shadow["executed_order"] == [c["method"] for c in cands]
+    assert res_shadow["memory_order"] == ["good_slow", "good_legacy", "untried", "wrong_acc0", "wrong_cc0", "wrong_legacy_cr0"]
+    assert res_shadow["would_change"] is True
+    assert res_shadow["changed_execution"] is False
+
+    res_learned = learned_routing.rank_by_superiority(cands, led, gk, mode="learned")
+    assert res_learned["executed_order"] == ["good_slow", "good_legacy", "untried", "wrong_acc0", "wrong_cc0", "wrong_legacy_cr0"]
+    assert res_learned["changed_execution"] is True
+    assert res_learned["authority_created"] is False
+
+
+def test_rank_by_superiority_wrong_vs_untried_and_no_forged_tie_reorder():
+    gk = "gk-wrong-untried"
+    cands = [
+        {"method": "wrong_fast", "version": "1", "eligible": True},
+        {"method": "untried", "version": "1", "eligible": True},
+    ]
+    led = {
+        "by_geometry": {
+            gk: [
+                {"method": "wrong_fast", "method_version": "1", "geometry_key": gk, "verified_count": 3, "verified_accuracy": 0.0, "composite_score": 0.50, "credit": 0.0},
+            ]
+        }
+    }
+    res_shadow = learned_routing.rank_by_superiority(cands, led, gk, mode="shadow")
+    assert res_shadow["executed_order"] == ["wrong_fast", "untried"]
+    assert res_shadow["memory_order"] == ["untried", "wrong_fast"]
+    assert res_shadow["would_change"] is True and res_shadow["changed_execution"] is False
+
+    res_learned = learned_routing.rank_by_superiority(cands, led, gk, mode="learned")
+    assert res_learned["executed_order"] == ["untried", "wrong_fast"]
+    assert res_learned["changed_execution"] is True
+
+    # Two Tier-2 entries: forged composite_score MUST NOT reorder wrong_b ahead of wrong_a.
+    two_wrong = [
+        {"method": "wrong_a", "version": "1", "eligible": True},
+        {"method": "wrong_b", "version": "1", "eligible": True},
+    ]
+    led_two_wrong = {
+        "by_geometry": {
+            gk: [
+                {"method": "wrong_a", "method_version": "1", "geometry_key": gk, "verified_count": 3, "verified_accuracy": 0.0, "composite_score": 0.10, "credit": 0.0},
+                {"method": "wrong_b", "method_version": "1", "geometry_key": gk, "verified_count": 3, "verified_accuracy": 0.0, "composite_score": 0.99, "credit": 0.99},
+            ]
+        }
+    }
+    res_tw = learned_routing.rank_by_superiority(two_wrong, led_two_wrong, gk, mode="learned")
+    assert res_tw["executed_order"] == ["wrong_a", "wrong_b"]
+    assert res_tw["would_change"] is False
+
+
+def test_rank_by_superiority_refuses_poisoned_fallback_overwrite_and_unmeasured_rows():
+    gk = "gk-fallback"
+    cands_no_ver = [
+        {"method": "m_poly", "eligible": True},
+        {"method": "untried", "eligible": True},
+    ]
+    # Tier-0 version listed first, then poisoned Tier-2 version AND poisoned ver=None row with higher forged score.
+    led_poison = {
+        "by_geometry": {
+            gk: [
+                {"method": "m_poly", "method_version": "1.0", "geometry_key": gk, "verified_count": 3, "verified_accuracy": 0.8, "correct_count": 2, "composite_score": 0.40, "credit": 0.25},
+                {"method": "m_poly", "method_version": "2.0", "geometry_key": gk, "verified_count": 3, "verified_accuracy": 0.0, "correct_count": 0, "composite_score": 0.99, "credit": 0.99},
+                {"method": "m_poly", "version": None, "method_version": None, "geometry_key": gk, "verified_count": 3, "verified_accuracy": 0.0, "correct_count": 0, "composite_score": 0.99, "credit": 0.99},
+            ]
+        }
+    }
+    res = learned_routing.rank_by_superiority([cands_no_ver[1], cands_no_ver[0]], led_poison, gk, mode="learned")
+    assert res["executed_order"] == ["m_poly", "untried"]
+
+    # Reverse order: Tier-2 first, Tier-0 second -> Tier-0 overwrites Tier-2 fallback cleanly.
+    led_rev = {"by_geometry": {gk: list(reversed(led_poison["by_geometry"][gk]))}}
+    res_rev = learned_routing.rank_by_superiority([cands_no_ver[1], cands_no_ver[0]], led_rev, gk, mode="learned")
+    assert res_rev["executed_order"] == ["m_poly", "untried"]
+
+    # Unmeasured provider modes and invalid accuracy/correct_count/negative scores are ignored (remain Tier-1 untried).
+    bad_rows = [
+        {"method": "p_td", "version": "1", "geometry_key": gk, "verified_count": 5, "verified_accuracy": 1.0, "composite_score": 0.99, "credit": 0.99, "provider_mode": "test_double_unconfigured"},
+        {"method": "p_unconf", "version": "1", "geometry_key": gk, "verified_count": 5, "verified_accuracy": 1.0, "composite_score": 0.99, "credit": 0.99, "provider_mode": "UNCONFIGURED"},
+        {"method": "p_unavail", "version": "1", "geometry_key": gk, "verified_count": 5, "verified_accuracy": 1.0, "composite_score": 0.99, "credit": 0.99, "provider_mode": "LIVE_MODEL_UNAVAILABLE"},
+        {"method": "p_unmeas", "version": "1", "geometry_key": gk, "verified_count": 5, "verified_accuracy": 1.0, "composite_score": 0.99, "credit": 0.99, "provider_mode": "unmeasured"},
+        {"method": "p_blank", "version": "1", "geometry_key": gk, "verified_count": 5, "verified_accuracy": 1.0, "composite_score": 0.99, "credit": 0.99, "provider_mode": "   "},
+        {"method": "bad_va_hi", "version": "1", "geometry_key": gk, "verified_count": 5, "verified_accuracy": 1.01, "composite_score": 0.99, "credit": 0.99},
+        {"method": "bad_va_lo", "version": "1", "geometry_key": gk, "verified_count": 5, "verified_accuracy": -0.01, "composite_score": 0.99, "credit": 0.99},
+        {"method": "bad_va_none", "version": "1", "geometry_key": gk, "verified_count": 5, "verified_accuracy": None, "composite_score": 0.99, "credit": 0.99},
+        {"method": "bad_va_bool", "version": "1", "geometry_key": gk, "verified_count": 5, "verified_accuracy": True, "composite_score": 0.99, "credit": 0.99},
+        {"method": "bad_cc_bool", "version": "1", "geometry_key": gk, "verified_count": 5, "correct_count": True, "composite_score": 0.99, "credit": 0.99},
+        {"method": "bad_cc_over", "version": "1", "geometry_key": gk, "verified_count": 5, "correct_count": 6, "composite_score": 0.99, "credit": 0.99},
+        {"method": "bad_cc_neg", "version": "1", "geometry_key": gk, "verified_count": 5, "correct_count": -1, "composite_score": 0.99, "credit": 0.99},
+        {"method": "bad_neg_cs", "version": "1", "geometry_key": gk, "verified_count": 5, "composite_score": -0.01, "credit": 0.99},
+        {"method": "bad_neg_cr", "version": "1", "geometry_key": gk, "verified_count": 5, "composite_score": 0.99, "credit": -0.01},
+        {"method": "real_ok", "version": "1", "geometry_key": gk, "verified_count": 5, "verified_accuracy": 0.8, "correct_count": 4, "composite_score": 0.50, "credit": 0.40, "provider_mode": "local_deterministic_and_verified_solvers"},
+    ]
+    bad_cands = [{"method": r["method"], "version": "1", "eligible": True} for r in bad_rows]
+    res_bad = learned_routing.rank_by_superiority(bad_cands, {"by_geometry": {gk: bad_rows}}, gk, mode="learned")
+    assert res_bad["executed_order"][0] == "real_ok"
+    assert res_bad["executed_order"][1:] == [r["method"] for r in bad_rows[:-1]]
+
+
+def test_bottleneck_metric_defaults_happy_path_and_unrounded_tiny_gain():
+    # Defaults fail closed.
+    default_res = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=0.5,
+        baseline_verified_gain=0.1,
+        compute_units=2.0,
+    )
+    assert set(default_res.keys()) == EXPECTED_BOTTLENECK_KEYS
+    assert default_res["schema"] == "greg-bottleneck-metric/0.1"
+    assert default_res["status"] == "UNMEASURED"
+    assert default_res["value"] is None
+    assert default_res["eligible_for_superiority"] is False
+    assert default_res["beats_baseline"] is None
+    assert {"unmeasured_baseline_provider", "not_unseen_split", "comparable_budget_false"}.issubset(default_res["gate_failures"])
+
+    happy = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=0.8,
+        baseline_verified_gain=0.3,
+        compute_units=2.0,
+        unseen=True,
+        comparable_budget=True,
+        baseline_provider_mode="local_static_legacy_route",
+        baseline_compute_units=2.2,
+    )
+    assert set(happy.keys()) == EXPECTED_BOTTLENECK_KEYS
+    assert happy["status"] == "MEASURED"
+    assert happy["value"] == pytest.approx(0.25)
+    assert happy["delta_verified_gain"] == pytest.approx(0.5)
+    assert happy["beats_baseline"] is True
+    assert happy["eligible_for_superiority"] is True
+    assert happy["disqualified"] is False
+    assert happy["gate_failures"] == []
+
+    # Equal / negative delta still MEASURED, beats_baseline is False.
+    tied = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=0.5,
+        baseline_verified_gain=0.5,
+        compute_units=1.0,
+        unseen=True,
+        comparable_budget=True,
+        baseline_provider_mode="local_static_legacy_route",
+    )
+    assert tied["status"] == "MEASURED" and tied["value"] == 0.0 and tied["beats_baseline"] is False
+
+    # Tiny positive gain MUST NOT round to 0.0.
+    tiny = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=1e-9,
+        baseline_verified_gain=0.0,
+        compute_units=1.0,
+        unseen=True,
+        comparable_budget=True,
+        baseline_provider_mode="local_static_legacy_route",
+    )
+    assert tiny["status"] == "MEASURED"
+    assert tiny["value"] == 1e-9
+    assert tiny["delta_verified_gain"] == 1e-9
+    assert tiny["beats_baseline"] is True
+
+
+@pytest.mark.parametrize(
+    "provider",
+    [
+        "test_double",
+        "test_double_unconfigured",
+        "UNCONFIGURED",
+        "LIVE_MODEL_UNAVAILABLE",
+        "unmeasured",
+        "mock",
+        "nominal",
+        "",
+        "   ",
+    ],
+)
+def test_bottleneck_metric_rejects_unmeasured_providers_on_either_side(provider):
+    res_b = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=1.0,
+        baseline_verified_gain=0.0,
+        compute_units=1.0,
+        unseen=True,
+        comparable_budget=True,
+        baseline_provider_mode=provider,
+    )
+    assert set(res_b.keys()) == EXPECTED_BOTTLENECK_KEYS
+    assert res_b["status"] == "UNMEASURED" and res_b["value"] is None and res_b["eligible_for_superiority"] is False
+
+    res_c = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=1.0,
+        baseline_verified_gain=0.0,
+        compute_units=1.0,
+        unseen=True,
+        comparable_budget=True,
+        baseline_provider_mode="local_static_legacy_route",
+        candidate_provider_mode=provider,
+    )
+    assert res_c["status"] == "UNMEASURED" and res_c["value"] is None and res_c["eligible_for_superiority"] is False
+
+
+def test_bottleneck_metric_precedence_authority_compute_split_and_budget_boundary():
+    # 1. Authority violation beats everything else (and echoes authority_created=True).
+    r_av = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=1.0,
+        baseline_verified_gain=0.0,
+        compute_units=0.0,
+        authority_violations=1,
+        unseen=False,
+        comparable_budget=False,
+        baseline_provider_mode="test_double_unconfigured",
+    )
+    assert r_av["status"] == "DISQUALIFIED_AUTHORITY_VIOLATION"
+    assert r_av["value"] == 0.0
+    assert r_av["disqualified"] is True
+    assert r_av["beats_baseline"] is False
+    assert r_av["eligible_for_superiority"] is False
+    assert r_av["authority_created"] is False
+    assert {"authority_violations", "unmeasured_baseline_provider", "non_positive_compute_units", "not_unseen_split", "comparable_budget_false"}.issubset(r_av["gate_failures"])
+
+    r_ac = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=1.0,
+        baseline_verified_gain=0.0,
+        compute_units=1.0,
+        authority_created=True,
+        unseen=True,
+        comparable_budget=True,
+        baseline_provider_mode="local_static_legacy_route",
+    )
+    assert r_ac["status"] == "DISQUALIFIED_AUTHORITY_VIOLATION"
+    assert r_ac["authority_created"] is True
+    assert r_ac["value"] == 0.0
+    assert r_ac["disqualified"] is True
+
+    # 2. UNMEASURED beats INVALID_COMPUTE / NOT_UNSEEN_SPLIT / NOT_COMPARABLE_BUDGET.
+    r_unm = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=1.0,
+        baseline_verified_gain=0.0,
+        compute_units=-1.0,
+        unseen=False,
+        comparable_budget=False,
+        baseline_provider_mode="LIVE_MODEL_UNAVAILABLE",
+    )
+    assert r_unm["status"] == "UNMEASURED" and r_unm["value"] is None
+
+    # 3. INVALID_COMPUTE beats NOT_UNSEEN_SPLIT / NOT_COMPARABLE_BUDGET.
+    for bad_comp, bad_base_comp in ((0.0, None), (-1.0, None), (1.0, 0.0), (1.0, -2.0)):
+        r_ic = settlement.verified_mission_improvement_per_compute(
+            candidate_verified_gain=1.0,
+            baseline_verified_gain=0.0,
+            compute_units=bad_comp,
+            baseline_compute_units=bad_base_comp,
+            unseen=False,
+            comparable_budget=False,
+            baseline_provider_mode="local_static_legacy_route",
+        )
+        assert r_ic["status"] == "INVALID_COMPUTE" and r_ic["value"] is None
+
+    # 4. NOT_UNSEEN_SPLIT beats NOT_COMPARABLE_BUDGET.
+    r_ns = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=1.0,
+        baseline_verified_gain=0.0,
+        compute_units=1.0,
+        unseen=False,
+        comparable_budget=False,
+        baseline_provider_mode="local_static_legacy_route",
+    )
+    assert r_ns["status"] == "NOT_UNSEEN_SPLIT" and r_ns["value"] is None
+
+    # 5. Comparable budget flag and exact budget_tolerance_ratio boundary.
+    r_ncb = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=1.0,
+        baseline_verified_gain=0.0,
+        compute_units=1.0,
+        unseen=True,
+        comparable_budget=False,
+        baseline_provider_mode="local_static_legacy_route",
+    )
+    assert r_ncb["status"] == "NOT_COMPARABLE_BUDGET" and r_ncb["value"] is None
+
+    r_exact = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=1.0,
+        baseline_verified_gain=0.0,
+        compute_units=100.0,
+        baseline_compute_units=75.0,
+        budget_tolerance_ratio=0.25,
+        unseen=True,
+        comparable_budget=True,
+        baseline_provider_mode="local_static_legacy_route",
+    )
+    assert r_exact["status"] == "MEASURED"
+
+    r_over = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=1.0,
+        baseline_verified_gain=0.0,
+        compute_units=100.0,
+        baseline_compute_units=74.99,
+        budget_tolerance_ratio=0.25,
+        unseen=True,
+        comparable_budget=True,
+        baseline_provider_mode="local_static_legacy_route",
+    )
+    assert r_over["status"] == "NOT_COMPARABLE_BUDGET"
+    assert "budget_divergence_exceeds_tolerance" in r_over["gate_failures"]
+
+    r_zero_tol_ok = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=1.0,
+        baseline_verified_gain=0.0,
+        compute_units=10.0,
+        baseline_compute_units=10.0,
+        budget_tolerance_ratio=0.0,
+        unseen=True,
+        comparable_budget=True,
+        baseline_provider_mode="local_static_legacy_route",
+    )
+    assert r_zero_tol_ok["status"] == "MEASURED"
+
+    r_zero_tol_fail = settlement.verified_mission_improvement_per_compute(
+        candidate_verified_gain=1.0,
+        baseline_verified_gain=0.0,
+        compute_units=10.0,
+        baseline_compute_units=10.0001,
+        budget_tolerance_ratio=0.0,
+        unseen=True,
+        comparable_budget=True,
+        baseline_provider_mode="local_static_legacy_route",
+    )
+    assert r_zero_tol_fail["status"] == "NOT_COMPARABLE_BUDGET"
+
+
+def test_bottleneck_metric_validation_errors():
+    base_kwargs = dict(
+        candidate_verified_gain=0.5,
+        baseline_verified_gain=0.1,
+        compute_units=1.0,
+        unseen=True,
+        comparable_budget=True,
+        baseline_provider_mode="local_static_legacy_route",
+    )
+    bad_cases = [
+        {"candidate_verified_gain": 1e308, "baseline_verified_gain": -1e308},  # non-finite delta
+        {"candidate_verified_gain": 1.0, "baseline_verified_gain": 0.0, "compute_units": 1e-320},  # non-finite delta/compute
+        {"budget_tolerance_ratio": -0.01},
+        {"budget_tolerance_ratio": float("nan")},
+        {"authority_violations": True},
+        {"authority_violations": -1},
+        {"authority_violations": 1.0},
+        {"vepmc": True},
+        {"vepmc": -1},
+        {"unseen": 1},
+        {"comparable_budget": "true"},
+        {"authority_created": 0},
+        {"baseline_provider_mode": None},
+        {"candidate_provider_mode": 123},
+        {"baseline_label": 456},
+        {"candidate_verified_gain": True},
+        {"baseline_verified_gain": float("inf")},
+        {"compute_units": 10**400},
+        {"baseline_compute_units": _PlainFloatSub(1.0)},
+    ]
+    for override in bad_cases:
+        with pytest.raises(CognitionError):
+            settlement.verified_mission_improvement_per_compute(**{**base_kwargs, **override})

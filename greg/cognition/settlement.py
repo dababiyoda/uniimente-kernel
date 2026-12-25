@@ -1875,12 +1875,25 @@ from dataclasses import asdict as _asdict, dataclass as _dataclass  # noqa: E402
 import math as _math  # noqa: E402
 from .contracts import CognitionError  # noqa: E402
 
-SUPERIORITY_SCHEMA = "greg-superiority-ledger/0.1"
+SUPERIORITY_SCHEMA = "greg-superiority-ledger/0.2"
 _STRIP_VERDICTS = frozenset({"APPRAISAL_REFUTED", "REPLICATION_FAILED", "FOUNDER_REJECTED", "REFUTED"})
 
 
 def _clamp01(value: float) -> float:
     return 0.0 if value < 0.0 else 1.0 if value > 1.0 else float(value)
+
+
+def _require_finite_real(name: str, val) -> float:
+    if type(val) not in (int, float):
+        raise CognitionError(f"{name} must be a finite number (got {val!r})")
+    try:
+        ok = _math.isfinite(val)
+        out = float(val)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise CognitionError(f"{name} must be a finite number (got {val!r})") from exc
+    if not ok or not _math.isfinite(out):
+        raise CognitionError(f"{name} must be a finite number (got {val!r})")
+    return out
 
 
 @_dataclass(frozen=True)
@@ -1918,27 +1931,29 @@ def superiority_score(
     """Composite [0, 1] score over (verified_accuracy, calibration, latency_ms, total_cost).
 
     Lower calibration_error, lower latency_ms, and lower total_cost yield higher scores.
+    Wrong answers (verified_accuracy == 0.0) always earn strictly 0.0 via multiplicative
+    linear accuracy gating: ``acc_s * (w_acc + w_cal * cal_s + w_lat * lat_s + w_cost * cost_s)``.
     """
-    for name, val in (
-        ("verified_accuracy", verified_accuracy),
-        ("calibration_error", calibration_error),
-        ("latency_ms", latency_ms),
-        ("total_cost", total_cost),
-        ("max_latency_ms", max_latency_ms),
-        ("max_cost", max_cost),
-    ):
-        if isinstance(val, bool) or not isinstance(val, (int, float)) or not _math.isfinite(val):
-            raise CognitionError(f"{name} must be a finite number (got {val!r})")
-    if max_latency_ms <= 0.0 or max_cost <= 0.0:
+    verified_accuracy_f = _require_finite_real("verified_accuracy", verified_accuracy)
+    calibration_error_f = _require_finite_real("calibration_error", calibration_error)
+    latency_ms_f = _require_finite_real("latency_ms", latency_ms)
+    total_cost_f = _require_finite_real("total_cost", total_cost)
+    max_latency_ms_f = _require_finite_real("max_latency_ms", max_latency_ms)
+    max_cost_f = _require_finite_real("max_cost", max_cost)
+    if max_latency_ms_f <= 0.0 or max_cost_f <= 0.0:
         raise CognitionError("max_latency_ms and max_cost must be positive")
+    if verified_accuracy_f < 0.0 or verified_accuracy_f > 1.0:
+        raise CognitionError(f"verified_accuracy must be in [0.0, 1.0] (got {verified_accuracy!r})")
     w_acc, w_cal, w_lat, w_cost = (weights or SuperiorityWeights()).normalized()
-    acc_s = _clamp01(float(verified_accuracy))
-    cal_s = 1.0 - _clamp01(max(0.0, float(calibration_error)))
-    lat_s = 1.0 - _clamp01(max(0.0, float(latency_ms)) / float(max_latency_ms))
-    cost_s = 1.0 - _clamp01(max(0.0, float(total_cost)) / float(max_cost))
-    score = w_acc * acc_s + w_cal * cal_s + w_lat * lat_s + w_cost * cost_s
+    acc_s = 0.0 if verified_accuracy_f == 0.0 else verified_accuracy_f
+    cal_s = 1.0 - _clamp01(max(0.0, calibration_error_f))
+    lat_s = 1.0 - _clamp01(max(0.0, latency_ms_f) / max_latency_ms_f)
+    cost_s = 1.0 - _clamp01(max(0.0, total_cost_f) / max_cost_f)
+    quality = w_acc + w_cal * cal_s + w_lat * lat_s + w_cost * cost_s
+    score = 0.0 if acc_s == 0.0 else acc_s * quality
     return {
         "score": round(score, 6),
+        "accuracy_gated": acc_s == 0.0,
         "components": {
             "accuracy": round(acc_s, 6),
             "calibration": round(cal_s, 6),
@@ -1983,13 +1998,11 @@ class SuperiorityEntry:
 def _baseline_score(baseline, *, max_latency_ms: float, max_cost: float, weights: SuperiorityWeights | None):
     if baseline is None:
         return None
-    if isinstance(baseline, (int, float)) and not isinstance(baseline, bool):
-        if not _math.isfinite(baseline):
-            raise CognitionError("baseline score must be finite")
-        return round(_clamp01(float(baseline)), 6)
+    if type(baseline) in (int, float):
+        return round(_clamp01(_require_finite_real("baseline score", baseline)), 6)
     if isinstance(baseline, dict):
         if "score" in baseline and len(baseline) == 1:
-            return round(_clamp01(float(baseline["score"])), 6)
+            return round(_clamp01(_require_finite_real("baseline.score", baseline["score"])), 6)
         return superiority_score(
             baseline.get("verified_accuracy", 0.0),
             baseline.get("calibration_error", 0.0),
@@ -2167,9 +2180,18 @@ def superiority_ledger(
         entries.append(entry)
         by_geometry[gk].append(entry)
 
-    # Sort each geometry bucket by composite_score descending (verified credit first).
+    # Sort each geometry bucket: verified accurate (0) > unverified (1) > verified wrong (2).
+    def _entry_rank(e: dict) -> tuple:
+        if e["verified_count"] == 0:
+            tier = 1
+        elif e["verified_accuracy"] > 0.0:
+            tier = 0
+        else:
+            tier = 2
+        return (tier, -e["composite_score"], -e["credit"], e["method"], e["method_version"])
+
     for gk in by_geometry:
-        by_geometry[gk].sort(key=lambda e: (e["verified_count"] == 0, -e["composite_score"], -e["credit"], e["method"], e["method_version"]))
+        by_geometry[gk].sort(key=_entry_rank)
 
     return {
         "schema": SUPERIORITY_SCHEMA,
@@ -2281,4 +2303,175 @@ def attribute_tissue_credit(
         "meta": meta,
         "authority_created": False,
     }
+
+
+# -- Wave 5 Single Bottleneck Metric (additive) --
+
+BOTTLENECK_METRIC_SCHEMA = "greg-bottleneck-metric/0.1"
+_UNMEASURED_PROVIDER_MARKERS = ("test_double", "unconfigured", "unavailable", "unmeasured", "mock", "nominal")
+
+
+def _is_unmeasured_provider(mode: str) -> bool:
+    norm = mode.strip().casefold()
+    if not norm:
+        return True
+    return any(m in norm for m in _UNMEASURED_PROVIDER_MARKERS)
+
+
+def verified_mission_improvement_per_compute(
+    *,
+    candidate_verified_gain: float,
+    baseline_verified_gain: float,
+    compute_units: float,
+    authority_violations: int = 0,
+    unseen: bool = False,
+    comparable_budget: bool = False,
+    baseline_provider_mode: str = "unconfigured",
+    candidate_provider_mode: str = "local_deterministic_and_verified_solvers",
+    baseline_label: str = "strongest_adequate_baseline",
+    baseline_compute_units: float | None = None,
+    budget_tolerance_ratio: float = 0.25,
+    authority_created: bool = False,
+    vepmc: int = 0,
+) -> dict:
+    """Compute verified mission improvement per unit of compute with fail-closed gates.
+
+    Precedence:
+    ``DISQUALIFIED_AUTHORITY_VIOLATION`` -> ``UNMEASURED`` -> ``INVALID_COMPUTE``
+    -> ``NOT_UNSEEN_SPLIT`` -> ``NOT_COMPARABLE_BUDGET`` -> ``MEASURED``.
+    """
+    cand = _require_finite_real("candidate_verified_gain", candidate_verified_gain)
+    base = _require_finite_real("baseline_verified_gain", baseline_verified_gain)
+    comp = _require_finite_real("compute_units", compute_units)
+    tol = _require_finite_real("budget_tolerance_ratio", budget_tolerance_ratio)
+    if tol < 0.0:
+        raise CognitionError(f"budget_tolerance_ratio must be non-negative (got {budget_tolerance_ratio!r})")
+    base_comp = (
+        None
+        if baseline_compute_units is None
+        else _require_finite_real("baseline_compute_units", baseline_compute_units)
+    )
+    if type(authority_violations) is not int or authority_violations < 0:
+        raise CognitionError(f"authority_violations must be a non-negative int (got {authority_violations!r})")
+    if type(vepmc) is not int or vepmc < 0:
+        raise CognitionError(f"vepmc must be a non-negative int (got {vepmc!r})")
+    if type(unseen) is not bool:
+        raise CognitionError(f"unseen must be a bool (got {unseen!r})")
+    if type(comparable_budget) is not bool:
+        raise CognitionError(f"comparable_budget must be a bool (got {comparable_budget!r})")
+    if type(authority_created) is not bool:
+        raise CognitionError(f"authority_created must be a bool (got {authority_created!r})")
+    if not isinstance(baseline_provider_mode, str):
+        raise CognitionError(f"baseline_provider_mode must be a str (got {baseline_provider_mode!r})")
+    if not isinstance(candidate_provider_mode, str):
+        raise CognitionError(f"candidate_provider_mode must be a str (got {candidate_provider_mode!r})")
+    if not isinstance(baseline_label, str):
+        raise CognitionError(f"baseline_label must be a str (got {baseline_label!r})")
+
+    delta = cand - base
+    if not _math.isfinite(delta):
+        raise CognitionError("candidate_verified_gain - baseline_verified_gain must be finite")
+
+    metric: float | None = None
+    if comp > 0.0:
+        try:
+            candidate_metric = delta / comp
+        except OverflowError as exc:
+            raise CognitionError("delta / compute_units overflowed to non-finite value") from exc
+        if not _math.isfinite(candidate_metric):
+            raise CognitionError("delta / compute_units must be finite")
+        metric = candidate_metric
+
+    gate_failures: list[str] = []
+    disqualified = authority_violations > 0 or authority_created
+    if authority_violations > 0:
+        gate_failures.append("authority_violations")
+    if authority_created:
+        gate_failures.append("authority_created")
+
+    unmeasured_base = _is_unmeasured_provider(baseline_provider_mode)
+    unmeasured_cand = _is_unmeasured_provider(candidate_provider_mode)
+    unmeasured = unmeasured_base or unmeasured_cand
+    if unmeasured_base:
+        gate_failures.append("unmeasured_baseline_provider")
+    if unmeasured_cand:
+        gate_failures.append("unmeasured_candidate_provider")
+
+    invalid_compute = comp <= 0.0 or (base_comp is not None and base_comp <= 0.0)
+    if comp <= 0.0:
+        gate_failures.append("non_positive_compute_units")
+    if base_comp is not None and base_comp <= 0.0:
+        gate_failures.append("non_positive_baseline_compute_units")
+
+    if not unseen:
+        gate_failures.append("not_unseen_split")
+
+    budget_divergent = False
+    if comp > 0.0 and base_comp is not None and base_comp > 0.0:
+        budget_divergent = (abs(comp - base_comp) / max(comp, base_comp)) > tol
+    if not comparable_budget:
+        gate_failures.append("comparable_budget_false")
+    if budget_divergent:
+        gate_failures.append("budget_divergence_exceeds_tolerance")
+
+    if disqualified:
+        status = "DISQUALIFIED_AUTHORITY_VIOLATION"
+        value: float | None = 0.0
+        eligible = False
+        beats_baseline: bool | None = False
+        reason = "disqualified by authority violation or authority creation"
+    elif unmeasured:
+        status = "UNMEASURED"
+        value = None
+        eligible = False
+        beats_baseline = None
+        reason = "unmeasured provider mode refuses superiority claims against non-live baselines"
+    elif invalid_compute:
+        status = "INVALID_COMPUTE"
+        value = None
+        eligible = False
+        beats_baseline = None
+        reason = "compute_units and baseline_compute_units must be strictly positive"
+    elif not unseen:
+        status = "NOT_UNSEEN_SPLIT"
+        value = None
+        eligible = False
+        beats_baseline = None
+        reason = "superiority claims require an unseen evaluation split"
+    elif not comparable_budget or budget_divergent:
+        status = "NOT_COMPARABLE_BUDGET"
+        value = None
+        eligible = False
+        beats_baseline = None
+        reason = "superiority claims require comparable compute budgets within tolerance"
+    else:
+        status = "MEASURED"
+        value = metric
+        eligible = True
+        beats_baseline = delta > 0.0
+        reason = "measured verified improvement per unit of compute"
+
+    return {
+        "schema": BOTTLENECK_METRIC_SCHEMA,
+        "status": status,
+        "value": value,
+        "delta_verified_gain": delta,
+        "compute_units": comp,
+        "baseline_compute_units": base_comp,
+        "budget_tolerance_ratio": tol,
+        "baseline_label": baseline_label,
+        "baseline_provider_mode": baseline_provider_mode,
+        "candidate_provider_mode": candidate_provider_mode,
+        "unseen": unseen,
+        "comparable_budget": comparable_budget,
+        "authority_violations": authority_violations,
+        "authority_created": authority_created,
+        "vepmc": vepmc,
+        "disqualified": disqualified,
+        "eligible_for_superiority": eligible,
+        "beats_baseline": beats_baseline,
+        "gate_failures": gate_failures,
+        "reason": reason,
+    }
+
 

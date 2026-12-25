@@ -1,0 +1,40 @@
+id: WO-0016
+title: Zero-credit wrong-answer settlement fix and single bottleneck metric (W5-1)
+milestone: Wave-5-Adaptive-Intelligence
+lane: mind
+station: S2
+repo: dababiyoda/uniimente-kernel
+base_ref: feat/polyintelligence-cortex-master
+branch: feat/w5-1-settlement-metric
+owned_paths:
+- greg/cognition/learned_routing.py
+- greg/cognition/settlement.py
+- tests/unit/test_w5_settlement_metric.py
+- work_orders/WO-0016.yaml
+alchemy_checked:
+- none-found:zero-credit-wrong-answer-bottleneck-metric
+authority_tier: Standard
+author_session: w5-1-worker
+red_team_session: ''
+verifier_session: ''
+product_delta: 'Enforces Law 3 zero credit for wrong fast low-tension answers via multiplicative linear
+  accuracy gating (Option C) in superiority_score(), bumps SUPERIORITY_SCHEMA to
+  greg-superiority-ledger/0.2 with strict finite-real validation and 3-tier superiority_ledger() sorting
+  (verified accurate > unverified > verified wrong), hardens rank_by_superiority() against unmeasured
+  provider rows, negative scores, invalid accuracy/correct_count, forged Tier-2 scores, and poisoned
+  fallback overwrites while preserving legacy mocks, and adds fail-closed
+  verified_mission_improvement_per_compute() with strict gate precedence and 20-key schema. Preserves
+  LIVE=false, VEPMC==0, authority_created==False, zero founder-only or pr158 byte-locked edits.'
+acceptance_commands:
+- python -m pytest -q -p no:cacheprovider tests/unit/test_w5_settlement_metric.py tests/unit/test_polyintelligence_wave2_settlement.py
+  tests/integration/test_polyintelligence_cortex_master.py tests/integration/test_greg_learned_routing.py
+  tests/integration/test_cognition_multi_claim_settlement.py tests/unit/test_greg_mind_convergence.py
+  tests/unit/test_cortex_crossgeo.py tests/unit/test_seed_compatibility_seal.py
+  tests/unit/test_seed_replay_seal.py tests/unit/test_cortex_seed_ports.py tests/unit/test_factory_os.py
+- python -m greg.cognition.unified_benchmark --suite unified-v1
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_private_leaks.py --base-ref 8f9473f539d563fee2bccb620835d42d68ab17f8
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_authority_singleton.py
+- python -m governance.integrity --check
+- python scripts/data_exposure_ledger.py --check
+updated_utc: '2026-12-25T18:21:28Z'
+expires_utc: '2026-12-26T18:21:28Z'

@@ -300,14 +300,14 @@
  "counts": {
   "by_lineage": {
    "#158": 406,
-   "#179": 148,
+   "#179": 149,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
    "admission held-out": 158,
    "canary": 1,
-   "dev": 332,
+   "dev": 333,
    "held-out": 75,
    "review-pilot": 14,
    "train": 9
@@ -319,7 +319,7 @@
    "admission held-out / #179": 52,
    "canary / #158": 1,
    "dev / #158": 260,
-   "dev / #179": 49,
+   "dev / #179": 50,
    "dev / both": 23,
    "held-out / #158": 13,
    "held-out / #179": 43,
@@ -328,7 +328,7 @@
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 596,
+  "exposures": 597,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -26918,7 +26918,7 @@
      170
     ],
     "path": "tests/unit/test_genomes_scientific_a.py",
-    "sha256": "sha256:c3baa3e0cddf35a7171f8259a7e5914930999b5e59b88e303dc1a2be5c80bbfc"
+    "sha256": "sha256:69439446401edab36699760ad60a24c51ca610152c78d36f5f329b3c67ac6aeb"
    },
    "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
    "family": null,
@@ -26957,7 +26957,7 @@
      199
     ],
     "path": "tests/unit/test_genomes_scientific_a.py",
-    "sha256": "sha256:c3baa3e0cddf35a7171f8259a7e5914930999b5e59b88e303dc1a2be5c80bbfc"
+    "sha256": "sha256:69439446401edab36699760ad60a24c51ca610152c78d36f5f329b3c67ac6aeb"
    },
    "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
    "family": null,
@@ -27001,7 +27001,7 @@
      396
     ],
     "path": "tests/unit/test_genomes_scientific_a.py",
-    "sha256": "sha256:c3baa3e0cddf35a7171f8259a7e5914930999b5e59b88e303dc1a2be5c80bbfc"
+    "sha256": "sha256:69439446401edab36699760ad60a24c51ca610152c78d36f5f329b3c67ac6aeb"
    },
    "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
    "family": null,
@@ -27048,7 +27048,7 @@
      241
     ],
     "path": "tests/unit/test_genomes_scientific_a.py",
-    "sha256": "sha256:c3baa3e0cddf35a7171f8259a7e5914930999b5e59b88e303dc1a2be5c80bbfc"
+    "sha256": "sha256:69439446401edab36699760ad60a24c51ca610152c78d36f5f329b3c67ac6aeb"
    },
    "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
    "family": null,
@@ -27096,7 +27096,7 @@
      440
     ],
     "path": "tests/unit/test_genomes_scientific_a.py",
-    "sha256": "sha256:c3baa3e0cddf35a7171f8259a7e5914930999b5e59b88e303dc1a2be5c80bbfc"
+    "sha256": "sha256:69439446401edab36699760ad60a24c51ca610152c78d36f5f329b3c67ac6aeb"
    },
    "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
    "family": null,
@@ -27142,7 +27142,7 @@
      123
     ],
     "path": "tests/unit/test_genomes_scientific_b.py",
-    "sha256": "sha256:0ed85957fb7368d9ff04bd881b63b5520021acb8903725e26e6b83291570ab8d"
+    "sha256": "sha256:51be312e41efb0b8da819df5fc861a66e4666b9eabad470fc8fcb666c880d4fe"
    },
    "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
    "family": null,
@@ -29072,7 +29072,7 @@
      151
     ],
     "path": "tests/unit/test_polyintelligence_wave2_patterns.py",
-    "sha256": "sha256:dfe1b5d9a352fb1ae221a12391f4aaae8788a7acde74500ad4c2dce68b1b2a08"
+    "sha256": "sha256:04117fa08b42d19113f566f02f52210682547bf2aa439eb01af7a644d8b3ea6e"
    },
    "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
    "family": null,
@@ -29105,18 +29105,20 @@
    "artifact": {
     "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
     "line_commits": [
-     "327490d6ec50260b5bae9774201a0924ce620c8e"
+     "327490d6ec50260b5bae9774201a0924ce620c8e",
+     "6a394fe4148e37119496b3cefe32e4861e29861a"
     ],
     "lines": [
-     161
+     161,
+     224
     ],
     "path": "tests/unit/test_polyintelligence_wave2_patterns.py",
-    "sha256": "sha256:dfe1b5d9a352fb1ae221a12391f4aaae8788a7acde74500ad4c2dce68b1b2a08"
+    "sha256": "sha256:04117fa08b42d19113f566f02f52210682547bf2aa439eb01af7a644d8b3ea6e"
    },
-   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "exposure_commit": "6a394fe4148e37119496b3cefe32e4861e29861a",
    "family": null,
    "generator": {
-    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "commit": "6a394fe4148e37119496b3cefe32e4861e29861a",
     "key": "exe.instance",
     "kind": "code",
     "resolved": false,
@@ -29137,6 +29139,45 @@
     [
      0,
      0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "3e2f33ac10aa3ce8a97e5959216d20427149913b"
+    ],
+    "lines": [
+     211
+    ],
+    "path": "tests/unit/test_polyintelligence_wave2_patterns.py",
+    "sha256": "sha256:04117fa08b42d19113f566f02f52210682547bf2aa439eb01af7a644d8b3ea6e"
+   },
+   "exposure_commit": "3e2f33ac10aa3ce8a97e5959216d20427149913b",
+   "family": null,
+   "generator": {
+    "commit": "3e2f33ac10aa3ce8a97e5959216d20427149913b",
+    "key": "exe.instance",
+    "kind": "code",
+    "resolved": false,
+    "why": "receiver not resolved statically"
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave2_patterns.py|dev|-|?:exe.instance:211",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 4,
+   "part": "?:exe.instance:211",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     3
     ]
    ]
   }

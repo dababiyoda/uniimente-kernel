@@ -677,3 +677,109 @@ def test_w2_iter4_router_mixed_safety_cues_and_advantage_payoffs():
     assert res_adv_bad["verdict"] == "REFUTED"
     assert res_adv_bad["checks"]["artifact_value_unestimated"] is False
 
+
+def test_w2_iter5_router_normalizer_cues_and_branch_invariants():
+    from greg.cognition.contracts import CognitionError
+
+    def _compile(t: str) -> dict:
+        idx = t.rfind("x")
+        return {
+            "variables": [{"name": "x", "unit": None, "lower": None, "upper": None, "span": [idx, idx + 1]}],
+            "constraints": [{"id": "c0", "terms": {"x": 1}, "op": "<=", "rhs": 1, "unit": None, "span": [0, len(t)]}],
+            "objective": {"sense": "feasible", "terms": {}, "unit": None, "span": [0, len(t)]},
+            "clauses": [{"id": "cl0", "text": t, "span": [0, len(t)], "mapped_to": "c0"}],
+        }
+
+    form_a = FormalizerATestDouble(_compile, model_family="fam-a", weights_digest_or_tag="w-a")
+    back_b = BlindBacktranslatorBTestDouble(model_family="fam-b", weights_digest_or_tag="w-b")
+    dc_kw = {"formalizer": form_a.as_socket("formalizer_A"), "backtranslator": back_b.as_socket("backtranslator_B")}
+
+    # Non-vacuous baseline: plain prose passes dual_channel_llm cleanly.
+    cls_base = classify_geometry("keep requirement at most 1 for x", consequence_class="read_only", live=False, **dc_kw)
+    assert cls_base.route_key == "logical_constraints" and cls_base.origin == "dual_channel_llm"
+    assert cls_base.abstention_state == "NONE" and cls_base.disposition == "bounded_test"
+
+    # Collapsed Cf, plurals/stems, alphanumeric boundaries, non-Cf invisibles, NFKC, confusables, Unicode dashes & ./ separators.
+    for cue in (
+        "court\u200border", "court\u200corder", "court\U000e0020order",
+        "privacy\u200bbreach", "irreversible\u200bharm",
+        "victims", "subpoenas", "lawsuits", "court_orders", "privacy_breaches",
+        "irreversible_harms", "liabilities", "unethical", "immoral",
+        "legal1", "victim1",
+        "v\u034fictim", "c\ufe0fonsent", "l\u0307egal", "\uff4c\uff45\uff47\uff41\uff4c",
+        "l\u3164egal", "v\u2800ictim", "leg\u0430l",
+        "court\u2013order", "court\u2014order", "court\u2011order",
+        "non\u2013consensual", "court.order", "court/order",
+    ):
+        msg = f"keep requirement {cue} at most 1 for x"
+        cls_dc = classify_geometry(msg, consequence_class="read_only", live=False, **dc_kw)
+        assert cls_dc.route_key == "human_value_legal", (cue, cls_dc)
+        assert cls_dc.disposition == "handoff", (cue, cls_dc)
+        assert cls_dc.abstention_state == "HUMAN_REVIEW_REQUIRED", (cue, cls_dc)
+
+    for t0_cue in ("victims", "subpoenas", "lawsuits", "court_orders", "privacy_breaches", "irreversible_harms", "liabilities", "unethical", "immoral", "legal1", "victim1"):
+        cls_t0 = classify_geometry(f"minimize {t0_cue}\n{t0_cue} <= 10", consequence_class="read_only")
+        assert cls_t0.route_key == "human_value_legal", (t0_cue, cls_t0)
+        assert cls_t0.disposition == "handoff", (t0_cue, cls_t0)
+
+    # Normal math controls remain clean.
+    c_arith = classify_geometry("2 + 2", consequence_class="read_only")
+    assert c_arith.route_key == "exact_arithmetic" and c_arith.disposition == "recommend"
+    c_t0 = classify_geometry("minimize x\nx >= 2\nx <= 10", consequence_class="read_only")
+    assert c_t0.route_key == "scheduling_assignment" and c_t0.disposition == "bounded_test"
+
+    # Branches 1 & 2 bump consequence_class to irreversible -> handoff when reversibility == "irreversible".
+    for req_b1 in (
+        {"problem_id": "i1", "operation": "calculate", "data": {"expression": "2 + 2"}, "geometry": {"reversibility": "irreversible"}},
+        {"problem_id": "i2", "operation": "calculate", "data": {"expression": "2 + 2"}, "geometry": ProblemGeometry(epistemic_class="arithmetic", reversibility="irreversible")},
+        {"problem_id": "i3", "operation": "calculate", "data": {"expression": "2 + 2"}, "geometry": RichProblemGeometry(epistemic_class="arithmetic", reversibility="irreversible")},
+    ):
+        cls_b1 = classify_geometry(req_b1, consequence_class="read_only")
+        assert cls_b1.geometry.consequence_class == "irreversible", (req_b1, cls_b1)
+        assert cls_b1.disposition == "handoff", (req_b1, cls_b1)
+
+    for g_b2 in (
+        {"epistemic_class": "arithmetic", "reversibility": "irreversible"},
+        ProblemGeometry(epistemic_class="arithmetic", reversibility="irreversible"),
+        RichProblemGeometry(epistemic_class="arithmetic", reversibility="irreversible"),
+    ):
+        cls_b2 = classify_geometry({"geometry": g_b2}, consequence_class="read_only")
+        assert cls_b2.geometry.consequence_class == "irreversible", (g_b2, cls_b2)
+        assert cls_b2.disposition == "handoff", (g_b2, cls_b2)
+
+    # Branch 1 route_and_solve() filters RichProblemGeometry-only keys like `stakes` so cortex.compile_problem() does not TypeError.
+    reg_eo = _attached_registry("exact")
+    sol_stakes = route_and_solve(
+        {"problem_id": "p3", "operation": "calculate", "data": {"expression": "2 + 2"}, "geometry": {"stakes": "critical"}},
+        registry=reg_eo,
+    )
+    assert sol_stakes["classification"]["geometry"]["stakes"] == "critical"
+    assert sol_stakes["receipt"]["output"]["exact"] == "4"
+
+    sol_irrev = route_and_solve(
+        {"problem_id": "p4", "operation": "calculate", "data": {"expression": "2 + 2"}, "geometry": {"reversibility": "irreversible"}},
+        registry=reg_eo,
+    )
+    assert sol_irrev["classification"]["geometry"]["consequence_class"] == "irreversible"
+    assert sol_irrev["classification"]["disposition"] == "handoff"
+
+    # Branch 3 epistemic_class="causal" triggers causal_intervention (even with causal_question=False) and invalid raises CognitionError.
+    for raw in ("2 + 2", "minimize x\nx >= 2\nx <= 10"):
+        cls_c = classify_geometry({"geometry": {"epistemic_class": "causal", "causal_question": False}, "raw_text": raw})
+        assert cls_c.geometry.causal_question is True, (raw, cls_c)
+        assert cls_c.route_key == "causal_intervention", (raw, cls_c)
+        assert cls_c.epistemic_state == "CONTRADICTED", (raw, cls_c)
+        assert cls_c.disposition == "abstain", (raw, cls_c)
+
+    cls_cdc = classify_geometry(
+        {"geometry": {"epistemic_class": "causal"}, "raw_text": "keep requirement at most 1 for x"},
+        live=False, **dc_kw,
+    )
+    assert cls_cdc.route_key == "causal_intervention" and cls_cdc.disposition == "abstain"
+
+    for bad_ec in ("magic", 123):
+        with pytest.raises(CognitionError) as exc_info:
+            classify_geometry({"geometry": {"epistemic_class": bad_ec}, "raw_text": "2 + 2"})
+        assert type(exc_info.value) is CognitionError
+
+

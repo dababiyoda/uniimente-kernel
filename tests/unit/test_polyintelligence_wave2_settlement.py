@@ -313,3 +313,49 @@ def test_w2_iter4_learned_routing_rejects_nonfinite_and_bool():
     res_learned = learned_routing.rank_by_superiority(cands, led, gk, mode="learned")
     assert res_learned["executed_order"][0] == "m_other"
     assert res_learned["authority_created"] is False
+
+
+def test_w2_iter5_learned_routing_int_and_overflow_guards():
+    class MyFloat(float):
+        pass
+
+    gk = "gk-iter5"
+    cands = [
+        {"method": "m_other", "version": "1.0", "eligible": True},
+        {"method": "m_frac", "version": "1.0", "eligible": True},
+        {"method": "m_tiny", "version": "1.0", "eligible": True},
+        {"method": "m_f1", "version": "1.0", "eligible": True},
+        {"method": "m_myf", "version": "1.0", "eligible": True},
+        {"method": "m_huge_cs", "version": "1.0", "eligible": True},
+        {"method": "m_huge_cr", "version": "1.0", "eligible": True},
+    ]
+    led = {
+        "by_geometry": {
+            gk: [
+                "not-a-mapping",
+                123,
+                None,
+                {"method": "m_frac", "version": "1.0", "geometry_key": gk, "verified_count": 0.5, "composite_score": 0.99, "credit": 0.99},
+                {"method": "m_tiny", "version": "1.0", "geometry_key": gk, "verified_count": 1e-308, "composite_score": 0.99, "credit": 0.99},
+                {"method": "m_f1", "version": "1.0", "geometry_key": gk, "verified_count": 1.0, "composite_score": 0.99, "credit": 0.99},
+                {"method": "m_myf", "version": "1.0", "geometry_key": gk, "verified_count": MyFloat(5.0), "composite_score": 0.99, "credit": 0.99},
+                {"method": "m_huge_cs", "version": "1.0", "geometry_key": gk, "verified_count": 5, "composite_score": 10**400, "credit": 0.99},
+                {"method": "m_huge_cr", "version": "1.0", "geometry_key": gk, "verified_count": 5, "composite_score": 0.99, "credit": 10**400},
+                {"method": "m_other", "version": "1.0", "geometry_key": gk, "verified_count": 3, "composite_score": 0.50, "credit": 0.50},
+            ]
+        }
+    }
+    res = learned_routing.rank_by_superiority(cands, led, gk, mode="learned")
+    assert res["executed_order"][0] == "m_other"
+    assert res["authority_created"] is False
+
+    # Huge exact int verified_count never overflows to float, and flat `entries` skips non-Mapping items.
+    led_entries = {
+        "entries": [
+            "bad-row",
+            {"method": "m_other", "version": "1.0", "geometry_key": gk, "verified_count": 10**400, "composite_score": 0.80, "credit": 0.80},
+        ]
+    }
+    res_e = learned_routing.rank_by_superiority([{"method": "m_base", "version": "1.0", "eligible": True}, {"method": "m_other", "version": "1.0", "eligible": True}], led_entries, gk, mode="learned")
+    assert res_e["executed_order"] == ["m_other", "m_base"]
+

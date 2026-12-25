@@ -277,21 +277,30 @@ def rank_by_superiority(
             "limits": "reorders eligible methods only; eligibility, gates, verifier, and authority ceilings are unchanged",
         }
 
+    from collections.abc import Mapping
     import math
+
+    def _is_finite_real(val) -> bool:
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            return False
+        try:
+            return math.isfinite(val)
+        except OverflowError:
+            return False
 
     bucket = (ledger_data.get("by_geometry") or {}).get(geometry_key)
     if bucket is None:
-        bucket = [e for e in (ledger_data.get("entries") or []) if e.get("geometry_key") == geometry_key]
+        bucket = [e for e in (ledger_data.get("entries") or []) if isinstance(e, Mapping) and e.get("geometry_key") == geometry_key]
     by_method = {}
     for entry in bucket:
+        if not isinstance(entry, Mapping):
+            continue
         vc = entry.get("verified_count", 0)
-        if isinstance(vc, bool) or not isinstance(vc, (int, float)) or not math.isfinite(vc) or vc <= 0:
+        if type(vc) is not int or vc <= 0:
             continue
         cs = entry.get("composite_score", 0.0)
         cr = entry.get("credit", 0.0)
-        if isinstance(cs, bool) or not isinstance(cs, (int, float)) or not math.isfinite(cs):
-            continue
-        if isinstance(cr, bool) or not isinstance(cr, (int, float)) or not math.isfinite(cr):
+        if not _is_finite_real(cs) or not _is_finite_real(cr):
             continue
         ver = entry.get("version")
         if ver is None:

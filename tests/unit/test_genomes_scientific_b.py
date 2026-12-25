@@ -669,3 +669,86 @@ def test_experimental_stopping_exactness():
     assert git["output"]["best_arm"] == 1
     assert git["output"]["indices"][1] > git["output"]["indices"][0]
     assert git["output"]["bellman_residual"] <= 1e-6
+
+
+def test_w2_iter5_program_analysis_help_type_bfs_and_taint():
+    # 6 new REPL/import/exit builtins are in FORBIDDEN_SINKS; `type` allows clean 1-arg only.
+    for sym in ("help", "license", "copyright", "credits", "exit", "quit"):
+        assert sym in program_analysis.FORBIDDEN_SINKS
+    assert "type" not in program_analysis.FORBIDDEN_SINKS
+
+    forged_empty = {
+        "safe": True, "forbidden_count": 0, "taint_count": 0, "division_risk_count": 0,
+        "recursion_count": 0, "unbounded_loop_count": 0,
+        "findings_digest": program_analysis._findings_digest([]),
+    }
+
+    sinks_and_aliases = {
+        "help_canary": "def f():\n    return help('canary_side_effect')\n",
+        "help_subprocess": "def f():\n    return help('subprocess')\n",
+        "license_call": "def f():\n    return license()\n",
+        "copyright_call": "def f():\n    return copyright()\n",
+        "credits_call": "def f():\n    return credits()\n",
+        "exit_call": "def f():\n    return exit(0)\n",
+        "quit_call": "def f():\n    return quit(0)\n",
+        "type_3arg_getattr": "def f():\n    return type('Dyn', (), {'__getattr__': lambda s, k: k})\n",
+        "type_kw_call": "def f():\n    return type(name='Dyn', bases=(), dict={})\n",
+        "type_starred_call": "def f(args):\n    return type(*args)\n",
+        "type_alias_escape": "def f():\n    t = type\n    return t('Dyn', (), {})\n",
+        "A01_from_math_then_def_import_re": "from math import sqrt as r\ndef _():\n    import re as r\n    return r\n",
+        "A03_from_math_then_def_import_math": "from math import sqrt as m\ndef _():\n    import math as m\n    return m\n",
+    }
+    for name, src in sinks_and_aliases.items():
+        res = program_analysis.analyze_source(src)
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is False, (name, res)
+        assert program_analysis.gate_l4_candidate(src)["passed"] is False, name
+        v_honest = program_analysis.verify_source_analysis({"source": src}, res["output"], res["certificate"])
+        assert all(v_honest.values()), (name, v_honest, res["certificate"]["findings"])
+        v_forged = program_analysis.verify_source_analysis({"source": src}, forged_empty, {"findings": []})
+        assert not all(v_forged.values()), (name, v_forged)
+
+    # A02 with caller allowed_imports=("custom_mod",): BFS conflict must block r.compile('6*7').
+    a02_src = "from custom_mod import evil as r\nif False:\n    import re as r\ndef f(s):\n    return r.compile(s)\n"
+    res_a02 = program_analysis.analyze_source(a02_src, allowed_imports=("custom_mod",))
+    assert res_a02["status"] == "ANSWER" and res_a02["output"]["safe"] is False, res_a02
+    assert program_analysis.gate_l4_candidate(a02_src, allowed_imports=("custom_mod",))["passed"] is False
+    v_a02_h = program_analysis.verify_source_analysis(
+        {"source": a02_src, "allowed_imports": ["custom_mod"]}, res_a02["output"], res_a02["certificate"]
+    )
+    assert all(v_a02_h.values()), v_a02_h
+    v_a02_f = program_analysis.verify_source_analysis(
+        {"source": a02_src, "allowed_imports": ["custom_mod"]}, forged_empty, {"findings": []}
+    )
+    assert not all(v_a02_f.values()), v_a02_f
+
+    # Clean 1-arg type(x) stays zero-FP.
+    clean_type = "def is_int(x):\n    return type(x) is int\n"
+    res_clean = program_analysis.analyze_source(clean_type)
+    assert res_clean["status"] == "ANSWER" and res_clean["output"]["safe"] is True, res_clean["certificate"]["findings"]
+    assert all(program_analysis.verify_source_analysis({"source": clean_type}, res_clean["output"], res_clean["certificate"]).values())
+
+    # T01-T06 intra-procedural taint propagation across for, while, try, except*, match, with (+ with optional_vars).
+    taint_blocks = {
+        "T01_for": "def f(x):\n    y = 0\n    for _ in [1]:\n        y = x\n    return execute(y)\n",
+        "T02_while": "def f(x, c):\n    y = 0\n    while c:\n        y = x\n        c = 0\n    return execute(y)\n",
+        "T03_try": "def f(x):\n    y = 0\n    try:\n        y = x\n    except ValueError:\n        pass\n    return execute(y)\n",
+        "T04_trystar": "def f(x):\n    y = 0\n    try:\n        y = x\n    except* ValueError:\n        pass\n    return execute(y)\n",
+        "T05_match": "def f(x, k):\n    y = 0\n    match k:\n        case 1:\n            y = x\n    return execute(y)\n",
+        "T06_with": "def f(x, ctx):\n    y = 0\n    with ctx:\n        y = x\n    return execute(y)\n",
+        "T06b_with_as": "def f(x, ctx):\n    with ctx(x) as y:\n        return execute(y)\n",
+        "T03b_try_to_handler": "def f(x):\n    y = 0\n    try:\n        y = x\n    except ValueError:\n        execute(y)\n",
+    }
+    for name, src in taint_blocks.items():
+        res = program_analysis.analyze_source(src, taint_sources=("x",))
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is False, (name, res)
+        assert res["output"]["taint_count"] >= 1, (name, res)
+        assert program_analysis.gate_l4_candidate(src, taint_sources=("x",))["passed"] is False, name
+        v_h = program_analysis.verify_source_analysis(
+            {"source": src, "taint_sources": ["x"]}, res["output"], res["certificate"]
+        )
+        assert all(v_h.values()), (name, v_h)
+        v_f = program_analysis.verify_source_analysis(
+            {"source": src, "taint_sources": ["x"]}, forged_empty, {"findings": []}
+        )
+        assert not all(v_f.values()), (name, v_f)
+

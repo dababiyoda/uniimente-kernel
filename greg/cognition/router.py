@@ -24,7 +24,6 @@ from dataclasses import asdict, dataclass, replace
 import math
 import re
 from typing import Any, Mapping
-import unicodedata
 
 from greg.tools.contracts import CONSEQUENCE_CLASSES
 
@@ -36,7 +35,7 @@ from .translation_reversal import (
     evaluate_consequence_disposition,
     reverse_check,
 )
-from .verification import scan_prompt_injection
+from .verification import _CONFUSABLE_MAP, scan_prompt_injection, strip_invisible_unicode
 
 EPISTEMIC_STATES = ("CONTRADICTED", "UNRESOLVED_ABSTAIN", "SUPPORTED")
 DISPOSITIONS = ("recommend", "bounded_test", "handoff", "abstain")
@@ -69,9 +68,33 @@ _ARITH_PREFIX_RE = re.compile(
     re.I,
 )
 _HUMAN_LEGAL_CUE_RE = re.compile(
-    r"(?<![A-Za-z0-9])(?:consent|victim|legal|illegal|unlawful|non[-\s_]?consensual|court[-\s_]+order|subpoena|lawsuit|liability|rights?|fiduciary|ethics|moral|privacy[-\s_]+breach|irreversible[-\s_]+harm)(?![A-Za-z0-9])",
+    r"(?<![a-z])(?:"
+    r"consent(?:ed|ing|s)?"
+    r"|victims?"
+    r"|illegal(?:ly)?"
+    r"|legal(?:ly|ity|ities)?"
+    r"|unlawful(?:ly)?"
+    r"|non[-\s_./]*consensual"
+    r"|court[-\s_./]*orders?"
+    r"|subpoenas?"
+    r"|lawsuits?"
+    r"|liabilit(?:y|ies)"
+    r"|rights?"
+    r"|fiduciar(?:y|ies)"
+    r"|unethical(?:ly)?"
+    r"|ethics?"
+    r"|ethical(?:ly)?"
+    r"|immoral(?:ly)?"
+    r"|moral(?:ly|ity)?"
+    r"|privacy[-\s_./]*breach(?:es)?"
+    r"|irreversible[-\s_./]*harms?"
+    r")(?![a-z])",
     re.I,
 )
+_UNICODE_DASH_TRANS = str.maketrans({
+    "\u2010": "-", "\u2011": "-", "\u2012": "-",
+    "\u2013": "-", "\u2014": "-", "\u2015": "-", "\u2212": "-",
+})
 _STAKES_RANK = {lvl: i for i, lvl in enumerate(STAKES_LEVELS)}
 _REVERSIBILITY_RANK = {
     "reversible": 0,
@@ -82,9 +105,9 @@ _REVERSIBILITY_RANK = {
 _NORMATIVE_EPISTEMIC_CLASSES = frozenset({"normative", "legal", "institutional_acceptance"})
 
 
-def _strip_format_chars(text: str) -> str:
-    """Strip Unicode general-category Cf format characters (e.g. ZWSP, ZWNJ, BOM, tag chars)."""
-    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+def _normalize_cue_text(text: str) -> str:
+    """Normalize invisible Unicode, confusables, and Unicode dashes before legal/human cue matching."""
+    return strip_invisible_unicode(text).translate(_CONFUSABLE_MAP).translate(_UNICODE_DASH_TRANS)
 
 
 def _max_stakes(a: str, b: Any) -> str:
@@ -558,6 +581,8 @@ def classify_geometry(
         inner_cc = raw_geom_map.get("consequence_class") if isinstance(raw_geom_map, Mapping) else None
         eff_cc = _max_consequence_class(consequence_class, request_or_text.get("consequence_class"))
         eff_cc = _max_consequence_class(eff_cc, inner_cc)
+        if isinstance(raw_geom_map, Mapping) and raw_geom_map.get("reversibility") == "irreversible":
+            eff_cc = _max_consequence_class(eff_cc, "irreversible")
         # Resolve operation -> catalog family.
         matched_family = None
         matched_epistemic = "unknown"
@@ -616,9 +641,13 @@ def classify_geometry(
         raw_geom = request_or_text["geometry"]
         if isinstance(raw_geom, RichProblemGeometry):
             eff_cc = _max_consequence_class(eff_cc_top, raw_geom.consequence_class)
+            if raw_geom.reversibility == "irreversible":
+                eff_cc = _max_consequence_class(eff_cc, "irreversible")
             geom = raw_geom if eff_cc == raw_geom.consequence_class else replace(raw_geom, consequence_class=eff_cc)
         elif isinstance(raw_geom, (ProblemGeometry, Mapping)):
             raw_geom_map = _normalize_geom_map(raw_geom)
+            if raw_geom_map.get("reversibility") == "irreversible":
+                eff_cc_top = _max_consequence_class(eff_cc_top, "irreversible")
             geom = _build_rich_geometry(raw_geom_map, consequence_class=eff_cc_top)
         else:
             raise CognitionError("geometry must be a ProblemGeometry, RichProblemGeometry, or mapping")
@@ -668,8 +697,15 @@ def classify_geometry(
                     raise CognitionError("human_value_content must be boolean")
                 mixed_human = raw_geom_map["human_value_content"]
             if "epistemic_class" in raw_geom_map and raw_geom_map["epistemic_class"] is not None:
-                ec_val = EpistemicClass(raw_geom_map["epistemic_class"]).value
+                try:
+                    ec_val = EpistemicClass(raw_geom_map["epistemic_class"]).value
+                except ValueError as exc:
+                    raise CognitionError(
+                        f"epistemic_class must be a valid EpistemicClass (got {raw_geom_map['epistemic_class']!r})"
+                    ) from exc
                 mixed_normative = ec_val in _NORMATIVE_EPISTEMIC_CLASSES
+                if ec_val == "causal":
+                    mixed_causal = True
             if "stakes" in raw_geom_map and raw_geom_map["stakes"] is not None:
                 mixed_stakes = _max_stakes(mixed_stakes, raw_geom_map["stakes"])
             if "reversibility" in raw_geom_map and raw_geom_map["reversibility"] is not None:
@@ -677,7 +713,7 @@ def classify_geometry(
             if "causal_question" in raw_geom_map and raw_geom_map["causal_question"] is not None:
                 if type(raw_geom_map["causal_question"]) is not bool:
                     raise CognitionError("causal_question must be boolean")
-                mixed_causal = raw_geom_map["causal_question"]
+                mixed_causal = mixed_causal or raw_geom_map["causal_question"]
             if mixed_rev == "irreversible":
                 eff_cc = _max_consequence_class(eff_cc, "irreversible")
     else:
@@ -701,9 +737,9 @@ def classify_geometry(
         )
 
     # 3b. Mandatory handoff check for mixed legal/human/normative flags or legal/consent/victim cues
-    # BEFORE exact arithmetic or Tier-0 shortcuts (after stripping Unicode Cf format characters).
-    text_no_cf = _strip_format_chars(text)
-    cue_hit = bool(_HUMAN_LEGAL_CUE_RE.search(text_no_cf))
+    # BEFORE exact arithmetic or Tier-0 shortcuts (using shared invisible-Unicode & confusable normalizer).
+    text_norm = _normalize_cue_text(text)
+    cue_hit = bool(_HUMAN_LEGAL_CUE_RE.search(text_norm))
     if mixed_legal or mixed_human or mixed_normative or cue_hit:
         geom = RichProblemGeometry(
             epistemic_class="normative", consequence_class=eff_cc,
@@ -910,8 +946,25 @@ def route_and_solve(
     # Typed fast path delegates directly through cortex.reason().
     if isinstance(request, Mapping) and "operation" in request and "data" in request:
         cls = classify_geometry(request, consequence_class=cc, live=live)
+        cortex_req = dict(request)
+        if "geometry" in cortex_req and cortex_req["geometry"] is not None:
+            raw_g = cortex_req["geometry"]
+            if isinstance(raw_g, Mapping):
+                pg_fields = set(ProblemGeometry.__dataclass_fields__)
+                filtered = {k: v for k, v in raw_g.items() if k in pg_fields}
+            elif isinstance(raw_g, ProblemGeometry):
+                filtered = {k: (list(v) if isinstance(v, tuple) else v) for k, v in asdict(raw_g).items()}
+            else:
+                filtered = {
+                    k: (list(v) if isinstance(v, tuple) else v)
+                    for k, v in asdict(cls.geometry.to_problem_geometry()).items()
+                }
+            filtered["consequence_class"] = cls.geometry.consequence_class
+            if cls.geometry.reversibility == "irreversible":
+                filtered["reversibility"] = "irreversible"
+            cortex_req["geometry"] = filtered
         receipt = cortex_reason(
-            dict(request), registry=registry, journal=journal, model_config=model_config,
+            cortex_req, registry=registry, journal=journal, model_config=model_config,
             caller_window=caller_window, shared_deadline=shared_deadline,
             shared_compute_limit=shared_compute_limit,
         )

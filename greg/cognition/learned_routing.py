@@ -281,16 +281,34 @@ def rank_by_superiority(
     import math
 
     def _is_finite_real(val) -> bool:
-        if isinstance(val, bool) or not isinstance(val, (int, float)):
+        if type(val) not in (int, float):
             return False
         try:
             return math.isfinite(val)
         except OverflowError:
             return False
 
-    bucket = (ledger_data.get("by_geometry") or {}).get(geometry_key)
-    if bucket is None:
-        bucket = [e for e in (ledger_data.get("entries") or []) if isinstance(e, Mapping) and e.get("geometry_key") == geometry_key]
+    def _hashable(val) -> bool:
+        try:
+            hash(val)
+            return True
+        except TypeError:
+            return False
+
+    if not isinstance(ledger_data, Mapping):
+        bucket = ()
+    else:
+        by_geom = ledger_data.get("by_geometry")
+        bucket = by_geom.get(geometry_key) if isinstance(by_geom, Mapping) else None
+        if bucket is None:
+            entries = ledger_data.get("entries")
+            bucket = (
+                [e for e in entries if isinstance(e, Mapping) and e.get("geometry_key") == geometry_key]
+                if isinstance(entries, (list, tuple))
+                else ()
+            )
+        elif not isinstance(bucket, (list, tuple)):
+            bucket = ()
     by_method = {}
     for entry in bucket:
         if not isinstance(entry, Mapping):
@@ -302,20 +320,27 @@ def rank_by_superiority(
         cr = entry.get("credit", 0.0)
         if not _is_finite_real(cs) or not _is_finite_real(cr):
             continue
+        method_id = entry.get("method")
         ver = entry.get("version")
         if ver is None:
             ver = entry.get("method_version")
-        m_key = (entry.get("method"), ver)
+        if not _hashable(method_id) or not _hashable(ver):
+            continue
+        m_key = (method_id, ver)
         by_method[m_key] = entry
         # Also allow fallback match by method id alone if version omitted on candidate dict.
-        prev = by_method.get((entry.get("method"), None))
+        prev = by_method.get((method_id, None))
         if prev is None or float(cs) > float(prev.get("composite_score", 0.0)):
-            by_method[(entry.get("method"), None)] = entry
+            by_method[(method_id, None)] = entry
 
     def _entry_for(cand):
-        if cand.get("version") is None:
-            return by_method.get((cand.get("method"), None))
-        return by_method.get((cand.get("method"), cand.get("version")))
+        method_id = cand.get("method")
+        ver = cand.get("version")
+        if not _hashable(method_id) or not _hashable(ver):
+            return None
+        if ver is None:
+            return by_method.get((method_id, None))
+        return by_method.get((method_id, ver))
 
     any_verified = any(_entry_for(c) is not None for c in eligible)
     if not any_verified:

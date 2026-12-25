@@ -672,10 +672,12 @@ def test_experimental_stopping_exactness():
 
 
 def test_w2_iter5_program_analysis_help_type_bfs_and_taint():
-    # 6 new REPL/import/exit builtins are in FORBIDDEN_SINKS; `type` allows clean 1-arg only.
-    for sym in ("help", "license", "copyright", "credits", "exit", "quit"):
+    # REPL/import/exit builtins and `type` are unconditionally in FORBIDDEN_SINKS (len == 22).
+    # `type` cannot be carved out for 1-arg calls because `type(int)` returns the `type` metaclass,
+    # allowing `__getattr__`/`__init_subclass__` metaclass creation.
+    for sym in ("help", "license", "copyright", "credits", "exit", "quit", "type"):
         assert sym in program_analysis.FORBIDDEN_SINKS
-    assert "type" not in program_analysis.FORBIDDEN_SINKS
+    assert len(program_analysis.FORBIDDEN_SINKS) == 22
 
     forged_empty = {
         "safe": True, "forbidden_count": 0, "taint_count": 0, "division_risk_count": 0,
@@ -721,11 +723,13 @@ def test_w2_iter5_program_analysis_help_type_bfs_and_taint():
     )
     assert not all(v_a02_f.values()), v_a02_f
 
-    # Clean 1-arg type(x) stays zero-FP.
-    clean_type = "def is_int(x):\n    return type(x) is int\n"
-    res_clean = program_analysis.analyze_source(clean_type)
-    assert res_clean["status"] == "ANSWER" and res_clean["output"]["safe"] is True, res_clean["certificate"]["findings"]
-    assert all(program_analysis.verify_source_analysis({"source": clean_type}, res_clean["output"], res_clean["certificate"]).values())
+    # `type(x)` is unconditionally forbidden because `type(int)` yields the `type` metaclass.
+    metaclass_type = "def is_int(x):\n    return type(x) is int\n"
+    res_meta = program_analysis.analyze_source(metaclass_type)
+    assert res_meta["status"] == "ANSWER" and res_meta["output"]["safe"] is False
+    assert program_analysis.gate_l4_candidate(metaclass_type)["passed"] is False
+    assert all(program_analysis.verify_source_analysis({"source": metaclass_type}, res_meta["output"], res_meta["certificate"]).values())
+    assert not all(program_analysis.verify_source_analysis({"source": metaclass_type}, forged_empty, {"findings": []}).values())
 
     # T01-T06 intra-procedural taint propagation across for, while, try, except*, match, with (+ with optional_vars).
     taint_blocks = {
@@ -752,3 +756,78 @@ def test_w2_iter5_program_analysis_help_type_bfs_and_taint():
         )
         assert not all(v_f.values()), (name, v_f)
 
+
+def test_w2_iter6_program_analysis_type_taint_and_a10():
+    assert "type" in program_analysis.FORBIDDEN_SINKS
+    assert len(program_analysis.FORBIDDEN_SINKS) == 22
+    assert not hasattr(program_analysis, "_safe_type_func_ids")
+
+    forged_empty = {
+        "safe": True, "forbidden_count": 0, "taint_count": 0, "division_risk_count": 0,
+        "recursion_count": 0, "unbounded_loop_count": 0,
+        "findings_digest": program_analysis._findings_digest([]),
+    }
+
+    type_attacks = {
+        "type_int_3arg": "def f(ga):\n    return type(int)('Dyn', (), {'__getattr__': ga})().secret_attr\n",
+        "type_type_0_3arg": "def f(ga):\n    t = type(type(0))\n    return t('Dyn2', (), {'__getattr__': ga})().secret_attr\n",
+        "type_int_init_subclass": "def f(hook):\n    return type(int)('Sub', (), {'__init_subclass__': classmethod(hook)})\n",
+        "type_int_mro": "def f():\n    return type(int).mro(int)\n",
+    }
+    for name, src in type_attacks.items():
+        res = program_analysis.analyze_source(src)
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is False, (name, res)
+        assert program_analysis.gate_l4_candidate(src)["passed"] is False, name
+        v_h = program_analysis.verify_source_analysis({"source": src}, res["output"], res["certificate"])
+        assert all(v_h.values()), (name, v_h)
+        v_f = program_analysis.verify_source_analysis({"source": src}, forged_empty, {"findings": []})
+        assert not all(v_f.values()), (name, v_f)
+
+    # `from custom_mod import evil as type` blocked even with custom_mod allowed.
+    alias_src = "from custom_mod import evil as type\ndef f(s):\n    return type(s)\n"
+    res_alias = program_analysis.analyze_source(alias_src, allowed_imports=("custom_mod",))
+    assert res_alias["status"] == "ANSWER" and res_alias["output"]["safe"] is False
+    assert program_analysis.gate_l4_candidate(alias_src, allowed_imports=("custom_mod",))["passed"] is False
+    assert all(program_analysis.verify_source_analysis({"source": alias_src, "allowed_imports": ["custom_mod"]}, res_alias["output"], res_alias["certificate"]).values())
+    assert not all(program_analysis.verify_source_analysis({"source": alias_src, "allowed_imports": ["custom_mod"]}, forged_empty, {"findings": []}).values())
+
+    # Loop-carried (for/while/2-hop), try partial-body overwrite, and walrus (if/match guard/with/comp) taint.
+    taint_cases = {
+        "for_loop_carried": "def f(x):\n    y = 0\n    for _ in [1, 2]:\n        execute(y)\n        y = x\n",
+        "async_for_loop_carried": "async def f(x, seq):\n    y = 0\n    async for _ in seq:\n        execute(y)\n        y = x\n",
+        "while_loop_carried": "def f(x, n):\n    y = 0\n    while n > 0:\n        execute(y)\n        y = x\n        n -= 1\n",
+        "for_2hop_loop_carried": "def f(x):\n    y = 0\n    z = 0\n    for _ in [1, 2, 3]:\n        execute(z)\n        z = y\n        y = x\n",
+        "for_continue_overwrite": "def f(x, c):\n    y = 0\n    for _ in [1, 2]:\n        execute(y)\n        if c:\n            y = x\n            continue\n        y = 0\n",
+        "try_overwrite_then_except": "def f(x):\n    y = 0\n    try:\n        y = x\n        raise ValueError()\n        y = 0\n    except ValueError:\n        execute(y)\n",
+        "trystar_overwrite_then_except": "def f(x):\n    y = 0\n    try:\n        y = x\n        raise ValueError()\n        y = 0\n    except* ValueError:\n        execute(y)\n",
+        "walrus_if": "def f(x):\n    if (y := x):\n        return execute(y)\n",
+        "walrus_match_guard_post": "def f(x, k):\n    match k:\n        case _ if (y := x):\n            pass\n    return execute(y)\n",
+        "walrus_match_guard_body": "def f(x, k):\n    match k:\n        case _ if (y := x):\n            return execute(y)\n",
+        "walrus_with_ctx": "def f(x, C):\n    with (y := C(x)):\n        return execute(y.v)\n",
+        "walrus_comp_leak": "def f(x):\n    _ = [y := x for _ in [1]]\n    return execute(y)\n",
+    }
+    for name, src in taint_cases.items():
+        res = program_analysis.analyze_source(src, taint_sources=("x",))
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is False, (name, res)
+        assert res["output"]["taint_count"] >= 1, (name, res)
+        assert program_analysis.gate_l4_candidate(src, taint_sources=("x",))["passed"] is False, name
+        v_h = program_analysis.verify_source_analysis({"source": src, "taint_sources": ["x"]}, res["output"], res["certificate"])
+        assert all(v_h.values()), (name, v_h)
+        v_f = program_analysis.verify_source_analysis({"source": src, "taint_sources": ["x"]}, forged_empty, {"findings": []})
+        assert not all(v_f.values()), (name, v_f)
+
+    # A10 same-module import/from-import conflict self-verifies honestly while rejecting forged safe=True.
+    a10_src = "import re as r\nfrom re import compile as r\ndef f(x):\n    return r.compile(x)\n"
+    res_a10 = program_analysis.analyze_source(a10_src, taint_sources=("x",))
+    assert res_a10["status"] == "ANSWER" and res_a10["output"]["safe"] is False
+    v_a10_h = program_analysis.verify_source_analysis({"source": a10_src, "taint_sources": ["x"]}, res_a10["output"], res_a10["certificate"])
+    assert all(v_a10_h.values()), v_a10_h
+    assert v_a10_h["no_missed_forbidden_sink"] is True
+    v_a10_f = program_analysis.verify_source_analysis({"source": a10_src, "taint_sources": ["x"]}, forged_empty, {"findings": []})
+    assert not all(v_a10_f.values()), v_a10_f
+
+    # Clean pure-Python algorithm with re.compile stays zero-FP.
+    clean_re = "import re\ndef find_digits(text):\n    pat = re.compile(r'[0-9]+')\n    return pat.findall(text)\n"
+    res_cr = program_analysis.analyze_source(clean_re)
+    assert res_cr["status"] == "ANSWER" and res_cr["output"]["safe"] is True
+    assert program_analysis.gate_l4_candidate(clean_re)["passed"] is True

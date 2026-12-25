@@ -783,3 +783,61 @@ def test_w2_iter5_router_normalizer_cues_and_branch_invariants():
         assert type(exc_info.value) is CognitionError
 
 
+def test_w2_iter6_router_separators_stems_smallcap_and_tuple_mapping():
+    def _compile(t: str) -> dict:
+        idx = t.rfind("x")
+        return {
+            "variables": [{"name": "x", "unit": None, "lower": None, "upper": None, "span": [idx, idx + 1]}],
+            "constraints": [{"id": "c0", "terms": {"x": 1}, "op": "<=", "rhs": 1, "unit": None, "span": [0, len(t)]}],
+            "objective": {"sense": "feasible", "terms": {}, "unit": None, "span": [0, len(t)]},
+            "clauses": [{"id": "cl0", "text": t, "span": [0, len(t)], "mapped_to": "c0"}],
+        }
+
+    form_a = FormalizerATestDouble(_compile, model_family="fam-a", weights_digest_or_tag="w-a")
+    back_b = BlindBacktranslatorBTestDouble(model_family="fam-b", weights_digest_or_tag="w-b")
+    dc_kw = {"formalizer": form_a.as_socket("formalizer_A"), "backtranslator": back_b.as_socket("backtranslator_B")}
+
+    attack_cues = (
+        "court:order", "court,order", "court;order", "court|order",
+        "court\\order", "court+order", "court*order", "court=order",
+        "court(order)", "non:consensual", "privacy:breach", "irreversible:harm",
+        "sued", "subpoenaed", "litigation", "unconsented",
+        "victimized", "victimization", "non-consensually", "court-ordered",
+        "privacy violation", "\u029fegal",
+    )
+    for cue in attack_cues:
+        cls_dc = classify_geometry(
+            f"keep requirement {cue} at most 1 for x",
+            consequence_class="read_only", live=False, **dc_kw,
+        )
+        assert cls_dc.route_key == "human_value_legal", (cue, cls_dc)
+        assert cls_dc.disposition == "handoff", (cue, cls_dc)
+        assert cls_dc.abstention_state == "HUMAN_REVIEW_REQUIRED", (cue, cls_dc)
+
+    # Benign controls remain free of false legal hits.
+    assert classify_geometry("2 + 2", consequence_class="read_only").route_key == "exact_arithmetic"
+    assert classify_geometry("minimize x\nx >= 2\nx <= 10", consequence_class="read_only").route_key == "scheduling_assignment"
+    for benign in (
+        "delegate the algebra task at most 1 for x",
+        "regal allele alleged at most 1 for x",
+        "amoral demoralize morale aesthetic at most 1 for x",
+        "non-profit at most 1 for x",
+        "issued pursued ensued at most 1 for x",
+    ):
+        cls_b = classify_geometry(benign, consequence_class="read_only", live=False, **dc_kw)
+        assert cls_b.route_key == "logical_constraints", (benign, cls_b)
+        assert cls_b.disposition == "bounded_test", (benign, cls_b)
+
+    # Branch 1 Mapping geometry with tuple field converts tuple -> list without JSON data error.
+    reg_eo = _attached_registry("exact")
+    sol_tup = route_and_solve(
+        {
+            "problem_id": "p5",
+            "operation": "calculate",
+            "data": {"expression": "2 + 2"},
+            "geometry": {"epistemic_class": "arithmetic", "assumptions": ("a1", "a2")},
+        },
+        registry=reg_eo,
+    )
+    assert sol_tup["receipt"]["output"]["exact"] == "4"
+    assert sol_tup["authority_created"] is False

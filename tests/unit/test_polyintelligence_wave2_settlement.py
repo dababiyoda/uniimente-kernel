@@ -359,3 +359,50 @@ def test_w2_iter5_learned_routing_int_and_overflow_guards():
     res_e = learned_routing.rank_by_superiority([{"method": "m_base", "version": "1.0", "eligible": True}, {"method": "m_other", "version": "1.0", "eligible": True}], led_entries, gk, mode="learned")
     assert res_e["executed_order"] == ["m_other", "m_base"]
 
+
+def test_w2_iter6_learned_routing_subclass_and_container_guards():
+    class BadFloat(float):
+        def __float__(self):
+            return float("nan")
+
+    class BoomFloat(float):
+        def __float__(self):
+            raise ValueError("boom")
+
+    gk = "gk-iter6"
+    cands = [
+        {"method": "m_other", "version": "1.0", "eligible": True},
+        {"method": "m_bad", "version": "1.0", "eligible": True},
+        {"method": "m_boom", "version": "1.0", "eligible": True},
+    ]
+    led_sub = {
+        "by_geometry": {
+            gk: [
+                {"method": "m_bad", "version": "1.0", "geometry_key": gk, "verified_count": 5, "composite_score": BadFloat(0.99), "credit": 0.99},
+                {"method": "m_boom", "version": "1.0", "geometry_key": gk, "verified_count": 5, "composite_score": BoomFloat(0.99), "credit": 0.99},
+                {"method": ["unhashable"], "version": "1.0", "geometry_key": gk, "verified_count": 5, "composite_score": 0.99, "credit": 0.99},
+                {"method": "m_other", "version": ["unhashable"], "geometry_key": gk, "verified_count": 5, "composite_score": 0.99, "credit": 0.99},
+            ]
+        }
+    }
+    res_sub = learned_routing.rank_by_superiority(cands, led_sub, gk, mode="learned")
+    assert res_sub["executed_order"] == ["m_other", "m_bad", "m_boom"]
+    assert res_sub["authority_created"] is False
+
+    for bad_led in (
+        "bogus",
+        {"by_geometry": "not-a-mapping"},
+        {"by_geometry": {gk: 123}},
+        {"entries": 456},
+    ):
+        res_bad = learned_routing.rank_by_superiority(cands, bad_led, gk, mode="learned")
+        assert res_bad["executed_order"] == ["m_other", "m_bad", "m_boom"]
+        assert res_bad["authority_created"] is False
+
+    unhash_cands = [
+        {"method": ["bad"], "version": "1.0", "eligible": True},
+        {"method": "m_other", "version": ["bad"], "eligible": True},
+    ]
+    res_uh = learned_routing.rank_by_superiority(unhash_cands, {"by_geometry": {gk: []}}, gk, mode="learned")
+    assert res_uh["executed_order"] == [["bad"], "m_other"]
+    assert res_uh["authority_created"] is False

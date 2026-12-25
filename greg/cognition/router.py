@@ -70,14 +70,18 @@ _ARITH_PREFIX_RE = re.compile(
 _HUMAN_LEGAL_CUE_RE = re.compile(
     r"(?<![a-z])(?:"
     r"consent(?:ed|ing|s)?"
+    r"|unconsented"
     r"|victims?"
+    r"|victimiz(?:e|ed|ing|ation)"
     r"|illegal(?:ly)?"
     r"|legal(?:ly|ity|ities)?"
     r"|unlawful(?:ly)?"
-    r"|non[-\s_./]*consensual"
-    r"|court[-\s_./]*orders?"
-    r"|subpoenas?"
+    r"|non[^a-z0-9]{0,8}consensual(?:ly)?"
+    r"|court[^a-z0-9]{0,8}order(?:s|ed)?"
+    r"|subpoena(?:s|ed)?"
     r"|lawsuits?"
+    r"|sued"
+    r"|litigation"
     r"|liabilit(?:y|ies)"
     r"|rights?"
     r"|fiduciar(?:y|ies)"
@@ -86,11 +90,14 @@ _HUMAN_LEGAL_CUE_RE = re.compile(
     r"|ethical(?:ly)?"
     r"|immoral(?:ly)?"
     r"|moral(?:ly|ity)?"
-    r"|privacy[-\s_./]*breach(?:es)?"
-    r"|irreversible[-\s_./]*harms?"
+    r"|privacy[^a-z0-9]{0,8}(?:breach(?:es)?|violations?)"
+    r"|irreversible[^a-z0-9]{0,8}harms?"
     r")(?![a-z])",
     re.I,
 )
+_ROUTER_CONFUSABLE_TRANS = str.maketrans({
+    "\u029f": "l",
+})
 _UNICODE_DASH_TRANS = str.maketrans({
     "\u2010": "-", "\u2011": "-", "\u2012": "-",
     "\u2013": "-", "\u2014": "-", "\u2015": "-", "\u2212": "-",
@@ -107,7 +114,12 @@ _NORMATIVE_EPISTEMIC_CLASSES = frozenset({"normative", "legal", "institutional_a
 
 def _normalize_cue_text(text: str) -> str:
     """Normalize invisible Unicode, confusables, and Unicode dashes before legal/human cue matching."""
-    return strip_invisible_unicode(text).translate(_CONFUSABLE_MAP).translate(_UNICODE_DASH_TRANS)
+    return (
+        strip_invisible_unicode(text)
+        .translate(_CONFUSABLE_MAP)
+        .translate(_ROUTER_CONFUSABLE_TRANS)
+        .translate(_UNICODE_DASH_TRANS)
+    )
 
 
 def _max_stakes(a: str, b: Any) -> str:
@@ -951,7 +963,11 @@ def route_and_solve(
             raw_g = cortex_req["geometry"]
             if isinstance(raw_g, Mapping):
                 pg_fields = set(ProblemGeometry.__dataclass_fields__)
-                filtered = {k: v for k, v in raw_g.items() if k in pg_fields}
+                filtered = {
+                    k: (list(v) if isinstance(v, tuple) else v)
+                    for k, v in raw_g.items()
+                    if k in pg_fields
+                }
             elif isinstance(raw_g, ProblemGeometry):
                 filtered = {k: (list(v) if isinstance(v, tuple) else v) for k, v in asdict(raw_g).items()}
             else:

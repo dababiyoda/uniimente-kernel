@@ -130,6 +130,7 @@ FORBIDDEN_SINKS = frozenset({
     "eval", "exec", "compile", "__import__", "__builtins__", "open", "getattr",
     "setattr", "delattr", "globals", "locals", "vars", "breakpoint", "input",
     "memoryview", "help", "license", "copyright", "credits", "exit", "quit",
+    "type",
 })
 
 FORBIDDEN_DUNDER_ATTRS = frozenset({
@@ -798,20 +799,6 @@ def _block_assigned_names(stmts: list[ast.stmt]) -> set[str]:
     return out
 
 
-def _safe_type_func_ids(tree: ast.AST) -> set[int]:
-    """Return AST node ids of bare `type` only when directly invoked as 1-arg non-keyword non-starred `type(x)`."""
-    return {
-        id(n.func)
-        for n in ast.walk(tree)
-        if isinstance(n, ast.Call)
-        and isinstance(n.func, ast.Name)
-        and n.func.id == "type"
-        and len(n.args) == 1
-        and not n.keywords
-        and not isinstance(n.args[0], ast.Starred)
-    }
-
-
 def _collect_non_import_bindings(tree: ast.AST) -> dict[str, list[int]]:
     """Map every name assigned/bound/shadowed outside import statements to its source lines."""
     bound: dict[str, list[int]] = {}
@@ -1102,7 +1089,6 @@ def analyze_source(
     # FORBIDDEN_ATTR_SINKS, tracked module attribute allowlists, bare module escapes,
     # introspection attrs, constant-folded dunder/sink Subscripts, and unsafe format calls.
     safe_format_attrs = _safe_format_attr_ids(tree)
-    safe_type_func_ids = _safe_type_func_ids(tree)
     attr_value_ids = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
@@ -1112,13 +1098,6 @@ def analyze_source(
                     "line": node.lineno,
                     "symbol": node.id,
                     "detail": f"bare allowed module reference {node.id!r} cannot escape attribute access",
-                })
-            elif node.id == "type" and id(node) not in safe_type_func_ids:
-                findings.append({
-                    "kind": "forbidden_sink",
-                    "line": node.lineno,
-                    "symbol": "type",
-                    "detail": "multi-arg, keyword, starred, or uncalled 'type' reference is forbidden",
                 })
             elif node.id in FORBIDDEN_SINKS or _is_dunder(node.id):
                 if not (node.id == "compile" and node.id in safe_re_compile_names):
@@ -1231,27 +1210,36 @@ def analyze_source(
         stmts: list[ast.stmt],
         guards: set[str],
         tainted: set[str],
+        may_tainted: set[str] | None = None,
     ) -> tuple[set[str], set[str]]:
         cur_guards = set(guards)
         cur_tainted = set(tainted)
+        if may_tainted is not None:
+            may_tainted.update(cur_tainted)
         for stmt in stmts:
             if isinstance(stmt, ast.Assert):
                 _scan_expr(stmt.test, cur_guards, cur_tainted)
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 named_t = [nm for sub in ast.walk(stmt.test) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
                 t_g, _ = _extract_nonzero_guards(stmt.test)
                 cur_guards |= _invalidate_guards(t_g, named_t)
                 if stmt.msg is not None:
                     _scan_expr(stmt.msg, cur_guards, cur_tainted)
+                    if may_tainted is not None:
+                        may_tainted.update(cur_tainted)
                 continue
 
             if isinstance(stmt, ast.If):
                 _scan_expr(stmt.test, cur_guards, cur_tainted)
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 named_t = [nm for sub in ast.walk(stmt.test) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
                 t_g, f_g = _extract_nonzero_guards(stmt.test)
                 t_g = _invalidate_guards(t_g, named_t)
                 f_g = _invalidate_guards(f_g, named_t)
-                body_g, body_t = _scan_block(stmt.body, cur_guards | t_g, cur_tainted)
-                else_g, else_t = _scan_block(stmt.orelse, cur_guards | f_g, cur_tainted)
+                body_g, body_t = _scan_block(stmt.body, cur_guards | t_g, cur_tainted, may_tainted)
+                else_g, else_t = _scan_block(stmt.orelse, cur_guards | f_g, cur_tainted, may_tainted)
                 # Guard fallthrough if `if denom == 0: return/raise`, and drop branch-reassigned vars.
                 body_exits = _stmts_always_exit(stmt.body)
                 else_exits = _stmts_always_exit(stmt.orelse)
@@ -1264,13 +1252,12 @@ def analyze_source(
                 else:
                     cur_guards = body_g & (else_g if stmt.orelse else cur_guards)
                     cur_tainted = body_t | (else_t if stmt.orelse else set(cur_tainted))
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 continue
 
             if isinstance(stmt, ast.While):
-                _scan_expr(stmt.test, cur_guards, cur_tainted)
-                named_t = [nm for sub in ast.walk(stmt.test) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
-                t_g, _ = _extract_nonzero_guards(stmt.test)
-                body_guards = cur_guards | _invalidate_guards(t_g, named_t)
+                loop_mut = _block_assigned_names(stmt.body) | _block_assigned_names(stmt.orelse)
                 cond_vars = _expr_names(stmt.test)
                 mutated: set[str] = set()
                 for s in stmt.body:
@@ -1287,25 +1274,63 @@ def analyze_source(
                         "symbol": "while",
                         "detail": "while loop has constant truthy or unmutated condition",
                     })
-                body_g, body_t = _scan_block(stmt.body, body_guards, cur_tainted)
-                else_g, else_t = _scan_block(stmt.orelse, cur_guards, cur_tainted)
-                loop_mut = _block_assigned_names(stmt.body) | _block_assigned_names(stmt.orelse)
-                cur_guards = _invalidate_guards(cur_guards, loop_mut) & body_g & (else_g if stmt.orelse else cur_guards)
-                cur_tainted = cur_tainted | body_t | (else_t if stmt.orelse else set())
+                named_t = [nm for sub in ast.walk(stmt.test) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
+                t_g, _ = _extract_nonzero_guards(stmt.test)
+                base_body_guards = cur_guards | _invalidate_guards(t_g, named_t)
+                loop_t = set(cur_tainted)
+                has_continue = any(isinstance(n, ast.Continue) for n in _walk_same_scope(stmt.body))
+                max_iters = max(2, min(64, len(loop_mut) + len(named_t) + 2))
+                body_g = set(base_body_guards)
+                body_t = set(loop_t)
+                else_t_in = set(cur_tainted)
+                for _ in range(max_iters):
+                    test_g = set(cur_guards)
+                    test_t = set(loop_t)
+                    _scan_expr(stmt.test, test_g, test_t)
+                    body_may = set(test_t)
+                    body_g, body_t = _scan_block(stmt.body, set(base_body_guards), test_t, body_may)
+                    if may_tainted is not None:
+                        may_tainted.update(body_may)
+                    else_t_in = test_t
+                    carry = (test_t | body_t | body_may) if has_continue else (test_t | body_t)
+                    if carry == loop_t:
+                        break
+                    loop_t = carry
+                else_g, else_t = _scan_block(stmt.orelse, cur_guards, else_t_in, may_tainted)
+                cur_guards = _invalidate_guards(cur_guards, loop_mut | set(named_t)) & body_g & (else_g if stmt.orelse else cur_guards)
+                cur_tainted = loop_t | else_t
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 continue
 
             if isinstance(stmt, (ast.For, ast.AsyncFor)):
                 _scan_expr(stmt.iter, cur_guards, cur_tainted)
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 loop_targets = _target_names(stmt.target)
                 loop_guards = _invalidate_guards(cur_guards, loop_targets)
                 loop_t = set(cur_tainted)
                 if _expr_tainted(stmt.iter, cur_tainted):
                     loop_t.update(loop_targets)
-                body_g, body_t = _scan_block(stmt.body, loop_guards, loop_t)
-                else_g, else_t = _scan_block(stmt.orelse, loop_guards, cur_tainted)
                 loop_mut = _block_assigned_names(stmt.body) | _block_assigned_names(stmt.orelse)
+                has_continue = any(isinstance(n, ast.Continue) for n in _walk_same_scope(stmt.body))
+                max_iters = max(2, min(64, len(loop_mut) + len(loop_targets) + 2))
+                body_g = set(loop_guards)
+                body_t = set(loop_t)
+                for _ in range(max_iters):
+                    body_may = set(loop_t)
+                    body_g, body_t = _scan_block(stmt.body, set(loop_guards), set(loop_t), body_may)
+                    if may_tainted is not None:
+                        may_tainted.update(body_may)
+                    carry = (loop_t | body_t | body_may) if has_continue else (loop_t | body_t)
+                    if carry == loop_t:
+                        break
+                    loop_t = carry
+                else_g, else_t = _scan_block(stmt.orelse, loop_guards, loop_t, may_tainted)
                 cur_guards = _invalidate_guards(loop_guards, loop_mut) & body_g & (else_g if stmt.orelse else loop_guards)
-                cur_tainted = cur_tainted | body_t | (else_t if stmt.orelse else set())
+                cur_tainted = loop_t | else_t
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 continue
 
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -1322,6 +1347,8 @@ def analyze_source(
 
             if isinstance(stmt, ast.Assign):
                 _scan_expr(stmt.value, cur_guards, cur_tainted)
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 val_t = _expr_tainted(stmt.value, cur_tainted)
                 for tgt in stmt.targets:
                     names = _target_names(tgt)
@@ -1330,21 +1357,29 @@ def analyze_source(
                     else:
                         cur_tainted.difference_update(names)
                     cur_guards = _invalidate_guards(cur_guards, names)
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 continue
 
             if isinstance(stmt, ast.AnnAssign):
                 names = _target_names(stmt.target)
                 if stmt.value is not None:
                     _scan_expr(stmt.value, cur_guards, cur_tainted)
+                    if may_tainted is not None:
+                        may_tainted.update(cur_tainted)
                     if _expr_tainted(stmt.value, cur_tainted):
                         cur_tainted.update(names)
                     else:
                         cur_tainted.difference_update(names)
                 cur_guards = _invalidate_guards(cur_guards, names)
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 continue
 
             if isinstance(stmt, ast.AugAssign):
                 _scan_expr(stmt.value, cur_guards, cur_tainted)
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 if isinstance(stmt.op, (ast.Div, ast.FloorDiv, ast.Mod)):
                     _check_divisor(stmt.value, stmt.lineno, cur_guards)
                 elif isinstance(stmt.op, ast.Pow):
@@ -1357,22 +1392,28 @@ def analyze_source(
                 if _expr_tainted(stmt.value, cur_tainted):
                     cur_tainted.update(names)
                 cur_guards = _invalidate_guards(cur_guards, names)
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 continue
 
             _try_types = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
             if isinstance(stmt, _try_types):
-                body_g, body_t = _scan_block(stmt.body, cur_guards, cur_tainted)
+                body_may = set(cur_tainted)
+                body_g, body_t = _scan_block(stmt.body, cur_guards, cur_tainted, body_may)
+                if may_tainted is not None:
+                    may_tainted.update(body_may)
                 body_mut = _block_assigned_names(stmt.body)
                 try_exit_guards = _invalidate_guards(cur_guards, body_mut) & body_g
                 exc_names: list[str] = []
                 handler_guards: list[set[str]] = []
-                handler_taint_in = cur_tainted | body_t
+                handler_taint_in = cur_tainted | body_t | body_may
+                else_taint_in = cur_tainted | body_t
                 post_tainted = set(handler_taint_in)
                 for h in stmt.handlers:
                     h_names = [h.name] if h.name else []
                     exc_names.extend(h_names)
                     h_in_guards = _invalidate_guards(try_exit_guards, h_names)
-                    hg, ht = _scan_block(h.body, h_in_guards, handler_taint_in)
+                    hg, ht = _scan_block(h.body, h_in_guards, handler_taint_in, may_tainted)
                     h_mut = _block_assigned_names(h.body)
                     handler_guards.append(_invalidate_guards(h_in_guards, h_mut) & hg)
                     post_tainted |= ht
@@ -1382,38 +1423,49 @@ def analyze_source(
                 for hg in handler_guards:
                     post_guards &= hg
                 if stmt.orelse:
-                    else_g, else_t = _scan_block(stmt.orelse, body_g, handler_taint_in)
+                    else_g, else_t = _scan_block(stmt.orelse, body_g, else_taint_in, may_tainted)
                     else_mut = _block_assigned_names(stmt.orelse)
                     post_guards &= _invalidate_guards(body_g, else_mut) & else_g
                     post_tainted |= else_t
                 if stmt.finalbody:
-                    fin_g, fin_t = _scan_block(stmt.finalbody, post_guards, post_tainted)
+                    fin_g, fin_t = _scan_block(stmt.finalbody, post_guards, post_tainted, may_tainted)
                     fin_mut = _block_assigned_names(stmt.finalbody)
                     post_guards = _invalidate_guards(post_guards, fin_mut) & fin_g
                     post_tainted |= fin_t
                 cur_guards = post_guards
                 cur_tainted = post_tainted
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 continue
 
             if isinstance(stmt, ast.Match):
                 _scan_expr(stmt.subject, cur_guards, cur_tainted)
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 subj_t = _expr_tainted(stmt.subject, cur_tainted)
                 all_bound: list[str] = []
                 case_post_guards: list[set[str]] = []
                 post_tainted = set(cur_tainted)
+                guard_tainted: set[str] = set()
                 for case in stmt.cases:
                     bound = _pattern_names(case.pattern)
                     all_bound.extend(bound)
                     case_guards = _invalidate_guards(cur_guards, bound)
-                    case_taint = set(cur_tainted)
+                    case_taint = set(cur_tainted) | guard_tainted
                     if subj_t and bound:
                         case_taint.update(bound)
                     if case.guard is not None:
+                        pre_guard = set(case_taint)
                         _scan_expr(case.guard, case_guards, case_taint)
+                        guard_new = case_taint - pre_guard
+                        guard_tainted |= guard_new
+                        post_tainted |= guard_new
+                        if may_tainted is not None:
+                            may_tainted.update(case_taint)
                         named_t = [nm for sub in ast.walk(case.guard) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
                         tg, _ = _extract_nonzero_guards(case.guard)
                         case_guards = case_guards | _invalidate_guards(tg, named_t)
-                    cg, ct = _scan_block(case.body, case_guards, case_taint)
+                    cg, ct = _scan_block(case.body, case_guards, case_taint, may_tainted)
                     c_mut = _block_assigned_names(case.body)
                     case_post_guards.append(_invalidate_guards(case_guards, c_mut) & cg)
                     post_tainted |= ct
@@ -1422,26 +1474,36 @@ def analyze_source(
                 for cg in case_post_guards:
                     cur_guards &= cg
                 cur_tainted = post_tainted
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 continue
 
             if isinstance(stmt, (ast.With, ast.AsyncWith)):
                 with_t_in = set(cur_tainted)
                 for item in stmt.items:
                     _scan_expr(item.context_expr, cur_guards, with_t_in)
+                    if may_tainted is not None:
+                        may_tainted.update(with_t_in)
                     if item.optional_vars is not None:
                         opt_names = _target_names(item.optional_vars)
                         cur_guards = _invalidate_guards(cur_guards, opt_names)
                         if _expr_tainted(item.context_expr, with_t_in):
                             with_t_in.update(opt_names)
-                with_g, with_t = _scan_block(stmt.body, cur_guards, with_t_in)
+                        if may_tainted is not None:
+                            may_tainted.update(with_t_in)
+                with_g, with_t = _scan_block(stmt.body, cur_guards, with_t_in, may_tainted)
                 w_mut = _block_assigned_names(stmt.body)
                 cur_guards = _invalidate_guards(cur_guards, w_mut) & with_g
                 cur_tainted = cur_tainted | with_t
+                if may_tainted is not None:
+                    may_tainted.update(cur_tainted)
                 continue
 
             for child in ast.iter_child_nodes(stmt):
                 if isinstance(child, ast.expr):
                     _scan_expr(child, cur_guards, cur_tainted)
+            if may_tainted is not None:
+                may_tainted.update(cur_tainted)
         return cur_guards, cur_tainted
 
     def _check_divisor(denom: ast.AST, lineno: int, guards: set[str]) -> None:
@@ -1468,7 +1530,10 @@ def analyze_source(
     def _scan_expr(expr: ast.AST, guards: set[str], tainted: set[str]) -> None:
         if isinstance(expr, ast.NamedExpr):
             _scan_expr(expr.value, guards, tainted)
-            cleared = _invalidate_guards(guards, _target_names(expr.target))
+            target_names = _target_names(expr.target)
+            if _expr_tainted(expr.value, tainted):
+                tainted.update(target_names)
+            cleared = _invalidate_guards(guards, target_names)
             guards.clear()
             guards.update(cleared)
             return
@@ -1512,6 +1577,7 @@ def analyze_source(
             else:
                 _scan_expr(expr.elt, comp_guards, comp_taint)
             if comp_walrus:
+                tainted.update(nm for nm in comp_walrus if nm in comp_taint)
                 cleared = _invalidate_guards(guards, comp_walrus)
                 guards.clear()
                 guards.update(cleared)
@@ -1758,9 +1824,9 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
     v_mod_aliases: dict[str, str] = {}
     v_conflicted: set[str] = set()
     v_re_compile: set[str] = set()
+    v_re_compile_lines: dict[str, list[int]] = {}
     v_non_re_imports: set[str] = set()
     safe_format_attrs = _safe_format_attr_ids(tree)
-    v_safe_type_func_ids = _safe_type_func_ids(tree)
     attr_val_ids = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
 
     def _has_finding(kind: str, line: int) -> bool:
@@ -1826,6 +1892,7 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
                             missed_sink = True
                     else:
                         v_re_compile.add(bd)
+                        v_re_compile_lines.setdefault(bd, []).append(node.lineno)
                 else:
                     if bd in v_re_compile:
                         v_re_compile.discard(bd)
@@ -1843,7 +1910,7 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
     for rca in list(v_re_compile):
         if rca in v_non_imp or rca in v_conflicted:
             v_re_compile.discard(rca)
-            for ln in v_non_imp.get(rca, [1]):
+            for ln in v_non_imp.get(rca, v_re_compile_lines.get(rca, [1])):
                 if not _has_finding("forbidden_sink", ln):
                     missed_sink = True
     v_active_mods = {k: v for k, v in v_mod_aliases.items() if k not in v_conflicted}
@@ -1851,9 +1918,6 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
             if node.id in v_mod_aliases and id(node) not in attr_val_ids:
-                if not _has_finding("forbidden_sink", node.lineno):
-                    missed_sink = True
-            elif node.id == "type" and id(node) not in v_safe_type_func_ids:
                 if not _has_finding("forbidden_sink", node.lineno):
                     missed_sink = True
             elif (node.id in FORBIDDEN_SINKS or _is_dunder(node.id)) and not (

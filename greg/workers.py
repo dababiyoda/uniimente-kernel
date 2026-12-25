@@ -51,6 +51,10 @@ import os
 from pathlib import Path
 import posixpath
 import re
+try:
+    import resource
+except ImportError:
+    resource = None
 import shutil
 import signal
 import subprocess
@@ -60,7 +64,6 @@ import threading
 import time
 
 _LIBC = ctypes.CDLL(None, use_errno=True) if sys.platform.startswith("linux") else None
-_KERNEL_ROOT = str(Path(__file__).resolve().parents[1])
 
 from greg import evidence_strength, isolation
 from greg.capabilities import CapabilityError, InvocationContext, _inside
@@ -318,321 +321,38 @@ _KEEPERS: set[int] = set()       # the running children of this Body that are ke
 KEEPER_POLL_SECONDS = 0.05
 
 
-_KEEPER_SCRIPT = r"""
-import contextlib, ctypes, json, os, pathlib, resource, signal, subprocess, sys, time
-
-cfg_fd, err_fd, body = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
-with os.fdopen(cfg_fd, "rb") as fh:
-    cfg = json.loads(fh.read().decode("utf-8"))
-
-def _send_err(payload):
-    with contextlib.suppress(OSError):
-        raw = json.dumps(payload).encode("utf-8")
-        os.write(err_fd, raw)
-        os.close(err_fd)
-
-libc = ctypes.CDLL(None, use_errno=True)
-held = libc.prctl(36, 1, 0, 0, 0) == 0            # PR_SET_CHILD_SUBREAPER
-if not held or os.getppid() != body:
-    _send_err({"type": "subprocess", "msg": "keeper could not become child subreaper or parent exited"})
-    os._exit(127)
-
-kernel_root = cfg.get("kernel_root")
-if kernel_root:
-    sys.path.insert(0, kernel_root)
-
-def _build_preexec(spec):
-    if spec is None:
-        return None
-    kind = spec.get("kind")
-    def _die():
-        with contextlib.suppress(PermissionError):
-            os.setsid()
-        libc.prctl(1, 9)
-        libc.prctl(36, 1, 0, 0, 0)
-    if kind == "die_with_body":
-        return _die
-    if kind == "worker_isolation":
-        from greg import worker_isolation
-        parent_pid = spec.get("override_parent", os.getpid())
-        read_paths = [pathlib.Path(p) for p in spec["read_paths"]]
-        write_paths = [pathlib.Path(p) for p in spec["write_paths"]]
-        def _iso_preexec():
-            if libc.prctl(1, signal.SIGKILL, 0, 0, 0) != 0:
-                raise OSError(ctypes.get_errno(), "worker parent-death signal failed")
-            if os.getppid() != parent_pid:
-                os.kill(os.getpid(), signal.SIGKILL)
-            if libc.prctl(38, 1, 0, 0, 0) != 0:
-                raise OSError(ctypes.get_errno(), "worker no-new-privileges failed")
-            for limit, value in (
-                (resource.RLIMIT_CPU, spec["cpu_limit"]),
-                (resource.RLIMIT_AS, spec["memory_limit"]),
-                (resource.RLIMIT_NPROC, spec["process_limit"]),
-                (resource.RLIMIT_NOFILE, 256),
-                (resource.RLIMIT_FSIZE, spec["file_bytes"]),
-                (resource.RLIMIT_CORE, 0),
-            ):
-                _, hard = resource.getrlimit(limit)
-                bounded = value if hard == resource.RLIM_INFINITY else min(value, hard)
-                resource.setrlimit(limit, (bounded, bounded))
-            if spec["backend"] == "landlock":
-                worker_isolation._install_landlock(read_paths, write_paths)
-        return _iso_preexec
-    if kind == "confined":
-        from greg import isolation
-        grants = {pathlib.Path(k): int(v) for k, v in spec["grants"].items()}
-        scope = int(spec["scope"])
-        iso_libc = isolation._libc()
-        no_host_sockets = isolation.host_socket_filter() if spec.get("no_host_sockets") else None
-        if spec.get("no_host_sockets") and no_host_sockets is None:
-            raise RuntimeError("host socket filter unavailable in keeper")
-        def _conf_preexec():
-            _die()
-            isolation.restrict(grants, iso_libc, scope=scope)
-            if no_host_sockets:
-                no_host_sockets()
-        return _conf_preexec
-    if kind in ("capabilities", "supervised_capabilities"):
-        inner = spec.get("inner") if kind == "supervised_capabilities" else spec
-        if inner is None:
-            return _die
-        from greg import capabilities, isolation
-        confine = inner.get("confine")
-        grants = ({pathlib.Path(k): int(v) for k, v in inner["grants"].items()}
-                  if inner.get("grants") is not None else None)
-        scope = int(inner.get("scope", 0))
-        iso_libc = isolation._libc() if grants is not None else None
-        install_filter = capabilities._network_filter() if inner.get("isolate_network") else (lambda: None)
-        if install_filter is None:
-            raise RuntimeError("network isolation filter unavailable in keeper")
-        ref_r, ref_w = os.pipe()
-        os.set_inheritable(ref_r, False)
-        os.set_inheritable(ref_w, True)
-        def _cap_preexec():
-            if kind == "supervised_capabilities":
-                _die()
-            if confine is not None or grants is not None:
-                try:
-                    if confine is not None:
-                        isolation.confine_paths(**confine)
-                    if grants is not None:
-                        isolation.restrict(grants, iso_libc, scope=scope)
-                except Exception:
-                    with contextlib.suppress(OSError):
-                        os.write(ref_w, b"F")
-                    raise
-            try:
-                install_filter()
-            except Exception:
-                with contextlib.suppress(OSError):
-                    os.write(ref_w, b"N")
-                raise
-        _cap_preexec._ref_pair = (ref_r, ref_w)
-        return _cap_preexec
-    raise RuntimeError(f"unsupported keeper preexec spec: {kind!r}")
-
-try:
-    worker_preexec = _build_preexec(cfg.get("spec"))
-    ref_pair = getattr(worker_preexec, "_ref_pair", None)
-    pass_fds = tuple(cfg.get("pass_fds") or ())
-    proc = subprocess.Popen(
-        cfg["argv"], stdin=0, stdout=1, stderr=2,
-        cwd=cfg.get("cwd"), env=cfg.get("env"),
-        preexec_fn=worker_preexec, close_fds=True, pass_fds=pass_fds,
-    )
-except OSError as exc:
-    _send_err({"type": "oserror", "errno": exc.errno, "msg": str(exc)})
-    os._exit(127)
-except BaseException as exc:
-    payload = {"type": "subprocess", "msg": str(exc)}
-    ref_pair = getattr(locals().get("worker_preexec"), "_ref_pair", None)
-    if ref_pair is not None:
-        with contextlib.suppress(OSError):
-            os.set_blocking(ref_pair[0], False)
-            code = os.read(ref_pair[0], 1)
-            if code in (b"F", b"N"):
-                payload["refused"] = code.decode("ascii")
-    _send_err(payload)
-    os._exit(127)
-finally:
-    ref_pair = getattr(locals().get("worker_preexec"), "_ref_pair", None)
-    if ref_pair is not None:
-        for _fd in ref_pair:
-            with contextlib.suppress(OSError):
-                os.close(_fd)
-
-with contextlib.suppress(OSError):
-    os.close(err_fd)
-for _fd in tuple(cfg.get("pass_fds") or ()):
-    with contextlib.suppress(OSError):
-        os.close(_fd)
-with contextlib.suppress(OSError):
-    devnull = os.open(os.devnull, os.O_RDWR)
-    for _std in (0, 1, 2):
-        os.dup2(devnull, _std)
-    if devnull > 2:
-        os.close(devnull)
-
-def _proc_table():
-    table = {}
-    with contextlib.suppress(OSError):
-        for name in os.listdir("/proc"):
-            if not name.isdigit():
-                continue
-            try:
-                with open(f"/proc/{name}/stat", "rb") as f:
-                    st = f.read()
-                fields = st[st.rindex(b")") + 2:].split()
-                if fields[0] != b"Z":
-                    table[int(name)] = int(fields[1])
-            except (OSError, ValueError, IndexError):
-                continue
-    return table
-
-def _descendants(root, table):
-    children = {}
-    for pid, parent in table.items():
-        children.setdefault(parent, []).append(pid)
-    found, frontier = set(), [root]
-    while frontier:
-        for child in children.get(frontier.pop(), ()):
-            if child not in found:
-                found.add(child)
-                frontier.append(child)
-    return found
-
-me, leader, status, term_seen = os.getpid(), proc.pid, None, False
-def _on_term(_signum, _frame):
-    global term_seen
-    term_seen = True
-signal.signal(signal.SIGTERM, _on_term)
-
-while status is None and not term_seen and os.getppid() == body:
-    with contextlib.suppress(ChildProcessError):
-        while True:
-            pid, code = os.waitpid(-1, os.WNOHANG)
-            if pid == leader:
-                status = code
-            if pid == 0:
-                break
-    if status is None and not term_seen:
-        time.sleep(float(cfg.get("poll_seconds", 0.05)))
-
-while True:
-    left = _descendants(me, _proc_table())
-    for sig in (signal.SIGSTOP, signal.SIGKILL):
-        for pid in left:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.kill(pid, sig)
-    with contextlib.suppress(ChildProcessError):
-        while os.waitpid(-1, os.WNOHANG)[0]:
-            pass
-    if not left:
-        break
-    time.sleep(0.01)
-
-if term_seen and status is None:
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    signal.signal(signal.SIGTERM, signal.SIG_DFL)
-    os.kill(me, signal.SIGTERM)
-if status is not None and os.WIFSIGNALED(status):
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    if os.WTERMSIG(status) != signal.SIGKILL:
-        signal.signal(os.WTERMSIG(status), signal.SIG_DFL)
-    os.kill(me, os.WTERMSIG(status))
-os._exit(os.WEXITSTATUS(status) if status is not None else 125)
-"""
-
-
 def _keep(body: int, preexec_fn):
-    """Legacy preexec wrapper without Python imports, ctypes.CDLL, or os.fork() after fork.
+    """Linux: the ``preexec_fn`` that puts one small process, the keeper, between this Body and a worker.
 
-    Linux worker supervision spawns a fresh single-threaded keeper via ``_spawn_keeper`` (``exec``) so the
-    multithreaded Body never holds import, dlopen, or malloc locks across a forked ``preexec_fn``.
-    """
+    A worker without a PID namespace can start a child in a session of its own, orphan it and clear its environment.
+    Neither the process group, the parent links nor the lease token then lead to it, and the kernel's parent-death
+    signal reaches only the worker's leader. So such a child outlived a founder STOP, and any detached child outlived
+    a killed Body (acceptance K.G4). The keeper is a child subreaper: whatever the worker orphans becomes the
+    keeper's child. It ends all of it when the worker's leader exits and when this Body is gone, then exits with the
+    leader's own status. It runs before the worker's confinement, reads no input and holds none of its descriptors.
+
+    A worker that means harm can signal the keeper, which runs as the same user: that is what the default
+    ``required`` envelope and its PID namespace are for."""
     libc = _LIBC
 
-    def setup():
-        if libc is None or libc.prctl(36, 1, 0, 0, 0) != 0 or os.getppid() != body:
+    def split():
+        if libc is None:
             os._exit(127)
-        if preexec_fn is not None:
-            preexec_fn()
-    return setup
-
-
-def _keeper_spec_for(body_pid: int, preexec_fn) -> tuple[bool, dict | None]:
-    """Return ``(use_keeper, spec)`` for Linux exec-based keeper supervision."""
-    if preexec_fn is None:
-        return True, None
-    spec = getattr(preexec_fn, "_keeper_spec", None)
-    if spec is None:
-        return False, None
-    spec = dict(spec)
-    if spec.get("kind") == "worker_isolation":
-        parent = getattr(preexec_fn, "parent", body_pid)
-        if parent != body_pid:
-            spec["override_parent"] = parent
-    return True, spec
-
-
-def _spawn_keeper(argv, *, incoming, outgoing, errors, cwd, env, pass_fds, spec, body_pid, refused_fd=None):
-    """Launch a fresh single-threaded keeper process via exec (no preexec_fn in the multithreaded Body)."""
-    cfg = {
-        "kernel_root": _KERNEL_ROOT,
-        "argv": list(argv),
-        "cwd": str(cwd) if cwd is not None else None,
-        "env": dict(env) if env is not None else None,
-        "pass_fds": [int(fd) for fd in pass_fds],
-        "spec": spec,
-        "poll_seconds": KEEPER_POLL_SECONDS,
-    }
-    err_r, err_w = os.pipe()
-    with tempfile.TemporaryFile() as cfg_file:
-        cfg_file.write(json.dumps(cfg).encode("utf-8"))
-        cfg_file.seek(0)
-        cfg_fd = cfg_file.fileno()
+        held = libc.prctl(36, 1, 0, 0, 0) == 0            # PR_SET_CHILD_SUBREAPER
+        if not held or os.getppid() != body:
+            os._exit(127)
+        if hasattr(preexec_fn, "parent"):                 # the envelope ends a worker that starts under another parent
+            preexec_fn.parent = os.getpid()               # in this process's copy only, never the Body's
+        leader = os.fork()
+        if leader == 0:
+            if preexec_fn is not None:
+                preexec_fn()
+            return
         try:
-            proc = subprocess.Popen(
-                [sys.executable, "-I", "-c", _KEEPER_SCRIPT, str(cfg_fd), str(err_w), str(body_pid)],
-                stdin=incoming, stdout=outgoing, stderr=errors,
-                cwd=cwd, env=env, close_fds=True,
-                pass_fds=(cfg_fd, err_w, *tuple(pass_fds)),
-                start_new_session=True,
-            )
-        except BaseException:
-            os.close(err_r)
-            os.close(err_w)
-            raise
+            _keeper(body, leader)
         finally:
-            with contextlib.suppress(OSError):
-                os.close(err_w)
-    chunks = []
-    try:
-        while True:
-            chunk = os.read(err_r, 4096)
-            if not chunk:
-                break
-            chunks.append(chunk)
-    finally:
-        os.close(err_r)
-    if chunks:
-        proc.wait()
-        try:
-            payload = json.loads(b"".join(chunks).decode("utf-8", "replace"))
-        except ValueError:
-            raise subprocess.SubprocessError(b"".join(chunks).decode("utf-8", "replace"))
-        if payload.get("type") == "oserror":
-            err_no = payload.get("errno")
-            msg = payload.get("msg", "worker failed to start")
-            if err_no == errno.ENOENT:
-                raise FileNotFoundError(err_no, msg)
-            raise OSError(err_no or 0, msg)
-        refused = payload.get("refused")
-        if refused in ("F", "N") and isinstance(refused_fd, int):
-            with contextlib.suppress(OSError):
-                os.write(refused_fd, refused.encode("ascii"))
-        raise subprocess.SubprocessError(payload.get("msg", "worker confinement failed"))
-    return proc
+            os._exit(126)
+    return split
 
 
 def _keeper(body: int, leader: int) -> None:
@@ -661,8 +381,8 @@ def _keeper(body: int, leader: int) -> None:
             break
         time.sleep(0.01)
     if status is not None and os.WIFSIGNALED(status):
-        import resource
-        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        if resource is not None:
+            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         signal.signal(os.WTERMSIG(status), signal.SIG_DFL) if os.WTERMSIG(status) != signal.SIGKILL else None
         os.kill(me, os.WTERMSIG(status))
     os._exit(os.WEXITSTATUS(status) if status is not None else 125)
@@ -684,17 +404,10 @@ def supervised_run(argv, *, input=None, capture_output=True, text=False, timeout
         incoming.seek(0)
         token = os.urandom(16).hex()
         env = {**(os.environ if env is None else env), LEASE_MARKER: token}
-        body_pid = os.getpid()
-        kept, keeper_spec = (_keeper_spec_for(body_pid, preexec_fn)
-                             if sys.platform.startswith("linux") else (False, None))
-        if kept:
-            proc = _spawn_keeper(argv, incoming=incoming, outgoing=outgoing, errors=errors, cwd=cwd, env=env,
-                                 pass_fds=tuple(pass_fds), spec=keeper_spec, body_pid=body_pid,
-                                 refused_fd=getattr(preexec_fn, "_refused_fd", None))
-        else:
-            proc = subprocess.Popen(argv, stdin=incoming, stdout=outgoing, stderr=errors, cwd=cwd, env=env,
-                                    preexec_fn=preexec_fn, close_fds=close_fds, pass_fds=tuple(pass_fds),
-                                    start_new_session=True)
+        kept = sys.platform.startswith("linux")
+        proc = subprocess.Popen(argv, stdin=incoming, stdout=outgoing, stderr=errors, cwd=cwd, env=env,
+                                preexec_fn=_keep(os.getpid(), preexec_fn) if kept else preexec_fn, close_fds=close_fds, pass_fds=tuple(pass_fds),
+                                start_new_session=True)
         if kept:
             _KEEPERS.add(proc.pid)
         _live(proc.pid)
@@ -1031,9 +744,6 @@ def _die_with_body():
         #                                   not init, so kill_worker_tree still finds it by parent links; survives exec
 
 
-_die_with_body._keeper_spec = {"kind": "die_with_body"}
-
-
 def _confined(cwd: Path, binary, read_files=()) -> tuple:
     """The ``preexec_fn`` that confines one worker process, and the record of what it enforces.
 
@@ -1060,12 +770,6 @@ def _confined(cwd: Path, binary, read_files=()) -> tuple:
         if no_host_sockets:
             no_host_sockets()
 
-    preexec._keeper_spec = {
-        "kind": "confined",
-        "grants": {str(k): int(v) for k, v in grants.items()},
-        "scope": scope,
-        "no_host_sockets": bool(no_host_sockets),
-    }
     return preexec, {"filesystem": "landlock", "abi": status["abi"], "writable": [str(cwd)],
                      "readable": sorted(str(p) for p in grants if p != cwd.resolve()),
                      "signals": isolation.signals_record(scope),

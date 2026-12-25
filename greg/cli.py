@@ -1595,7 +1595,6 @@ def main(argv=None) -> int:
             print(json.dumps(result, indent=1, default=str) if args.json else setup_journey.render(result))
         elif args.cmd == "mcp" and args.mcp_cmd == "login":
             import asyncio
-            import os
             from greg import mcp_login
             from greg.capabilities import SecretBroker
 
@@ -1614,7 +1613,6 @@ def main(argv=None) -> int:
                                              else "")}, indent=1))
         elif args.cmd == "mcp" and args.mcp_cmd == "token":
             import asyncio
-            import os
             from greg import mcp_login
             from greg.capabilities import CapabilityError, SecretBroker
             try:

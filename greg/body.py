@@ -48,7 +48,8 @@ from greg.missions import MissionEngine, MissionError
 from greg import kill_conditions
 from greg import revocation   # its own line: the D-LIC-1 draft patch is anchored on the import line above
 from greg import bottlenecks  # its own line, for the same reason
-from greg.stopping import _TRANSIENT_ERRNOS, read_inbox_text_status, write_stop_status
+from greg.stopping import (_TRANSIENT_ERRNOS, atomic_write_json, merge_stop_file_enforcement,
+                           read_inbox_text_status, write_stop_status)
 from greg.workers import WORKER_CONFINEMENT, confinement_mode
 from identity.machine_passport import PassportRegistry
 from provenance.commit_witness import WitnessSigner
@@ -1024,9 +1025,7 @@ class Body:
             self.stop_requested = True
             record = {"command_digest": digest, "at": iso(self.clock()),
                       "clear_with": "greg run --clear-stop  (or: greg start --local)"}
-            tmp = self.layout.stop_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"reason": "signed founder BODY_STOP", **record}))
-            tmp.replace(self.layout.stop_file)
+            atomic_write_json(self.layout.stop_file, {"reason": "signed founder BODY_STOP", **record})
             self.journal.record("body.stop_persisted", record, key=[digest, "stop"])
             return {"stop": True, "persisted": True}
         if kind == "NODE_ENROLL":
@@ -1148,6 +1147,8 @@ class Body:
             except Exception as exc:   # anywhere in the file's handling, its rejection path included
                 if not self.paused():
                     raise     # a running body exits on it: its supervisor restarts it and the breaker counts the boot
+                if isinstance(exc, OSError) and exc.errno in _TRANSIENT_ERRNOS:
+                    continue  # transient read error (e.g. EMFILE): leave in inbox to retry next tick
                 try:
                     outcome = self._set_aside(path, exc)
                 except Exception as failed:
@@ -1819,20 +1820,7 @@ class Body:
                     write_stop_status(self.layout.stop_file, {
                         "state": "done", "boot_id": self.boot_id, "enforcement": enforced,
                     })
-                    if self.layout.stop_file.exists():
-                        try:
-                            try:
-                                kept = json.loads(self.layout.stop_file.read_text())
-                                if not isinstance(kept, dict):
-                                    kept = {"reason": enforced.get("cause")}
-                            except (OSError, ValueError):
-                                kept = {"reason": enforced.get("cause")}
-                            if "command_digest" not in kept:
-                                tmp = self.layout.stop_file.with_suffix(".tmp")
-                                tmp.write_text(json.dumps({**kept, "enforcement": enforced}))
-                                tmp.replace(self.layout.stop_file)
-                        except OSError:
-                            pass
+                    merge_stop_file_enforcement(self.layout.stop_file, enforced)
                 self._heartbeat("STOPPED", [])
                 # Sealed in the same critical section. A dispatch named unfinished above may be waiting for the
                 # turn; it must not get it between this block and close() and write after body.stopped. Its writes

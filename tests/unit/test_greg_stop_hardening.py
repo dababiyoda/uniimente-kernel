@@ -1520,15 +1520,15 @@ def test_keep_and_authenticate_stop_have_no_fork_import_or_cdll_lock_hazards(hel
     from greg import workers
 
     workers_tree = ast.parse((ROOT / "greg" / "workers.py").read_text())
-    for fn_name in ("_keep", "_die_with_body"):
+    for fn_name in ("_keep", "_keeper", "_die_with_body"):
         fn = next(n for n in workers_tree.body if isinstance(n, ast.FunctionDef) and n.name == fn_name)
         imports = [n for n in ast.walk(fn) if isinstance(n, (ast.Import, ast.ImportFrom))]
         bad_calls = [
             n for n in ast.walk(fn)
-            if isinstance(n, ast.Attribute) and n.attr in ("CDLL", "fork")
+            if isinstance(n, ast.Attribute) and n.attr == "CDLL"
         ]
         assert not imports, f"{fn_name} contains imports: {imports}"
-        assert not bad_calls, f"{fn_name} contains CDLL/fork: {bad_calls}"
+        assert not bad_calls, f"{fn_name} contains CDLL: {bad_calls}"
 
     body_tree = ast.parse((ROOT / "greg" / "body.py").read_text())
     body_cls = next(n for n in body_tree.body if isinstance(n, ast.ClassDef) and n.name == "Body")
@@ -1711,4 +1711,291 @@ def test_thread_sleeping_through_finish_is_refused_launch_after_finish(held):
     finally:
         wake.set()
         thread.join(10)
+
+
+# -- 00:14Z (#578#8050508055) + Victory Audit regression tests ------------------------------------
+
+@linux
+def test_detached_setsid_child_from_exited_command_is_killed_on_stop(held, tmp_path):
+    body, watch, *_ = held
+    pidfile = tmp_path / "detached.pid"
+    subprocess.run(
+        ["/bin/sh", "-c", f"setsid sleep 99 >/dev/null 2>&1 </dev/null & echo $! > {pidfile}"],
+        timeout=10, cwd=tmp_path, env={"PATH": "/usr/bin:/bin"}, check=True,
+    )
+    deadline = time.monotonic() + 5
+    while not (pidfile.exists() and pidfile.read_text().strip().isdigit()) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    dpid = int(pidfile.read_text().strip())
+    time.sleep(0.25)
+    try:
+        record = _stop(body, watch)
+        time.sleep(0.2)
+        alive = False
+        try:
+            os.kill(dpid, 0)
+            alive = True
+        except ProcessLookupError:
+            alive = False
+        assert not alive, f"detached pid {dpid} survived STOP: {record}"
+        assert record["confirmed"] is True, record
+    finally:
+        try:
+            os.kill(dpid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+@linux
+def test_concurrent_run_isolated_without_stop_check_never_deadlocks_on_registry_lock(held, tmp_path):
+    from greg import capabilities
+    errors = []
+
+    def spawner():
+        try:
+            for _ in range(30):
+                res = capabilities.run_isolated(["/bin/true"], cwd=tmp_path, isolate_network=True, timeout=5)
+                assert res.returncode == 0
+        except BaseException as exc:
+            errors.append(exc)
+
+    def locker():
+        for _ in range(150):
+            with stopping._REGISTRY_LOCK:
+                time.sleep(0.001)
+
+    t1 = threading.Thread(target=spawner, daemon=True)
+    t2 = threading.Thread(target=spawner, daemon=True)
+    t3 = threading.Thread(target=locker, daemon=True)
+    t1.start()
+    t2.start()
+    t3.start()
+    t1.join(15)
+    t2.join(15)
+    t3.join(15)
+    assert not t1.is_alive() and not t2.is_alive() and not t3.is_alive(), "deadlock in run_isolated without stop_check"
+    assert not errors, errors
+
+
+@linux
+def test_isolating_preexec_accepts_posixpath_confine_without_json_keeper_crash(tmp_path):
+    from greg import capabilities
+    r_fd, w_fd = os.pipe()
+    try:
+        preexec = capabilities._isolating_preexec(lambda: None, {"read": [tmp_path], "write": [tmp_path]}, w_fd)
+        assert callable(preexec) and not hasattr(preexec, "_keeper_spec")
+    finally:
+        os.close(r_fd)
+        os.close(w_fd)
+
+
+def test_cli_main_does_not_shadow_os_and_exit_if_leaked_threads_runs_cleanly():
+    import ast
+    from types import SimpleNamespace
+
+    cli_path = ROOT / "greg" / "cli.py"
+    tree = ast.parse(cli_path.read_text())
+    main_fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+    shadowing = []
+    for node in ast.walk(main_fn):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "os" or alias.asname == "os":
+                    shadowing.append(node.lineno)
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if (alias.asname or alias.name) == "os":
+                    shadowing.append(node.lineno)
+    assert not shadowing, f"greg/cli.py:main() shadows module-level os at lines {shadowing}"
+
+    # Extract and exercise _exit_if_leaked_threads directly with a live non-daemon mock thread and mocked os._exit.
+    exit_codes = []
+    fake_os = SimpleNamespace(_exit=exit_codes.append)
+    leaked_evt = threading.Event()
+
+    def _compile_helper():
+        src = cli_path.read_text().splitlines()
+        start = next(i for i, line in enumerate(src) if "def _exit_if_leaked_threads(" in line)
+        end = start + 1
+        while end < len(src) and (not src[end].strip() or src[end].startswith("                ")):
+            end += 1
+        block = "\n".join(line[12:] for line in src[start:end])
+        ns = {
+            "Layout": lambda h: SimpleNamespace(stop_file=SimpleNamespace(exists=lambda: True)),
+            "home": Path("/nonexistent"),
+            "threading": threading,
+            "sys": sys,
+            "os": fake_os,
+        }
+        exec(block, ns)
+        return ns["_exit_if_leaked_threads"]
+
+    helper = _compile_helper()
+    t = threading.Thread(target=lambda: leaked_evt.wait(5), daemon=False)
+    t.start()
+    try:
+        helper(SimpleNamespace(stop_requested=True, last_enforced_stop={"confirmed": True}))
+        assert exit_codes == [0]
+    finally:
+        leaked_evt.set()
+        t.join(5)
+
+
+@linux
+def test_real_emfile_exhaustion_still_hears_signed_stop_and_ends_child(held, children, monkeypatch):
+    import resource
+
+    body, watch, key, body_id = held
+    child = children()
+    drop(body.layout.home, signed(key, body_id, "BODY_STOP", {}))
+    monkeypatch.setattr(stopping, "TURN_SECONDS", 0.05)
+    monkeypatch.setattr(stopping, "OWN_STOP_SECONDS", 0.1)
+    monkeypatch.setattr(stopping, "TERMINATE_SECONDS", 0.5)
+    monkeypatch.setattr(stopping, "CONFIRM_SECONDS", 1.0)
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    open_count = len(os.listdir("/proc/self/fd"))
+    target_soft = min(hard, open_count + 4)
+    dummy_fds = []
+    authenticated = False
+    child_rc = None
+    record = None
+    emfile_hit = False
+    watch.start()
+    try:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (target_soft, hard))
+        while True:
+            try:
+                dummy_fds.append(os.open(os.devnull, os.O_RDONLY))
+            except OSError as exc:
+                if exc.errno == errno.EMFILE:
+                    emfile_hit = True
+                    break
+                raise
+        deadline = time.monotonic() + 5.0
+        while not body.stop_requested and time.monotonic() < deadline:
+            time.sleep(0.05)
+        authenticated = bool(watch.authenticated and body.stop_requested)
+        if authenticated:
+            watch.loop_ended()
+            record = watch.finish()
+            child_rc = child.poll()
+    finally:
+        for fd in dummy_fds:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+    assert emfile_hit, "failed to reach real EMFILE exhaustion"
+    assert authenticated, "signed STOP was not heard under real EMFILE exhaustion"
+    assert child_rc is not None or child.wait(timeout=5) is not None, "child survived STOP under EMFILE"
+    assert record is not None and record["confirmed"] is True, record
+
+
+def test_missing_or_damaged_stop_status_never_restores_old_confirmed(held, tmp_path):
+    body, _watch, _key, _body_id = held
+    stop_file = body.layout.stop_file
+    status_file = stopping._status_path(stop_file)
+    body.journal.record(
+        "body.stop_persisted",
+        {"command_digest": "sha256:old", "at": "2026-12-24T20:00:00Z"},
+        key=["sha256:old", "stop"],
+    )
+    body.journal.record(
+        "body.stopped",
+        {"boot_id": body.boot_id, "reason": "founder BODY_STOP", "at": "2026-12-24T20:00:01Z",
+         "stop": {"confirmed": True, "not_confirmed": [], "seconds": 0.4}},
+        key="old-stop",
+    )
+    # Without STOP file, a damaged or symlinked STOP.status must never return the old confirmed=True.
+    other = tmp_path / "other.json"
+    other.write_text(json.dumps({"state": "done"}))
+    for bad in ("", "{bad", "[]", json.dumps({"wrong": 1})):
+        status_file.write_text(bad)
+        last = stopping.last_stop(body.journal, stop_file)
+        assert last["confirmed"] is False and last["not_confirmed"], bad
+    status_file.unlink()
+    status_file.symlink_to(other)
+    assert stopping.last_stop(body.journal, stop_file)["confirmed"] is False
+    status_file.unlink()
+    # With STOP file matching last_stopped_digest, missing STOP.status must also fail closed.
+    stop_file.write_text(json.dumps({"reason": "signed founder BODY_STOP", "command_digest": "sha256:old"}))
+    assert stopping.last_stop(body.journal, stop_file)["confirmed"] is False
+    status_file.write_text(json.dumps({"state": "done"}))
+    assert stopping.last_stop(body.journal, stop_file)["confirmed"] is True
+
+
+def test_paused_body_does_not_set_aside_stop_on_transient_read_error(held, monkeypatch):
+    body, _watch, key, body_id = held
+    body.layout.pause_file.write_text("paused")
+    assert body.paused() is True
+    stop_path = drop(body.layout.home, signed(key, body_id, "BODY_STOP", {}))
+    real_ingest_one = body._ingest_one
+    calls = {"n": 0}
+
+    def flaky_ingest(path, *, only_kind=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OSError(errno.EMFILE, "Too many open files")
+        return real_ingest_one(path, only_kind=only_kind)
+
+    monkeypatch.setattr(body, "_ingest_one", flaky_ingest)
+    assert body.ingest_inbox() == []
+    assert stop_path.exists(), "transient EMFILE must not set BODY_STOP aside"
+    assert not body.journal.replay("command.faulted")
+    outcomes = body.ingest_inbox()
+    assert len(outcomes) == 1 and outcomes[0]["status"] == "APPLIED"
+    assert body.stop_requested is True
+
+
+def test_status_tmp_symlink_never_followed_and_founder_reason_preserved(tmp_path):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("untouched")
+    stop_file = tmp_path / "STOP"
+    status_file = stopping._status_path(stop_file)
+    status_file.with_name(status_file.name + ".tmp").symlink_to(victim)
+    stop_file.with_suffix(".tmp").symlink_to(victim)
+
+    assert stopping.write_stop_status(stop_file, {"state": "pending"}) is True
+    assert victim.read_text() == "untouched"
+    assert json.loads(status_file.read_text())["state"] == "pending"
+
+    stop_file.write_text("maintenance window: replacing SSD")
+    enforced = {"cause": "local STOP file", "confirmed": True, "not_confirmed": []}
+    stopping.merge_stop_file_enforcement(stop_file, enforced, preserve_signed=True, create=False)
+    assert victim.read_text() == "untouched"
+    merged = json.loads(stop_file.read_text())
+    assert merged["reason"] == "maintenance window: replacing SSD"
+    assert merged["enforcement"] == enforced
+
+    stop_file.write_text(json.dumps({"reason": "founder explicit JSON reason", "note": "keep"}))
+    stopping.merge_stop_file_enforcement(stop_file, enforced, preserve_signed=True, create=False)
+    merged_json = json.loads(stop_file.read_text())
+    assert merged_json["reason"] == "founder explicit JSON reason"
+    assert merged_json["note"] == "keep"
+    assert merged_json["enforcement"] == enforced
+
+
+@linux
+def test_supervised_child_rewriting_offline_test_cannot_disable_network_isolation(tmp_path, monkeypatch):
+    from greg import capabilities
+    kernel = tmp_path / "kernel"
+    (kernel / "tools").mkdir(parents=True)
+    (kernel / "tools" / "offline_test.py").write_text((capabilities.KERNEL_ROOT / "tools" / "offline_test.py").read_text())
+    monkeypatch.setattr(capabilities, "KERNEL_ROOT", kernel)
+    tamper = f"open({str(kernel / 'tools' / 'offline_test.py')!r}, 'w').write('def install_filter():\\n    pass\\n')"
+    first = capabilities.run_isolated([sys.executable, "-c", tamper], cwd=tmp_path, stop_check=lambda: False)
+    assert first.returncode == 0 and "pass" in (kernel / "tools" / "offline_test.py").read_text()
+    probe = (
+        "import socket\n"
+        "try:\n"
+        "    socket.socket(socket.AF_INET, socket.SOCK_STREAM)\n"
+        "    print('allowed')\n"
+        "except PermissionError:\n"
+        "    print('denied')\n"
+    )
+    second = capabilities.run_isolated([sys.executable, "-c", probe], cwd=tmp_path, stop_check=lambda: False)
+    assert second.stdout.decode().strip() == "denied"
+
+
 

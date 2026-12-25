@@ -507,6 +507,7 @@
     "greg/cognition/__init__.py",
     "greg/cognition/adaptive_substrate.py",
     "greg/cognition/advantage.py",
+    "greg/cognition/adversarial_debate.py",
     "greg/cognition/assignment.py",
     "greg/cognition/benchmark.py",
     "greg/cognition/bridge.py",

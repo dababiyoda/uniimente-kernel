@@ -1,0 +1,43 @@
+id: WO-0019
+title: Productive adversity with builders, breakers and fixed-budget bonus turn (W5-4)
+milestone: Wave-5-Adaptive-Intelligence
+lane: mind
+station: S2
+repo: dababiyoda/uniimente-kernel
+base_ref: feat/w5-3-adaptive-economy
+branch: feat/w5-4-adversarial-debate
+owned_paths:
+- greg/cognition/adversarial_debate.py
+- tests/unit/test_w5_adversarial_debate.py
+- foundry/owned-source.json
+- work_orders/WO-0019.yaml
+alchemy_checked:
+- none-found:productive-adversity-builder-breaker-bonus-turn
+- ALC-kernel-polyintel-w1-pr574-gravity-turn
+- ALC-supply-agent-skills-doubt-driven
+- ALC-uniimente-kernel-PR194
+authority_tier: Standard
+author_session: w5-4-worker
+red_team_session: ''
+verifier_session: ''
+product_delta: Add greg/cognition/adversarial_debate.py implementing Law 5 (productive adversity,
+  verified-correction credit, single fixed-budget bonus turn) plus collective cognition and
+  regeneration on canonical greg.journal.Journal (adversarial_debate.*). Duck-types WorldModelVersion
+  (zero circular import), isolates Builder vs Breaker (authority_created=False, non-widening cap),
+  attacks across alternative_explanation, incentive_failure, missing_constraint, and
+  cascading_consequence using existing organs with honest DEPENDENCY_UNAVAILABLE degradation,
+  awards positive credit solely for verified post-critique improvement via Journal/settlement.py
+  (0 for agreement, volume, or unverified claims; stripped on refutation), enforces a single
+  fixed-budget bonus turn (MAX_BONUS_TURNS=1), and discloses LIVE_MODEL_UNAVAILABLE honestly.
+  Refreshes foundry/owned-source.json for the new module. Zero founder-only or pr158 edits.
+acceptance_commands:
+- python -m pytest -q -p no:cacheprovider tests/unit/test_w5_adversarial_debate.py tests/unit/test_greg_packaging.py tests/unit/test_factory_os.py
+- python -c "import json, subprocess; from foundry.systems import build; tracked=set(subprocess.check_output(['git','ls-files','--cached'],cwd=build.ROOT,text=True).splitlines()); expected=sorted(p.relative_to(build.ROOT).as_posix() for p in build._files(build.ROOT) if p.relative_to(build.ROOT).as_posix() in tracked); actual=json.loads((build.ROOT/'foundry/owned-source.json').read_text())['files']; assert actual==expected, (set(expected)-set(actual), set(actual)-set(expected))"
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_work_order_locks.py --verify-all --base-ref feat/w5-3-adaptive-economy --branch feat/w5-4-adversarial-debate --repo dababiyoda/uniimente-kernel
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_station_gate.py --verify-all --base-ref feat/w5-3-adaptive-economy --branch feat/w5-4-adversarial-debate --repo dababiyoda/uniimente-kernel --min-station S2
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_private_leaks.py --base-ref 94e50c42
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_authority_singleton.py
+- python -m governance.integrity --check
+- python scripts/data_exposure_ledger.py --check
+updated_utc: '2026-12-25T22:00:51Z'
+expires_utc: '2026-12-26T22:00:51Z'

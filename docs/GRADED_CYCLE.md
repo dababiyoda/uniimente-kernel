@@ -47,7 +47,7 @@ organ step that is already running may finish, and a later run starts no organ a
 
 If the computer or the command dies halfway, run the same command again. Finished work is kept. A step whose result
 nobody knows, or whose time ran out, is never marked as done: it is signed again as a new try that names the one before,
-at most three tries in all. A decision memo left without a receipt is renamed to `...no-receipt-...` and not used.
+at most three tries in all. A decision memo of an unfinished try is renamed to `...unfinished-try-...` and not used.
 A crash during the very first setup can leave a hidden folder named `.HOME-setup-...` beside `--home`. Nothing uses it.
 
 A signed grade is valid for 24 hours. If the desk's program was not running in that time, the desk says that your grade

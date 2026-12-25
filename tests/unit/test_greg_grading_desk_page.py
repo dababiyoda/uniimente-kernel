@@ -363,3 +363,21 @@ def test_a_file_not_signed_by_this_founder_cannot_hold_back_a_reject(tmp_path):
         assert "You signed" not in get().replace("You signed &quot;Reject&quot; for item 1.", "")
         grade(item, "reject", reason="real")
 
+
+def test_a_refused_reject_is_shown_though_the_approval_was_recorded_after_it_was_signed(tmp_path):
+    home, key, _, _ = make_body(tmp_path)
+    with Body(home) as body:
+        item = _item(body)
+    with _desk(home, key) as (get, grade):
+        grade(item, "approve")
+        grade(item, "reject", reason="wrong")
+        last = sorted(_files(home))[-1]
+        held = tmp_path / last.name
+        last.rename(held)                                            # the body stopped between the two files
+        with Body(home) as body:
+            assert [r["status"] for r in body.ingest_inbox()] == ["APPLIED"]
+        held.write_text(held.read_text().replace("wrong", "altered"))
+        held.rename(last)
+        with Body(home) as body:
+            assert [r["status"] for r in body.ingest_inbox()] == ["REJECTED"]
+        assert "Your grade was not recorded." in get()

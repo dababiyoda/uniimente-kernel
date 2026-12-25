@@ -1052,9 +1052,17 @@ def _organ_text(value) -> str:
     return _e(value).replace("=", "&#61;")
 
 
+def _signed_at(accepted: dict, grade: dict) -> str:
+    """When the founder signed a recorded grade. The body may have recorded it much later."""
+    envelope = (accepted.get(grade.get("command_digest")) or {}).get("envelope") or {}
+    return envelope.get("issued_at") or grade["at"]
+
+
 def _desk_items(console: Console) -> tuple[dict, list[dict]]:
     """The snapshot, and every item in the order it arrived with its check, its grade and what became of a sent one."""
     from greg import grading as _desk
+    from greg.autonomy import _accepted_founder_commands
+    from greg.founder import instant
     # Listed before the ledger is read: the body records a grade first and moves its file afterwards, so a grade is
     # always seen as waiting or as recorded, never as missing in between.
     sent = _sent_grades(console)
@@ -1063,6 +1071,7 @@ def _desk_items(console: Console) -> tuple[dict, list[dict]]:
         # Only a grade proven to be the founder's closes an item; the latest one is shown. Any other is only mentioned.
         grades = {g["item_id"]: g for g in snap["graded"] if g["verified"]}
         others = {g["item_id"]: g for g in snap["graded"] if not g["verified"]}
+        accepted = _accepted_founder_commands(journal, kinds=("CRITIQUE",))
         refused = {e.payload.get("file"): e.payload.get("reason") for e in journal.replay("command.rejected")}
         items = []
         for number, event in enumerate(journal.replay(_desk.ITEM_EVENT), 1):
@@ -1071,7 +1080,7 @@ def _desk_items(console: Console) -> tuple[dict, list[dict]]:
             grade, signed = item["grade"], sent.get(event.event_id, [])
             if grade is not None:            # an approval stays open to a reject; a reject is final
                 signed = [g for g in signed if g["verdict"] == "reject" != grade["verdict"]
-                          and (g["waiting"] or g["issued"] > grade["at"])]
+                          and (g["waiting"] or instant(g["issued"]) > instant(_signed_at(accepted, grade)))]
             on_way = [g for g in signed if g["waiting"]]
             item["sent"] = next((g for g in reversed(on_way) if g["verdict"] == "reject"), (on_way or signed or [None])[-1])
             item["waiting"] = bool(on_way)

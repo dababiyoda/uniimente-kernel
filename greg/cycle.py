@@ -31,6 +31,7 @@ from greg.journal import iso
 from greg.ventures import _git_head
 
 PRODUCER = "cycle brief writer"
+_ASSESSED = re.compile(r"assessment receipt (\S+) waits")        # the one this brief was signed from
 CRITIC = "reading rule critic"
 ORGAN = "venture-brief"
 BRIEF_EVENT = "cycle.brief"            # which form an item used; the desk item itself does not say
@@ -317,14 +318,16 @@ def _run_mission(home: Path, key, body, spec: dict) -> tuple[str, dict]:
 
 
 def _set_memo_aside(body, spec: dict) -> None:
-    """A memo without a receipt must not count as the next try's work. It is renamed, never deleted."""
+    """A memo an unfinished try left must not count as the next try's work. It is renamed, never deleted."""
+    from greg.ventures import _same_economics
     for strategy in spec["strategies"]:
-        if strategy["capability"] == "venture.assess" and _done(body.journal, spec["mission_id"],
-                                                                strategy["action_id"]) is None:
-            marker = "manifest " + hashlib.sha256(Path(strategy["params"]["manifest"]).read_bytes()).hexdigest()
+        if strategy["capability"] == "venture.assess":
+            params = strategy["params"]
+            marker = "manifest " + hashlib.sha256(Path(params["manifest"]).read_bytes()).hexdigest()
             for memo in sorted((body.layout.home / "deliveries" / "ventures").glob("venture-*.md")):
-                if marker in memo.read_text(encoding="utf-8"):
-                    memo.rename(memo.with_name(f"{memo.name}.no-receipt-{time.time_ns()}"))
+                text = memo.read_text(encoding="utf-8")
+                if marker in text and _same_economics(text, params):
+                    memo.rename(memo.with_name(f"{memo.name}.unfinished-try-{time.time_ns()}"))
 
 
 def _run_try(home: Path, key, body, spec: dict) -> tuple[str, str | None]:
@@ -349,7 +352,10 @@ def _run_try(home: Path, key, body, spec: dict) -> tuple[str, str | None]:
             break
     if state != "ACHIEVED":
         return f"{state}: {blocker or 'see the ledger'}", unfinished
-    if any(_done(body.journal, mission_id, s["action_id"]) is None for s in spec["strategies"]):
+    # Only what this cycle reads later. A cognition.solve action has no receipt when the mission's own checks, which
+    # run the same calculation, already answered it.
+    if any(_done(body.journal, mission_id, s["action_id"]) is None for s in spec["strategies"]
+           if s["capability"] in ("venture.assess", "fs.write")):
         return "ACHIEVED without a receipt of its own", "found work that has no receipt"
     kept = [e.payload["verdict"] for e in body.journal.replay("mission.appraised")
             if e.payload.get("mission_id") == mission_id]
@@ -527,7 +533,7 @@ def run(home: Path, organs: dict, python: Path, signals_dir: Path, *, form: str 
                 if verdict != "VERIFIED":
                     failed += 1
                     continue
-                on_desk = _to_desk(body, signal, spec, receipt)
+                on_desk = _to_desk(body, signal, spec, _ASSESSED.search(spec["intended_effect"])[1])
                 finished += 1
                 say(f"[{signal['name']}] ACHIEVED and VERIFIED; {on_desk} brief(s) on the Grading Desk")
             effects = outside_effects(body)

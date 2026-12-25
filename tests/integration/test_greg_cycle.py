@@ -442,7 +442,7 @@ def test_a_memo_left_without_a_receipt_is_set_aside_and_never_counted_as_the_nex
     folder = home / "deliveries" / "ventures"
     left = next(folder.glob("venture-*.md")).read_bytes()
     assert command(home, organs, SIGNALS / "synthetic-orchard") == 0
-    aside, = folder.glob("*.no-receipt-*")
+    aside, = folder.glob("*.unfinished-try-*")
     assert aside.read_bytes() == left and len(list(folder.glob("venture-*.md"))) == 1
     with observe(home) as journal:
         again, = [m for m in cycle._registered(journal) if m.startswith("m:venture-") and m.endswith("-try2")]
@@ -499,3 +499,28 @@ def test_a_grade_not_proven_to_be_the_founders_teaches_nothing(copied):
             grading.record_grade(body.journal, item["item_id"], "approve", reason="", actor="someone-else", now=body.clock())
         assert all(not row["grades"] for row in cycle.rows(body.journal, synthetic=True))
         assert cycle.critic_pairs(body.journal, synthetic=True) == []
+
+
+def test_a_signal_with_cost_figures_finishes_and_a_later_crash_touches_only_its_own_memo(organs, tmp_path):
+    """Its mission also holds calculations that its own checks answer, so they never get a receipt."""
+    from tests.unit.test_greg_ventures import ECONOMICS
+    signals, home = tmp_path / "signals", tmp_path / "body"
+    shutil.copytree(SIGNALS / "synthetic-orchard", signals)
+    (signals / "economics.json").write_text(json.dumps(ECONOMICS))
+    assert command(home, organs, signals) == 0
+    with observe(home) as journal:
+        assert not [m for m in cycle._registered(journal) if cycle.TRY.search(m)]
+        assert len(grading.desk_snapshot(journal)["pending"]) == 2
+        spec = next(s for m, s in cycle._registered(journal).items() if m.startswith("m:venture-"))
+        briefs = [e.payload for e in journal.replay(cycle.BRIEF_EVENT)]
+        signed = cycle._registered(journal)[briefs[0]["mission_id"]]["intended_effect"]
+        assert all(b["assessment_receipt"] in signed for b in briefs)
+    other = json.loads(json.dumps(spec))
+    for strategy in other["strategies"]:
+        strategy["params"]["economics_sha256"] = "sha256:" + "0" * 64
+    folder = home / "deliveries" / "ventures"
+    with Body(home) as body:
+        cycle._set_memo_aside(body, other)
+        assert len(list(folder.glob("venture-*.md"))) == 1
+        cycle._set_memo_aside(body, spec)
+        assert not list(folder.glob("venture-*.md")) and len(list(folder.glob("*.unfinished-try-*"))) == 1

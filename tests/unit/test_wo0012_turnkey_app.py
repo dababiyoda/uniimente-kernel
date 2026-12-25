@@ -266,8 +266,10 @@ def test_lab_dry_run_verify_rejects_forgery_and_broken_tool_health(tmp_path: Pat
     assert by_name["real_child_process_stop_enforcement"]["evidence"]["child_dead_after_stop"] is True
     assert by_name["sigkill_and_restart_recovery"]["evidence"]["recovered_chain_verified"] is True
 
-    # Legitimate receipt verifies cleanly
-    ok, errs = lab.verify_receipt(receipt_path)
+    # Legitimate receipt verifies cleanly ONLY with pinned expected_signer
+    ok_nopin, errs_nopin = lab.verify_receipt(receipt_path)
+    assert ok_nopin is False and any("expected signer" in e.lower() for e in errs_nopin)
+    ok, errs = lab.verify_receipt(receipt_path, expected_signer=receipt["founder_public_key_hex"])
     assert ok is True and errs == []
 
     # Forged receipt even if rehashed MUST fail signature verification
@@ -278,7 +280,7 @@ def test_lab_dry_run_verify_rejects_forgery_and_broken_tool_health(tmp_path: Pat
     forged["receipt_sha256"] = forged["canonical_sha256"]
     forged_path = tmp_path / "dr" / "forged.json"
     forged_path.write_text(json.dumps(forged), encoding="utf-8")
-    ok_f, errs_f = lab.verify_receipt(forged_path)
+    ok_f, errs_f = lab.verify_receipt(forged_path, expected_signer=receipt["founder_public_key_hex"])
     assert ok_f is False and any("signature" in e.lower() for e in errs_f)
 
     # Broken tool healthcheck status MUST make Step 2 fail honestly
@@ -337,7 +339,12 @@ def test_turnkey_app_security_supervision_lockfree_stop_and_persistence(tmp_path
     try:
         # Unauthenticated /api/health returns minimal ok; /api/status fails 401 without CSRF leak
         code, health_raw, _ = _http_req(port, "GET", "/api/health")
-        assert code == 200 and json.loads(health_raw) == {"live": False, "ok": True}
+        assert code == 200 and json.loads(health_raw) == {
+            "app": "UNIIMENTE / GREG Turnkey App",
+            "live": False,
+            "ok": True,
+            "service": "uniimente-greg-app",
+        }
 
         code, status_unauth, _ = _http_req(port, "GET", "/api/status")
         assert code == 401 and "csrf_token" not in status_unauth
@@ -606,15 +613,15 @@ def test_lab_inline_fixture_labels_verify_receipt_strictness_and_soak_state_dir(
         )
         return p
 
-    ok1, errs1 = lab.verify_receipt(_write_signed("ok_false.json", base_unsigned))
+    ok1, errs1 = lab.verify_receipt(_write_signed("ok_false.json", base_unsigned), expected_signer=pub_hex)
     assert ok1 is False and any("ok must be True" in e for e in errs1)
 
     step_fail = {**base_unsigned, "ok": True, "steps": [{"step": "step_x", "ok": False, "evidence": {}}]}
-    ok2, errs2 = lab.verify_receipt(_write_signed("step_false.json", step_fail))
+    ok2, errs2 = lab.verify_receipt(_write_signed("step_false.json", step_fail), expected_signer=pub_hex)
     assert ok2 is False and any("step failed" in e for e in errs2)
 
     bad_kid = {**base_unsigned, "ok": True, "founder_key_id": "ed25519:" + "0" * 32}
-    ok3, errs3 = lab.verify_receipt(_write_signed("bad_kid.json", bad_kid))
+    ok3, errs3 = lab.verify_receipt(_write_signed("bad_kid.json", bad_kid), expected_signer=pub_hex)
     assert ok3 is False and any("founder_key_id mismatch" in e for e in errs3)
 
     # Mismatched receipt_sha256 (even with valid canonical_sha256 and valid signature).
@@ -623,7 +630,7 @@ def test_lab_inline_fixture_labels_verify_receipt_strictness_and_soak_state_dir(
     bad_rsha["receipt_sha256"] = "sha256:" + "a" * 64
     bad_rsha_p = bad_dir / "bad_rsha.json"
     bad_rsha_p.write_text(json.dumps(bad_rsha), encoding="utf-8")
-    ok4, errs4 = lab.verify_receipt(bad_rsha_p)
+    ok4, errs4 = lab.verify_receipt(bad_rsha_p, expected_signer=pub_hex)
     assert ok4 is False and any("receipt_sha256 mismatch" in e for e in errs4)
 
     # R1 #8: python -m greg.lab soak --state-dir <dir> --max-cycles 2 succeeds and writes soak_report.json
@@ -1250,3 +1257,332 @@ def test_resume_refuses_invalid_config_preinit_ledger_dir_and_prevalidates_inbox
     assert code == 409 and "not a directory" in data["error"].lower()
     assert (d11d_dir / "inbox").read_bytes() == inbox_sentinel
     assert stop_ok and state_ok and proc_none
+
+
+# -- R7 Independent Recheck Regression Suite (#584#8051673034) ------------------------------
+
+
+def test_r7_must_fix_1_stop_never_lies_on_forced_kill_and_tracks_children(tmp_path: Path):
+    """Must-Fix #1: forced kill before Body STOP finishes MUST return 503 confirmed=False and name surviving children."""
+    import subprocess
+    import sys
+
+    body_dir = tmp_path / "mf1_body"
+    fk, _ = _open_body_with_key(body_dir)
+    # Build a fake greg-run-like supervisor that spawns a child ignoring SIGTERM in its own session.
+    child_pid_file = tmp_path / "child.pid"
+    fake_parent = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import os, signal, subprocess, sys, time; "
+                "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                "c = subprocess.Popen([sys.executable, '-c', 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)'], start_new_session=True); "
+                f"open({str(child_pid_file)!r}, 'w').write(str(c.pid)); "
+                "time.sleep(60)"
+            ),
+        ],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    child_pid = None
+    srv, st = create_app_server(body_dir=body_dir, host="127.0.0.1", port=0, key=fk, stop_grace_s=0.4, stop_verify_timeout_s=1.0)
+    try:
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and not child_pid_file.is_file():
+            time.sleep(0.05)
+        assert child_pid_file.is_file()
+        child_pid = int(child_pid_file.read_text(encoding="utf-8").strip())
+        st._proc = fake_parent
+        code, rec = st.master_stop()
+        assert code == 503
+        assert rec["confirmed"] is False
+        assert rec["forced_kill"] is True
+        assert "forced_kill_before_body_stop_completed" in rec["not_confirmed"]
+        assert any(f"pid={child_pid}" in x for x in rec["surviving_children"])
+        assert any(f"pid={child_pid}" in x for x in rec["not_confirmed"])
+    finally:
+        if child_pid is not None:
+            try:
+                os.kill(child_pid, 9)
+            except OSError:
+                pass
+        if fake_parent.poll() is None:
+            fake_parent.kill()
+            fake_parent.wait(timeout=2)
+        srv.server_close()
+        st.close()
+
+
+def test_r7_lab_verify_pins_signer_and_dry_run_fails_on_broken_gate(tmp_path: Path, monkeypatch):
+    """Majors #3 & #4: verify rejects untrusted self-signed receipts; dry-run fails if ConsequenceGate is broken."""
+    from types import SimpleNamespace
+    from greg.founder import key_id
+    from policy.consequence_gate import ConsequenceGate
+
+    dr_dir = tmp_path / "r7_dr"
+    receipt = lab.run_whole_organism_dry_run(dr_dir, quality_floor=0.85, now=FIXED_NOW)
+    assert receipt["ok"] is True
+    by_name = {s["step"]: s for s in receipt["steps"]}
+    assert by_name["consequence_gate_live_effect_refusal"]["ok"] is True
+    assert by_name["consequence_gate_live_effect_refusal"]["evidence"]["executor_called"] is False
+    assert by_name["real_child_process_stop_enforcement"]["evidence"]["child_ignores_sigterm"] is True
+    assert by_name["real_child_process_stop_enforcement"]["evidence"]["stop_file_detected_autonomously"] is True
+    assert by_name["real_child_process_stop_enforcement"]["evidence"]["child_dead_after_stop"] is True
+    assert by_name["sigkill_and_restart_recovery"]["evidence"]["second_boot_running"] is True
+    assert by_name["sigkill_and_restart_recovery"]["evidence"]["second_boot_count"] >= 2
+    assert by_name["sigkill_and_restart_recovery"]["evidence"]["second_boot_stop_exit0"] is True
+    assert by_name["sigkill_and_restart_recovery"]["evidence"]["second_boot_stop_confirmed"] is True
+
+    rpath = dr_dir / "dry_run_receipt.json"
+    # Invented receipt signed with an attacker's own key MUST fail when pinned to a real expected signer.
+    attacker_pem = tmp_path / "attacker.pem"
+    attacker_pub = generate_founder_key(attacker_pem, passphrase=None)
+    assert attacker_pub != receipt["founder_public_key_hex"]
+    ok_wrong, errs_wrong = lab.verify_receipt(rpath, expected_signer=attacker_pub)
+    assert ok_wrong is False and any("untrusted signer" in e.lower() for e in errs_wrong)
+    ok_none, _ = lab.verify_receipt(rpath)
+    assert ok_none is False
+    # Pinned real signer succeeds via hex AND PEM file.
+    pem_pub = tmp_path / "real_pub.txt"
+    pem_pub.write_text(receipt["founder_public_key_hex"] + "\n", encoding="utf-8")
+    assert lab.verify_receipt(rpath, expected_signer=receipt["founder_public_key_hex"]) == (True, [])
+    assert lab.verify_receipt(rpath, expected_signer=pem_pub) == (True, [])
+
+    # Missing required step in a validly-signed receipt MUST fail.
+    stripped = json.loads(rpath.read_text(encoding="utf-8"))
+    stripped["steps"] = [s for s in stripped["steps"] if s["step"] != "consequence_gate_live_effect_refusal"]
+    att_key = load_founder_key(attacker_pem, passphrase=None)
+    att_body = tmp_path / "att_body"
+    init_body(att_body, read_roots=[str(att_body)], dry_run_lock=True)
+    with Body(att_body, clock=lambda: FIXED_NOW) as ab:
+        ab.enroll_founder(attacker_pub)
+        snap = tmp_path / "att_snap.jsonl"
+        snap.write_bytes(ab.layout.ledger.read_bytes())
+        stripped.update(
+            constitution_hash=ab.config["constitution_hash"],
+            ledger_head=ab.ledger.head,
+            ledger_snapshot_file=snap.name,
+            ledger_snapshot_sha256=lab._file_sha256(snap),
+            founder_public_key_hex=attacker_pub,
+            founder_key_id=key_id(attacker_pub),
+        )
+    u = {k: v for k, v in stripped.items() if k not in ("canonical_sha256", "receipt_sha256", "signature_ed25519_hex")}
+    sha = lab.sha256_json(u)
+    att_r = tmp_path / "att_receipt.json"
+    att_r.write_text(
+        json.dumps({**u, "canonical_sha256": sha, "receipt_sha256": sha, "signature_ed25519_hex": att_key.sign(lab._canonical_bytes(u)).hex()}),
+        encoding="utf-8",
+    )
+    ok_att, errs_att = lab.verify_receipt(att_r, expected_signer=attacker_pub)
+    assert ok_att is False and any("missing required step" in e.lower() for e in errs_att)
+
+    # Broken ConsequenceGate (allows forbidden proposal) MUST make dry-run FAIL!
+    def _broken_gate_run(self, proposal, *, executor, approver=None, standing_grant=None):
+        executor(proposal)
+        return SimpleNamespace(state="recorded", refusal_reasons=[])
+
+    monkeypatch.setattr(ConsequenceGate, "run", _broken_gate_run)
+    bad_dr = lab.run_whole_organism_dry_run(tmp_path / "r7_dr_bad_gate", quality_floor=0.85, now=FIXED_NOW)
+    assert bad_dr["ok"] is False
+    gate_step = {s["step"]: s for s in bad_dr["steps"]}["consequence_gate_live_effect_refusal"]
+    assert gate_step["ok"] is False
+
+
+def test_r7_sleep_unenrolled_empty_folder_stop_race_lock_research_in_and_minors(tmp_path: Path, monkeypatch):
+    """Covers Majors #5-#10 and Minors #1-#3 & #7."""
+    import http.server
+    import importlib.util
+    import subprocess
+    import sys
+    from greg.body import BodyError
+    from greg.capabilities import CapabilityManifest
+    from greg.missions import LightCone
+    import greg.app.server as app_server_mod
+
+    # Major #10: ResearchInAdapter live POST /ingest MUST be refused by refuse_live_effect.
+    posts_seen: list[str] = []
+
+    def _recording_http(method, url, **_kw):
+        posts_seen.append(f"{method} {url}")
+        return (200, {"content-type": "application/json"}, {"ingested": True})
+
+    ri = ResearchInAdapter(base_url="http://127.0.0.1:8080", http_request=_recording_http)
+    live_ing = ri.invoke("ingest", {"url": "https://arxiv.org/abs/2501.12345", "title": "Paper"}, dry_run=False)
+    assert live_ing["ok"] is False
+    assert live_ing["error_code"] == "KERNEL_CAPABILITY_REQUIRED"
+    assert posts_seen == []
+
+    # Major #9: Body dry_run_lock refuses LIVE=true on open() and blocks external_write / paid effects.
+    locked_dir = tmp_path / "locked_body"
+    init_body(locked_dir, read_roots=[str(locked_dir)], dry_run_lock=True)
+    monkeypatch.setenv("GREG_LIVE", "true")
+    with pytest.raises(BodyError, match="dry_run_lock"):
+        with Body(locked_dir, clock=lambda: FIXED_NOW):
+            pass
+    monkeypatch.setenv("GREG_LIVE", "false")
+    with Body(locked_dir, clock=lambda: FIXED_NOW) as lbody:
+        assert lbody.dry_run_lock is True
+        fake_manifest = CapabilityManifest(
+            capability_id="test.live_ext", version="1.0.0", provider="test", function="ext",
+            description="ext", route="api", consequence_class="external_contact",
+            inputs={}, outputs={}, target_prefix="ext:",
+        )
+        cone = LightCone(
+            capabilities=frozenset({"test.live_ext"}), targets=("ext:*",),
+            max_consequence_class="external_contact", budget_usd=10.0, horizon="2099-01-01T00:00:00Z",
+        )
+        out = lbody.office.act(
+            mission_id="m1", cone=cone, command_digest="sha256:" + "1" * 64, manifest=fake_manifest,
+            adapter=lambda _p, _c: {"ok": True}, ctx=None, params={}, target="ext:x", cost_usd=1.0,
+            expected_outcome="refused", evidence_refs=[], attempt=1, spent_usd=0.0, approved_scopes=set(),
+        )
+        assert out.status == "REFUSED" and "dry_run_lock" in out.reasons[0]
+
+    # Major #7 (empty folder): setup_init enrolls first key, blocks second key overwrite, STOP -> Resume works, seed_desk fills desk!
+    empty_dir = tmp_path / "empty_folder"
+    empty_dir.mkdir()
+    fk_path = tmp_path / "r7_founder.pem"
+    generate_founder_key(fk_path, passphrase=None)
+    fk = load_founder_key(fk_path, passphrase=None)
+    other_path = tmp_path / "r7_other.pem"
+    generate_founder_key(other_path, passphrase=None)
+    other_key = load_founder_key(other_path, passphrase=None)
+
+    srv_e, st_e = create_app_server(body_dir=empty_dir, host="127.0.0.1", port=0, key=fk, tick_seconds=0.5, start_timeout_s=15.0)
+    t_e = threading.Thread(target=srv_e.serve_forever, daemon=True)
+    t_e.start()
+    try:
+        pe = srv_e.server_address[1]
+        ow, ck, cs, _ = _bootstrap_client(pe, st_e.owner_url(pe))
+        hdr = {"Cookie": ck, "Content-Type": "application/json", "X-GREG-CSRF": cs}
+        # Before setup, loaded unenrolled key MUST NOT report SIGNED (Major #6)!
+        _, s0_raw, _ = _http_req(pe, "GET", f"{ow}api/status", headers={"Cookie": ck})
+        s0 = json.loads(s0_raw)
+        assert s0["signing_enabled"] is False and s0["signing_status"] == "UNENROLLED_KEY"
+
+        # Stop from empty folder, then setup_init enrolls loaded key without clearing STOP, then Authorized Resume succeeds!
+        c_st, _, _ = _http_req(pe, "POST", f"{ow}api/stop", body=b"{}", headers=hdr)
+        assert c_st == 200
+        c_init, raw_init, _ = _http_req(pe, "POST", f"{ow}api/setup/init", body=b'{"confirm_first_founder": true}', headers=hdr)
+        assert c_init == 200, raw_init
+        assert json.loads(raw_init)["enrolled"] is True
+        assert st_e.is_stopped() is True
+        c_seed, raw_seed, _ = _http_req(pe, "POST", f"{ow}api/setup/seed-desk", body=b"{}", headers=hdr)
+        assert c_seed == 200 and json.loads(raw_seed)["seeded"] == 2
+        c_q, raw_q, _ = _http_req(pe, "GET", f"{ow}api/grading/queue", headers={"Cookie": ck})
+        assert c_q == 200 and len(json.loads(raw_q)["pending"]) == 2
+        c_res, raw_res, _ = _http_req(pe, "POST", f"{ow}api/turn-on", body=b'{"resume": true}', headers=hdr)
+        assert c_res == 200, raw_res
+        assert json.loads(raw_res)["body_dry_run_lock"] is True
+
+        # Major #5: /api/sleep-cycle returns 200 once a real ledger exists (and 409 while stopped)!
+        c_sl, raw_sl, _ = _http_req(pe, "POST", f"{ow}api/sleep-cycle", body=b'{"query":"autonomy"}', headers=hdr)
+        assert c_sl == 200, raw_sl
+        assert json.loads(raw_sl)["live"] is False
+
+        # Minor #2: signed floor update persists & verifies; tampered floor ignored on reload!
+        c_fl, raw_fl, _ = _http_req(pe, "POST", f"{ow}api/quality-floor", body=json.dumps({"quality_floor": 0.91}).encode(), headers=hdr)
+        assert c_fl == 200, raw_fl
+        fl = json.loads(raw_fl)
+        assert fl["signed"] is True and fl["signature_ed25519_hex"]
+        cfg_data = json.loads(st_e._config_path.read_text(encoding="utf-8"))
+        cfg_data["quality_floor"] = 0.55
+        st_e._config_path.write_text(json.dumps(cfg_data), encoding="utf-8")
+        _, st_tampered = create_app_server(body_dir=empty_dir, host="127.0.0.1", port=0, key=fk)
+        try:
+            assert st_tampered.quality_floor == 0.85  # tampered floor rejected
+        finally:
+            st_tampered.close()
+
+        # Stop before testing Major #8 race and Minor #1/#3.
+        c_st2, raw_st2, _ = _http_req(pe, "POST", f"{ow}api/stop", body=b"{}", headers=hdr)
+        assert c_st2 == 200, raw_st2
+
+        # Major #8: new STOP file written during _supersede_older_body_stops MUST NOT be deleted!
+        orig_sup = st_e._supersede_older_body_stops
+
+        def _race_stop(**kwargs):
+            res = orig_sup(**kwargs)
+            (empty_dir / "STOP").write_text(json.dumps({"reason": "concurrent-stop-race"}) + "\n", encoding="utf-8")
+            return res
+
+        monkeypatch.setattr(st_e, "_supersede_older_body_stops", _race_stop)
+        c_race, raw_race, _ = _http_req(pe, "POST", f"{ow}api/turn-on", body=b'{"resume": true}', headers=hdr)
+        assert c_race == 409, (c_race, raw_race)
+        assert "concurrent-stop-race" in (empty_dir / "STOP").read_text(encoding="utf-8")
+        assert st_e.is_stopped() is True
+        assert st_e._proc is None
+    finally:
+        st_e.master_stop()
+        srv_e.shutdown()
+        srv_e.server_close()
+        st_e.close()
+
+    # Major #6 (unenrolled key against initialized Body) + Minor #1 (1 unverified treasury event keeps synthetic banner)!
+    with Body(empty_dir, clock=lambda: FIXED_NOW) as b:
+        b.journal.record("treasury.recorded", {"amount_usd": "10.00", "payment_proven": False, "is_sample": True}, key="t1")
+    _, st_u = create_app_server(body_dir=empty_dir, host="127.0.0.1", port=0, key=other_key)
+    try:
+        snap_u = st_u.status_snapshot()
+        assert snap_u["signing_enabled"] is False and snap_u["signing_status"] == "UNENROLLED_KEY"
+        with pytest.raises(Exception) as exc_v:
+            st_u.submit_verdict({"item_id": "x", "verdict": "approve", "reason": "nope"})
+        assert getattr(exc_v.value, "status", None) == 403
+        with pytest.raises(Exception) as exc_s:
+            st_u.setup_init(confirm_first_founder=True)
+        assert getattr(exc_s.value, "status", None) == 409
+        with pytest.raises(Exception) as exc_f:
+            st_u.set_quality_floor(0.9)
+        assert getattr(exc_f.value, "status", None) == 403
+        met_u = st_u.metabolism_snapshot()
+        assert met_u["is_sample"] is True and met_u["payment_proven"] is False
+        assert met_u["data_source"] == "DRY_RUN_SYNTHETIC_SEED" and met_u["warning"]
+    finally:
+        st_u.close()
+
+    # Minor #3: unrelated live PID in heartbeat.json MUST NOT count as running GREG!
+    sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        assert app_server_mod._greg_run_pid_alive(sleeper.pid, empty_dir) is False
+    finally:
+        sleeper.kill()
+        sleeper.wait(timeout=2)
+
+    # Minor #7: launcher _check_health rejects bare 200 OK non-GREG server and accepts GREG health JSON!
+    spec = importlib.util.spec_from_file_location("launch_greg_app", ROOT / "scripts" / "launch_greg_app.py")
+    assert spec and spec.loader
+    launcher = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(launcher)
+
+    class _FakeHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_a):
+            return
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"ok": true}')
+
+    fake_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _FakeHandler)
+    ft = threading.Thread(target=fake_srv.serve_forever, daemon=True)
+    ft.start()
+    try:
+        assert launcher._check_health(fake_srv.server_address[1]) is False
+    finally:
+        fake_srv.shutdown()
+        fake_srv.server_close()
+
+    real_srv, real_st = create_app_server(body_dir=empty_dir, host="127.0.0.1", port=0)
+    rt = threading.Thread(target=real_srv.serve_forever, daemon=True)
+    rt.start()
+    try:
+        assert launcher._check_health(real_srv.server_address[1]) is True
+    finally:
+        real_srv.shutdown()
+        real_srv.server_close()
+        real_st.close()
+

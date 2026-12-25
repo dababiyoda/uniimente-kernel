@@ -81,7 +81,7 @@
     <button class="btn btn-ghost" onclick="clearError()">Dismiss</button>
   </div>
   <div class="banner">
-    <span><strong>SAFETY LOCK: DRY-RUN (LIVE=false)</strong> — Zero external publishing, zero real spend, zero constitutional mutations.</span>
+    <span id="safety-lock-banner"><strong>SAFETY LOCK: DRY-RUN (GREG_LIVE=false enforced by App; Body lock checking...)</strong> — Zero external publishing, zero real spend, zero constitutional mutations.</span>
     <span id="status-badge" class="pill pill-warn">Loading...</span>
   </div>
   <header>
@@ -115,6 +115,9 @@
           <div class="wizard-step">
             <h4>Step 1 — Sovereign Ed25519 Key Setup &amp; Master STOP Arming</h4>
             <p class="muted" id="wizard-step1-status">Checking founder key status...</p>
+            <div class="controls" style="margin-bottom:8px">
+              <button id="btn-setup-init" class="btn btn-accent" style="display:none" onclick="setupInit()">Initialize Body &amp; Enroll Loaded Founder Key</button>
+            </div>
             <div class="controls">
               <label class="muted"><input type="checkbox" id="wiz-stop-armed" /> I verified Master STOP stops the real Body and persists across restarts.</label>
             </div>
@@ -150,7 +153,7 @@
             </div>
             <div class="controls">
               <label class="muted">Quality Floor (0.50–1.00): <input id="floor-input" type="number" step="0.01" min="0.50" max="1.00" value="0.85" /></label>
-              <button class="btn btn-ghost" onclick="saveFloor()">Update Floor (Signed)</button>
+              <button class="btn btn-ghost" onclick="saveFloor()">Update Floor (Ed25519-Signed Local Config)</button>
             </div>
           </div>
           <div class="wizard-step">
@@ -176,7 +179,10 @@
       <div class="card">
         <div class="controls" style="justify-content:space-between">
           <h3>Founder Grading Desk</h3>
-          <button class="btn btn-ghost" onclick="loadGrading()">Refresh</button>
+          <div class="controls">
+            <button class="btn btn-accent" onclick="seedDesk()">Seed Dry-Run Items</button>
+            <button class="btn btn-ghost" onclick="loadGrading()">Refresh</button>
+          </div>
         </div>
         <p class="muted" id="grading-key-note">Checking signing posture...</p>
         <table>
@@ -303,10 +309,21 @@
         document.getElementById("stat-state").textContent = s.stopped ? "STOPPED" : (s.running ? "ON" : (s.body_state || "STANDBY"));
         document.getElementById("stat-floor").textContent = Number(s.quality_floor).toFixed(2);
         document.getElementById("stat-pending").textContent = String(s.grading_summary.pending);
-        document.getElementById("stat-signing").textContent = s.signing_enabled ? "SIGNED" : "READ-ONLY";
-        document.getElementById("wizard-step1-status").textContent = s.signing_enabled
-          ? "Founder Ed25519 key loaded. Signed CRITIQUE, AUTONOMY_GRADUATE, BODY_STOP, and quality floor updates are armed."
-          : "Read-only mode: restart with --key <founder-ed25519.pem> to sign grades, graduations, or floor updates.";
+        const sigLabel = s.signing_status === "SIGNED"
+          ? "SIGNED"
+          : (s.signing_status === "UNENROLLED_KEY" ? "UNENROLLED KEY" : "READ-ONLY");
+        document.getElementById("stat-signing").textContent = sigLabel;
+        document.getElementById("safety-lock-banner").innerHTML =
+          "<strong>SAFETY LOCK: DRY-RUN (GREG_LIVE=false enforced by App" +
+          (s.body_dry_run_lock ? " &amp; Body dry_run_lock" : "; Body not started/unlocked") +
+          ")</strong> — Zero external publishing, zero real spend, zero constitutional mutations.";
+        const setupBtn = document.getElementById("btn-setup-init");
+        setupBtn.style.display = (s.key_loaded && !s.key_enrolled && s.enrolled_founder_count === 0) ? "inline-block" : "none";
+        document.getElementById("wizard-step1-status").textContent = s.signing_status === "SIGNED"
+          ? "Enrolled founder Ed25519 key loaded (" + (s.founder_key_id || "verified") + "). Signed CRITIQUE, AUTONOMY_GRADUATE, BODY_STOP, and local floor updates are armed."
+          : (s.signing_status === "UNENROLLED_KEY"
+            ? ("UNENROLLED KEY: " + (s.signing_error || "loaded --key is not enrolled for this Body; signing refused."))
+            : "Read-only mode: restart with --key <founder-ed25519.pem> to sign grades, graduations, or floor updates.");
         document.getElementById("header-sub").textContent = "Body " + (s.body_id || "uninitialized") + " · Home: " + s.body_dir;
       } catch (err) {
         const badge = document.getElementById("status-badge");
@@ -324,12 +341,39 @@
         showError("Hardware probe failed: " + err.message);
       }
     }
+    async function setupInit() {
+      clearError();
+      try {
+        const res = await apiPost("/api/setup/init", { confirm_first_founder: true });
+        document.getElementById("onboard-msg").textContent =
+          "First-time setup complete: enrolled founder key " + res.founder_key_id + (res.stopped ? " (STOP still active — click Authorized Resume)." : ".");
+        document.getElementById("onboard-json").textContent = JSON.stringify(res, null, 2);
+      } catch (err) {
+        showError("Setup refused/failed: " + err.message);
+      } finally {
+        await refreshStatus();
+      }
+    }
+    async function seedDesk() {
+      clearError();
+      try {
+        const res = await apiPost("/api/setup/seed-desk", {});
+        document.getElementById("onboard-msg").textContent = "Seeded " + res.seeded + " dry-run item(s) onto Grading Desk.";
+        await loadGrading();
+      } catch (err) {
+        showError("Seed desk refused/failed: " + err.message);
+      } finally {
+        await refreshStatus();
+      }
+    }
     async function saveFloor() {
       clearError();
       try {
         const floor = Number(document.getElementById("floor-input").value);
         const res = await apiPost("/api/quality-floor", { quality_floor: floor });
-        document.getElementById("onboard-msg").textContent = "Quality floor updated (signed session): " + res.quality_floor;
+        document.getElementById("onboard-msg").textContent =
+          "Quality floor updated (Ed25519-signed local config): " + res.quality_floor +
+          " [key=" + (res.founder_key_id || "?") + ", sig=" + String(res.signature_ed25519_hex || "").slice(0, 12) + "...]";
         await refreshStatus();
       } catch (err) {
         showError("Quality floor update refused: " + err.message);
@@ -379,7 +423,9 @@
         const snap = await apiGet("/api/grading/queue");
         document.getElementById("grading-key-note").textContent = snap.signing_enabled
           ? "Approve, request edits, or reject Body ledger items via signed CRITIQUE envelopes. Stages stay SHADOW until signed AUTONOMY_GRADUATE envelopes exist."
-          : "READ-ONLY MODE: restart with --key <founder-ed25519.pem> to sign verdicts. Unsigned grades are never accepted.";
+          : (snap.signing_status === "UNENROLLED_KEY"
+            ? ("UNENROLLED KEY: " + (snap.signing_error || "loaded key is not enrolled; grading refused."))
+            : "READ-ONLY MODE: restart with --key <founder-ed25519.pem> to sign verdicts. Unsigned grades are never accepted.");
         const tbody = document.getElementById("grading-rows");
         if (!snap.pending.length) {
           tbody.innerHTML = "<tr><td colspan='4' class='muted'>No pending signable Body items.</td></tr>";
@@ -421,7 +467,7 @@
       try {
         const m = await apiGet("/api/metabolism");
         const banner = document.getElementById("synthetic-banner");
-        if (m.is_sample || m.data_source === "DRY_RUN_SYNTHETIC_SEED") {
+        if (m.is_sample || !m.payment_proven || m.data_source === "DRY_RUN_SYNTHETIC_SEED" || (m.waterfall && m.waterfall.is_sample)) {
           banner.style.display = "block";
         } else {
           banner.style.display = "none";

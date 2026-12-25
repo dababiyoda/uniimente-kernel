@@ -62,6 +62,15 @@ BODY_VERSION = "greg-body/0.1.0"
 # compile, about 15 ms.
 STANDBY_POLL_SECONDS = 1.0
 HOST_KEYS_SECONDS = 60.0       # how often a running body asks the host's own store whether a model key changed
+_LIVE_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
+_LIVE_FALSE_VALUES = frozenset({"0", "false", "no", "off"})
+_DRY_RUN_BLOCKED_CLASSES = frozenset({
+    "external_contact", "external_write", "financial", "irreversible", "legal", "public_publish"
+})
+
+
+def _env_live_value() -> str:
+    return str(os.environ.get("GREG_LIVE") or os.environ.get("LIVE") or "").strip().lower()
 
 
 class BodyError(RuntimeError):
@@ -471,7 +480,7 @@ def refuse_shared_home(home: str | Path) -> None:
 
 def init_body(home: str | Path, *, read_roots: list[str], deliver_root: str | Path | None = None,
               local_model: str | None = None, confined_egress: bool = False,
-              worker_confinement: str = "required") -> dict:
+              worker_confinement: str = "required", dry_run_lock: bool = False) -> dict:
     """Create a new body directory. Refuses to overwrite an existing body.
 
     ``deliver_root`` is the founder-visible folder where deliverables (briefs,
@@ -504,6 +513,8 @@ def init_body(home: str | Path, *, read_roots: list[str], deliver_root: str | Pa
         config["models"] = {"order": ["ollama"], "ollama_model": local_model}
     if confined_egress:
         config["confined_egress"] = True
+    if dry_run_lock:
+        config["dry_run_lock"] = True
     if worker_confinement not in WORKER_CONFINEMENT:
         raise ValueError(f"worker_confinement must be one of {', '.join(WORKER_CONFINEMENT)}")
     if worker_confinement == "supervised":
@@ -556,6 +567,10 @@ class Body:
         if self.compiled.constitution_hash != self.config["constitution_hash"]:
             raise BodyError("Constitution changed since this body was created; an explicit founder-approved "
                             "migration is required (history is bound to the old constitution)")
+        env_live = _env_live_value()
+        if self.config.get("dry_run_lock") is True and env_live in _LIVE_TRUE_VALUES:
+            raise BodyError("dry_run_lock is active in body.json; refusing LIVE=true / GREG_LIVE=true")
+        self.dry_run_lock = bool(self.config.get("dry_run_lock") is True or env_live in _LIVE_FALSE_VALUES)
         self._require_published_head()
         refuse_shared_home(self.layout.home)
         # One writer. A final line torn by power loss or SIGKILL was never acknowledged:
@@ -580,6 +595,36 @@ class Body:
         self.registry = CapabilityRegistry()
         self.office = AuthorityOffice(compiled=self.compiled, passports=self.passports, signer=signer,
                                       ledger=self.ledger, registry=self.registry)
+        if self.dry_run_lock:
+            from greg.authority import ActionOutcome
+
+            _orig_act = self.office.act
+
+            def _dry_run_locked_act(*, manifest, cost_usd, target, params, mission_id, cone, attempt,
+                                    spent_usd, **kwargs):
+                consequence = manifest.consequence_class
+                if consequence in _DRY_RUN_BLOCKED_CLASSES or float(cost_usd or 0.0) > 0.0:
+                    scope = self.office.scope_digest(
+                        mission_id=mission_id, capability_id=manifest.capability_id, params=params,
+                        target=target, consequence_class=consequence, cost_usd=cost_usd,
+                        spent_usd=spent_usd, budget_usd=cone.budget_usd,
+                    )
+                    pid = self.office.proposal_id(scope, attempt)
+                    self.ledger.append("event", {
+                        "type": "greg.body.dry_run_lock_refused",
+                        "proposal_id": pid, "scope_digest": scope,
+                        "capability": manifest.capability_id, "consequence_class": consequence,
+                        "cost_usd": float(cost_usd or 0.0), "mission_id": mission_id,
+                    })
+                    return ActionOutcome(
+                        "REFUSED",
+                        [f"dry_run_lock active (LIVE=false): refused {consequence} / cost_usd={cost_usd}"],
+                        proposal_id=pid, scope_digest=scope,
+                    )
+                return _orig_act(manifest=manifest, cost_usd=cost_usd, target=target, params=params,
+                                 mission_id=mission_id, cone=cone, attempt=attempt, spent_usd=spent_usd, **kwargs)
+
+            self.office.act = _dry_run_locked_act
         from greg.cognition.catalog import initial_state
         for manifest, adapter in BUILTINS.values():
             self.registry.register(manifest, adapter, state=initial_state(manifest.capability_id))
@@ -2018,12 +2063,15 @@ def status(home: str | Path) -> dict:
                     for mid, spec in registered.items()]
         from greg import goal_gravity
         from greg.stopping import last_stop
+        dry_run_locked = bool(config.get("dry_run_lock") is True or _env_live_value() in _LIVE_FALSE_VALUES)
         return {
             "body_id": config["body_id"], "version": config["version"],
+            "dry_run_lock": dry_run_locked,
             # the last STOP: seconds from its arrival to the confirmed end of each boundary, and what is not confirmed
             "last_stop": last_stop(journal, layout.stop_file),
             "background": heartbeat, "boots": len(boots),
             "security": {"founder_keys_enrolled": founder, "chain_verified": ok, "chain": chain,
+                         "dry_run_lock": dry_run_locked,
                          "devices": [{k: d[k] for k in ("device_key_id", "label", "kinds", "expires_at")}
                                      for d in device_delegations(journal).values()],
                          # what each revocation voided, and the review a suspected compromise opened

@@ -50,16 +50,7 @@ DEFAULT_SCOPES = (
     ".github/workflows/tier1-fast-pr.yml",
     ".github/workflows/tier2-merge-gate.yml",
     ".github/workflows/factory-retro.yml",
-    "greg/autonomy.py",
-    "greg/grading.py",
-    "greg/app",
-    "greg/lab.py",
-    "greg/sleep_compute.py",
-    "greg/funnel_morphogenesis.py",
-    "greg/computer_use.py",
-    "greg/mind_frontier.py",
-    "greg/alchemy_catalog.py",
-    "greg/tools",
+    "greg",
     "capital/metabolism.py",
     "apps",
     "deploy",
@@ -69,6 +60,13 @@ DEFAULT_SCOPES = (
     "scripts/founder_merge_queue.sh",
     "tests/unit/test_factory_os.py",
 )
+
+# Exact (rel_path, sha256(line_lstrip_bom)) allowlist for literal PEM-header comparison
+# lines checking that a founder key is passphrase-encrypted (no actual private key material).
+_ALLOWED_HEADER_CHECK_LINES = frozenset({
+    ("greg/cli.py", "09c2a82b2ce502ddef7f836d848a02559bbda659584bdf8e4836f98fa1fcf638"),
+    ("greg/chromebook/install.sh", "db4b65d12b8d2834e7e636ef480904a7717e755b46bd976b73c7e2792d352e84"),
+})
 
 BINARY_SUFFIXES = {".png", ".jpg", ".pdf", ".zip", ".whl", ".tar", ".gz"}
 
@@ -485,8 +483,14 @@ def scan_paths(
         for text in variants:
             for lineno, line in enumerate(text.splitlines(), start=1):
                 line_scan = line.lstrip("\ufeff")
+                line_hash = None
                 for label, rx in SECRET_PATTERNS:
                     if rx.search(line_scan) and (lineno, "secret", label) not in emitted_line_hits:
+                        if label == "private_key_block":
+                            if line_hash is None:
+                                line_hash = hashlib.sha256(line_scan.encode("utf-8", "surrogateescape")).hexdigest()
+                            if (rel.replace("\\", "/"), line_hash) in _ALLOWED_HEADER_CHECK_LINES:
+                                continue
                         emitted_line_hits.add((lineno, "secret", label))
                         findings.append(f"{disp}:{lineno}: matched secret pattern '{label}'")
                 for label, rx in active_denylist:

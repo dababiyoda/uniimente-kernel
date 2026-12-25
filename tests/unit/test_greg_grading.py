@@ -1626,3 +1626,50 @@ def test_settle_recovers_verified_approve_and_edits_and_desk_renders_graded_reje
         server.server_close()
 
 
+def test_wrong_organ_name_on_reject_demotes_real_producer(tmp_path):
+    """R7 Major #2: founder reject on DALEOBANKS2 produced by organ:daleobanks MUST demote organ:daleobanks."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+    with Body(home, clock=clock) as body:
+        for i in range(5):
+            it_d = grading.submit_item(
+                body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"daleo ok {i}", artifact_sha256=f"sha256:r2d{i}" + "0" * 59,
+                producer_actor="organ:daleobanks", held_out=True, now=clock(),
+            )
+            _signed_grade(body, key, body_id, clock, it_d["item_id"], "approve")
+            it_w = grading.submit_item(
+                body.journal, organ="WMI", tuple_=BASE_TUPLE,
+                summary=f"wmi ok {i}", artifact_sha256=f"sha256:r2w{i}" + "0" * 59,
+                producer_actor="organ:wmi", held_out=True, now=clock(),
+            )
+            _signed_grade(body, key, body_id, clock, it_w["item_id"], "approve")
+
+        assert body.apply(sign_command(
+            key, "AUTONOMY_GRADUATE", _grad_payload(subject="organ:daleobanks"), body_id=body_id, now=clock()
+        ))["status"] == "APPLIED"
+        assert body.apply(sign_command(
+            key, "AUTONOMY_GRADUATE", _grad_payload(subject="organ:wmi"), body_id=body_id, now=clock()
+        ))["status"] == "APPLIED"
+
+        # Case A: item lies with organ="DALEOBANKS2" while real producer is organ:daleobanks -> MUST demote daleobanks ONLY.
+        bad_d = grading.submit_item(
+            body.journal, organ="DALEOBANKS2", tuple_=BASE_TUPLE,
+            summary="mislabeled daleobanks artifact", artifact_sha256="sha256:r2bad" + "0" * 59,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        _signed_grade(body, key, body_id, clock, bad_d["item_id"], "reject", reason="wrong organ label attack")
+        stages = autonomy.organ_stages(body.journal)
+        assert stages[("daleobanks", tk)]["stage"] == "SHADOW"
+        assert stages[("wmi", tk)]["stage"] == "BOUNDED_AUTONOMY"
+
+        # Case B: anonymous producer with bogus organ="WMI_TYPO" -> fails closed (demotes wmi too!).
+        bad_anon = grading.submit_item(
+            body.journal, organ="WMI_TYPO", tuple_=BASE_TUPLE,
+            summary="anon typo artifact", artifact_sha256="sha256:r2ano" + "0" * 59,
+            producer_actor="worker-anon", held_out=True, now=clock(),
+        )
+        _signed_grade(body, key, body_id, clock, bad_anon["item_id"], "reject", reason="unmatched organ fallback")
+        stages2 = autonomy.organ_stages(body.journal)
+        assert stages2[("wmi", tk)]["stage"] == "SHADOW"

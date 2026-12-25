@@ -1622,7 +1622,7 @@ def organ_stages(journal, *, accepted_cmds: dict[str, dict] | None = None) -> di
                     **_sooner_end(prev, p),
                 }
         elif ev_kind == "grading.drift_detected":
-            drift_org = p.get("subject") or p.get("organ")
+            drift_org = p.get("subject") if "subject" in p else p.get("organ")
             for k in [k for k in active if k[1] == tkey and (not drift_org or k[0] == organ_name(drift_org))]:
                 active[k] = {
                     **active[k],

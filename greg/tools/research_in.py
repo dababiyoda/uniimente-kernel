@@ -31,6 +31,7 @@ from greg.tools.contracts import (
     check_fuel_limit,
     collect_secrets,
     refuse_if_stopped,
+    refuse_live_effect,
     require_bool_strict,
     validate_action_and_params,
     validate_timeout,
@@ -223,6 +224,14 @@ class ResearchInAdapter(BaseToolAdapter):
                     secrets=secrets,
                     confinement=confinement,
                 )
+            consequence_class = str(
+                self._manifest["actions"][action].get("consequence_class")
+                or self._manifest.get("consequence_class")
+                or "internal_write"
+            )
+            if method != "GET" and consequence_class == "read_only":
+                consequence_class = "internal_write"
+            refuse_live_effect(self.tool_id, action, consequence_class)
             refuse_if_stopped(context)
             status, headers, resp_body = self._dispatch_http(
                 method=method,

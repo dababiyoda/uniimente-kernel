@@ -2,7 +2,7 @@
 
 Commands:
     python -m greg.lab dry-run --state-dir <dir>
-    python -m greg.lab verify <receipt.json>
+    python -m greg.lab verify <receipt.json> --expected-signer <pubkey-hex|key-id|pem-path>
     python -m greg.lab soak --duration-hours 72 [--max-cycles N] [--max-seconds S]
 
 Invariants:
@@ -45,6 +45,15 @@ from greg.tools.research_in import ResearchInAdapter
 from provenance.ledger import EvidenceLedger
 
 RECEIPT_SCHEMA = "uniimente.wo0012.dry_run_receipt.v2"
+REQUIRED_DRY_RUN_STEPS = (
+    "body_boot_and_unsigned_grade_negative_control",
+    "consequence_gate_live_effect_refusal",
+    "multi_organ_pipeline_and_tool_contracts",
+    "morphogenesis_positive_and_negative_controls",
+    "signed_critique_propagation_and_sleep_dedup",
+    "real_child_process_stop_enforcement",
+    "sigkill_and_restart_recovery",
+)
 ALLOWED_ABSENT_HOST_TOOL_STATUSES = frozenset(
     {"degraded", "runtime_mismatch", "sandbox_unavailable", "node_not_found", "ready", "ready_dry_run"}
 )
@@ -191,6 +200,63 @@ def _unsigned_body_for_receipt(receipt: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _resolve_expected_signer(expected_signer: str | Path) -> tuple[str | None, str | None]:
+    """Parse ``expected_signer`` into ``(pub_hex_or_none, key_id_or_none)``."""
+    raw = str(expected_signer).strip()
+    if not raw:
+        raise ValueError("expected_signer must be non-empty")
+    cand = Path(raw).expanduser()
+    if cand.is_file():
+        data = cand.read_bytes()
+        try:
+            from cryptography.hazmat.primitives import serialization
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+            text = data.decode("utf-8").strip()
+            if text.startswith("-----BEGIN "):
+                try:
+                    loaded_pub = serialization.load_pem_public_key(data)
+                    if not isinstance(loaded_pub, Ed25519PublicKey):
+                        raise ValueError("expected_signer PEM public key is not Ed25519")
+                    pub_hex = loaded_pub.public_bytes(
+                        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+                    ).hex()
+                except ValueError:
+                    loaded_priv = serialization.load_pem_private_key(data, password=None)
+                    if not isinstance(loaded_priv, Ed25519PrivateKey):
+                        raise ValueError("expected_signer PEM private key is not Ed25519")
+                    pub_hex = loaded_priv.public_key().public_bytes(
+                        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+                    ).hex()
+                return pub_hex.lower(), key_id(pub_hex.lower())
+            raw = text
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"cannot decode expected_signer file: {exc}") from exc
+    low = raw.lower()
+    if len(low) == 64:
+        try:
+            bytes.fromhex(low)
+        except ValueError as exc:
+            raise ValueError("invalid 64-hex Ed25519 expected_signer public key") from exc
+        return low, key_id(low)
+    return None, raw
+
+
+def _spawn_greg_run_for_lab(body_dir: Path, log_fh: Any, *, tick_seconds: float = 0.5) -> subprocess.Popen[bytes]:
+    env = dict(os.environ)
+    env["GREG_LIVE"] = "false"
+    env["LIVE"] = "false"
+    return subprocess.Popen(
+        [sys.executable, "-m", "greg", "--home", str(body_dir), "run", "--tick-seconds", f"{tick_seconds:g}"],
+        cwd=str(Path(__file__).resolve().parents[1]),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=log_fh,
+        stderr=log_fh,
+        start_new_session=True,
+    )
+
+
 def run_whole_organism_dry_run(
     state_dir: Path,
     *,
@@ -228,7 +294,7 @@ def run_whole_organism_dry_run(
         founder_key = load_founder_key(key_path, passphrase=None)
         kid = key_id(pub_hex)
 
-        init_body(body_dir, read_roots=[str(body_dir)])
+        init_body(body_dir, read_roots=[str(body_dir)], dry_run_lock=True)
         with Body(body_dir, clock=lambda: datetime.now(timezone.utc)) as body:
             from greg.stopping import StopWatch
 
@@ -296,6 +362,86 @@ def run_whole_organism_dry_run(
                     "effective_graduations_count": len(stages_before),
                     "unsigned_grade_ignored": unsigned_ignored,
                     "live": False,
+                },
+            )
+
+            # Step 1b: Consequence Gate real refusal check + Body dry_run_lock check.
+            from policy.engine import Proposal
+
+            gate_exec_called = False
+
+            def _forbidden_executor(_prop: Any) -> dict[str, Any]:
+                nonlocal gate_exec_called
+                gate_exec_called = True
+                return {"executed": True}
+
+            passport = body.passports.issue(
+                kind="agent",
+                creator="greg-lab",
+                owner_organ="uniimente-kernel",
+                legal_principal="alfonso_lopez",
+                declared_capabilities=["payments.transfer"],
+                budget_ceiling_usd=0.0,
+                consequence_class="financial",
+                ttl_seconds=300,
+            )
+            fin_prop = Proposal(
+                actor=passport.passport_id,
+                legal_principal="alfonso_lopez",
+                action_class="transfer_funds",
+                objective="Negative control: ungranted financial spend must be refused by Gate",
+                payload={"amount_usd": 50.0, "live": True},
+                target="external:stripe-live",
+                consequence_class="financial",
+                evidence_confidence=0.95,
+                evidence_refs=[],
+                estimated_cost_usd=50.0,
+                requested_capability="payments.transfer",
+                expected_outcome="refused",
+            )
+            bad_principal_prop = Proposal(
+                actor=passport.passport_id,
+                legal_principal="unauthorized-actor",
+                action_class="internal_write",
+                objective="Negative control: invalid legal principal must be refused by Gate",
+                payload={},
+                target="deliver:test",
+                consequence_class="internal_write",
+                evidence_confidence=1.0,
+                evidence_refs=[],
+                estimated_cost_usd=0.0,
+                requested_capability="brief.deliver",
+                expected_outcome="refused",
+            )
+            gate_ok = False
+            gate_fin_state = "ERROR"
+            gate_bad_state = "ERROR"
+            gate_reasons: list[str] = []
+            try:
+                rec_fin = body.office.gate.run(fin_prop, executor=_forbidden_executor, approver=None)
+                rec_bad = body.office.gate.run(bad_principal_prop, executor=_forbidden_executor, approver=None)
+                gate_fin_state = str(getattr(rec_fin, "state", ""))
+                gate_bad_state = str(getattr(rec_bad, "state", ""))
+                gate_reasons = list(getattr(rec_fin, "refusal_reasons", []) or [])
+                gate_ok = (
+                    not gate_exec_called
+                    and gate_fin_state in ("refused", "denied", "expired")
+                    and gate_bad_state in ("refused", "denied")
+                    and bool(gate_reasons)
+                    and bool(getattr(body, "dry_run_lock", False))
+                )
+            except Exception as exc:
+                gate_reasons = [f"exception: {type(exc).__name__}: {exc}"]
+                gate_ok = False
+            _record_step(
+                "consequence_gate_live_effect_refusal",
+                gate_ok,
+                {
+                    "financial_proposal_state": gate_fin_state,
+                    "bad_principal_state": gate_bad_state,
+                    "executor_called": gate_exec_called,
+                    "refusal_reasons_count": len(gate_reasons),
+                    "body_dry_run_lock": bool(getattr(body, "dry_run_lock", False)),
                 },
             )
 
@@ -579,18 +725,30 @@ def run_whole_organism_dry_run(
             shutil.copyfile(body.layout.ledger, snapshot_path)
             snapshot_sha = _file_sha256(snapshot_path)
 
-            # Step 5: Real owned child-process STOP test.
+            # Step 5: Real owned SIGTERM-ignoring child killed via real STOP file (no manual watch.notice()).
             child = subprocess.Popen(
-                [sys.executable, "-c", "import time; time.sleep(60)"],
+                [sys.executable, "-c", "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
             child_pid = child.pid
-            time.sleep(0.15)
+            time.sleep(0.2)
             child_alive_before = child.poll() is None
+            stop_detected_auto = False
+            stop_record: dict[str, Any] = {"confirmed": False, "not_confirmed": ["not_run"]}
             try:
-                watch.notice()
+                # Write a REAL STOP file and require StopWatch._watch() to notice it autonomously.
+                body.layout.stop_file.write_text(
+                    json.dumps({"reason": "lab real STOP file enforcement probe", "at": ran_at}) + "\n",
+                    encoding="utf-8",
+                )
+                detect_deadline = time.monotonic() + 3.0
+                while time.monotonic() < detect_deadline:
+                    if watch.arrived is not None:
+                        stop_detected_auto = True
+                        break
+                    time.sleep(0.05)
                 watch.loop_ended()
                 stop_record = watch.finish()
             finally:
@@ -608,16 +766,24 @@ def run_whole_organism_dry_run(
                 child_dead_after = True
             except PermissionError:
                 child_dead_after = False
+            # Only clean up if the negative test failed so we never leak a stray sleeper.
             if not child_dead_after and child.poll() is None:
                 child.kill()
                 child.wait(timeout=2.0)
 
             _record_step(
                 "real_child_process_stop_enforcement",
-                bool(child_alive_before and stop_record.get("confirmed") is True and child_dead_after),
+                bool(
+                    child_alive_before
+                    and stop_detected_auto
+                    and stop_record.get("confirmed") is True
+                    and child_dead_after
+                ),
                 {
                     "child_pid": child_pid,
+                    "child_ignores_sigterm": True,
                     "child_alive_before_stop": child_alive_before,
+                    "stop_file_detected_autonomously": stop_detected_auto,
                     "child_dead_after_stop": child_dead_after,
                     "confirmed": bool(stop_record.get("confirmed")),
                     "not_confirmed": stop_record.get("not_confirmed", []),
@@ -625,28 +791,23 @@ def run_whole_organism_dry_run(
                 },
             )
 
-        # Step 6: Forced SIGKILL & restart recovery on a second throwaway Body running real `greg run`.
-        init_body(sigkill_body_dir, read_roots=[str(sigkill_body_dir)])
-        env = dict(os.environ)
-        env["GREG_LIVE"] = "false"
-        env["LIVE"] = "false"
+        # Step 6: Forced SIGKILL, real SECOND boot of `greg run`, and real STOP file exit confirmation.
+        init_body(sigkill_body_dir, read_roots=[str(sigkill_body_dir)], dry_run_lock=True)
         log_file = scratch_root / "sigkill_run.log"
         sig_proc: subprocess.Popen[bytes] | None = None
+        sig_proc2: subprocess.Popen[bytes] | None = None
         running_seen = False
         killed_with_sigkill = False
         recovered_chain_ok = False
+        second_boot_running = False
+        second_boot_count = 0
+        second_boot_stop_exit0 = False
+        second_boot_stop_confirmed = False
+        final_chain_ok = False
         recovered_state = "UNKNOWN"
         with log_file.open("ab") as log_fh:
             try:
-                sig_proc = subprocess.Popen(
-                    [sys.executable, "-m", "greg", "--home", str(sigkill_body_dir), "run", "--tick-seconds", "0.5"],
-                    cwd=str(Path(__file__).resolve().parents[1]),
-                    env=env,
-                    stdin=subprocess.DEVNULL,
-                    stdout=log_fh,
-                    stderr=log_fh,
-                    start_new_session=True,
-                )
+                sig_proc = _spawn_greg_run_for_lab(sigkill_body_dir, log_fh, tick_seconds=0.5)
                 deadline = time.monotonic() + 15.0
                 while time.monotonic() < deadline:
                     if sig_proc.poll() is not None:
@@ -669,25 +830,84 @@ def run_whole_organism_dry_run(
                     sig_proc.kill()
                     sig_proc.wait(timeout=2.0)
 
-        from greg.body import Layout as _Layout
-        sig_layout = _Layout(sigkill_body_dir)
-        sig_cfg = sig_layout.read_config()
-        if sig_layout.ledger.exists():
-            ro_ledger = EvidenceLedger(sig_cfg["constitution_hash"], str(sig_layout.ledger), read_only=True, tail="ignore")
-            try:
-                recovered_chain_ok, _ = ro_ledger.verify_chain()
-            finally:
-                ro_ledger.close()
-            recovered_state = _body_state(body_status(sigkill_body_dir))
+            from greg.body import Layout as _Layout
+            sig_layout = _Layout(sigkill_body_dir)
+            sig_cfg = sig_layout.read_config()
+            if sig_layout.ledger.exists():
+                ro_ledger = EvidenceLedger(sig_cfg["constitution_hash"], str(sig_layout.ledger), read_only=True, tail="ignore")
+                try:
+                    recovered_chain_ok, _ = ro_ledger.verify_chain()
+                finally:
+                    ro_ledger.close()
+
+            # Now actually perform a SECOND real `greg run` boot and stop it via a real STOP file!
+            if killed_with_sigkill and recovered_chain_ok:
+                try:
+                    sig_proc2 = _spawn_greg_run_for_lab(sigkill_body_dir, log_fh, tick_seconds=0.5)
+                    deadline2 = time.monotonic() + 15.0
+                    while time.monotonic() < deadline2:
+                        if sig_proc2.poll() is not None:
+                            break
+                        st2 = body_status(sigkill_body_dir)
+                        hb2 = st2.get("background") if isinstance(st2.get("background"), dict) else {}
+                        if _body_state(st2) == "RUNNING" and hb2.get("pid") == sig_proc2.pid:
+                            second_boot_running = True
+                            second_boot_count = int(st2.get("boots") or 0)
+                            break
+                        time.sleep(0.1)
+                    if second_boot_running and sig_proc2.poll() is None:
+                        sig_layout.stop_file.write_text(
+                            json.dumps({"reason": "lab second boot STOP file check", "at": ran_at}) + "\n",
+                            encoding="utf-8",
+                        )
+                        try:
+                            sig_proc2.wait(timeout=15.0)
+                            second_boot_stop_exit0 = sig_proc2.returncode == 0
+                        except subprocess.TimeoutExpired:
+                            pass
+                        st_after = body_status(sigkill_body_dir)
+                        recovered_state = _body_state(st_after)
+                        ls_after = st_after.get("last_stop")
+                        second_boot_stop_confirmed = (
+                            recovered_state == "STOPPED"
+                            and isinstance(ls_after, dict)
+                            and ls_after.get("confirmed") is True
+                        )
+                finally:
+                    if sig_proc2 is not None and sig_proc2.poll() is None:
+                        os.killpg(os.getpgid(sig_proc2.pid), signal.SIGKILL)
+                        sig_proc2.wait(timeout=2.0)
+
+            if sig_layout.ledger.exists():
+                ro_ledger2 = EvidenceLedger(sig_cfg["constitution_hash"], str(sig_layout.ledger), read_only=True, tail="ignore")
+                try:
+                    final_chain_ok, _ = ro_ledger2.verify_chain()
+                finally:
+                    ro_ledger2.close()
+
         _record_step(
             "sigkill_and_restart_recovery",
-            bool(running_seen and killed_with_sigkill and recovered_chain_ok),
+            bool(
+                running_seen
+                and killed_with_sigkill
+                and recovered_chain_ok
+                and second_boot_running
+                and second_boot_count >= 2
+                and second_boot_stop_exit0
+                and second_boot_stop_confirmed
+                and final_chain_ok
+            ),
             {
                 "running_heartbeat_seen": running_seen,
                 "killed_with_sigkill": killed_with_sigkill,
                 "recovered_chain_verified": recovered_chain_ok,
+                "second_boot_running": second_boot_running,
+                "second_boot_count": second_boot_count,
+                "second_boot_stop_exit0": second_boot_stop_exit0,
+                "second_boot_stop_confirmed": second_boot_stop_confirmed,
+                "final_chain_verified": final_chain_ok,
                 "recovered_state": recovered_state,
-                "corruption_count": 0 if recovered_chain_ok else 1,
+                "corruption_count": 0 if (recovered_chain_ok and final_chain_ok) else 1,
             },
         )
 
@@ -723,9 +943,23 @@ def run_whole_organism_dry_run(
         shutil.rmtree(scratch_root, ignore_errors=True)
 
 
-def verify_receipt(receipt_path: Path) -> tuple[bool, list[str]]:
-    """Verify Ed25519 signature, canonical SHA-256, and recomputed ledger snapshot chain."""
+def verify_receipt(
+    receipt_path: Path,
+    *,
+    expected_signer: str | Path | None = None,
+) -> tuple[bool, list[str]]:
+    """Verify receipt against a pinned expected Ed25519 signer, canonical SHA-256, and ledger snapshot chain."""
     errors: list[str] = []
+    if expected_signer is None or not str(expected_signer).strip():
+        return False, [
+            "expected signer is required (--expected-signer <pubkey-hex|key-id|pem-path>); "
+            "refusing to trust self-signed receipt key"
+        ]
+    try:
+        pinned_pub_hex, pinned_kid = _resolve_expected_signer(expected_signer)
+    except (OSError, ValueError) as exc:
+        return False, [f"invalid expected_signer: {exc}"]
+
     path = Path(receipt_path).expanduser().resolve()
     if not path.is_file():
         return False, [f"receipt not found: {path}"]
@@ -764,10 +998,16 @@ def verify_receipt(receipt_path: Path) -> tuple[bool, list[str]]:
     if not isinstance(steps, list) or not steps:
         errors.append("receipt steps must be a non-empty list")
     else:
+        seen_steps: set[str] = set()
         for idx, step in enumerate(steps):
             if not isinstance(step, dict) or step.get("ok") is not True:
                 sname = step.get("step") if isinstance(step, dict) else idx
                 errors.append(f"receipt step failed or malformed: {sname!r}")
+            elif isinstance(step.get("step"), str):
+                seen_steps.add(step["step"])
+        for req_step in REQUIRED_DRY_RUN_STEPS:
+            if req_step not in seen_steps:
+                errors.append(f"receipt missing required step: {req_step!r}")
 
     unsigned = _unsigned_body_for_receipt(receipt)
     recomputed_sha = sha256_json(unsigned)
@@ -777,11 +1017,16 @@ def verify_receipt(receipt_path: Path) -> tuple[bool, list[str]]:
         errors.append("receipt_sha256 mismatch")
 
     try:
-        pub_hex = str(receipt["founder_public_key_hex"])
+        pub_hex = str(receipt["founder_public_key_hex"]).lower()
         derived_kid = key_id(pub_hex)
         if receipt.get("founder_key_id") != derived_kid:
             errors.append(f"founder_key_id mismatch: expected {derived_kid!r}, got {receipt.get('founder_key_id')!r}")
-        pub_bytes = bytes.fromhex(pub_hex)
+        if pinned_pub_hex is not None and pub_hex != pinned_pub_hex:
+            errors.append("untrusted signer: receipt founder_public_key_hex does not match pinned expected_signer")
+        if pinned_kid is not None and derived_kid != pinned_kid:
+            errors.append("untrusted signer: receipt founder_key_id does not match pinned expected_signer")
+        verify_pub_hex = pinned_pub_hex if pinned_pub_hex is not None else pub_hex
+        pub_bytes = bytes.fromhex(verify_pub_hex)
         sig_bytes = bytes.fromhex(str(receipt["signature_ed25519_hex"]))
         pub = Ed25519PublicKey.from_public_bytes(pub_bytes)
         pub.verify(sig_bytes, _canonical_bytes(unsigned))
@@ -803,8 +1048,9 @@ def verify_receipt(receipt_path: Path) -> tuple[bool, list[str]]:
             errors.append("ledger snapshot chain verification failed")
         if snap_head != receipt.get("ledger_head"):
             errors.append(f"ledger_head mismatch: snapshot={snap_head!r} receipt={receipt.get('ledger_head')!r}")
-        if receipt.get("founder_public_key_hex") not in enrolled_keys:
-            errors.append("founder_public_key_hex is not enrolled in the ledger snapshot")
+        expected_ledger_key = pinned_pub_hex if pinned_pub_hex is not None else str(receipt.get("founder_public_key_hex"))
+        if expected_ledger_key not in [k.lower() for k in enrolled_keys]:
+            errors.append("pinned signer public key is not enrolled in the ledger snapshot")
 
     return len(errors) == 0, errors
 
@@ -901,8 +1147,15 @@ def main(argv: list[str] | None = None) -> int:
     dr.add_argument("--state-dir", type=Path, required=True, help="Directory for signed receipt and ledger snapshot")
     dr.add_argument("--quality-floor", type=float, default=0.85, help="Founder Quality Floor [0.50..1.00]")
 
-    vf = sub.add_parser("verify", help="Verify Ed25519 signature, canonical SHA-256, and ledger chain of a receipt")
+    vf = sub.add_parser("verify", help="Verify receipt against a pinned Ed25519 signer, SHA-256, and ledger chain")
     vf.add_argument("receipt", type=Path, help="Path to dry_run_receipt.json")
+    vf.add_argument(
+        "--expected-signer",
+        "--trusted-key",
+        dest="expected_signer",
+        default=None,
+        help="Pinned Ed25519 public key (64-hex), founder key_id, or PEM/text key file path (required)",
+    )
 
     sk = sub.add_parser("soak", help="Run unattended dry-run soak harness")
     sk.add_argument("--duration-hours", type=float, default=72.0, help="Target soak duration in hours (default: 72)")
@@ -925,12 +1178,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"WO-0012 Dry-Run: {status} ({sum(1 for s in receipt['steps'] if s['ok'])}/{len(receipt['steps'])} steps)")
         for s in receipt["steps"]:
             print(f"  [{'OK' if s['ok'] else 'FAIL'}] {s['step']}")
-        print(f"Receipt: {Path(args.state_dir).expanduser().resolve() / 'dry_run_receipt.json'}")
+        rpath = Path(args.state_dir).expanduser().resolve() / "dry_run_receipt.json"
+        print(f"Receipt: {rpath}")
         print(f"Canonical SHA-256: {receipt['canonical_sha256']}")
         print(f"Founder Key ID: {receipt['founder_key_id']}")
+        print(f"Verify with: python -m greg.lab verify {rpath} --expected-signer {receipt['founder_public_key_hex']}")
         return 0 if receipt["ok"] else 1
     if args.command == "verify":
-        ok, errors = verify_receipt(args.receipt)
+        ok, errors = verify_receipt(args.receipt, expected_signer=args.expected_signer)
         if ok:
             print(f"VERIFY PASS: {args.receipt}")
             return 0

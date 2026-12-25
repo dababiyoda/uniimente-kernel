@@ -139,6 +139,23 @@ def _find_item_event(journal: Journal, item_id: str):
     return None
 
 
+def _has_explicit_organ_producer(item_payload: dict) -> bool:
+    from greg import autonomy as _mod
+    prod = item_payload.get("producer_actor")
+    if not isinstance(prod, str):
+        return False
+    stripped = prod.strip()
+    return stripped.lower().startswith("organ:") and bool(_mod.organ_name(stripped))
+
+
+def _item_producer_organ(item_payload: dict) -> str:
+    """Return the normalized organ name derived from the real ``organ:`` producer when present, else reported ``organ``."""
+    from greg import autonomy as _mod
+    if _has_explicit_organ_producer(item_payload):
+        return _mod.organ_name(item_payload.get("producer_actor"))
+    return _mod.organ_name(item_payload.get("organ"))
+
+
 def _item_critic_actors(journal: Journal, item_id: str, item_payload: dict) -> list[str]:
     actors = []
     initial = item_payload.get("critic_actor")
@@ -791,7 +808,7 @@ def critic_agreement(
     paired = agreed = false_approves = false_rejects = 0
     for item_id, grade in first_grades.items():
         item = items[item_id]
-        if organ is not None and _mod.organ_name(item.get("organ")) != _mod.organ_name(organ):
+        if organ is not None and _item_producer_organ(item) != _mod.organ_name(organ):
             continue
         if target_tkey is not None and _mod.tuple_key(item["tuple"]) != target_tkey:
             continue
@@ -922,10 +939,15 @@ def check_drift(
 
     filter_tkey = _mod.tuple_key(tuple_) if tuple_ is not None else None
     pos = journal.positions("")
+    items_by_id: dict[str, dict] = {}
     tuples_seen: dict[tuple, tuple[dict, str]] = {}
+    explicit_by_pair: dict[tuple, bool] = {}
     for event in journal.replay(ITEM_EVENT):
         p = event.payload
-        own = _mod.organ_name(p.get("organ"))
+        iid = p.get("item_id")
+        if isinstance(iid, str) and iid:
+            items_by_id[iid] = p
+        own = _item_producer_organ(p)
         if organ is not None and own != _mod.organ_name(organ):
             continue
         tk = _mod._event_tuple_key(p)
@@ -935,8 +957,17 @@ def check_drift(
         if filter_tkey is not None and tk != filter_tkey:
             continue
         tuples_seen.setdefault((tk, own), (t, p.get("organ", "")))
+        if _has_explicit_organ_producer(p):
+            explicit_by_pair[(tk, own)] = True
+
+    def _grade_effective_organ(ev) -> str:
+        iid = ev.payload.get("item_id")
+        if isinstance(iid, str) and iid in items_by_id:
+            return _item_producer_organ(items_by_id[iid])
+        return _mod.organ_name(ev.payload.get("organ"))
 
     v_cmds = _mod._accepted_graduation_commands(journal) if verified_cmds is None else verified_cmds
+    held_stage_keys = set(_mod.organ_stages(journal, accepted_cmds=v_cmds))
     v_grades = (
         _mod._verified_founder_grades(journal, accepted_critiques=accepted_critiques)
         if verified_grades is None
@@ -946,6 +977,7 @@ def check_drift(
     alerts = []
     for tk, own in sorted(tuples_seen):
         t, organ_name = tuples_seen[tk, own]
+        is_explicit_prod = explicit_by_pair.get((tk, own), False)
         reset_candidates = [
             pos.get(e.event_id, -1)
             for e in journal.replay("autonomy.regressed")
@@ -956,7 +988,7 @@ def check_drift(
         reg_positions = list(reset_candidates)
         for e in journal.replay(DRIFT_EVENT):
             dp = pos.get(e.event_id, -1)
-            drift_org = e.payload.get("subject") or e.payload.get("organ")
+            drift_org = e.payload.get("subject") if "subject" in e.payload else e.payload.get("organ")
             if (_mod._event_tuple_key(e.payload) == tk
                     and (not drift_org or _mod.organ_name(drift_org) == own)
                     and any(rp > dp for rp in reg_positions)):
@@ -974,7 +1006,7 @@ def check_drift(
             e for _, e in sorted(
                 ((pos.get(e.event_id, -1), e) for e in v_grades
                  if _mod._event_tuple_key(e.payload) == tk
-                 and _mod.organ_name(e.payload.get("organ")) == own
+                 and _grade_effective_organ(e) == own
                  and pos.get(e.event_id, -1) > reset_pos),
                 key=lambda pair: pair[0],
             )
@@ -983,7 +1015,7 @@ def check_drift(
             e for _, e in sorted(
                 ((pos.get(e.event_id, -1), e) for e in v_rejects
                  if _mod._event_tuple_key(e.payload) == tk
-                 and _mod.organ_name(e.payload.get("organ")) == own
+                 and _grade_effective_organ(e) == own
                  and pos.get(e.event_id, -1) > reset_pos),
                 key=lambda pair: pair[0],
             )
@@ -998,7 +1030,7 @@ def check_drift(
             if recent else None
         )
         agree = critic_agreement(
-            journal, organ=organ_name, tuple_=t, held_out_only=True, after_pos=reset_pos, verified_grades=v_grades
+            journal, organ=own if is_explicit_prod else organ_name, tuple_=t, held_out_only=True, after_pos=reset_pos, verified_grades=v_grades
         )
         has_post_reset_held_out = any(e.payload.get("held_out") for e in founder_grades)
 
@@ -1033,10 +1065,17 @@ def check_drift(
             "agreement": agree,
             "agreement_floor": a_floor,
         }
+        held_on_tk = {org for org, k in held_stage_keys if k == tk}
+        # Scope demotion to the real producer when explicitly identified (organ:*) or matching a graduated holder;
+        # otherwise demote every organ on the tuple so a wrong/typoed organ label cannot dodge demotion.
+        tk_subject = f"organ:{own}" if (own and (is_explicit_prod or own in held_on_tk)) else None
+        drift_organ_label = own if tk_subject else None
         drift_key = [list(tk), trigger_eid, sha256_json(reason_str)]
         drift_event = journal.retained(DRIFT_EVENT, drift_key) or journal.record(DRIFT_EVENT, {
             "tuple": t,
-            "organ": organ_name,
+            "organ": drift_organ_label,
+            "subject": tk_subject,
+            **({"reported_organ": organ_name} if _mod.organ_name(organ_name) != own else {}),
             "reasons": reasons,
             "reason": reason_str,
             "trigger_event_id": trigger_eid,
@@ -1051,12 +1090,12 @@ def check_drift(
                       if not (i.payload.get("mission_id") and i.payload.get("action_id"))}
         bands = set()
         if any(e.payload.get("verdict") == "reject" and e.payload.get("item_id") in unverified for e in all_post):
-            held = {k for _, k in _mod.organ_stages(journal, accepted_cmds=v_cmds)}
+            held = {k for _, k in held_stage_keys}
             held |= {k for _, k, _, _ in _mod.standing_approvals(journal, book)}
             bands = {k for k in held if k[:3] == tk[:3] and k != tk}
-        norm_organ = _mod.organ_name(organ_name)
-        target_subject = f"organ:{norm_organ}" if norm_organ else None
         for each in [*sorted(bands), tk]:
+            held_on_each = {org for org, k in held_stage_keys if k == each}
+            each_subject = f"organ:{own}" if (own and (is_explicit_prod or own in held_on_each)) else None
             _mod.demote_tuple(
                 journal,
                 dict(zip(_mod.TUPLE, each)),
@@ -1066,7 +1105,7 @@ def check_drift(
                 book=book,
                 target_stage="SHADOW",
                 key=["demote", list(each), trigger_eid, sha256_json(reason_str)],
-                subject=target_subject,
+                subject=each_subject,
                 demotion_kind="drift",
             )
         alerts.append(drift_event.payload)

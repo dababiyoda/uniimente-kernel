@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from pathlib import Path
 import sys
@@ -11,13 +12,23 @@ import urllib.request
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _LIVE_TRUE = frozenset({"1", "true", "yes", "on"})
+_EXPECTED_SERVICE = "uniimente-greg-app"
 
 
 def _check_health(port: int) -> bool:
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=2) as resp:
-            return resp.status == 200
-    except (OSError, urllib.error.URLError):
+            if resp.status != 200:
+                return False
+            raw = resp.read(16384)
+        data = json.loads(raw.decode("utf-8"))
+        return (
+            isinstance(data, dict)
+            and data.get("ok") is True
+            and data.get("live") is False
+            and data.get("service") == _EXPECTED_SERVICE
+        )
+    except (OSError, UnicodeDecodeError, ValueError, urllib.error.URLError):
         return False
 
 

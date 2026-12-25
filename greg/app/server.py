@@ -43,9 +43,14 @@ import time
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
 from capital.metabolism import allocate_regenerative, evaluate_organ
 from greg import autonomy, funnel_morphogenesis, grading, lab, sleep_compute
-from greg.body import Layout, consumed_nonces, device_delegations, founder_keys, init_body, observe, send_signed, status as body_status
+from greg.body import Body, Layout, consumed_nonces, device_delegations, founder_keys, init_body, observe, send_signed, status as body_status
+from greg.founder import key_id as founder_key_id, public_bytes as founder_public_bytes
+from greg.stopping import LIMIT_SECONDS, process_table
 from greg.tools import registry as tool_registry
 from greg.tools.research_in import ResearchInAdapter
 from provenance.ledger import sha256_json
@@ -60,6 +65,7 @@ _LIVE_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
 _SYNTHETIC_SOURCE = "DRY_RUN_SYNTHETIC_SEED"
 _DEFAULT_BODY_DIR = Path.home() / ".uniimente" / "greg"
 _ALLOWED_ORIGIN_SCHEMES = frozenset({"http", "https"})
+_APP_SERVICE_ID = "uniimente-greg-app"
 
 
 def _reject_non_finite(token: str) -> Any:
@@ -67,6 +73,10 @@ def _reject_non_finite(token: str) -> Any:
 
 
 from greg.lab import _body_state
+
+
+def _canonical_json_bytes(obj: dict[str, Any]) -> bytes:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
 
 
 def _pid_alive(pid: Any) -> bool:
@@ -79,6 +89,177 @@ def _pid_alive(pid: Any) -> bool:
     except PermissionError:
         return True
     return True
+
+
+def _greg_run_pid_alive(pid: Any, body_dir: Path) -> bool:
+    """Return True iff ``pid`` is a live ``greg run`` process belonging to ``body_dir``."""
+    if type(pid) is not int or pid <= 0:
+        return False
+    if sys.platform.startswith("linux"):
+        proc_dir = Path(f"/proc/{pid}")
+        try:
+            stat_text = (proc_dir / "stat").read_text(encoding="utf-8", errors="replace")
+            _, tail = stat_text.rsplit(")", 1)
+            fields = tail.split()
+            if fields[0] in ("Z", "X") and (len(fields) <= 17 or int(fields[17]) <= 1):
+                return False
+            raw_cmd = (proc_dir / "cmdline").read_bytes()
+        except (OSError, ValueError, IndexError):
+            return False
+        argv = [part.decode("utf-8", errors="replace") for part in raw_cmd.split(b"\x00") if part]
+        if not argv or "run" not in argv:
+            return False
+        is_greg = False
+        for i, arg in enumerate(argv):
+            base = Path(arg).name
+            if base == "greg":
+                is_greg = True
+                break
+            if arg == "-m" and i + 1 < len(argv) and argv[i + 1] == "greg":
+                is_greg = True
+                break
+        if not is_greg:
+            return False
+        target_resolved = body_dir.expanduser().resolve()
+        for i, arg in enumerate(argv):
+            if arg == "--home" and i + 1 < len(argv):
+                try:
+                    return Path(argv[i + 1]).expanduser().resolve() == target_resolved
+                except OSError:
+                    return False
+            if arg.startswith("--home="):
+                try:
+                    return Path(arg.split("=", 1)[1]).expanduser().resolve() == target_resolved
+                except OSError:
+                    return False
+        return False
+    return _pid_alive(pid)
+
+
+def _collect_descendants(root_pid: Any) -> dict[tuple[int, str], str]:
+    """Snapshot live descendant processes ``(pid, start_time) -> comm`` under ``root_pid``."""
+    if type(root_pid) is not int or root_pid <= 0:
+        return {}
+    try:
+        table = process_table() or {}
+    except OSError:
+        return {}
+    children_of: dict[int, list[int]] = {}
+    for pid, (ppid, _sid, _started, _comm) in table.items():
+        children_of.setdefault(ppid, []).append(pid)
+    found: dict[tuple[int, str], str] = {}
+    stack = list(children_of.get(root_pid, ()))
+    visited: set[int] = {root_pid}
+    while stack:
+        cur = stack.pop()
+        if cur in visited or cur not in table:
+            continue
+        visited.add(cur)
+        _ppid, _sid, started, comm = table[cur]
+        found[(cur, str(started))] = str(comm)
+        stack.extend(children_of.get(cur, ()))
+    return found
+
+
+def _alive_snapshots(snaps: dict[tuple[int, str], str]) -> list[str]:
+    """Return ``child:<comm>(pid=<pid>)`` for any snapshotted ``(pid, start_time)`` still running."""
+    if not snaps:
+        return []
+    try:
+        table = process_table()
+    except OSError:
+        return [f"child:{comm}(pid={pid},proc_unreadable)" for (pid, _st), comm in sorted(snaps.items())]
+    if table is None:
+        return [f"child:{comm}(pid={pid})" for (pid, _st), comm in sorted(snaps.items()) if _pid_alive(pid)]
+    alive: list[str] = []
+    for (pid, started), comm in sorted(snaps.items()):
+        entry = table.get(pid)
+        if entry is not None and str(entry[2]) == started:
+            alive.append(f"child:{comm}(pid={pid})")
+    return alive
+
+
+def _snapshot_stop_file(stop_file: Path) -> tuple[int, int, int, int, int, str] | None:
+    """Capture ``(st_dev, st_ino, st_size, st_mtime_ns, st_ctime_ns, sha256_hex)`` of a regular STOP file."""
+    try:
+        st = os.lstat(stop_file)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise GregAppError(
+            HTTPStatus.CONFLICT,
+            f"cannot inspect STOP file safely: {type(exc).__name__}: {exc}",
+            payload={"stopped": True, "resumed": False},
+        ) from exc
+    if not os.path.samestat(st, os.lstat(stop_file)):
+        raise GregAppError(HTTPStatus.CONFLICT, "STOP file changed while inspecting", payload={"stopped": True, "resumed": False})
+    import stat as _stat
+    if _stat.S_ISLNK(st.st_mode) or not _stat.S_ISREG(st.st_mode):
+        raise GregAppError(HTTPStatus.CONFLICT, "STOP path is not a regular file", payload={"stopped": True, "resumed": False})
+    fd = os.open(stop_file, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        fst = os.fstat(fd)
+        chunks: list[bytes] = []
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    finally:
+        os.close(fd)
+    digest = hashlib.sha256(b"".join(chunks)).hexdigest()
+    return (fst.st_dev, fst.st_ino, fst.st_size, fst.st_mtime_ns, fst.st_ctime_ns, digest)
+
+
+def _unlink_stop_if_unchanged(stop_file: Path, expected: tuple[int, int, int, int, int, str] | None) -> None:
+    """Unlink ``STOP`` ONLY if it still matches ``expected`` (never delete a STOP written during resume)."""
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    dir_fd = os.open(stop_file.parent, flags)
+    try:
+        try:
+            cur_st = os.lstat(stop_file.name, dir_fd=dir_fd)
+        except FileNotFoundError:
+            if expected is None:
+                return
+            raise GregAppError(
+                HTTPStatus.CONFLICT,
+                "STOP file disappeared unexpectedly while resuming; inspect body state",
+                payload={"stopped": True, "resumed": False},
+            )
+        if expected is None:
+            raise GregAppError(
+                HTTPStatus.CONFLICT,
+                "new STOP file appeared while resuming; refusing to clear it",
+                payload={"stopped": True, "resumed": False},
+            )
+        import stat as _stat
+        if _stat.S_ISLNK(cur_st.st_mode) or not _stat.S_ISREG(cur_st.st_mode):
+            raise GregAppError(
+                HTTPStatus.CONFLICT,
+                "STOP path replaced with non-regular file while resuming; refusing to clear it",
+                payload={"stopped": True, "resumed": False},
+            )
+        fd = os.open(stop_file.name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=dir_fd)
+        try:
+            fst = os.fstat(fd)
+            chunks: list[bytes] = []
+            while True:
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+        finally:
+            os.close(fd)
+        cur_sig = (fst.st_dev, fst.st_ino, fst.st_size, fst.st_mtime_ns, fst.st_ctime_ns, hashlib.sha256(b"".join(chunks)).hexdigest())
+        if cur_sig != expected:
+            raise GregAppError(
+                HTTPStatus.CONFLICT,
+                "new STOP file appeared while resuming; refusing to clear it",
+                payload={"stopped": True, "resumed": False},
+            )
+        os.unlink(stop_file.name, dir_fd=dir_fd)
+    finally:
+        os.close(dir_fd)
 
 
 def _validate_quality_floor_strict(value: Any) -> float:
@@ -142,7 +323,7 @@ def _probe_confinement() -> dict[str, Any]:
 
 
 def _load_real_treasury_summary(body_dir: Path) -> dict[str, Any] | None:
-    """Read real treasury/metabolic facts from the Body ledger when present."""
+    """Read real treasury/metabolic facts from the Body ledger and flag whether revenue is payment-proven."""
     layout = Layout(body_dir)
     if not layout.ledger.exists():
         return None
@@ -151,11 +332,22 @@ def _load_real_treasury_summary(body_dir: Path) -> dict[str, Any] | None:
             ledger_events = journal.replay("treasury.") + journal.replay("metabolism.")
             if not ledger_events:
                 return None
+            proven_events = [
+                ev
+                for ev in ledger_events
+                if isinstance(ev.payload, dict)
+                and ev.payload.get("payment_proven") is True
+                and ev.payload.get("is_sample") is not True
+                and ev.payload.get("data_source") != _SYNTHETIC_SOURCE
+            ]
+            latest = proven_events[-1] if proven_events else ledger_events[-1]
             return {
                 "event_count": len(ledger_events),
-                "latest_event": ledger_events[-1].type,
-                "latest_at": ledger_events[-1].occurred_at,
-                "latest_payload": dict(ledger_events[-1].payload),
+                "proven_event_count": len(proven_events),
+                "has_proven_revenue": bool(proven_events),
+                "latest_event": latest.type,
+                "latest_at": latest.occurred_at,
+                "latest_payload": dict(latest.payload),
             }
     except Exception:
         return None
@@ -189,8 +381,8 @@ class GregAppState:
         allow_hosts: tuple[str, ...] | list[str] = (),
         tick_seconds: float = 2.0,
         start_timeout_s: float = 15.0,
-        stop_grace_s: float = 5.0,
-        stop_verify_timeout_s: float = 10.0,
+        stop_grace_s: float = float(LIMIT_SECONDS),
+        stop_verify_timeout_s: float = 15.0,
     ) -> None:
         env_live = str(os.environ.get("GREG_LIVE") or os.environ.get("LIVE") or "").strip().lower()
         if env_live in _LIVE_TRUE_VALUES:
@@ -243,11 +435,40 @@ class GregAppState:
     def _now(self) -> datetime:
         return datetime.now(timezone.utc)
 
+    def _verify_signed_config(self, cfg: dict[str, Any]) -> bool:
+        """Verify Ed25519 signature over a persisted ``app_config.json`` quality floor record."""
+        req = ("quality_floor", "updated_at", "body_id", "founder_public_key_hex", "founder_key_id", "canonical_sha256", "signature_ed25519_hex")
+        if not all(k in cfg for k in req):
+            return False
+        unsigned = {k: v for k, v in cfg.items() if k not in ("canonical_sha256", "signature_ed25519_hex")}
+        if cfg.get("canonical_sha256") != sha256_json(unsigned):
+            return False
+        try:
+            pub_hex = str(cfg["founder_public_key_hex"]).lower()
+            if cfg.get("founder_key_id") != founder_key_id(pub_hex):
+                return False
+            pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex))
+            pub.verify(bytes.fromhex(str(cfg["signature_ed25519_hex"])), _canonical_json_bytes(unsigned))
+        except (ValueError, InvalidSignature):
+            return False
+        if self.layout.config.is_file() and not self.layout.config.is_symlink() and self.layout.ledger.is_file() and not self.layout.ledger.is_symlink():
+            try:
+                body_cfg = self.layout.read_config()
+                if cfg.get("body_id") != body_cfg.get("body_id"):
+                    return False
+                with observe(self.body_dir, actor="spiffe://uniimente.internal/greg/app-config-reader") as journal:
+                    enrolled = founder_keys(journal)
+                if enrolled and pub_hex not in [v.lower() for v in enrolled.values()]:
+                    return False
+            except Exception:
+                return False
+        return True
+
     def _load_persisted_state(self) -> None:
         if self._config_path.is_file():
             try:
                 cfg = json.loads(self._config_path.read_text(encoding="utf-8"))
-                if isinstance(cfg, dict) and "quality_floor" in cfg:
+                if isinstance(cfg, dict) and "quality_floor" in cfg and self._verify_signed_config(cfg):
                     self.quality_floor = _validate_quality_floor_strict(cfg["quality_floor"])
             except (OSError, ValueError, json.JSONDecodeError):
                 pass
@@ -286,11 +507,32 @@ class GregAppState:
     def _save_staging(self, staging: dict[str, Any]) -> None:
         _atomic_write_json(self._staging_path, staging)
 
-    def _save_config(self) -> None:
-        _atomic_write_json(
-            self._config_path,
-            {"quality_floor": self.quality_floor, "updated_at": self._now().isoformat().replace("+00:00", "Z")},
-        )
+    def _save_signed_config(self, key: Any, floor: float) -> dict[str, Any]:
+        pub_hex = founder_public_bytes(key.public_key()).hex().lower()
+        kid = founder_key_id(pub_hex)
+        body_id = None
+        if self.layout.config.is_file() and not self.layout.config.is_symlink():
+            try:
+                body_id = self.layout.read_config().get("body_id")
+            except Exception:
+                body_id = None
+        unsigned: dict[str, Any] = {
+            "schema": "uniimente.greg_app.quality_floor.v1",
+            "quality_floor": floor,
+            "updated_at": self._now().isoformat().replace("+00:00", "Z"),
+            "body_id": body_id,
+            "founder_public_key_hex": pub_hex,
+            "founder_key_id": kid,
+        }
+        canon_sha = sha256_json(unsigned)
+        sig_hex = key.sign(_canonical_json_bytes(unsigned)).hex()
+        signed_record = {
+            **unsigned,
+            "canonical_sha256": canon_sha,
+            "signature_ed25519_hex": sig_hex,
+        }
+        _atomic_write_json(self._config_path, signed_record)
+        return signed_record
 
     def owner_url(self, port: int) -> str:
         """Private single-use bootstrap link for the local owner who launched the app."""
@@ -325,9 +567,175 @@ class GregAppState:
             )
         return self.key
 
+    def _key_status(self) -> dict[str, Any]:
+        """Inspect loaded key against the Body's enrolled founder key registry (never trusts unenrolled keys)."""
+        if self.key is None:
+            return {
+                "key_loaded": False,
+                "key_enrolled": False,
+                "key_id": None,
+                "enrolled_founder_count": 0,
+                "signing_enabled": False,
+                "signing_status": "READ_ONLY",
+                "error": "read-only mode: restart with --key <founder-ed25519.pem> to authorize signed actions",
+            }
+        try:
+            pub_hex = founder_public_bytes(self.key.public_key()).hex().lower()
+            kid = founder_key_id(pub_hex)
+        except Exception as exc:
+            return {
+                "key_loaded": True,
+                "key_enrolled": False,
+                "key_id": None,
+                "enrolled_founder_count": 0,
+                "signing_enabled": False,
+                "signing_status": "UNENROLLED_KEY",
+                "error": f"invalid founder --key: {type(exc).__name__}: {exc}",
+            }
+        if self.layout.config.is_symlink() or self.layout.ledger.is_symlink():
+            return {
+                "key_loaded": True,
+                "key_enrolled": False,
+                "key_id": kid,
+                "enrolled_founder_count": 0,
+                "signing_enabled": False,
+                "signing_status": "UNENROLLED_KEY",
+                "error": "Body config or ledger is a symlink; refusing to trust key enrollment",
+            }
+        if not self.layout.config.is_file() or not self.layout.ledger.is_file():
+            return {
+                "key_loaded": True,
+                "key_enrolled": False,
+                "key_id": kid,
+                "enrolled_founder_count": 0,
+                "signing_enabled": False,
+                "signing_status": "UNENROLLED_KEY",
+                "error": "Body ledger is not initialized yet; run first-time setup or Turn On to enroll founder key",
+            }
+        try:
+            with observe(self.body_dir, actor="spiffe://uniimente.internal/greg/app-key-check") as journal:
+                enrolled = founder_keys(journal)
+        except Exception as exc:
+            return {
+                "key_loaded": True,
+                "key_enrolled": False,
+                "key_id": kid,
+                "enrolled_founder_count": 0,
+                "signing_enabled": False,
+                "signing_status": "UNENROLLED_KEY",
+                "error": f"failed to inspect enrolled founder keys: {type(exc).__name__}: {exc}",
+            }
+        enrolled_lower = {k: v.lower() for k, v in enrolled.items()}
+        is_enrolled = pub_hex in enrolled_lower.values()
+        err = None
+        if not enrolled_lower:
+            err = "no founder key is enrolled for this Body; enroll a founder key before signing"
+        elif not is_enrolled:
+            err = "configured --key is not enrolled as an active founder key for this Body"
+        return {
+            "key_loaded": True,
+            "key_enrolled": is_enrolled,
+            "key_id": kid,
+            "enrolled_founder_count": len(enrolled_lower),
+            "signing_enabled": is_enrolled,
+            "signing_status": "SIGNED" if is_enrolled else "UNENROLLED_KEY",
+            "error": err,
+        }
+
+    def _require_enrolled_founder_key(self) -> Any:
+        key = self._require_key()
+        ks = self._key_status()
+        if not ks["key_enrolled"]:
+            raise GregAppError(HTTPStatus.FORBIDDEN, ks["error"] or "configured --key is not enrolled")
+        return key
+
     def _ensure_body_initialized(self) -> None:
         if not self.layout.config.exists():
-            init_body(self.body_dir, read_roots=[str(self.body_dir)])
+            init_body(self.body_dir, read_roots=[str(self.body_dir)], dry_run_lock=True)
+
+    def _enroll_loaded_key_if_empty(self) -> dict[str, Any]:
+        """Enroll ``self.key`` as the sole initial founder ONLY when no founder key is enrolled yet."""
+        key = self._require_key()
+        if self.layout.config.is_symlink() or self.layout.ledger.is_symlink():
+            raise GregAppError(HTTPStatus.FORBIDDEN, "Body config or ledger is a symlink; refusing setup")
+        sup_alive, sup_pid = self._is_supervised_alive()
+        st = self._read_body_status()
+        hb = self._read_heartbeat(st)
+        hb_alive = _greg_run_pid_alive(hb.get("pid") if isinstance(hb, dict) else None, self.body_dir)
+        if sup_alive or (_body_state(st) == "RUNNING" and hb_alive):
+            raise GregAppError(
+                HTTPStatus.CONFLICT,
+                f"greg run is currently running (pid={sup_pid or (hb or {}).get('pid')}); stop it before setup",
+            )
+        self._ensure_body_initialized()
+        pub_hex = founder_public_bytes(key.public_key()).hex().lower()
+        with Body(self.body_dir, clock=self._now) as body:
+            existing = body.enrolled_keys()
+            if existing:
+                if pub_hex in [v.lower() for v in existing.values()]:
+                    return {"initialized": True, "enrolled": True, "already_enrolled": True, "founder_key_id": founder_key_id(pub_hex)}
+                raise GregAppError(
+                    HTTPStatus.CONFLICT,
+                    "Body already has an enrolled founder key; refusing to overwrite (use ROTATE_FOUNDER_KEY)",
+                )
+            rec = body.enroll_founder(pub_hex)
+            return {"initialized": True, "enrolled": True, "already_enrolled": False, "founder_key_id": rec["key_id"]}
+
+    def setup_init(self, *, confirm_first_founder: bool = False) -> dict[str, Any]:
+        """Explicit first-time setup for an empty Body folder (enrolls loaded key ONLY when 0 founders exist)."""
+        if confirm_first_founder is not True:
+            raise ValueError("confirm_first_founder must be true")
+        with self.lock:
+            res = self._enroll_loaded_key_if_empty()
+            return {**res, "stopped": self.is_stopped(), "live": False}
+
+    def seed_desk(self) -> dict[str, Any]:
+        """Populate the Body Grading Desk with two honest dry-run items when greg run is idle/stopped."""
+        key = self._require_enrolled_founder_key()
+        del key
+        with self.lock:
+            sup_alive, sup_pid = self._is_supervised_alive()
+            st = self._read_body_status()
+            hb = self._read_heartbeat(st)
+            hb_alive = _greg_run_pid_alive(hb.get("pid") if isinstance(hb, dict) else None, self.body_dir)
+            if sup_alive or (_body_state(st) == "RUNNING" and hb_alive):
+                raise GregAppError(
+                    HTTPStatus.CONFLICT,
+                    f"greg run holds the ledger lock (pid={sup_pid or (hb or {}).get('pid')}); press Master STOP before seeding dry-run desk items",
+                )
+            now_dt = self._now()
+            seed_specs = (
+                {
+                    "organ": "DALEOBANKS",
+                    "tuple_": {"capability": "brief.engineering", "action_class": "internal_write", "target_pattern": "deliver:*", "budget_band": "$0"},
+                    "summary": "[Dry-Run Desk Seed] Review bilingual research digest draft (zero external effects).",
+                    "artifact_sha256": sha256_json({"seed": "daleobanks-digest-v1", "dry_run": True}),
+                    "producer_actor": "organ:daleobanks",
+                },
+                {
+                    "organ": "WealthMachineIntelligence",
+                    "tuple_": {"capability": "brief.engineering", "action_class": "internal_write", "target_pattern": "deliver:*", "budget_band": "$0"},
+                    "summary": "[Dry-Run Desk Seed] Review 6-critic underwriting memo (needs_more_evidence cap).",
+                    "artifact_sha256": sha256_json({"seed": "wmi-memo-v1", "dry_run": True}),
+                    "producer_actor": "organ:wmi",
+                },
+            )
+            queued: list[str] = []
+            with Body(self.body_dir, clock=self._now) as body:
+                for spec in seed_specs:
+                    it = grading.submit_item(
+                        body.journal,
+                        organ=spec["organ"],
+                        tuple_=spec["tuple_"],
+                        summary=spec["summary"],
+                        artifact_sha256=spec["artifact_sha256"],
+                        producer_actor=spec["producer_actor"],
+                        held_out=False,
+                        dry_run=True,
+                        now=now_dt,
+                    )
+                    queued.append(it["item_id"])
+            return {"seeded": len(queued), "item_ids": queued, "held_out": False, "live": False}
 
     def _read_body_status(self) -> dict[str, Any]:
         if not self.layout.config.exists():
@@ -367,43 +775,74 @@ class GregAppState:
     def _signal_supervised_group(self, proc: subprocess.Popen[bytes], sig: int) -> None:
         try:
             pgid = os.getpgid(proc.pid)
-            os.killpg(pgid, sig)
+            if pgid != os.getpgrp():
+                os.killpg(pgid, sig)
+                return
         except (ProcessLookupError, PermissionError, OSError):
-            try:
-                proc.send_signal(sig)
-            except (ProcessLookupError, PermissionError, OSError):
-                pass
+            pass
+        try:
+            proc.send_signal(sig)
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
 
-    def _stop_supervised_proc(self) -> tuple[int | None, bool]:
+    def _stop_supervised_proc(self, *, wait_seconds: float | None = None) -> dict[str, Any]:
+        """Signal ONLY ``proc.pid`` with SIGTERM so ``greg run``'s StopWatch cleans up children itself.
+
+        Never prematurely SIGKILLs before ``stop_grace_s``. If forced to SIGKILL after the deadline,
+        sets ``forced_kill=True`` and lists any surviving descendant ``child:<name>(pid=<pid>)``.
+        """
         with self._proc_lock:
             proc = self._proc
         if proc is None:
-            return None, True
+            return {"had_proc": False, "rc": None, "exited": True, "forced_kill": False, "surviving_children": []}
+
+        grace = self.stop_grace_s if wait_seconds is None else max(0.2, float(wait_seconds))
+        seen_desc = _collect_descendants(proc.pid)
+        forced_kill = False
         if proc.poll() is None:
-            self._signal_supervised_group(proc, signal.SIGTERM)
-            deadline = time.monotonic() + self.stop_grace_s
+            try:
+                os.kill(proc.pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
+            deadline = time.monotonic() + grace
             while time.monotonic() < deadline and proc.poll() is None:
+                seen_desc.update(_collect_descendants(proc.pid))
                 time.sleep(0.05)
             if proc.poll() is None:
+                seen_desc.update(_collect_descendants(proc.pid))
+                forced_kill = True
                 self._signal_supervised_group(proc, signal.SIGKILL)
                 kill_deadline = time.monotonic() + 2.0
                 while time.monotonic() < kill_deadline and proc.poll() is None:
                     time.sleep(0.05)
         rc = proc.poll()
         exited = rc is not None
+        surviving = _alive_snapshots(seen_desc)
         if exited:
             with self._proc_lock:
                 if self._proc is proc:
                     self._proc = None
             self._close_run_log()
-        return rc, exited
+        return {
+            "had_proc": True,
+            "rc": rc,
+            "exited": exited,
+            "forced_kill": forced_kill,
+            "surviving_children": surviving,
+        }
 
     def close(self) -> None:
-        """Stop any supervised child process cleanly within bounded shutdown time."""
+        """Stop any supervised child process cleanly, letting greg run's StopWatch reap its children."""
         with self._proc_lock:
             proc = self._proc
         if proc is not None:
-            self._stop_supervised_proc()
+            res = self._stop_supervised_proc()
+            if res["forced_kill"] or res["surviving_children"] or not res["exited"]:
+                print(
+                    f"WARNING: GREG App shutdown did not cleanly confirm supervised greg run exit: {res}",
+                    file=sys.stderr,
+                    flush=True,
+                )
 
     def _body_desk_and_stages(self) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         if not self.layout.ledger.exists():
@@ -441,7 +880,7 @@ class GregAppState:
         bstate = _body_state(st)
         hb = self._read_heartbeat(st)
         hb_pid = hb.get("pid") if isinstance(hb, dict) else None
-        hb_alive = _pid_alive(hb_pid)
+        hb_alive = _greg_run_pid_alive(hb_pid, self.body_dir)
         sup_alive, sup_pid = self._is_supervised_alive()
         stopped = self.is_stopped()
         running = (not stopped) and (bstate == "RUNNING") and hb_alive
@@ -450,11 +889,16 @@ class GregAppState:
         staging_pending = len([b for b in staging["sleep_briefs"] if b.get("status") == "pending"]) + len(
             staging["proposals"]
         )
+        ks = self._key_status()
+        sec = st.get("security") if isinstance(st.get("security"), dict) else {}
+        body_dry_run_lock = bool(st.get("dry_run_lock") or sec.get("dry_run_lock"))
         return {
             "app": "UNIIMENTE / GREG Turnkey App",
+            "service": _APP_SERVICE_ID,
             "version": "1.0.0-wo0012",
             "live": False,
             "mode": "DRY_RUN",
+            "body_dry_run_lock": body_dry_run_lock,
             "running": running,
             "stopped": stopped,
             "body_state": bstate,
@@ -464,7 +908,13 @@ class GregAppState:
             "heartbeat_at": hb.get("at") if isinstance(hb, dict) else None,
             "supervised_pid": sup_pid,
             "supervised_alive": sup_alive,
-            "signing_enabled": self.key is not None,
+            "signing_enabled": ks["signing_enabled"],
+            "signing_status": ks["signing_status"],
+            "key_loaded": ks["key_loaded"],
+            "key_enrolled": ks["key_enrolled"],
+            "founder_key_id": ks["key_id"],
+            "enrolled_founder_count": ks["enrolled_founder_count"],
+            "signing_error": ks["error"],
             "quality_floor": self.quality_floor,
             "body_id": st.get("body_id"),
             "body_dir": str(self.body_dir),
@@ -478,16 +928,25 @@ class GregAppState:
             "last_dry_run_ok": self.last_dry_run.get("ok") if self.last_dry_run else None,
             "last_sleep_cycle_id": self.last_sleep_cycle.get("cycle_id") if self.last_sleep_cycle else None,
             "proposal_count": len(staging["proposals"]),
-            "chain_verified": (st.get("security") or {}).get("chain_verified") if isinstance(st.get("security"), dict) else None,
+            "chain_verified": sec.get("chain_verified"),
         }
 
     def set_quality_floor(self, quality_floor: Any) -> dict[str, Any]:
-        self._require_key()
+        key = self._require_enrolled_founder_key()
         q = _validate_quality_floor_strict(quality_floor)
         with self.lock:
+            signed_rec = self._save_signed_config(key, q)
             self.quality_floor = q
-            self._save_config()
-        return {"quality_floor": self.quality_floor, "min_quality_floor": _MIN_QUALITY_FLOOR, "live": False}
+        return {
+            "quality_floor": self.quality_floor,
+            "min_quality_floor": _MIN_QUALITY_FLOOR,
+            "signed": True,
+            "founder_key_id": signed_rec["founder_key_id"],
+            "canonical_sha256": signed_rec["canonical_sha256"],
+            "signature_ed25519_hex": signed_rec["signature_ed25519_hex"],
+            "note": "Ed25519-signed local app quality floor record (does not modify Kernel constitution)",
+            "live": False,
+        }
 
     def _validate_inbox_archive_paths(self) -> Path:
         """Reject symlinked or non-directory inbox and superseded-by-resume archive leaf paths."""
@@ -619,6 +1078,8 @@ class GregAppState:
         with self._stop_lock:
             if not self.is_stopped():
                 return []
+            # Snapshot exact pre-existing STOP file identity BEFORE auth/archive so a concurrent STOP is never unlinked.
+            stop_snapshot = _snapshot_stop_file(self.layout.stop_file)
             if self.layout.config.is_symlink():
                 raise GregAppError(
                     HTTPStatus.FORBIDDEN,
@@ -702,8 +1163,8 @@ class GregAppState:
                     f"failed to archive superseded BODY_STOP envelope before resume: {type(exc).__name__}: {exc}",
                     payload={"stopped": True, "resumed": False},
                 ) from exc
-            # Only clear STOP state once authorization, BODY_RESUME, and archive succeed.
-            self.layout.stop_file.unlink(missing_ok=True)
+            # Only clear STOP state if authorization, BODY_RESUME, and archive succeed AND STOP file is unchanged.
+            _unlink_stop_if_unchanged(self.layout.stop_file, stop_snapshot)
             self._stop_state_path.unlink(missing_ok=True)
             self._stopped_event.clear()
             self.last_stop = None
@@ -712,8 +1173,9 @@ class GregAppState:
     def turn_on(self, *, quality_floor: Any = None, resume: bool = False) -> dict[str, Any]:
         if type(resume) is not bool:
             raise ValueError("resume must be a boolean")
+        key_for_floor = None
         if quality_floor is not None:
-            self._require_key()
+            key_for_floor = self._require_enrolled_founder_key()
             q = _validate_quality_floor_strict(quality_floor)
         else:
             q = self.quality_floor
@@ -729,15 +1191,24 @@ class GregAppState:
             superseded_stops = self._authorize_and_prepare_resume()
 
         with self.lock:
+            if self.is_stopped():
+                raise GregAppError(
+                    HTTPStatus.CONFLICT,
+                    "STOP arrived before greg run started; refusing to launch",
+                    payload={"stopped": True, "running": False},
+                )
+            if not self.layout.ledger.exists() and self.key is not None and not self.layout.config.is_symlink() and not self.layout.ledger.is_symlink():
+                self._enroll_loaded_key_if_empty()
+            else:
+                self._ensure_body_initialized()
             if quality_floor is not None:
+                self._save_signed_config(key_for_floor, q)
                 self.quality_floor = q
-                self._save_config()
-            self._ensure_body_initialized()
 
             # Check if an external or already-supervised `greg run` is already live.
             st = self._read_body_status()
             hb = self._read_heartbeat(st)
-            if _body_state(st) == "RUNNING" and _pid_alive(hb.get("pid") if hb else None):
+            if _body_state(st) == "RUNNING" and _greg_run_pid_alive(hb.get("pid") if hb else None, self.body_dir):
                 snap = self.status_snapshot()
                 snap["pid"] = hb.get("pid")
                 if superseded_stops:
@@ -787,11 +1258,21 @@ class GregAppState:
             last_hb_pid = None
             while time.monotonic() < deadline:
                 if self.is_stopped():
-                    self._stop_supervised_proc()
+                    stop_res = self._stop_supervised_proc()
+                    not_conf = list(stop_res["surviving_children"])
+                    if stop_res["forced_kill"]:
+                        not_conf.append("forced_kill_before_body_stop_completed")
+                    if not stop_res["exited"]:
+                        not_conf.append("supervised_greg_run_still_alive")
                     raise GregAppError(
                         HTTPStatus.CONFLICT,
                         "STOP arrived while starting greg run",
-                        payload={"running": False, "stopped": True},
+                        payload={
+                            "running": False,
+                            "stopped": True,
+                            "confirmed": stop_res["exited"] and not stop_res["forced_kill"] and not stop_res["surviving_children"],
+                            "not_confirmed": not_conf,
+                        },
                     )
                 if proc.poll() is not None:
                     rc = proc.returncode
@@ -817,20 +1298,48 @@ class GregAppState:
                     return snap
                 time.sleep(0.1)
 
-            # Timed out before heartbeat confirmed RUNNING with matching PID.
-            self._stop_supervised_proc()
+            # Timed out before heartbeat confirmed RUNNING with matching PID; stop cleanly via StopWatch.
+            stop_res = self._stop_supervised_proc()
+            not_conf = list(stop_res["surviving_children"])
+            if stop_res["forced_kill"]:
+                not_conf.append("forced_kill_before_body_stop_completed")
+            if not stop_res["exited"]:
+                not_conf.append("supervised_greg_run_still_alive")
             raise GregAppError(
                 HTTPStatus.SERVICE_UNAVAILABLE,
                 f"greg run did not report RUNNING heartbeat for pid {proc.pid} within {self.start_timeout_s:g}s (last state={last_state}, hb_pid={last_hb_pid})",
-                payload={"running": False, "confirmed": False, "body_state": last_state, "heartbeat_pid": last_hb_pid},
+                payload={
+                    "running": False,
+                    "confirmed": False,
+                    "body_state": last_state,
+                    "heartbeat_pid": last_hb_pid,
+                    "not_confirmed": not_conf,
+                },
             )
 
     def master_stop(self) -> tuple[int, dict[str, Any]]:
-        """Lock-free priority STOP. Never acquires ``self.lock``."""
+        """Lock-free priority STOP. Never acquires ``self.lock``.
+
+        Waits for the Body's own STOP enforcement result (never prematurely SIGKILLs at 5s)
+        and returns ``confirmed=True`` ONLY if the Body exited cleanly, confirmed stopped,
+        and no snapshotted descendant children remain alive.
+        """
         started = time.monotonic()
         self._stopped_event.set()
         with self._stop_lock:
             now_iso = self._now().isoformat().replace("+00:00", "Z")
+            st_before = self._read_body_status()
+            hb_before = self._read_heartbeat(st_before)
+            hb_pid_before = hb_before.get("pid") if isinstance(hb_before, dict) else None
+            sup_was_alive, sup_pid_before = self._is_supervised_alive()
+            ext_was_running = _body_state(st_before) == "RUNNING" and _greg_run_pid_alive(hb_pid_before, self.body_dir)
+            was_running = sup_was_alive or ext_was_running
+            seen_desc: dict[tuple[int, str], str] = {}
+            if sup_pid_before is not None:
+                seen_desc.update(_collect_descendants(sup_pid_before))
+            if ext_was_running and hb_pid_before is not None:
+                seen_desc.update(_collect_descendants(hb_pid_before))
+
             stop_payload = {
                 "reason": "Turnkey App Master STOP",
                 "at": now_iso,
@@ -840,43 +1349,74 @@ class GregAppState:
             _atomic_write_text(self.layout.stop_file, json.dumps(stop_payload, indent=2, sort_keys=True) + "\n")
 
             signed_stop_sent = False
-            if self.key is not None and self.layout.config.exists() and self.layout.ledger.exists():
+            if self.key is not None and self.layout.config.is_file() and self.layout.ledger.is_file():
                 try:
-                    with observe(self.body_dir, actor="spiffe://uniimente.internal/greg/app-stop") as journal:
-                        has_founder = bool(journal.replay("founder.enrolled"))
-                    if has_founder:
+                    if self._key_status()["key_enrolled"]:
                         send_signed(self.body_dir, self.key, "BODY_STOP", {})
                         signed_stop_sent = True
                 except Exception:
                     signed_stop_sent = False
 
-            supervised_rc, supervised_exited = self._stop_supervised_proc()
+            stop_res = self._stop_supervised_proc()
+            supervised_rc = stop_res["rc"]
+            supervised_exited = bool(stop_res["exited"])
+            forced_kill = bool(stop_res["forced_kill"])
 
-            deadline = time.monotonic() + self.stop_verify_timeout_s
+            verify_budget = max(self.stop_verify_timeout_s, self.stop_grace_s if was_running and not sup_was_alive else 0.0)
+            deadline = time.monotonic() + verify_budget
             bstate = "UNKNOWN"
             hb_pid = None
             hb_alive = False
+            body_last_stop: dict[str, Any] | None = None
             body_confirmed = False
             while True:
+                if ext_was_running and hb_pid_before is not None:
+                    seen_desc.update(_collect_descendants(hb_pid_before))
                 st = self._read_body_status()
                 bstate = _body_state(st)
                 hb = self._read_heartbeat(st)
                 hb_pid = hb.get("pid") if isinstance(hb, dict) else None
-                hb_alive = _pid_alive(hb_pid)
-                if bstate in ("NEVER_STARTED", "STOPPED") or not hb_alive:
-                    body_confirmed = True
+                hb_alive = _greg_run_pid_alive(hb_pid, self.body_dir)
+                raw_ls = st.get("last_stop")
+                body_last_stop = raw_ls if isinstance(raw_ls, dict) else None
+                if not was_running:
+                    body_confirmed = bstate != "RUNNING" and not hb_alive
+                    break
+                if forced_kill:
+                    body_confirmed = False
+                    break
+                if (
+                    bstate == "STOPPED"
+                    and not hb_alive
+                    and body_last_stop is not None
+                    and body_last_stop.get("confirmed") is not None
+                ):
+                    body_confirmed = bool(body_last_stop.get("confirmed") is True)
                     break
                 if time.monotonic() >= deadline:
                     break
                 time.sleep(0.1)
 
+            surviving_children = sorted(set(stop_res["surviving_children"]) | set(_alive_snapshots(seen_desc)))
             elapsed = round(time.monotonic() - started, 4)
             not_confirmed: list[str] = []
+            if forced_kill:
+                not_confirmed.append("forced_kill_before_body_stop_completed")
             if not supervised_exited:
                 not_confirmed.append("supervised_greg_run_still_alive")
-            if not body_confirmed:
+            for child_desc in surviving_children:
+                not_confirmed.append(child_desc)
+            if was_running and not body_confirmed:
+                if body_last_stop is not None and isinstance(body_last_stop.get("not_confirmed"), list) and body_last_stop["not_confirmed"]:
+                    for item in body_last_stop["not_confirmed"]:
+                        s_item = str(item)
+                        if s_item not in not_confirmed:
+                            not_confirmed.append(s_item)
+                elif not forced_kill:
+                    not_confirmed.append(f"body_stop_not_confirmed_state_{bstate}_pid_{hb_pid}")
+            elif not was_running and not body_confirmed:
                 not_confirmed.append(f"body_heartbeat_still_{bstate}_pid_{hb_pid}")
-            confirmed = supervised_exited and body_confirmed
+            confirmed = supervised_exited and (not forced_kill) and body_confirmed and (not surviving_children)
 
             record = {
                 "stopped": True,
@@ -887,6 +1427,8 @@ class GregAppState:
                 "heartbeat_pid": hb_pid,
                 "heartbeat_pid_alive": hb_alive,
                 "supervised_exit_code": supervised_rc,
+                "forced_kill": forced_kill,
+                "surviving_children": surviving_children,
                 "signed_stop_sent": signed_stop_sent,
                 "stop_file": str(self.layout.stop_file),
                 "seconds": elapsed,
@@ -902,7 +1444,7 @@ class GregAppState:
             if not confirmed:
                 return HTTPStatus.SERVICE_UNAVAILABLE, {
                     **record,
-                    "error": "STOP written, but running Body did not confirm stopped before timeout",
+                    "error": "STOP not confirmed; " + (", ".join(not_confirmed) or "Body did not confirm stopped"),
                 }
             return HTTPStatus.OK, record
 
@@ -931,6 +1473,7 @@ class GregAppState:
                         max_briefs=3,
                         now=self._now(),
                         live=False,
+                        record_event=False,
                     )
             else:
                 res = sleep_compute.run_sleep_cycle(
@@ -940,6 +1483,7 @@ class GregAppState:
                     max_briefs=3,
                     now=self._now(),
                     live=False,
+                    record_event=False,
                 )
             data = res.to_dict()
             # Deduplicate and cap app-side dry-run staging briefs at MAX_PENDING_SLEEP_BRIEFS (never signable).
@@ -983,7 +1527,12 @@ class GregAppState:
                 "quality_floor": self.quality_floor,
             }
         staging = self._load_staging()
-        desk["signing_enabled"] = self.key is not None
+        ks = self._key_status()
+        desk["signing_enabled"] = ks["signing_enabled"]
+        desk["signing_status"] = ks["signing_status"]
+        desk["key_loaded"] = ks["key_loaded"]
+        desk["key_enrolled"] = ks["key_enrolled"]
+        desk["signing_error"] = ks["error"]
         desk["staging_items"] = [
             b for b in staging["sleep_briefs"] if organ is None or b.get("organ") == organ
         ] + [
@@ -1003,7 +1552,7 @@ class GregAppState:
 
     def submit_verdict(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Submit a founder-signed ``CRITIQUE`` envelope via ``send_signed()`` (mirrors console.py)."""
-        key = self._require_key()
+        key = self._require_enrolled_founder_key()
         if not self.layout.config.exists() or not self.layout.ledger.exists():
             raise GregAppError(HTTPStatus.CONFLICT, "Body ledger is not initialized yet; run Turn On first")
         item_id = str(payload.get("item_id") or "").strip()
@@ -1066,7 +1615,7 @@ class GregAppState:
 
     def submit_graduation(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Submit a founder-signed ``AUTONOMY_GRADUATE`` envelope via ``send_signed()``."""
-        key = self._require_key()
+        key = self._require_enrolled_founder_key()
         if not self.layout.config.exists() or not self.layout.ledger.exists():
             raise GregAppError(HTTPStatus.CONFLICT, "Body ledger is not initialized yet")
         if "quality_floor" not in payload:
@@ -1086,7 +1635,8 @@ class GregAppState:
     def metabolism_snapshot(self) -> dict[str, Any]:
         now_iso = self._now().isoformat().replace("+00:00", "Z")
         real_ledger = _load_real_treasury_summary(self.body_dir)
-        if real_ledger is not None:
+        has_proven = bool(real_ledger and real_ledger.get("has_proven_revenue") is True)
+        if has_proven:
             data_source = "BODY_LEDGER"
             is_sample = False
         else:
@@ -1106,8 +1656,8 @@ class GregAppState:
             "live": False,
             "data_source": data_source,
             "is_sample": is_sample,
-            "payment_proven": False,
-            "warning": "SYNTHETIC DRY-RUN SEED — NOT SETTLED REVENUE" if is_sample else None,
+            "payment_proven": has_proven,
+            "warning": "SYNTHETIC DRY-RUN SEED — NOT SETTLED REVENUE" if (is_sample or not has_proven) else None,
             "ledger_treasury": real_ledger,
             "organs": decisions,
             "waterfall": {
@@ -1349,7 +1899,15 @@ def _build_handler(state: GregAppState) -> type[BaseHTTPRequestHandler]:
                 raw_path = parsed.path
                 # Unauthenticated minimal healthcheck for Docker HEALTHCHECK (zero secrets/CSRF/state).
                 if raw_path == "/api/health":
-                    self._send_json(HTTPStatus.OK, {"ok": True, "live": False})
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "live": False,
+                            "service": _APP_SERVICE_ID,
+                            "app": "UNIIMENTE / GREG Turnkey App",
+                        },
+                    )
                     return
                 if raw_path == "/manifest.json" or raw_path == state.owner_path + "manifest.json":
                     if _MANIFEST_PATH.is_file():
@@ -1444,6 +2002,13 @@ def _build_handler(state: GregAppState) -> type[BaseHTTPRequestHandler]:
                     self._send_json(HTTPStatus.OK, state.submit_graduation(body))
                 elif path == "/api/morphogenesis/propose":
                     self._send_json(HTTPStatus.OK, state.propose_cell(body))
+                elif path == "/api/setup/init":
+                    confirm = body.get("confirm_first_founder", False)
+                    if type(confirm) is not bool:
+                        raise ValueError("confirm_first_founder must be a boolean")
+                    self._send_json(HTTPStatus.OK, state.setup_init(confirm_first_founder=confirm))
+                elif path == "/api/setup/seed-desk":
+                    self._send_json(HTTPStatus.OK, state.seed_desk())
                 else:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": f"unknown route: {path}"})
             except GregAppError as exc:
@@ -1470,8 +2035,8 @@ def create_app_server(
     allow_hosts: tuple[str, ...] | list[str] = (),
     tick_seconds: float = 2.0,
     start_timeout_s: float = 15.0,
-    stop_grace_s: float = 5.0,
-    stop_verify_timeout_s: float = 10.0,
+    stop_grace_s: float = float(LIMIT_SECONDS),
+    stop_verify_timeout_s: float = 15.0,
 ) -> tuple[ThreadingHTTPServer, GregAppState]:
     """Create a hardened ``ThreadingHTTPServer`` fronting a real GREG Body (``LIVE=false``)."""
     state = GregAppState(

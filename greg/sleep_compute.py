@@ -224,6 +224,7 @@ def run_sleep_cycle(
     max_briefs: int = 3,
     now: datetime | None = None,
     live: bool = False,
+    record_event: bool = True,
 ) -> SleepCycleResult:
     """Execute one bounded Sleep-Time Compute consolidation cycle (strictly ``LIVE=false``)."""
     if live:
@@ -399,6 +400,6 @@ def run_sleep_cycle(
         skipped_duplicates=skipped_duplicates,
         capped_pending=capped_pending,
     )
-    if journal is not None:
+    if journal is not None and record_event:
         journal.record("sleep_compute.completed", result.to_dict(), key=cycle_id)
     return result

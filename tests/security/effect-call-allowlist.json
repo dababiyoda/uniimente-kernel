@@ -1406,14 +1406,25 @@
   },
   {
    "module": "greg/lab.py",
-   "qualname": "run_whole_organism_dry_run",
+   "qualname": "_spawn_greg_run_for_lab",
    "callee": "subprocess.Popen",
-   "count": 2,
+   "count": 1,
    "serves": [
     "operator:python -m greg.lab dry-run"
    ],
-   "justification": "Runs two isolated throwaway dry-run verification subprocesses: a sleep child killed by StopWatch to prove STOP enforcement, and a throwaway `greg run` killed by SIGKILL to prove ledger chain recovery",
-   "pin": "be9111470d623da04f1c0aae0e33bf854bdebecca832440dec9206b7b128ea2c"
+   "justification": "Launches an isolated throwaway dry-run `python -m greg --home <tmp> run` with GREG_LIVE=false/LIVE=false inside its own session for Step 6 SIGKILL, second-boot recovery, and real STOP-file exit verification",
+   "pin": "51b136a159b367152b903b29d7e60997b4d04299d5ca0527ea7cac11500bf41c"
+  },
+  {
+   "module": "greg/lab.py",
+   "qualname": "run_whole_organism_dry_run",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "operator:python -m greg.lab dry-run"
+   ],
+   "justification": "Runs an isolated throwaway SIGTERM-ignoring sleep child inside Step 5 to prove StopWatch autonomously detects a real STOP file and kills the child",
+   "pin": "16fc7de7fa848bd0385c7090966f8d837ed539a5f24331b0332d6fed50d28c56"
   }
  ],
  "known_unmediated": [

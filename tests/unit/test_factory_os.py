@@ -748,6 +748,7 @@ def test_select_tests_non_ascii_and_stop_precision(tmp_path: Path, capsys):
 
 
 def test_check_private_leaks_hardening_cases(tmp_path: Path, capsys):
+    assert "greg" in check_private_leaks.DEFAULT_SCOPES
     assert "scripts" in check_private_leaks.DEFAULT_SCOPES
     assert "tests/unit/test_factory_os.py" in check_private_leaks.DEFAULT_SCOPES
 

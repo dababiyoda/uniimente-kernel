@@ -1219,6 +1219,17 @@ def decision_brief(report: dict) -> dict | None:
         created_at=report["as_of"], falsifier=chosen["falsifier"], rollback=chosen["rollback"])
 
 
+VARIANT_SUFFIXES = (":staged", ":on_trigger", ":consented")
+
+
+def base_candidate_id(candidate_id: str) -> str:
+    """Strip only known lawful_leverage mutation variant suffixes (never arbitrary ':' prefixes)."""
+    for suffix in VARIANT_SUFFIXES:
+        if candidate_id.endswith(suffix):
+            return candidate_id[: -len(suffix)]
+    return candidate_id
+
+
 def legal_review_packets(report: dict) -> list[dict]:
     """One review request per eligible accountability channel, as ``greg.asks.resource_request`` keyword arguments
     for a licensed professional: what basis, access, evidence quality and authorization the channel needs. A channel
@@ -1229,9 +1240,11 @@ def legal_review_packets(report: dict) -> list[dict]:
     for r in report["candidates"]:
         if r["authority"]["state"] == "LEGAL_BASIS_REVIEW_REQUIRED" and r["eligibility"] == "ELIGIBLE":
             name = r["candidate_id"]
-            best = asked.setdefault(name.split(":")[0], r)
-            if ":" not in name or (":" in best["candidate_id"] and name == report["selected"]):
-                asked[name.split(":")[0]] = r
+            base = base_candidate_id(name)
+            key = (r["authority"]["legal_channel"], base)
+            best = asked.setdefault(key, r)
+            if name == base or (best["candidate_id"] != base_candidate_id(best["candidate_id"]) and name == report["selected"]):
+                asked[key] = r
     for r in asked.values():
         channel = r["authority"]["legal_channel"]
         needs = LEGAL_CHANNELS[channel]

@@ -525,9 +525,9 @@ def turn(params: dict, ctx) -> dict:
             result["founder_ask"] = _raise_ask(ctx.journal, result["founder_ask"], problem_id)
         # a legal question is raised only when the selected route needs one: questions about routes nobody chose stay
         # prepared in the report and never reach the founder's list
-        channel = result["leverage"]["selected"].split(":")[0]          # a variant asks for its channel
+        selected_base = lawful_leverage.base_candidate_id(result["leverage"]["selected"])  # strip known variant suffix only
         result["legal_review_asks"] = [_raise_ask(ctx.journal, a, problem_id)
-                                       if a["evidence"]["candidate"].split(":")[0] == channel else a
+                                       if lawful_leverage.base_candidate_id(a["evidence"]["candidate"]) == selected_base else a
                                        for a in result["legal_review_asks"]]
         raised = [result["founder_ask"], *result["legal_review_asks"]]
         result["ledger_writes"] = f"asks only: {sum((a or {}).get('state') == 'RECORDED' for a in raised)}"

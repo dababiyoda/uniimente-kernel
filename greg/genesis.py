@@ -2560,6 +2560,27 @@ class Genesis:
         # A call that finished off the turn (greg.background.OffTurnBuilds) is already reserved and paid for: like an
         # unjudged candidate, it is taken even when its own reservation used up the budget.
         ready = self.off_turn is not None and self.off_turn.ready(deficit_id)
+        # Every input that ever broke an implementation of this function binds this candidate (S17.A1). A repair
+        # recorded before the corpus existed still replays its live file, read now, as before.
+        corpus = self.failure_corpus(function)
+        used = max([e.payload.get("attempt") or 0 for kind in ("genesis.built", "genesis.unbuilt", "genesis.build_failed")
+                    for e in self.journal.replay(kind) if e.payload["deficit_id"] == deficit_id], default=0)
+        # Before checking remaining budget or paying a builder: try this function's earlier rejected builds on this
+        # mission's own contract (reuse costs $0.00, so it still runs when build_budget_usd == 0).
+        reused, taught = None, []
+        needs = {e.payload["deficit_id"] for e in self.journal.replay("deficit.opened")
+                 if e.payload["function"] == function}
+        has_earlier = any(e.payload.get("deficit_id") in needs for e in self.journal.replay("genesis.built"))
+        if not pending and not ready and used < 2 and has_earlier:
+            self.store.mkdir(parents=True, exist_ok=True)
+            try:
+                builders.isolation_ready()          # an outage defers here, before judging earlier builds
+                reused, taught = self._earlier_builds(function, deficit_id, contract, corpus)
+            except CapabilityError as exc:
+                self._route(deficit_id, "builder", f"earlier builds not judged: host outage ({str(exc)[:160]})", None)
+                raise
+        if reused is not None:
+            pending = [(reused, 0)]                # no attempt and no spend: nobody is asked for anything
         if not pending and not ready and (contract["build_budget_usd"] <= 0
                                           or round(contract["build_budget_usd"] - spent, 6) <= 0):
             self._route(deficit_id, "builder", "no founder-signed build budget remains", None)
@@ -2579,29 +2600,15 @@ class Genesis:
         # Repair: the builder learns that and how the predecessor failed, never the live input itself.
         feedback = ([f"a previously verified implementation failed in service ({repair['failure'][:160]}); "
                      "it must handle arbitrary real input without raising"] if repair else None)
-        # Every input that ever broke an implementation of this function binds this candidate (S17.A1). A repair
-        # recorded before the corpus existed still replays its live file, read now, as before.
-        corpus = self.failure_corpus(function)
         replay = None if repair and any(v["capability_id"] == repair.get("capability_id") and "text" in v
                                         for v in corpus) else self._replay_text(repair)
         self.store.mkdir(parents=True, exist_ok=True)
-        try:
-            builders.isolation_ready()          # an outage defers here, before any paid attempt
-        except CapabilityError as exc:
-            self._route(deficit_id, "builder", f"not attempted: host outage ({str(exc)[:200]})", None)
-            raise
-        used = max([e.payload.get("attempt") or 0 for kind in ("genesis.built", "genesis.unbuilt", "genesis.build_failed")
-                    for e in self.journal.replay(kind) if e.payload["deficit_id"] == deficit_id], default=0)
-        # Before a builder is paid: what this function's earlier rejected builds do on this mission's own contract.
-        reused, taught = None, []
-        if not pending and not ready and used < 2:
+        if not pending and not ready:
             try:
-                reused, taught = self._earlier_builds(function, deficit_id, contract, corpus)
+                builders.isolation_ready()          # an outage defers here, before any paid attempt
             except CapabilityError as exc:
-                self._route(deficit_id, "builder", f"earlier builds not judged: host outage ({str(exc)[:160]})", None)
+                self._route(deficit_id, "builder", f"not attempted: host outage ({str(exc)[:200]})", None)
                 raise
-        if reused is not None:
-            pending = [(reused, 0)]                # no attempt and no spend: nobody is asked for anything
         feedback = (feedback or []) + taught or None
         slots = [a for _, a in pending] + list(range(used + 1, 3))   # never more than two attempts per deficit
         for attempt in slots:

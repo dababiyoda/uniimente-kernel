@@ -23,11 +23,15 @@ Security & Honesty Invariants (4A-Plus, 1A-Anonymized):
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from copy import deepcopy
+from dataclasses import asdict, dataclass
 import json
+import math
+import os
 from pathlib import Path
 import time
 from typing import Any, Callable, Mapping
+from urllib.parse import urlsplit, urlunsplit
 
 from egregore.contracts import ContractError
 from egregore.local_model import LocalModelClient, LocalModelConfig
@@ -42,6 +46,72 @@ ROLE_SOCKETS = (
     "orbit_translator",
 )
 DEFAULT_LOOPBACK_ENDPOINT = "http://127.0.0.1:11434/v1"
+_OLLAMA_DICT_KEYS = frozenset({"text", "cost_usd", "served_model", "model_digest"})
+_CERT_REJECTED_STATES = frozenset({
+    "REFUTED", "UNVERIFIED", "UNKNOWN", "CONTESTED", "ABSTAIN",
+    "TRANSLATION_DRIFT_ABSTAIN", "UNRESOLVED_ABSTAIN", "ENGINE_UNAVAILABLE",
+    "MALFORMED_INPUT", "INCONCLUSIVE",
+})
+_CERT_ACCEPTED_STATES = frozenset({
+    "SAT", "UNSAT", "OPTIMAL", "CERTIFIED", "VERIFIED",
+    "STRUCTURALLY_VERIFIED", "PROVED", "FEASIBLE", "OK",
+})
+
+
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"non-finite JSON constant {token!r} is prohibited")
+
+
+def _is_finite_nonneg(value: Any) -> bool:
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(value)
+        and float(value) >= 0.0
+    )
+
+
+def _validate_loopback_endpoint(
+    endpoint: str,
+    model_name: str,
+    timeout_seconds: float,
+    max_tokens: int,
+    *,
+    allow_root_path: bool = False,
+) -> None:
+    if not isinstance(endpoint, str) or not endpoint.strip():
+        raise CognitionError("endpoint must be a non-empty string")
+    base_url = endpoint
+    if allow_root_path:
+        parts = urlsplit(endpoint)
+        if parts.path in ("", "/"):
+            base_url = urlunsplit((parts.scheme, parts.netloc, "/v1", parts.query, parts.fragment))
+    LocalModelConfig(
+        base_url=base_url,
+        model=model_name,
+        timeout_seconds=timeout_seconds,
+        max_tokens=max_tokens,
+    )
+
+
+def _norm_family(family: str) -> str:
+    return family.strip().lower() if isinstance(family, str) else ""
+
+
+def _norm_digest(tag: str) -> str:
+    return tag.strip().lower() if isinstance(tag, str) else ""
+
+
+def _wilson_lower_bound(passes: int, attempts: int, z: float = 1.96) -> float:
+    """Wilson score lower bound so a single lucky pass (1/1) cannot outrank 99/100."""
+    if attempts <= 0 or passes <= 0:
+        return 0.0
+    p = min(1.0, passes / attempts)
+    z2 = z * z
+    denom = 1.0 + z2 / attempts
+    center = p + z2 / (2.0 * attempts)
+    margin = z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * attempts)) / attempts)
+    return max(0.0, (center - margin) / denom)
 
 
 def socket_id_for(role: str) -> str:
@@ -112,17 +182,22 @@ class SocketBinding:
     origin: str = "local_model"
 
     def __post_init__(self):
-        if not self.engine_id or not self.model_family or not self.weights_digest_or_tag:
-            raise CognitionError("engine_id, model_family, and weights_digest_or_tag are required")
+        if (
+            not isinstance(self.engine_id, str) or not self.engine_id.strip()
+            or not isinstance(self.model_family, str) or not self.model_family.strip()
+            or not isinstance(self.weights_digest_or_tag, str) or not self.weights_digest_or_tag.strip()
+        ):
+            raise CognitionError("non-blank engine_id, model_family, and weights_digest_or_tag are required")
         if self.origin not in ("local_model", "explicit_adapter", "test_double"):
             raise CognitionError(f"invalid engine origin: {self.origin!r}")
-        if self.origin == "local_model" and not self.is_metered and self.provider is None:
-            # Reuse egregore's strict loopback /v1 non-cloud validator up front.
-            LocalModelConfig(
-                base_url=self.endpoint,
-                model=self.model_name,
-                timeout_seconds=self.timeout_seconds,
-                max_tokens=self.max_tokens,
+        if self.origin == "local_model":
+            # Reuse egregore's strict loopback /v1 non-cloud validator whenever origin == "local_model",
+            # even if a custom provider callable was supplied.
+            _validate_loopback_endpoint(
+                self.endpoint,
+                self.model_name,
+                self.timeout_seconds,
+                self.max_tokens,
             )
 
 
@@ -142,7 +217,7 @@ def _extract_provider_text(provider: Any, system_prompt: str, user_payload: str)
         return str(res), {}
     if callable(provider):
         res = provider(system_prompt, user_payload)
-        if isinstance(res, dict) and "text" in res and len(res) <= 4 and "variables" not in res:
+        if isinstance(res, dict) and "text" in res and set(res) <= _OLLAMA_DICT_KEYS:
             meta = {}
             if res.get("served_model"):
                 meta["served_model"] = str(res["served_model"])
@@ -230,30 +305,42 @@ class CognitiveEngineSocket:
         if self.binding is None:
             return self._unavailable("no engine binding configured", started, endpoint="unconfigured")
         if self.binding.is_metered:
-            if estimated_cost_usd <= 0.0 and voi_evsi is None:
+            if not _is_finite_nonneg(estimated_cost_usd):
                 return self._unavailable(
-                    "metered endpoint requires explicit VOI EVSI and metabolic budget approval",
+                    f"VOI guard blocked invalid estimated_cost_usd={estimated_cost_usd!r}",
                     started,
                 )
-            if voi_evsi is None or voi_evsi <= estimated_cost_usd:
+            if not _is_finite_nonneg(metabolic_budget_usd):
                 return self._unavailable(
-                    f"VOI guard blocked metered call (evsi={voi_evsi!r}, cost={estimated_cost_usd})",
+                    f"VOI guard blocked invalid metabolic_budget_usd={metabolic_budget_usd!r}",
                     started,
                 )
-            if estimated_cost_usd > metabolic_budget_usd:
+            if voi_evsi is None or not _is_finite_nonneg(voi_evsi):
                 return self._unavailable(
-                    f"metabolic budget exceeded (cost={estimated_cost_usd} > budget={metabolic_budget_usd})",
+                    f"metered endpoint requires finite non-negative VOI EVSI (got {voi_evsi!r})",
+                    started,
+                )
+            est_cost = float(estimated_cost_usd)
+            budget = float(metabolic_budget_usd)
+            evsi = float(voi_evsi)
+            if evsi <= est_cost:
+                return self._unavailable(
+                    f"VOI guard blocked metered call (evsi={evsi!r} <= cost={est_cost!r})",
+                    started,
+                )
+            if est_cost > budget:
+                return self._unavailable(
+                    f"metabolic budget exceeded (cost={est_cost!r} > budget={budget!r})",
                     started,
                 )
             if self.binding.provider is None:
                 return self._unavailable("metered endpoint has no explicit adapter configured", started)
 
-        text_payload = user_payload if isinstance(user_payload, str) else canonical(dict(user_payload))
-
         if not live and self.binding.provider is None:
             return self._unavailable("offline mode without test double provider", started)
 
         try:
+            text_payload = user_payload if isinstance(user_payload, str) else canonical(dict(user_payload))
             if self.binding.provider is not None:
                 provider = self.binding.provider
             else:
@@ -271,14 +358,15 @@ class CognitiveEngineSocket:
         output: Any = raw_text
         if strict_json:
             try:
-                output = json.loads(raw_text)
+                output = json.loads(raw_text, parse_constant=_reject_json_constant)
             except (TypeError, ValueError) as exc:
                 return self._unavailable(f"invalid JSON completion: {exc}", started)
 
         digest_or_tag = meta.get("model_digest") or self.binding.weights_digest_or_tag
+        norm_fam = _norm_family(self.binding.model_family)
         deps = tuple(sorted(set(self.binding.shared_dependencies) | {
             f"engine:{self.binding.engine_id}",
-            f"model_family:{self.binding.model_family}",
+            f"model_family:{norm_fam}",
             f"weights:{digest_or_tag}",
         }))
         return EngineResponse(
@@ -313,14 +401,30 @@ class CognitiveEngineSocket:
         engine_id: str,
         model_family: str,
         weights_digest_or_tag: str = "ollama-route",
-        endpoint: str = "http://127.0.0.1:11434",
+        endpoint: str | None = None,
         shared_dependencies: tuple[str, ...] = (),
     ) -> "CognitiveEngineSocket":
+        if endpoint is None:
+            port = getattr(route, "port", 11434)
+            if isinstance(port, bool) or not isinstance(port, int) or not (1 <= port <= 65535):
+                raise CognitionError(f"invalid Ollama route port: {port!r}")
+            resolved_endpoint = f"http://127.0.0.1:{port}"
+        else:
+            resolved_endpoint = endpoint
+        model_name = str(getattr(route, "model", None) or "ollama-local")
+        _validate_loopback_endpoint(
+            resolved_endpoint,
+            model_name,
+            30.0,
+            1024,
+            allow_root_path=True,
+        )
         binding = SocketBinding(
             engine_id=engine_id,
             model_family=model_family,
             weights_digest_or_tag=weights_digest_or_tag,
-            endpoint=endpoint,
+            endpoint=resolved_endpoint,
+            model_name=model_name,
             provider=_build_ollama_adapter(route),
             origin="explicit_adapter",
             shared_dependencies=shared_dependencies,
@@ -355,6 +459,15 @@ class SocketRankingLedger:
         latency_ms: float = 0.0,
         cost_usd: float = 0.0,
     ) -> None:
+        if not isinstance(verified_pass, bool):
+            raise ValueError("verified_pass must be a bool")
+        for field_name, val in (
+            ("calibration_error", calibration_error),
+            ("latency_ms", latency_ms),
+            ("cost_usd", cost_usd),
+        ):
+            if not _is_finite_nonneg(val):
+                raise ValueError(f"{field_name} must be a finite non-negative number (got {val!r})")
         key = (role_socket, problem_geometry, engine_id)
         entry = self._stats.setdefault(key, _RankingStats())
         entry.attempts += 1
@@ -362,9 +475,9 @@ class SocketRankingLedger:
             entry.verified_passes += 1
         else:
             entry.refutations += 1
-        entry.calibration_error_sum += max(0.0, float(calibration_error))
-        entry.latency_ms_sum += max(0.0, float(latency_ms))
-        entry.cost_usd_sum += max(0.0, float(cost_usd))
+        entry.calibration_error_sum += float(calibration_error)
+        entry.latency_ms_sum += float(latency_ms)
+        entry.cost_usd_sum += float(cost_usd)
 
     def score(self, role_socket: str, problem_geometry: str, engine_id: str) -> dict[str, Any]:
         entry = self._stats.get((role_socket, problem_geometry, engine_id))
@@ -373,21 +486,24 @@ class SocketRankingLedger:
                 "engine_id": engine_id,
                 "attempts": 0,
                 "pass_rate": 0.0,
+                "wilson_lower_bound": 0.0,
                 "mean_calibration_error": 0.0,
                 "mean_latency_ms": 0.0,
                 "mean_cost_usd": 0.0,
                 "composite_score": 0.0,
             }
         pass_rate = entry.verified_passes / entry.attempts
+        shrunk_rate = _wilson_lower_bound(entry.verified_passes, entry.attempts)
         cal_err = entry.calibration_error_sum / entry.attempts
         lat_ms = entry.latency_ms_sum / entry.attempts
         cost = entry.cost_usd_sum / entry.attempts
-        # Higher is better: verified accuracy minus calibration error, latency & cost penalties.
-        composite = pass_rate - 0.5 * cal_err - 0.0001 * lat_ms - 0.1 * cost
+        # Sample-size-aware lower-bound score: 1 lucky pass (1/1) never beats 99/100.
+        composite = shrunk_rate - 0.5 * cal_err - 0.0001 * lat_ms - 0.1 * cost
         return {
             "engine_id": engine_id,
             "attempts": entry.attempts,
             "pass_rate": round(pass_rate, 6),
+            "wilson_lower_bound": round(shrunk_rate, 6),
             "mean_calibration_error": round(cal_err, 6),
             "mean_latency_ms": round(lat_ms, 3),
             "mean_cost_usd": round(cost, 6),
@@ -428,7 +544,7 @@ class EngineRegistry:
         return list(self._bindings.values())
 
     def distinct_families(self) -> list[str]:
-        return sorted({b.model_family for b in self._bindings.values()})
+        return sorted({_norm_family(b.model_family) for b in self._bindings.values() if _norm_family(b.model_family)})
 
     def bind_role(
         self,
@@ -437,19 +553,30 @@ class EngineRegistry:
         geometry: str = "default",
         ranking_ledger: SocketRankingLedger | None = None,
         exclude_families: set[str] | None = None,
+        exclude_digests: set[str] | None = None,
     ) -> CognitiveEngineSocket:
         sid = socket_id_for(role)
         pool = list(self._bindings.values())
-        if exclude_families:
-            diverse = [b for b in pool if b.model_family not in exclude_families]
+        norm_excl_fams = {_norm_family(f) for f in (exclude_families or set()) if _norm_family(f)}
+        norm_excl_digs = {_norm_digest(d) for d in (exclude_digests or set()) if _norm_digest(d)}
+        if norm_excl_fams or norm_excl_digs:
+            diverse = [
+                b for b in pool
+                if _norm_family(b.model_family) not in norm_excl_fams
+                and _norm_digest(b.weights_digest_or_tag) not in norm_excl_digs
+            ]
             if diverse:
                 pool = diverse
+            elif norm_excl_fams:
+                fam_diverse = [b for b in pool if _norm_family(b.model_family) not in norm_excl_fams]
+                if fam_diverse:
+                    pool = fam_diverse
         if not pool:
             return CognitiveEngineSocket(role, None)
         if ranking_ledger is not None:
             chosen = ranking_ledger.select_best(sid, geometry, pool)
         else:
-            chosen = sorted(pool, key=lambda b: (b.model_family, b.engine_id))[0]
+            chosen = sorted(pool, key=lambda b: (_norm_family(b.model_family), b.engine_id))[0]
         return CognitiveEngineSocket(role, chosen)
 
     def bind_pair(
@@ -460,22 +587,28 @@ class EngineRegistry:
         geometry: str = "default",
         ranking_ledger: SocketRankingLedger | None = None,
     ) -> dict[str, Any]:
-        """Auto-bind distinct model families for role_a vs role_b whenever >= 2 families exist."""
+        """Auto-bind distinct normalized model families & weights digests when >= 2 exist."""
         sock_a = self.bind_role(role_a, geometry=geometry, ranking_ledger=ranking_ledger)
-        exclude = {sock_a.model_family} if sock_a.model_family else None
+        fam_a = _norm_family(sock_a.model_family)
+        dig_a = _norm_digest(sock_a.binding.weights_digest_or_tag) if sock_a.binding else ""
         sock_b = self.bind_role(
             role_b,
             geometry=geometry,
             ranking_ledger=ranking_ledger,
-            exclude_families=exclude,
+            exclude_families={fam_a} if fam_a else None,
+            exclude_digests={dig_a} if dig_a else None,
         )
-        fams = sorted({f for f in (sock_a.model_family, sock_b.model_family) if f})
+        fam_b = _norm_family(sock_b.model_family)
+        dig_b = _norm_digest(sock_b.binding.weights_digest_or_tag) if sock_b.binding else ""
+        fams = sorted({f for f in (fam_a, fam_b) if f})
+        distinct_digests = bool(dig_a and dig_b and dig_a != dig_b)
+        distinct_count = len(fams) if (len(fams) < 2 or distinct_digests) else 1
         return {
             "socket_a": sock_a,
             "socket_b": sock_b,
             "model_families": fams,
-            "distinct_model_families": len(fams),
-            "correlated_model_family": len(fams) < 2,
+            "distinct_model_families": distinct_count,
+            "correlated_model_family": distinct_count < 2,
         }
 
     def bind_default_sockets(
@@ -555,6 +688,11 @@ def _render_ast_blind(ast_obj: Mapping[str, Any]) -> dict[str, Any]:
 
     con_lines = []
     for c in ast_obj.get("constraints", []):
+        if c.get("op") == "no_overlap" and isinstance(c.get("durations"), Mapping):
+            unit = f" {c['unit']}" if c.get("unit") else ""
+            pair_parts = [f"{var} ({dur}{unit})" for var, dur in c["durations"].items()]
+            con_lines.append(f"no_overlap {', '.join(pair_parts)}")
+            continue
         terms = c.get("terms", {})
         expr = " + ".join(f"{coef}*{var}" for var, coef in terms.items()) if terms else "0"
         unit = f" {c['unit']}" if c.get("unit") else ""
@@ -578,10 +716,26 @@ def _render_ast_blind(ast_obj: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _find_forbidden_keys(obj: Any, forbidden: frozenset[str], *, _depth: int = 0) -> set[str]:
+    if _depth > 24:
+        return {"<max_depth_exceeded>"}
+    found: set[str] = set()
+    if isinstance(obj, Mapping):
+        for k, v in obj.items():
+            if isinstance(k, str) and k in forbidden:
+                found.add(k)
+            found.update(_find_forbidden_keys(v, forbidden, _depth=_depth + 1))
+    elif isinstance(obj, (list, tuple)):
+        for item in obj:
+            found.update(_find_forbidden_keys(item, forbidden, _depth=_depth + 1))
+    return found
+
+
 class BlindBacktranslatorBTestDouble:
     """Hermetic Channel-B back-translator double receiving ONLY serialized AST JSON.
 
-    Refuses any payload carrying original prompt keys so blind isolation is
+    Refuses any payload carrying original prompt keys (at any nesting depth) and
+    stores immutable deep copies in its audit log so blind isolation is
     mechanically enforced in tests.
     """
 
@@ -599,17 +753,21 @@ class BlindBacktranslatorBTestDouble:
         self.engine_id = engine_id
         self.model_family = model_family
         self.weights_digest_or_tag = weights_digest_or_tag
-        self.received_payloads: list[dict[str, Any]] = []
+        self._received_payloads: list[dict[str, Any]] = []
+
+    @property
+    def received_payloads(self) -> list[dict[str, Any]]:
+        return deepcopy(self._received_payloads)
 
     def __call__(self, _system_prompt: str, ast_json: str) -> str:
-        ast_obj = json.loads(ast_json)
+        ast_obj = json.loads(ast_json, parse_constant=_reject_json_constant)
         if not isinstance(ast_obj, dict):
             raise ValueError("blind backtranslator requires a serialized AST JSON object")
-        leaked = self.FORBIDDEN_KEYS & set(ast_obj)
+        leaked = _find_forbidden_keys(ast_obj, self.FORBIDDEN_KEYS)
         if leaked:
             raise ValueError(f"blind isolation violated; received forbidden keys: {sorted(leaked)}")
-        self.received_payloads.append(ast_obj)
-        return canonical(dict(self._renderer_fn(ast_obj)))
+        self._received_payloads.append(deepcopy(ast_obj))
+        return canonical(dict(self._renderer_fn(deepcopy(ast_obj))))
 
     def as_socket(self, role: str = "backtranslator_B") -> CognitiveEngineSocket:
         return CognitiveEngineSocket(
@@ -627,6 +785,26 @@ class BlindBacktranslatorBTestDouble:
 
 # -- Speed-3 Append-Only JSONL Distillation Corpus Export --------------------
 
+def _validate_winning_certificate(
+    verified_winning_trace: Mapping[str, Any],
+    proof_certificate: Mapping[str, Any],
+) -> None:
+    if verified_winning_trace.get("authority_created") not in (None, False):
+        raise CognitionError("distillation winning trace cannot claim authority_created")
+    if proof_certificate.get("authority_created") not in (None, False):
+        raise CognitionError("distillation proof certificate cannot claim authority_created")
+    states = [
+        str(proof_certificate.get(k)).strip().upper()
+        for k in ("status", "verdict", "abstention_state")
+        if proof_certificate.get(k) is not None
+    ]
+    if any(s in _CERT_REJECTED_STATES for s in states):
+        raise CognitionError(f"refusing to export refuted/unverified certificate as winning trace: {states}")
+    positive = any(s in _CERT_ACCEPTED_STATES for s in states) or proof_certificate.get("verified") is True
+    if not positive:
+        raise CognitionError("proof_certificate must carry a verified positive status/verdict before export")
+
+
 def export_distillation_tuple(
     path: Path | str,
     *,
@@ -638,32 +816,44 @@ def export_distillation_tuple(
     metadata: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Append one verified preference tuple to a local JSONL distillation dataset."""
+    _validate_winning_certificate(verified_winning_trace, proof_certificate)
     record = {
         "schema": "greg-distillation-tuple/0.1",
         "problem_geometry": str(problem_geometry),
         "raw_input": str(raw_input),
-        "verified_winning_trace": dict(verified_winning_trace),
-        "refuted_or_drifted_trace": dict(refuted_or_drifted_trace) if refuted_or_drifted_trace is not None else None,
-        "proof_certificate": dict(proof_certificate),
-        "metadata": dict(metadata or {}),
+        "verified_winning_trace": deepcopy(dict(verified_winning_trace)),
+        "refuted_or_drifted_trace": deepcopy(dict(refuted_or_drifted_trace)) if refuted_or_drifted_trace is not None else None,
+        "proof_certificate": deepcopy(dict(proof_certificate)),
+        "metadata": deepcopy(dict(metadata or {})),
         "authority_created": False,
         "execution_authority": "none",
     }
     strict_data(record)
     target = Path(path)
+    if target.is_symlink():
+        raise CognitionError(f"refusing to append distillation tuple through symlink: {target}")
     target.parent.mkdir(parents=True, exist_ok=True)
-    line = canonical(record) + "\n"
-    with target.open("a", encoding="utf-8") as fh:
-        fh.write(line)
+    # ensure_ascii=True escapes \u2028/\u2029/\x85 so JSONL lines can never split unexpectedly.
+    line = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False) + "\n"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(target, flags, 0o600)
+    try:
+        with os.fdopen(fd, "a", encoding="utf-8") as fh:
+            fh.write(line)
+    except Exception:
+        raise
     return record
 
 
 def load_distillation_corpus(path: Path | str) -> list[dict[str, Any]]:
     target = Path(path)
+    if target.is_symlink():
+        raise CognitionError(f"refusing to read distillation corpus through symlink: {target}")
     if not target.is_file():
         return []
     rows = []
-    for raw in target.read_text(encoding="utf-8").splitlines():
+    # Split strictly on '\n', never str.splitlines() (which splits on \u2028/\u2029/\x85).
+    for raw in target.read_text(encoding="utf-8").split("\n"):
         if raw.strip():
-            rows.append(json.loads(raw))
+            rows.append(json.loads(raw, parse_constant=_reject_json_constant))
     return rows

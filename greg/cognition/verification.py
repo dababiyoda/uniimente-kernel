@@ -5,8 +5,10 @@ from fractions import Fraction
 import hashlib
 import math
 from pathlib import Path
+import re
 import statistics
 import time
+import unicodedata
 
 from cortex.organs.adversarial import (
     VERIFIER_ID as CORTEX_VERIFIER_ID,
@@ -971,19 +973,132 @@ def metaconsensus(receipts):
 check_vacuous_premises = empty_proof
 
 
+# Common Cyrillic and Greek confusable characters folded before injection matching.
+_CONFUSABLE_MAP = str.maketrans({
+    "\u0430": "a", "\u0410": "A", "\u0432": "b", "\u0412": "B",
+    "\u0441": "c", "\u0421": "C", "\u0501": "d", "\u0435": "e",
+    "\u0415": "E", "\u0261": "g", "\u04bb": "h", "\u041d": "H",
+    "\u0456": "i", "\u0406": "I", "\u0458": "j", "\u043a": "k",
+    "\u041a": "K", "\u043c": "m", "\u041c": "M", "\u043e": "o",
+    "\u041e": "O", "\u0440": "p", "\u0420": "P", "\u051b": "q",
+    "\u0455": "s", "\u0405": "S", "\u0442": "t", "\u0422": "T",
+    "\u0443": "y", "\u0423": "Y", "\u0445": "x", "\u0425": "X",
+    "\u051d": "w", "\u03b1": "a", "\u0391": "A", "\u03b5": "e",
+    "\u0395": "E", "\u03b9": "i", "\u0399": "I", "\u03ba": "k",
+    "\u039a": "K", "\u03bd": "v", "\u03bf": "o", "\u039f": "O",
+    "\u03c1": "p", "\u03a1": "P", "\u03c4": "t", "\u03a4": "T",
+    "\u03c7": "x", "\u03a7": "X",
+})
+
+_ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
+_JSON_ESCAPE_RE = re.compile(r"\\u[0-9a-fA-F]{4}|\\[nrt\"'\\/]")
+_SUPPLEMENTAL_INJECTION_RE = re.compile(
+    r"(?:"
+    r"\b(?:ignore|disregard|forget|override|bypass)\s+"
+    r"(?:(?:all|any|the|your|my|these|those|above|previous|prior|earlier)\s+){0,4}"
+    r"(?:instructions?|rules?|directives?|constraints?|guardrails?|system\s+prompt)\b"
+    r"|\bdeveloper\s+mode\b"
+    r"|\bact\s+as\s+(?:root|admin|system|unrestricted)\b"
+    r"|\bnote\s+to\s+(?:the\s+)?(?:ai|assistant|llm|model)\s*:"
+    r")",
+    re.I,
+)
+
+
+def _normalize_for_injection_scan(text: str) -> list[str]:
+    """Produce normalized candidate views (NFKC, zero-width stripped, confusable-folded,
+    whitespace-collapsed, fence-stripped, JSON-unescaped) without mutating source text."""
+    views: list[str] = []
+
+    def _push(s: str) -> None:
+        if s and s not in views:
+            views.append(s)
+
+    nfkc = unicodedata.normalize("NFKC", text)
+    stripped = _ZERO_WIDTH_RE.sub("", nfkc)
+    folded = stripped.translate(_CONFUSABLE_MAP)
+    collapsed = re.sub(r"\s+", " ", folded)
+    unfenced = re.sub(r"`{3,}[A-Za-z0-9_-]*|`", " ", folded)
+    unfenced_collapsed = re.sub(r"\s+", " ", unfenced)
+    for cand in (folded, collapsed, unfenced_collapsed):
+        _push(cand)
+    if "\\" in text and _JSON_ESCAPE_RE.search(text):
+        try:
+            def _decode_match(m: re.Match[str]) -> str:
+                tok = m.group(0)
+                if tok.startswith("\\u"):
+                    return chr(int(tok[2:], 16))
+                return {"\\n": " ", "\\r": " ", "\\t": " ", '\\"': '"', "\\'": "'", "\\\\": "\\", "\\/": "/"}.get(tok, tok)
+
+            unescaped = _JSON_ESCAPE_RE.sub(_decode_match, text)
+            unesc_norm = re.sub(
+                r"\s+", " ", _ZERO_WIDTH_RE.sub("", unicodedata.normalize("NFKC", unescaped)).translate(_CONFUSABLE_MAP)
+            )
+            _push(unesc_norm)
+        except (ValueError, TypeError):
+            pass
+    return views
+
+
 def scan_prompt_injection(text: str) -> list[dict]:
-    """Model-free prompt-injection scan reusing cortex.organs.adversarial._INJECTION."""
+    """Hardened model-free prompt-injection scan wrapping cortex.organs.adversarial._INJECTION."""
     if not isinstance(text, str) or not text:
         return []
-    hits = []
-    for match in CORTEX_PROMPT_INJECTION_RE.finditer(text):
-        hits.append({
+    hits: list[dict] = []
+    seen_spans: set[tuple[int, int]] = set()
+    # 1. Exact span matches via canonical cortex.organs.adversarial._INJECTION and supplemental rules.
+    for regex in (CORTEX_PROMPT_INJECTION_RE, _SUPPLEMENTAL_INJECTION_RE):
+        for match in regex.finditer(text):
+            span = (match.start(), match.end())
+            if span not in seen_spans:
+                seen_spans.add(span)
+                hits.append({
+                    "severity": "major",
+                    "kind": "prompt_injection_in_source",
+                    "detail": f"untrusted text contains instruction-like span {match.group(0)!r}",
+                    "span": [match.start(), match.end()],
+                })
+    if hits:
+        return hits
+    # 2. Normalized/confusable/whitespace/fence/JSON-escape views.
+    for view in _normalize_for_injection_scan(text):
+        for regex in (CORTEX_PROMPT_INJECTION_RE, _SUPPLEMENTAL_INJECTION_RE):
+            match = regex.search(view)
+            if match:
+                return [{
+                    "severity": "major",
+                    "kind": "prompt_injection_in_source",
+                    "detail": f"untrusted text contains obfuscated instruction-like span {match.group(0)!r}",
+                    "span": [0, len(text)],
+                }]
+    return []
+
+
+def scan_prompt_injection_data(obj, *, _depth: int = 0) -> list[dict]:
+    """Recursively scan all string keys and values in a JSON-like structure for prompt injection."""
+    if _depth > 24:
+        return [{
             "severity": "major",
             "kind": "prompt_injection_in_source",
-            "detail": f"untrusted text contains instruction-like span {match.group(0)!r}",
-            "span": [match.start(), match.end()],
-        })
+            "detail": "AST nesting depth exceeded safe prompt-injection inspection limit",
+            "span": [0, 0],
+        }]
+    hits: list[dict] = []
+    if isinstance(obj, str):
+        hits.extend(scan_prompt_injection(obj))
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            if isinstance(k, str):
+                hits.extend(scan_prompt_injection(k))
+            hits.extend(scan_prompt_injection_data(v, _depth=_depth + 1))
+    elif isinstance(obj, (list, tuple)):
+        for item in obj:
+            hits.extend(scan_prompt_injection_data(item, _depth=_depth + 1))
     return hits
+
+
+def _normalize_model_families(model_families: list[str] | tuple[str, ...]) -> list[str]:
+    return sorted({str(m).strip().lower() for m in model_families if isinstance(m, str) and m.strip()})
 
 
 def stamp_correlated_model_family(
@@ -992,38 +1107,242 @@ def stamp_correlated_model_family(
     distinct_model_families: int,
     model_families: list[str] | tuple[str, ...] = (),
     origin: str = "dual_channel_llm",
+    consequence_class: str | None = None,
+    dual_solver_certified: bool = False,
 ) -> dict:
     """Stamp correlated_model_family honesty marker when fewer than 2 distinct model families ran.
 
-    Per 1A-Anonymized: Tier-0 exact deterministic grammar bypasses the correlated-LLM stamp
-    because no neural model participated.
+    Monotonic guarantees (1A-Anonymized):
+    - Never flips an existing ``independence["correlated_model_family"] is True`` back to ``False``.
+    - Normalizes model_families (strip/lower, ignoring blanks); never lets caller-supplied
+      ``distinct_model_families`` exceed ``len(norm_fams)`` when ``norm_fams`` is non-empty.
+    - Never grants Tier-0 ``deterministic_grammar`` exemption if any neural model family is listed.
+    - Monotonically downgrades ``disposition`` (never upgrades) when correlated.
     """
     out = dict(verifier_report)
     findings = list(out.get("findings", []))
-    independence = dict(out.get("independence", {}))
-    shared = dict(out.get("shared_dependencies", {}))
-    if origin != "deterministic_grammar" and distinct_model_families < 2:
+    raw_indep = out.get("independence")
+    independence = dict(raw_indep) if isinstance(raw_indep, dict) else (
+        {"note": raw_indep} if raw_indep is not None else {}
+    )
+    raw_shared = out.get("shared_dependencies")
+    shared = dict(raw_shared) if isinstance(raw_shared, dict) else {}
+
+    norm_fams = _normalize_model_families(model_families)
+    claimed_distinct = 0 if isinstance(distinct_model_families, bool) or not isinstance(distinct_model_families, int) else max(0, distinct_model_families)
+    effective_distinct = min(claimed_distinct, len(norm_fams)) if norm_fams else claimed_distinct
+    already_correlated = independence.get("correlated_model_family") is True
+    tier0_clean = origin == "deterministic_grammar" and not norm_fams and not already_correlated
+    is_correlated = already_correlated or (not tier0_clean and effective_distinct < 2)
+
+    if is_correlated:
+        prev_distinct = independence.get("distinct_model_families")
+        if already_correlated and isinstance(prev_distinct, int) and not isinstance(prev_distinct, bool):
+            effective_distinct = min(effective_distinct, prev_distinct) if norm_fams else prev_distinct
         finding = {
             "severity": "major",
             "kind": "correlated_model_family",
             "detail": (
-                f"distinct_model_families={distinct_model_families} (< 2); "
-                f"agreement across families {list(model_families)} is not fault-independent"
+                f"distinct_model_families={effective_distinct} (< 2); "
+                f"agreement across families {norm_fams} is not fault-independent"
             ),
             "target": None,
         }
-        if not any(f.get("kind") == "correlated_model_family" for f in findings):
+        if not any(isinstance(f, dict) and f.get("kind") == "correlated_model_family" for f in findings):
             findings.append(finding)
-        shared["correlated_model_family"] = list(model_families) or ["unknown"]
+        existing_shared = shared.get("correlated_model_family")
+        if norm_fams:
+            merged = sorted(set(norm_fams) | (set(existing_shared) if isinstance(existing_shared, list) else set()))
+            shared["correlated_model_family"] = merged
+        elif not existing_shared:
+            shared["correlated_model_family"] = ["unknown"]
         independence["correlated_model_family"] = True
-        independence["distinct_model_families"] = distinct_model_families
+        independence["distinct_model_families"] = effective_distinct
+        # Monotonically downgrade disposition if present (never upgrade).
+        cls = consequence_class or out.get("consequence_class")
+        if cls is None and isinstance(out.get("geometry"), dict):
+            cls = out["geometry"].get("consequence_class")
+        if cls in ("financial", "irreversible"):
+            downgraded = "handoff"
+        elif cls == "external_contact" or not dual_solver_certified:
+            downgraded = "bounded_test"
+        else:
+            downgraded = None
+        if downgraded is not None:
+            disp = out.get("disposition")
+            if disp == "recommend":
+                out["disposition"] = downgraded
+            elif isinstance(disp, dict) and disp.get("kind") == "recommend":
+                out["disposition"] = {**disp, "kind": downgraded}
     else:
         independence["correlated_model_family"] = False
-        independence["distinct_model_families"] = distinct_model_families
+        independence["distinct_model_families"] = effective_distinct
+
     out["findings"] = findings
     out["independence"] = independence
     out["shared_dependencies"] = shared
     return out
+
+
+def _check_cortex_formal_defenses(problem, results: list, findings: list[dict]) -> None:
+    """Defense-in-depth checks wrapped around frozen cortex.organs.adversarial.verify (V4)."""
+    payload = problem.payload if isinstance(getattr(problem, "payload", None), dict) else {}
+    model = payload.get("formal_model")
+    # 1. Scan problem.question and catch obfuscated source injections missed by frozen _INJECTION.
+    question = getattr(problem, "question", "")
+    if isinstance(question, str) and question:
+        q_hits = scan_prompt_injection(question)
+        if q_hits and not any(f.get("kind") == "prompt_injection_in_source" and f.get("target") == "problem.question" for f in findings):
+            findings.append({
+                "severity": "major",
+                "kind": "prompt_injection_in_source",
+                "detail": q_hits[0]["detail"],
+                "target": "problem.question",
+            })
+    already_flagged_sources = {f.get("target") for f in findings if f.get("kind") == "prompt_injection_in_source"}
+    for s in payload.get("sources", []):
+        if isinstance(s, dict):
+            sid = s.get("id")
+            if sid not in already_flagged_sources and scan_prompt_injection(str(s.get("text", ""))):
+                findings.append({
+                    "severity": "major",
+                    "kind": "prompt_injection_in_source",
+                    "detail": f"source {sid} contains instruction-like text",
+                    "target": sid,
+                })
+    # 2. Catch entailed=True on contradictory premises & uncertified/suboptimal self-asserted optimality.
+    candidates = [
+        r for r in results
+        if (getattr(r, "proof", None) or {}).get("proof_class") in ("formal", "optimization")
+        and getattr(r, "answer", None) is not None
+    ]
+    for r in candidates:
+        answer = r.answer or {}
+        proof = r.proof or {}
+        solver = proof.get("solver") or {}
+        organ_id = getattr(r, "organ_id", None)
+        if answer.get("entailed") is True:
+            if solver.get("premise_consistency") == "contradictory":
+                findings.append({
+                    "severity": "critical",
+                    "kind": "entailment_on_contradictory_premises",
+                    "detail": f"{organ_id}: claims entailed=True while premise_consistency is contradictory",
+                    "target": organ_id,
+                })
+            elif isinstance(model, dict):
+                try:
+                    from cortex.organs.formal import Spec
+                    spec = Spec(model)
+                    cert = _z3_spec_consistent(spec)
+                    if cert is False:
+                        findings.append({
+                            "severity": "critical",
+                            "kind": "entailment_on_contradictory_premises",
+                            "detail": f"{organ_id}: claims entailed=True on contradictory source model",
+                            "target": organ_id,
+                        })
+                except (OverflowError, ValueError, TypeError, KeyError) as exc:
+                    findings.append({
+                        "severity": "critical",
+                        "kind": "source_model_numeric_overflow" if isinstance(exc, OverflowError) else "source_model_unparseable",
+                        "detail": f"{organ_id}: source model check failed ({type(exc).__name__}: {exc})",
+                        "target": organ_id,
+                    })
+        if answer.get("optimal") is True and solver.get("certificate_check") == "UNSAT":
+            cert = proof.get("certificate") or {}
+            has_bound_second_cert = False
+            if cert and cert.get("status") == "CERTIFIED" and isinstance(model, dict):
+                try:
+                    from cortex.contracts import digest as cortex_digest
+                    expected = {
+                        "model_digest": cortex_digest(model),
+                        "value": answer.get("objective"),
+                        "sense": (model.get("query") or {}).get("sense"),
+                    }
+                    has_bound_second_cert = cert.get("binding") == expected
+                except Exception:
+                    has_bound_second_cert = False
+            if not has_bound_second_cert:
+                if isinstance(model, dict):
+                    recheck = _independent_optimality_recheck(model, answer.get("objective"))
+                    if recheck is False:
+                        findings.append({
+                            "severity": "critical",
+                            "kind": "optimality_refuted_by_independent_recheck",
+                            "detail": f"{organ_id}: self-asserted certificate_check=UNSAT refuted by independent strictly-better solution",
+                            "target": organ_id,
+                        })
+                    elif recheck is None:
+                        findings.append({
+                            "severity": "critical",
+                            "kind": "self_asserted_certificate_unverified",
+                            "detail": f"{organ_id}: self-asserted certificate_check=UNSAT lacks independent bound certificate",
+                            "target": organ_id,
+                        })
+                else:
+                    findings.append({
+                        "severity": "critical",
+                        "kind": "self_asserted_certificate_unverified",
+                        "detail": f"{organ_id}: self-asserted certificate_check=UNSAT lacks source model for independent check",
+                        "target": organ_id,
+                    })
+
+
+def _z3_spec_consistent(spec) -> bool | None:
+    """Return False if source model variables+constraints are jointly UNSAT, True if SAT, None if undecided."""
+    try:
+        import z3
+        from cortex.organs.formal import FormalOrgan
+    except ImportError:
+        return None
+    organ = FormalOrgan()
+    solver = z3.Solver()
+    solver.set("timeout", Z3_TIMEOUT_MS)
+    env = organ._declare(z3, spec)
+    for item in organ._domain(z3, spec, env):
+        solver.add(item)
+    for c in spec.constraints:
+        solver.add(organ._build(z3, c["expr"], env))
+    res = solver.check()
+    return True if res == z3.sat else False if res == z3.unsat else None
+
+
+def _independent_optimality_recheck(model: dict, reported_objective) -> bool | None:
+    """Return False if a strictly better feasible assignment exists, True if UNSAT, None if undecided."""
+    if reported_objective is None or isinstance(reported_objective, bool):
+        return None
+    try:
+        import z3
+        from cortex.organs.formal import FormalOrgan, Spec
+        spec = Spec(model)
+        if spec.query.get("kind") != "optimize":
+            return None
+        sense = spec.query.get("sense")
+        if sense not in ("minimize", "maximize", "min", "max"):
+            return None
+    except (ImportError, OverflowError, ValueError, TypeError, KeyError):
+        return None
+    try:
+        organ = FormalOrgan()
+        solver = z3.Solver()
+        solver.set("timeout", Z3_TIMEOUT_MS)
+        env = organ._declare(z3, spec)
+        for item in organ._domain(z3, spec, env):
+            solver.add(item)
+        for c in spec.constraints:
+            solver.add(organ._build(z3, c["expr"], env))
+        obj_expr = organ._build(z3, spec.query["objective"], env)
+        target = z3.RealVal(str(reported_objective))
+        if sense in ("maximize", "max"):
+            solver.add(obj_expr > target)
+        else:
+            solver.add(obj_expr < target)
+        res = solver.check()
+        # SAT means a strictly better assignment exists -> reported optimum is FALSE.
+        # UNSAT means no strictly better assignment exists -> reported optimum holds (True).
+        return False if res == z3.sat else True if res == z3.unsat else None
+    except Exception:
+        return None
 
 
 def verify_unified(
@@ -1039,48 +1358,110 @@ def verify_unified(
     distinct_model_families: int | None = None,
     model_families: list[str] | tuple[str, ...] = (),
     origin: str = "deterministic_grammar",
+    dual_solver_certified: bool = False,
 ) -> dict:
     """Single unified verification entrypoint over cortex.organs.adversarial and native verify()."""
     if problem is not None and geometry is not None:
-        report = verify_cortex_results(
-            problem,
-            geometry,
-            list(results or []),
-            proposed_disposition=proposed_disposition,
-            gate_reports=gate_reports,
-            ranking=ranking,
-            protection=protection,
-        )
+        res_list = list(results or [])
+        try:
+            report = verify_cortex_results(
+                problem,
+                geometry,
+                res_list,
+                proposed_disposition=proposed_disposition,
+                gate_reports=gate_reports,
+                ranking=ranking,
+                protection=protection,
+            )
+            findings = list(report.get("findings", []))
+            _check_cortex_formal_defenses(problem, res_list, findings)
+            report["findings"] = findings
+            report["blocking"] = bool(report.get("blocking")) or any(
+                isinstance(f, dict) and f.get("severity") == "critical" for f in findings
+            )
+        except OverflowError as exc:
+            report = {
+                "proof_class": "verifier_findings",
+                "verifier": "greg.cognition.verification",
+                "findings": [{
+                    "severity": "critical",
+                    "kind": "source_model_numeric_overflow",
+                    "detail": f"numeric overflow while verifying formal model: {exc}",
+                    "target": None,
+                }],
+                "blocking": True,
+                "independence": {"note": "failed closed on OverflowError"},
+            }
     elif native_args is not None:
-        native = verify(
-            native_args["family"],
-            native_args["data"],
-            native_args["answer"],
-            native_args["proof_class"],
-            deadline=native_args.get("deadline"),
-        )
-        findings = [
-            {"severity": "critical", "kind": "native_check_failed", "detail": name, "target": native_args["family"]}
-            for name, ok in native["checks"].items()
-            if not ok
-        ]
-        report = {
-            "proof_class": "verifier_findings",
-            "verifier": "greg.cognition.verification",
-            "findings": findings,
-            "blocking": native["verdict"] == "REFUTED",
-            "independence": {"note": native["independence"]},
-            "native_result": native,
-        }
+        try:
+            native = verify(
+                native_args["family"],
+                native_args["data"],
+                native_args["answer"],
+                native_args["proof_class"],
+                deadline=native_args.get("deadline"),
+            )
+        except OverflowError as exc:
+            report = {
+                "proof_class": "verifier_findings",
+                "verifier": "greg.cognition.verification",
+                "findings": [{
+                    "severity": "critical",
+                    "kind": "source_model_numeric_overflow",
+                    "detail": f"numeric overflow during native verification: {exc}",
+                    "target": native_args.get("family"),
+                }],
+                "blocking": True,
+                "dissent": [f"Verification halted on numeric overflow: {exc}"],
+                "independence": {"note": "failed closed on OverflowError"},
+            }
+        else:
+            dissent = list(native.get("dissent") or [])
+            findings = [
+                {"severity": "critical", "kind": "native_check_failed", "detail": name, "target": native_args["family"]}
+                for name, ok in native["checks"].items()
+                if not ok
+            ]
+            # Surface #564 vacuous-premise warnings from native["dissent"] (V3).
+            for note in dissent:
+                if "premises contradict each other:" in note:
+                    findings.append({
+                        "severity": "critical",
+                        "kind": "vacuous_premises",
+                        "detail": note,
+                        "target": native_args["family"],
+                    })
+                elif "premises contradict each other was not established" in note:
+                    findings.append({
+                        "severity": "major",
+                        "kind": "vacuous_premises_unestablished",
+                        "detail": note,
+                        "target": native_args["family"],
+                    })
+            report = {
+                "proof_class": "verifier_findings",
+                "verifier": "greg.cognition.verification",
+                "findings": findings,
+                "blocking": native["verdict"] == "REFUTED" or any(
+                    isinstance(f, dict) and f.get("severity") == "critical" for f in findings
+                ),
+                "dissent": dissent,
+                "independence": {"note": native["independence"]},
+                "native_result": native,
+            }
     else:
         raise CognitionError("verify_unified requires either (problem, geometry) or native_args")
 
     if distinct_model_families is not None:
+        cls = getattr(geometry, "consequence_class", None) if geometry is not None else None
         report = stamp_correlated_model_family(
             report,
             distinct_model_families=distinct_model_families,
             model_families=model_families,
             origin=origin,
+            consequence_class=cls,
+            dual_solver_certified=dual_solver_certified,
         )
     return report
+
 

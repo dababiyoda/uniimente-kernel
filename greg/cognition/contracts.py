@@ -537,11 +537,16 @@ class CognitiveReceipt:
         if self.authority_created is not False:
             raise CognitionError("a cognitive receipt cannot create authority")
 
-        if self.proof_type == "cortex_receipt" and isinstance(self.proof_artifact, dict):
+        if self.proof_type == "cortex_receipt":
+            if not isinstance(self.proof_artifact, dict):
+                raise CognitionError("cortex_receipt proof_artifact must be a dict")
             projected = deepcopy(self.proof_artifact)
             if projected.get("authority_created") is not False or projected.get("execution_authority") != "none":
                 raise CognitionError("cortex receipt claims authority")
             validate_cortex(projected, "cortex-receipt")
+            body_for_hash = {k: v for k, v in projected.items() if k != "receipt_id"}
+            if projected.get("receipt_id") != cortex_digest(body_for_hash):
+                raise CognitionError("cortex receipt content address mismatch")
             return projected
 
         state_map = {
@@ -580,23 +585,76 @@ class CognitiveReceipt:
         formal_map = {
             "VALID_CONDITIONAL_ON_MODEL": "valid_given_encoding",
             "UNKNOWN": "not_established",
+            "REFUTED": "not_established",
+            "CONTESTED": "not_established",
             "NOT_APPLICABLE": "not_applicable",
         }
+
+        def _nonneg_int_or_none(val, key: str) -> int | None:
+            if val is None:
+                return None
+            if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+                raise CognitionError(f"compute_cost[{key!r}] must be a non-negative integer or None")
+            return val
+
+        if isinstance(self.money_cost, bool) or not isinstance(self.money_cost, (int, float)) or not math.isfinite(self.money_cost) or self.money_cost < 0:
+            raise CognitionError("money_cost must be a finite non-negative number")
+        if isinstance(self.latency, bool) or not isinstance(self.latency, (int, float)) or not math.isfinite(self.latency) or self.latency < 0:
+            raise CognitionError("latency must be a finite non-negative number")
+        # Reject NaN/Inf anywhere inside uncertainty even when "statement" is truthy (V9).
+        canonical(self.uncertainty)
+        canonical(self.output)
+
+        model_calls = _nonneg_int_or_none(self.compute_cost.get("model_calls", 0), "model_calls")
+        solver_calls = _nonneg_int_or_none(self.compute_cost.get("solver_calls", 0), "solver_calls")
+
         route_key = f"{self.method}@{self.method_version}"
         mapped_state = state_map.get(self.abstention_state, "INCONCLUSIVE")
-        blocking = self.abstention_state == "REFUTED" or self.evaluator_result.get("verdict") == "REFUTED"
+        verdict = self.evaluator_result.get("verdict")
         raw_findings = self.evaluator_result.get("findings")
         findings = deepcopy(raw_findings) if isinstance(raw_findings, list) else []
+        raw_checks = self.evaluator_result.get("checks")
+        if isinstance(raw_checks, dict):
+            existing_failed = {f.get("detail") for f in findings if isinstance(f, dict) and f.get("kind") == "native_check_failed"}
+            for cname, ok in raw_checks.items():
+                if ok is False and str(cname) not in existing_failed:
+                    findings.append({
+                        "severity": "critical",
+                        "kind": "native_check_failed",
+                        "detail": str(cname),
+                        "target": self.method,
+                    })
+        blocking = (
+            self.abstention_state == "REFUTED"
+            or verdict == "REFUTED"
+            or bool(self.evaluator_result.get("blocking"))
+            or any(isinstance(f, dict) and f.get("severity") == "critical" for f in findings)
+        )
         raw_indep = self.evaluator_result.get("independence")
         independence = deepcopy(raw_indep) if isinstance(raw_indep, dict) else {
             "note": str(raw_indep or "greg native verifier"),
         }
-        if self.abstention_state == "NONE" and not blocking:
-            disp_kind = "recommend"
-            disp_next = "subject to existing kernel gate; no authority created"
-        elif self.abstention_state == "HUMAN_REVIEW_REQUIRED":
+        human_authority = self.epistemic_class in (
+            "normative", "legal", "institutional_acceptance", "unknown", "unresolved"
+        )
+        verdict_ok = verdict in ("STRUCTURALLY_VERIFIED", "VERIFIED")
+        formal_bad = self.formal_validity in ("UNKNOWN", "REFUTED", "CONTESTED")
+        if blocking or self.abstention_state in (
+            "REFUTED", "PROHIBITED", "ABSTAIN", "UNKNOWN", "UNIDENTIFIED",
+            "CAPABILITY_DEFICIT", "EVIDENCE_EXPIRED", "FORMALIZATION_INCOMPLETE",
+            "NO_QUORUM", "WORLD_UNVERIFIED",
+        ):
+            disp_kind = "abstain"
+            disp_next = "resolve missing information or independent verification before acting"
+        elif self.abstention_state == "HUMAN_REVIEW_REQUIRED" or human_authority or self.consequence_class in ("financial", "irreversible"):
             disp_kind = "handoff"
             disp_next = "route to legitimate human or institutional review"
+        elif self.consequence_class == "external_contact":
+            disp_kind = "bounded_test"
+            disp_next = "external_contact requires bounded test or human review; no authority created"
+        elif self.abstention_state == "NONE" and verdict_ok and not formal_bad:
+            disp_kind = "recommend"
+            disp_next = "subject to existing kernel gate; no authority created"
         else:
             disp_kind = "abstain"
             disp_next = "resolve missing information or independent verification before acting"
@@ -628,6 +686,9 @@ class CognitiveReceipt:
             else cortex_digest({"input_digest": self.input_digest})
         )
         shared_deps = {}
+        eval_shared = self.evaluator_result.get("shared_dependencies")
+        if isinstance(eval_shared, dict):
+            shared_deps.update(deepcopy(eval_shared))
         if self.model_provenance is not None:
             shared_deps["model_provenance"] = deepcopy(self.model_provenance)
 
@@ -648,6 +709,7 @@ class CognitiveReceipt:
             if self.outcome is not None
             else classify_greg(self.abstention_state, has_output=self.output is not None)
         )
+        selected_routes = [route_key]
         body = {
             "schema": "cortex-receipt/0.2",
             "created_at": created_at,
@@ -658,7 +720,7 @@ class CognitiveReceipt:
             },
             "inputs": {
                 "evidence_refs": [str(r) for r in self.evidence_refs],
-                "payload_keys": sorted(self.output.keys()) if isinstance(self.output, dict) else [],
+                "payload_keys": [],
             },
             "versions": {
                 "cortex": CORTEX_VERSION,
@@ -674,8 +736,8 @@ class CognitiveReceipt:
             }],
             "route": {
                 "policy": self.policy_version,
-                "selected": [route_key],
-                "composition": len(self.causal_credit) if self.causal_credit else 1,
+                "selected": selected_routes,
+                "composition": len(selected_routes),
                 "rationale": self.method_selection_reason,
             },
             "alternatives": deepcopy(self.alternative_methods_considered),
@@ -700,8 +762,8 @@ class CognitiveReceipt:
             "expenditure": {
                 "usd": float(self.money_cost),
                 "seconds": float(self.latency),
-                "model_calls": int(self.compute_cost.get("model_calls", 0)),
-                "solver_calls": int(self.compute_cost.get("solver_calls", 0)),
+                "model_calls": model_calls,
+                "solver_calls": solver_calls,
             },
             "disposition": {
                 "kind": disp_kind,
@@ -709,7 +771,7 @@ class CognitiveReceipt:
                 "next_step": disp_next,
             },
             "truth": {
-                "formal_validity": formal_map.get(self.formal_validity, "not_applicable"),
+                "formal_validity": formal_map.get(self.formal_validity, "not_established"),
                 "empirical_validity": self.empirical_validity,
                 "legitimate_authority": "not_granted_by_cortex",
                 "authority_path": self.legitimate_authority,

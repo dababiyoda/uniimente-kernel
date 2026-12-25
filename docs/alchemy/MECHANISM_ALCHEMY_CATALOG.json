@@ -1768,9 +1768,9 @@
       "id": "ALC-kernel-polyintel-w1-pr143-catalog-registration",
       "repo": "dababiyoda/uniimente-kernel",
       "pr_number": 143,
-      "title": "Registered #143 residual modules (advantage, flow, spanning, outcome_review) in greg/cognition/catalog.py as VERIFIED non-seed families",
-      "commit_sha": "89303f31bf201784cdc3582c741a13b2464193b3",
-      "archive_tag": "",
+      "title": "Registered #143 residual modules (advantage, flow, spanning, outcome_review) in greg/cognition/catalog.py as VERIFIED non-seed families (runtime dispatch deferred to Wave 2 router)",
+      "commit_sha": "0e4ca78afb4afcdd21a0be35168fac7ca09af3f4",
+      "archive_tag": "lineage:0e4ca78afb,61b488a1e1,d1e233f3cc;p6_compare:89303f31bf",
       "disposition": "ABSORBED",
       "carried_by": "feat/polyintelligence-cortex-master",
       "recombination_tags": [

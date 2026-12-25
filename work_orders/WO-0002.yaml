@@ -9,6 +9,7 @@ branch: factory/wave1-alignment-and-ci
 owned_paths:
 - docs/FOUNDER_CANONICAL_ALIGNMENT.md
 - docs/collaboration/PRODUCTION_LINE_SOP.md
+- docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
 - docs/alchemy
 - docs/factory
 - work_orders/WO-0002.yaml

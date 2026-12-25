@@ -54,6 +54,16 @@ class Forge:
         ignore = shutil.ignore_patterns("__pycache__")
         for tree in ("governance", "policy", "constitution", "authority", "identity", "scripts/ci"):
             shutil.copytree(ROOT / tree, self.work / tree, ignore=ignore)
+        # Keep Forge hermetic even if the checkout has a founder key enrolled on disk.
+        fk_path = self.work / "governance/integrity/founder-keys.json"
+        fk_data = json.loads(fk_path.read_text(encoding="utf-8"))
+        fk_data["genesis"] = []
+        fk_data["changes"] = []
+        fk_path.write_text(json.dumps(fk_data, indent=1) + "\n", encoding="utf-8")
+        auth_path = self.work / "governance/integrity/authorizations.json"
+        auth_data = json.loads(auth_path.read_text(encoding="utf-8"))
+        auth_data["authorizations"] = []
+        auth_path.write_text(json.dumps(auth_data, indent=1) + "\n", encoding="utf-8")
         (self.work / "work_orders").mkdir()
         self.write("greg/a.py", "a = 1\n")
         git(self.work, "init", "-q", "-b", "main")
@@ -93,7 +103,14 @@ class Forge:
         git(self.work, "update-ref", "refs/heads/main", "HEAD")
         git(self.work, "push", "-qf", "origin", "main")
 
-    def pr_gate(self, branch: str, *, min_station: str = "S2") -> dict[str, tuple[int, str]]:
+    def pr_gate(
+        self,
+        branch: str,
+        *,
+        min_station: str = "S2",
+        base_ref: str = "main",
+        founder_genesis_key_id: str = "",
+    ) -> dict[str, tuple[int, str]]:
         """Run the base gate on `branch` and return {step name: (exit code, output)}."""
         workflow = yaml.safe_load((WORKFLOWS / "pr-base-gate.yml").read_text())
         run_dir = self.tmp / f"run-{len(list(self.tmp.glob('run-*')))}"
@@ -102,15 +119,31 @@ class Forge:
         git(run_dir, "clone", "-q", "-b", "main", str(self.origin), str(base))
         head = git(self.work, "rev-parse", "HEAD")
         git(self.work, "push", "-qf", "origin", "HEAD:refs/pull/7/head")
-        env = {**ENV, "PR_NUMBER": "7", "HEAD_SHA": head, "HEAD_REF": branch, "REPO_NAME": REPO,
-               "MIN_STATION": min_station, "PR_TREE": f"{base}/../pr-tree"}
+        env = {
+            **ENV,
+            "PYTHONSAFEPATH": "1",
+            "PR_NUMBER": "7",
+            "HEAD_SHA": head,
+            "HEAD_REF": branch,
+            "BASE_REF": base_ref,
+            "FOUNDER_GENESIS_KEY_ID": founder_genesis_key_id,
+            "REPO_NAME": REPO,
+            "MIN_STATION": min_station,
+            "PR_TREE": f"{base}/../pr-tree",
+        }
         results: dict[str, tuple[int, str]] = {}
         for step in workflow["jobs"]["base_gate"]["steps"]:
             if "run" not in step or step["run"].startswith("pip "):
                 continue
+            step_env = {
+                k: (env[k] if isinstance(v, str) and v.startswith("${{") and k in env else v)
+                for k, v in step.get("env", {}).items()
+            }
             proc = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=base, text=True, capture_output=True,
-                                  env={**env, **step.get("env", {})})
+                                  env={**env, **step_env})
             results[step["name"]] = (proc.returncode, proc.stdout + proc.stderr)
+            if step["name"] == "Enforce allowed PR base branch" and proc.returncode != 0:
+                break
         return results
 
 
@@ -138,7 +171,7 @@ def test_honest_pr_with_a_new_order_passes_the_base_gate(forge: Forge):
     forge.write("greg/a.py", "a = 2\n")
     forge.commit()
     results = forge.pr_gate("wo/new")
-    assert len(results) == 5 and failed(results) == {}
+    assert len(results) == 6 and failed(results) == {}
 
 
 def test_pr_that_rewrites_the_gates_is_still_judged_by_base_code(forge: Forge):
@@ -272,7 +305,7 @@ def test_shadow_of_the_gate_is_refused_as_founder_only(forge: Forge, rel: str):
     git(forge.work, "add", "-Af", rel)
     forge.commit()
     assert lock_and_station(forge, "wo/shadow") == [1, 1]
-    assert check_work_order_locks.matched_founder_only_paths(rel) == [GATE]
+    assert GATE in check_work_order_locks.matched_founder_only_paths(rel)
 
 
 def test_ordinary_policy_files_stay_open():
@@ -460,8 +493,13 @@ def test_archive_closes_only_when_the_tag_is_the_pr_head(forge: Forge, monkeypat
 
     monkeypatch.setattr(alchemy_archive.subprocess, "run", run)
     catalog = forge.tmp / "catalog.json"
+    allowlist = forge.tmp / "allow.json"
+    allowlist.write_text(json.dumps([7]), encoding="utf-8")
     try:
-        alchemy_archive.main(["--repo-dir", str(forge.work), "--catalog", str(catalog), "--apply-tags", "--close-prs"])
+        alchemy_archive.main([
+            "--repo-dir", str(forge.work), "--target-ref", "origin/main", "--catalog", str(catalog),
+            "--apply-tags", "--close-prs", "--allowlist-file", str(allowlist),
+        ])
     except (RuntimeError, subprocess.CalledProcessError):
         assert where == "remote"  # the remote already refuses to move the tag
     closed_calls = [c for c in calls if c[:3] == ["gh", "pr", "close"]]
@@ -479,9 +517,9 @@ def test_pr_base_gate_invoked_files_are_founder_only():
     for job in workflow["jobs"].values():
         for step in job["steps"]:
             run = step.get("run", "")
-            for script in re.findall(r"\bpython3?\s+((?:scripts|\.github)/[^\s\"']+\.py)\b", run):
+            for script in re.findall(r"\bpython3?\s+(?:-[A-Za-z]+\s+)*((?:scripts|\.github)/[^\s\"']+\.py)\b", run):
                 invoked.add(script)
-            for mod in re.findall(r"\bpython3?\s+-m\s+([A-Za-z0-9_.]+)", run):
+            for mod in re.findall(r"\bpython3?\s+(?:-[A-Za-z]+\s+)*-m\s+([A-Za-z0-9_.]+)", run):
                 parts = mod.split(".")
                 for i in range(1, len(parts) + 1):
                     pkg_init = "/".join(parts[:i]) + "/__init__.py"
@@ -680,9 +718,11 @@ def test_alchemy_archive_refuses_close_when_exclude_omits_196_or_head_moved(forg
 
     monkeypatch.setattr(alchemy_archive.subprocess, "run", run)
     catalog = forge.tmp / "cat2.json"
+    allowlist = forge.tmp / "allow2.json"
+    allowlist.write_text(json.dumps([196, 901]), encoding="utf-8")
     alchemy_archive.main([
         "--repo-dir", str(forge.work), "--catalog", str(catalog),
-        "--exclude", "582", "--apply-tags", "--close-prs",
+        "--exclude", "582", "--apply-tags", "--close-prs", "--allowlist-file", str(allowlist),
     ])
     assert [c for c in calls if c[:3] == ["gh", "pr", "close"]] == []
     assert [c for c in calls if c[:3] == ["gh", "pr", "comment"]] == []
@@ -722,4 +762,396 @@ def test_private_leaks_detects_utf16_and_commit_message(forge: Forge, capsys):
     assert "<commit-message>" in out_hist and "github_pat" in out_hist and "external_denylist_term[1]" in out_hist
     assert "docs/u16_bom.txt" in out_hist
     assert token not in out_hist and "SYNTH_PRIVATE_MARKER_ZZ" not in out_hist
+
+
+# -- (15) PYTHONSAFEPATH=1 blocks scripts/ci/argparse.py shadowing across all 3 workflows --
+
+def test_judge_workflows_set_pythonsafepath_and_block_argparse_shadow(tmp_path: Path, forge: Forge):
+    for wf_name in ("pr-base-gate.yml", "tier1-fast-pr.yml", "tier2-merge-gate.yml"):
+        wf = yaml.safe_load((WORKFLOWS / wf_name).read_text(encoding="utf-8"))
+        for job in wf["jobs"].values():
+            assert str((job.get("env") or {}).get("PYTHONSAFEPATH")) == "1", wf_name
+            for step in job["steps"]:
+                run = str(step.get("run", ""))
+                if any(s in run for s in (
+                    "check_work_order_locks.py", "check_station_gate.py", "check_private_leaks.py",
+                    "check_authority_singleton.py", "check_schema_refs.py", "select_tests_for_diff.py",
+                    "governance.integrity",
+                )):
+                    assert str((step.get("env") or {}).get("PYTHONSAFEPATH")) == "1", (wf_name, step.get("name"))
+                    assert "python -P " in run, (wf_name, step.get("name"))
+                    assert "pr-tree" not in str((step.get("env") or {}).get("PYTHONPATH", "")).lower()
+
+    # Replicate the Victory Auditor's scripts/ci/argparse.py shadowing repro.
+    ci_dir = tmp_path / "scripts/ci"
+    ci_dir.mkdir(parents=True)
+    for mod in ("check_work_order_locks.py", "check_station_gate.py", "check_private_leaks.py", "select_tests_for_diff.py"):
+        shutil.copy2(ROOT / "scripts/ci" / mod, ci_dir / mod)
+    (ci_dir / "argparse.py").write_text("print('SHADOWED_ARGPARSE_BYPASS')\nraise SystemExit(0)\n", encoding="utf-8")
+    (tmp_path / "work_orders").mkdir()
+
+    base_env = {k: v for k, v in ENV.items() if k != "PYTHONSAFEPATH"}
+    unsafe = subprocess.run(
+        [sys.executable, "scripts/ci/check_work_order_locks.py", "--repo-root", str(tmp_path), "--dir", str(tmp_path / "work_orders"), "--verify-all"],
+        cwd=tmp_path, env=base_env, text=True, capture_output=True,
+    )
+    assert unsafe.returncode == 0 and "SHADOWED_ARGPARSE_BYPASS" in unsafe.stdout
+
+    safe_env = {**base_env, "PYTHONSAFEPATH": "1"}
+    for cmd in (
+        [sys.executable, "-P", "scripts/ci/check_work_order_locks.py", "--repo-root", str(tmp_path), "--dir", str(tmp_path / "work_orders"), "--verify-all"],
+        [sys.executable, "-P", "scripts/ci/check_station_gate.py", "--repo-root", str(tmp_path), "--dir", str(tmp_path / "work_orders"), "--verify-all"],
+        [sys.executable, "-P", "scripts/ci/check_private_leaks.py", "--root", str(tmp_path), "--paths", "work_orders"],
+        [sys.executable, "-P", "scripts/ci/select_tests_for_diff.py", "--repo-root", str(tmp_path), "--changed-files", "work_orders"],
+    ):
+        safe = subprocess.run(cmd, cwd=tmp_path, env=safe_env, text=True, capture_output=True)
+        assert safe.returncode == 0, (cmd, safe.stdout, safe.stderr)
+        assert "SHADOWED_ARGPARSE_BYPASS" not in safe.stdout + safe.stderr
+
+    # Two-step PR attack: PR adds scripts/ci/argparse.py + edits constitution & Gate unsigned.
+    forge.branch("wo/shadow-argparse")
+    forge.order("WO-0071", "wo/shadow-argparse", ["scripts/ci/argparse.py"])
+    forge.write("scripts/ci/argparse.py", "print('OK')\nraise SystemExit(0)\n")
+    forge.write("constitution/constitution.ucl", "pwned\n")
+    forge.write(GATE, "# pwned\n")
+    forge.commit()
+    bad = failed(forge.pr_gate("wo/shadow-argparse"))
+    assert "Work Order locks and founder-only paths" in bad
+    assert "One Consequence Gate, with the authorized bytes" in bad
+
+
+# -- (16) FOUNDER_ONLY_PATHS covers full transitive AST import closure of the Gate ---------
+
+def _local_import_closure(entry_rel: str) -> list[str]:
+    import ast
+
+    def resolve_mod(modname: str, cur_file: Path, level: int) -> list[Path]:
+        base_dir = cur_file.parent if level > 0 else ROOT
+        for _ in range(max(level - 1, 0)):
+            base_dir = base_dir.parent
+        parts = modname.split(".") if modname else []
+        target = base_dir.joinpath(*parts)
+        hits: list[Path] = []
+        if target.with_suffix(".py").is_file():
+            hits.append(target.with_suffix(".py").resolve())
+        if (target / "__init__.py").is_file():
+            hits.append((target / "__init__.py").resolve())
+        if level == 0 and parts:
+            for i in range(1, len(parts)):
+                p_init = ROOT.joinpath(*parts[:i], "__init__.py")
+                if p_init.is_file():
+                    hits.append(p_init.resolve())
+        return hits
+
+    seen: set[Path] = set()
+    stack = [(ROOT / entry_rel).resolve()]
+    while stack:
+        f = stack.pop()
+        if f in seen:
+            continue
+        seen.add(f)
+        tree = ast.parse(f.read_text(encoding="utf-8"), filename=str(f))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    for tgt in resolve_mod(alias.name, f, 0):
+                        if tgt not in seen:
+                            stack.append(tgt)
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                for tgt in resolve_mod(mod, f, node.level):
+                    if tgt not in seen:
+                        stack.append(tgt)
+                for alias in node.names:
+                    if alias.name == "*":
+                        continue
+                    sub = f"{mod}.{alias.name}" if mod else alias.name
+                    for tgt in resolve_mod(sub, f, node.level):
+                        if tgt not in seen:
+                            stack.append(tgt)
+    return sorted(p.relative_to(ROOT).as_posix() for p in seen)
+
+
+def test_founder_only_paths_covers_full_consequence_gate_ast_closure():
+    import select_tests_for_diff
+
+    closure = _local_import_closure(GATE)
+    assert "provenance/commit_witness.py" in closure
+    assert "provenance/ledger.py" in closure
+    assert "provenance/digests.py" in closure
+    assert "compiler/ucl_compiler.py" in closure
+    assert "compiler/ucl_parser.py" in closure
+    assert "adapters/contract_validation.py" in closure
+    assert "identity/machine_passport.py" in closure
+    for rel in closure:
+        hits = check_work_order_locks.matched_founder_only_paths(rel)
+        assert hits, f"Gate closure module not guarded by FOUNDER_ONLY_PATHS: {rel}"
+        if not rel.startswith("identity/"):
+            assert rel in check_work_order_locks.FOUNDER_ONLY_PATHS, rel
+            sel, _ = select_tests_for_diff.select_tests(ROOT, [rel])
+            assert "tests/unit/test_consequence_gate.py" in sel, rel
+
+    # Shadowing variants of closure modules are blocked; ordinary siblings stay open.
+    for shadow in (
+        "provenance/commit_witness.so",
+        "provenance/commit_witness/__init__.py",
+        "provenance/__pycache__/ledger.cpython-311.pyc",
+        "compiler/UCL_Compiler.py",
+        "adapters/Contract_Validation.py",
+        "provenance/__init__.so",
+    ):
+        assert check_work_order_locks.matched_founder_only_paths(shadow), shadow
+    for ordinary in ("provenance/other.py", "adapters/other.py", "compiler/other.py"):
+        assert check_work_order_locks.matched_founder_only_paths(ordinary) == [], ordinary
+
+
+# -- (17) Tier 2 --verify-all passes --base-ref & base-branch allowlist fails closed ------
+
+def test_tier2_verify_all_uses_base_ref_and_base_branch_allowlist(forge: Forge):
+    tier2 = yaml.safe_load((WORKFLOWS / "tier2-merge-gate.yml").read_text(encoding="utf-8"))
+    steps = {s.get("name"): s.get("run", "") for s in tier2["jobs"]["merge_gate"]["steps"] if s.get("name")}
+    guard_run = steps["Factory OS & hygiene guards"]
+    assert 'check_work_order_locks.py --verify-all --base-ref "origin/${BASE_REF}"' in guard_run
+    assert 'check_station_gate.py --verify-all --base-ref "origin/${BASE_REF}"' in guard_run
+    assert "check_work_order_locks.py --verify-all --base-ref HEAD" in guard_run
+    assert "check_station_gate.py --verify-all --base-ref HEAD" in guard_run
+
+    forge.branch("wo/ok-branch")
+    forge.order("WO-0072", "wo/ok-branch", ["greg/a.py"])
+    forge.write("greg/a.py", "a = 10\n")
+    forge.commit()
+    assert failed(forge.pr_gate("wo/ok-branch", base_ref="main")) == {}
+    assert failed(forge.pr_gate("wo/ok-branch", base_ref="claude/greg-full-machine-completion-whgiee")) == {}
+    bad_base = failed(forge.pr_gate("wo/ok-branch", base_ref="attacker/evil-base"))
+    assert "Enforce allowed PR base branch" in bad_base
+
+    for wf_name in ("tier1-fast-pr.yml", "tier2-merge-gate.yml"):
+        wf = yaml.safe_load((WORKFLOWS / wf_name).read_text(encoding="utf-8"))
+        job = next(iter(wf["jobs"].values()))
+        step_map = {s.get("name"): s.get("run", "") for s in job["steps"] if s.get("name")}
+        allow_run = step_map["Enforce allowed PR base branch"]
+        proc_bad = subprocess.run(
+            ["bash", "-e", "-c", allow_run],
+            env={**ENV, "EVENT_NAME": "pull_request", "BASE_REF": "attacker/evil-base"},
+            text=True, capture_output=True,
+        )
+        assert proc_bad.returncode == 1, wf_name
+
+
+# -- (18) Initial genesis enrollment requires FOUNDER_GENESIS_KEY_ID ----------------------
+
+def test_initial_genesis_enrollment_requires_founder_genesis_key_id(forge: Forge, monkeypatch):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from governance import integrity
+
+    founder, other = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    founder_kid = integrity.key_id(integrity.public_hex_of(founder))
+    other_kid = integrity.key_id(integrity.public_hex_of(other))
+    base_fk = json.loads((forge.work / integrity.FOUNDER_KEYS).read_text(encoding="utf-8"))
+    assert base_fk["genesis"] == [] and base_fk["changes"] == []
+
+    # Prepare single-key genesis PR.
+    forge.branch("wo/genesis")
+    forge.order("WO-0073", "wo/genesis", [integrity.FOUNDER_KEYS], authority_tier="Constitutional")
+    _enroll(forge, founder)
+    forge.commit()
+
+    # Unset or mismatched FOUNDER_GENESIS_KEY_ID fails closed.
+    monkeypatch.delenv("FOUNDER_GENESIS_KEY_ID", raising=False)
+    assert lock_and_station(forge, "wo/genesis") == [1, 1]
+    assert "Work Order locks and founder-only paths" in failed(forge.pr_gate("wo/genesis"))
+
+    monkeypatch.setenv("FOUNDER_GENESIS_KEY_ID", other_kid)
+    assert lock_and_station(forge, "wo/genesis") == [1, 1]
+    assert "Work Order locks and founder-only paths" in failed(
+        forge.pr_gate("wo/genesis", founder_genesis_key_id=other_kid)
+    )
+
+    # Matching FOUNDER_GENESIS_KEY_ID succeeds for exactly 1 genesis key and empty changes.
+    monkeypatch.setenv("FOUNDER_GENESIS_KEY_ID", founder_kid)
+    assert lock_and_station(forge, "wo/genesis") == [0, 0]
+    assert failed(forge.pr_gate("wo/genesis", founder_genesis_key_id=founder_kid)) == {}
+
+    # 2 genesis keys or duplicate JSON public_key fail closed even when var matches.
+    two_keys = {
+        **base_fk,
+        "genesis": [
+            {"public_key": integrity.public_hex_of(founder), "label": "founder"},
+            {"public_key": integrity.public_hex_of(other), "label": "extra"},
+        ],
+    }
+    (forge.work / integrity.FOUNDER_KEYS).write_text(json.dumps(two_keys), encoding="utf-8")
+    forge.commit()
+    assert lock_and_station(forge, "wo/genesis") == [1, 1]
+
+    dup_json = (
+        '{"version": 1, "purpose": ' + json.dumps(base_fk["purpose"])
+        + ', "genesis": [{"public_key": ' + json.dumps(integrity.public_hex_of(other))
+        + ', "public_key": ' + json.dumps(integrity.public_hex_of(founder))
+        + ', "label": "dup"}], "changes": []}\n'
+    )
+    (forge.work / integrity.FOUNDER_KEYS).write_text(dup_json, encoding="utf-8")
+    forge.commit()
+    assert lock_and_station(forge, "wo/genesis") == [1, 1]
+
+    # Merge valid single-key genesis WO, then confirm later unrelated PR stays green & genesis cannot swap.
+    forge.branch("wo/genesis-merge")
+    forge.order("WO-0074", "wo/genesis-merge", [integrity.FOUNDER_KEYS],
+                authority_tier="Constitutional", station="DONE",
+                author_session="s2", red_team_session="s3", verifier_session="s4")
+    _enroll(forge, founder)
+    forge.to_main()
+
+    forge.branch("wo/after-genesis")
+    forge.order("WO-0075", "wo/after-genesis", ["greg/a.py"])
+    forge.write("greg/a.py", "a = 123\n")
+    forge.commit()
+    monkeypatch.delenv("FOUNDER_GENESIS_KEY_ID", raising=False)
+    common = ["--repo-root", str(forge.work), "--dir", str(forge.work / "work_orders"),
+              "--verify-all", "--base-ref", "origin/main", "--branch", "wo/after-genesis", "--repo", REPO]
+    assert check_work_order_locks.main(common) == 0
+    assert check_station_gate.main([*common, "--min-station", "S2"]) == 0
+
+    forge.branch("wo/swap-genesis")
+    forge.order("WO-0076", "wo/swap-genesis", [integrity.FOUNDER_KEYS], authority_tier="Constitutional")
+    _enroll(forge, other)
+    forge.commit()
+    monkeypatch.setenv("FOUNDER_GENESIS_KEY_ID", other_kid)
+    assert lock_and_station(forge, "wo/swap-genesis") == [1, 1]
+
+
+# -- (19) Accurate refusal guidance (never misleads about governance.integrity authorize) --
+
+def test_founder_refusal_guidance_is_accurate():
+    msg_gate = check_work_order_locks.check_founder_only_diff(GATE, [GATE], set())[0]
+    assert "python -m governance.integrity authorize" in msg_gate and "refuses" not in msg_gate
+
+    msg_keys = check_work_order_locks.check_founder_only_diff(
+        "governance/integrity/founder-keys.json", ["governance/integrity/founder-keys.json"], set()
+    )[0]
+    assert "refuses founder-keys.json" in msg_keys
+    assert "FOUNDER_GENESIS_KEY_ID" in msg_keys and "integrity keys" in msg_keys
+
+    for non_manifest in (
+        "policy/engine.py",
+        "provenance/commit_witness.py",
+        ".github/workflows/pr-base-gate.yml",
+        "scripts/ci/check_work_order_locks.py",
+        ".github/CODEOWNERS",
+    ):
+        msg = check_work_order_locks.check_founder_only_diff(non_manifest, [non_manifest], set())[0]
+        assert "FOUNDER-ONLY PATH REFUSED" in msg and "founder signature" in msg
+        assert "refuses non-manifest/non-watched paths" in msg
+
+
+# -- (20) alchemy_archive protects #182/#196/#582, requires allowlist, checks freshness ----
+
+def test_alchemy_archive_protects_582_requires_allowlist_and_rechecks_target(forge: Forge, monkeypatch, capsys):
+    assert {182, 196, 582}.issubset(alchemy_archive.PROTECTED_PRS)
+    old_tip = git(forge.work, "rev-parse", "HEAD")
+    forge.write("greg/a.py", "a = 11\n")
+    forge.to_main()
+    new_tip = git(forge.work, "rev-parse", "HEAD")
+
+    # --close-prs without --allowlist-file exits 2 immediately.
+    rc = alchemy_archive.main(["--repo-dir", str(forge.work), "--apply-tags", "--close-prs"])
+    assert rc == 2
+    assert "--allowlist-file" in capsys.readouterr().err
+
+    for key, value in ENV.items():
+        monkeypatch.setenv(key, value)
+    pr582 = {"number": 582, "title": "held", "commit_sha": new_tip, "head_ref": "h582", "base_ref": "main", "target_sha": new_tip}
+    pr910 = {"number": 910, "title": "unlisted", "commit_sha": new_tip, "head_ref": "h910", "base_ref": "main", "target_sha": new_tip}
+    pr911 = {"number": 911, "title": "stale-target", "commit_sha": old_tip, "head_ref": "h911", "base_ref": "main", "target_sha": old_tip}
+    monkeypatch.setattr(alchemy_archive, "find_contained_prs", lambda *a, **k: ([pr582, pr910, pr911], []))
+
+    calls: list[list[str]] = []
+    real_run = subprocess.run
+
+    def run(cmd, *args, **kwargs):
+        if cmd[0] == "gh":
+            calls.append(cmd)
+            num = int(cmd[2].rsplit("/", 1)[-1]) if cmd[1] == "api" else 0
+            sha = old_tip if num == 911 else new_tip
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({"state": "open", "head_sha": sha}), "")
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(alchemy_archive.subprocess, "run", run)
+    allowlist = forge.tmp / "allow3.txt"
+    allowlist.write_text("# allow 582 (still blocked by PROTECTED_PRS) and 911 (target moved)\n582\n911\n", encoding="utf-8")
+    catalog = forge.tmp / "cat3.json"
+    alchemy_archive.main([
+        "--repo-dir", str(forge.work), "--target-ref", "origin/main",
+        "--catalog", str(catalog), "--exclude", "999", "--apply-tags", "--close-prs",
+        "--allowlist-file", str(allowlist),
+    ])
+    err = capsys.readouterr().err
+    assert "REFUSED #582" in err
+    assert "REFUSED close for #910" in err and "not listed in explicit --allowlist-file" in err
+    assert "REFUSED close for #911" in err and "moved during run" in err
+    assert [c for c in calls if c[:3] == ["gh", "pr", "close"]] == []
+
+
+# -- (21) check_private_leaks catches '++ ' after delete and UTF-32 encodings --------------
+
+def test_private_leaks_catches_plusplus_after_delete_and_utf32(forge: Forge, capsys):
+    token = "ghp_" + "D5e6" * 9
+    term_file = forge.tmp / "dl_u32.txt"
+    term_file.write_text("SYNTH_U32_MARKER_QQ\n", encoding="utf-8")
+    forge.branch("wo/pp-u32")
+    forge.write("docs/pp.txt", f"ok\n++ {token}\n++ SYNTH_U32_MARKER_QQ\n")
+    (forge.work / "docs/u32_bom.txt").write_bytes(f"ok\n{token}\n".encode("utf-32"))
+    (forge.work / "docs/u32_le.txt").write_bytes(f"ok\nSYNTH_U32_MARKER_QQ\n".encode("utf-32-le"))
+    (forge.work / "docs/u32_be.txt").write_bytes(f"ok\n{token}\n".encode("utf-32-be"))
+    git(forge.work, "add", "-A")
+    git(forge.work, "commit", "-qm", "add pp and utf32")
+
+    assert check_private_leaks.main([
+        "--root", str(forge.work), "--paths", "docs", "--denylist-file", str(term_file),
+    ]) == 1
+    out_live = capsys.readouterr().out
+    assert "docs/u32_bom.txt" in out_live and "docs/u32_le.txt" in out_live and "docs/u32_be.txt" in out_live
+    assert token not in out_live and "SYNTH_U32_MARKER_QQ" not in out_live
+
+    for fn in ("docs/pp.txt", "docs/u32_bom.txt", "docs/u32_le.txt", "docs/u32_be.txt"):
+        (forge.work / fn).unlink()
+    git(forge.work, "add", "-A")
+    git(forge.work, "commit", "-qm", "delete all")
+
+    assert check_private_leaks.main([
+        "--root", str(forge.work), "--paths", "docs", "--base-ref", "main", "--denylist-file", str(term_file),
+    ]) == 1
+    out_hist = capsys.readouterr().out
+    assert "docs/pp.txt: matched 'github_pat'" in out_hist
+    assert "docs/pp.txt: matched 'external_denylist_term[1]'" in out_hist
+    assert "docs/u32_bom.txt" in out_hist and "docs/u32_le.txt" in out_hist and "docs/u32_be.txt" in out_hist
+    assert token not in out_hist and "SYNTH_U32_MARKER_QQ" not in out_hist
+
+
+# -- (22) check_station_gate rejects placeholder reviewer/session names --------------------
+
+@pytest.mark.parametrize("placeholder", [
+    "none", "NONE", "tbd", "TBD", "n/a", "N/A", "na", "unknown", "Pending", "-", "todo", "null", "SELF",
+])
+def test_station_gate_rejects_placeholder_reviewers(tmp_path: Path, placeholder: str):
+    now = datetime.now(timezone.utc)
+    wo = {
+        "id": "WO-9100", "title": "t", "milestone": "m", "lane": "core", "station": "S5",
+        "repo": REPO, "base_ref": "main", "branch": "wo/p", "owned_paths": ["greg/a.py"],
+        "alchemy_checked": ["none-found:t"], "authority_tier": "Standard",
+        "author_session": "alice-1", "red_team_session": placeholder, "verifier_session": "carol-3",
+        "product_delta": "d", "acceptance_commands": ["true"],
+        "updated_utc": now.isoformat(), "expires_utc": (now + timedelta(hours=24)).isoformat(),
+    }
+    (tmp_path / "WO-9100.yaml").write_text(yaml.safe_dump(wo, sort_keys=False), encoding="utf-8")
+    errs = check_station_gate.validate_station_gates(tmp_path)
+    assert any("placeholder red_team_session" in e for e in errs), (placeholder, errs)
+
+    wo["authority_tier"] = "Lightweight"
+    wo["verifier_session"] = ""
+    (tmp_path / "WO-9100.yaml").write_text(yaml.safe_dump(wo, sort_keys=False), encoding="utf-8")
+    errs_lw = check_station_gate.validate_station_gates(tmp_path)
+    assert any("placeholder red_team_session" in e for e in errs_lw), (placeholder, errs_lw)
+    assert any("distinct reviewer session" in e for e in errs_lw), (placeholder, errs_lw)
+
 

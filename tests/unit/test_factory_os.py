@@ -240,6 +240,8 @@ def test_alchemy_archive_updates_seed_by_pr_number_and_dry_run_is_readonly(tmp_p
     def fake_git(repo_dir, *args, check=True):
         if args[:2] == ("rev-parse", "-q"):
             return subprocess.CompletedProcess(["git", *args], 1, "", "")
+        if args[:1] == ("rev-parse",):
+            return subprocess.CompletedProcess(["git", *args], 0, pr_166["target_sha"] + "\n", "")
         if args[:2] == ("ls-remote", "--tags"):
             return subprocess.CompletedProcess(["git", *args], 0, f"{sha_166}\trefs/tags/ok\n", "")
         return subprocess.CompletedProcess(["git", *args], 0, "", "")
@@ -257,11 +259,14 @@ def test_alchemy_archive_updates_seed_by_pr_number_and_dry_run_is_readonly(tmp_p
     monkeypatch.setattr(alchemy_archive, "_git", fake_git)
     monkeypatch.setattr(alchemy_archive.subprocess, "run", fake_run)
 
+    allowlist_path = tmp_path / "allow.json"
+    allowlist_path.write_text(json.dumps([166]), encoding="utf-8")
     assert alchemy_archive.main([
         "--repo-dir", str(tmp_path),
         "--catalog", str(catalog_path),
         "--apply-tags",
         "--close-prs",
+        "--allowlist-file", str(allowlist_path),
     ]) == 0
 
     updated = json.loads(catalog_path.read_text(encoding="utf-8"))

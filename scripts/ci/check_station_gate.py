@@ -27,6 +27,10 @@ from typing import Any
 
 from datetime import datetime, timezone
 
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.append(_SCRIPT_DIR)
+
 from check_work_order_locks import (
     ACTIVE_LOCK_STATIONS,
     FOUNDER_ONLY_PATHS,  # noqa: F401 - re-exported shared constant
@@ -60,6 +64,9 @@ from check_work_order_locks import (
 REVIEWED_STATIONS = {"S4", "S5", "S6", "DONE"}
 INDEPENDENT_TIERS = {"Standard", "Constitutional"}
 DIFF_COVERING_STATIONS = ACTIVE_LOCK_STATIONS
+PLACEHOLDER_SESSIONS = frozenset({
+    "none", "tbd", "n/a", "na", "unknown", "pending", "-", "todo", "null", "self",
+})
 
 
 def validate_single_work_order(
@@ -90,6 +97,23 @@ def validate_single_work_order(
     author = _norm_session(author_raw)
     red_team = _norm_session(red_team_raw)
     verifier = _norm_session(verifier_raw)
+
+    for label, norm_val, disp_val in (
+        ("author_session", author, author_disp),
+        ("red_team_session", red_team, red_team_disp),
+        ("verifier_session", verifier, verifier_disp),
+    ):
+        if norm_val and norm_val in PLACEHOLDER_SESSIONS:
+            errors.append(
+                f"{name}: placeholder {label} '{disp_val}' refused (must be a real distinct session identifier)"
+            )
+
+    if author in PLACEHOLDER_SESSIONS:
+        author = ""
+    if red_team in PLACEHOLDER_SESSIONS:
+        red_team = ""
+    if verifier in PLACEHOLDER_SESSIONS:
+        verifier = ""
 
     if station == "S3" and red_team and author and red_team == author:
         errors.append(

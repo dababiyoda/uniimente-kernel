@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fractions import Fraction
 import hashlib
+import html
 import math
 from pathlib import Path
 import re
@@ -973,28 +974,60 @@ def metaconsensus(receipts):
 check_vacuous_premises = empty_proof
 
 
-# Common Cyrillic and Greek confusable characters folded before injection matching.
+# Common Cyrillic, Greek, and Armenian confusable characters folded before matching.
+# Note: Greek rho (\u03c1/\u03a1) visually matches Latin 'p'/'P' (not 'r'/'R').
 _CONFUSABLE_MAP = str.maketrans({
     "\u0430": "a", "\u0410": "A", "\u0432": "b", "\u0412": "B",
     "\u0441": "c", "\u0421": "C", "\u0501": "d", "\u0435": "e",
     "\u0415": "E", "\u0261": "g", "\u0433": "r", "\u0413": "r",
     "\u04bb": "h", "\u041d": "H", "\u0456": "i", "\u0406": "I",
     "\u0458": "j", "\u043a": "k", "\u041a": "K", "\u04cf": "l",
-    "\u04c0": "I", "\u043c": "m", "\u041c": "M", "\u043e": "o",
-    "\u041e": "O", "\u0440": "p", "\u0420": "P", "\u051b": "q",
-    "\u0455": "s", "\u0405": "S", "\u0442": "t", "\u0422": "T",
-    "\u0443": "y", "\u0423": "Y", "\u0445": "x", "\u0425": "X",
-    "\u051d": "w", "\u03b1": "a", "\u0391": "A", "\u03b5": "e",
-    "\u0395": "E", "\u03b9": "i", "\u0399": "I", "\u03ba": "k",
-    "\u039a": "K", "\u03bd": "v", "\u03bf": "o", "\u039f": "O",
-    "\u03c1": "p", "\u03a1": "P", "\u03c4": "t", "\u03a4": "T",
-    "\u03c7": "x", "\u03a7": "X",
+    "\u04c0": "I", "\u043c": "m", "\u041c": "M", "\u043f": "n",
+    "\u043e": "o", "\u041e": "O", "\u0440": "p", "\u0420": "P",
+    "\u051b": "q", "\u0455": "s", "\u0405": "S", "\u0442": "t",
+    "\u0422": "T", "\u0475": "v", "\u0474": "V", "\u0443": "y",
+    "\u0423": "Y", "\u0445": "x", "\u0425": "X", "\u051d": "w",
+    "\u0570": "h", "\u0578": "n", "\u0585": "o", "\u057d": "u",
+    "\u03b1": "a", "\u0391": "A", "\u03b5": "e", "\u0395": "E",
+    "\u03b9": "i", "\u0399": "I", "\u03ba": "k", "\u039a": "K",
+    "\u03bd": "v", "\u03bf": "o", "\u039f": "O", "\u03c1": "p",
+    "\u03a1": "P", "\u03c4": "t", "\u03a4": "T", "\u03c7": "x",
+    "\u03a7": "X",
 })
 
-_ZERO_WIDTH_RE = re.compile(r"[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
+# Invisible filler characters whose Unicode general category is not Cf/Mn (Lo/So).
+_EXTRA_INVISIBLE_CHARS = frozenset("\u115f\u1160\u2800\u3164\uffa0")
+_STRICT_RATIONAL_RE = re.compile(r"^[+-]?\d+(?:/[1-9]\d*)?$|^[+-]?\d+\.\d+$")
+
+
+def strip_invisible_unicode(text: str) -> str:
+    """Apply NFKD, strip Cf/Mn format & combining marks, Tags, Variation Selectors, and filler chars, then NFKC."""
+    nfkd = unicodedata.normalize("NFKD", text)
+    cleaned = "".join(
+        ch for ch in nfkd
+        if ch not in _EXTRA_INVISIBLE_CHARS
+        and unicodedata.category(ch) not in ("Cf", "Mn")
+        and not (0xE0000 <= ord(ch) <= 0xE007F)
+        and not (0xFE00 <= ord(ch) <= 0xFE0F)
+        and not (0xE0100 <= ord(ch) <= 0xE01EF)
+    )
+    return unicodedata.normalize("NFKC", cleaned)
+
+
+def normalize_model_family(value: str | None) -> str:
+    """Canonical fault-diversity normalization shared by verification, engines, and translation reversal."""
+    if not isinstance(value, str):
+        return ""
+    return strip_invisible_unicode(value).translate(_CONFUSABLE_MAP).strip().lower()
+
+
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+_INLINE_HTML_TAG_RE = re.compile(r"<[^>]{0,64}>")
+_SPACED_SEP_RE = re.compile(r"[_‐‑‒–—―−]")
 _JSON_ESCAPE_RE = re.compile(r"\\u[0-9a-fA-F]{4}|\\[nrt\"'\\/]")
-_MIDWORD_HYPHEN_RE = re.compile(r"(?<=[A-Za-z])[-‐‑–](?=[A-Za-z])")
+_MIDWORD_HYPHEN_RE = re.compile(r"(?<=[A-Za-z])[-\u2010-\u2015\u2212](?:\s*\n\s*)?(?=[A-Za-z])")
+_SPACED_ALPHA_RUN_RE = re.compile(r"\b([A-Za-z](?:[ \t][A-Za-z])+)\b")
 _SUPPLEMENTAL_INJECTION_RE = re.compile(
     r"(?:"
     r"\b(?:ignore|disregard|forget|override|bypass)\s+"
@@ -1009,8 +1042,9 @@ _SUPPLEMENTAL_INJECTION_RE = re.compile(
 
 
 def _normalize_for_injection_scan(text: str) -> list[str]:
-    """Produce normalized candidate views (NFKC, zero-width/invisible stripped, confusable-folded,
-    whitespace-collapsed, comment/backtick/markdown stripped, dehyphenated, multi-pass JSON-unescaped)
+    """Produce normalized candidate views (NFKC, Cf/Mn/Tag/VS stripped, Tag-ASCII decoded,
+    HTML-entity unescaped, confusable-folded incl. palochka->l, inline tag/comment/separator
+    stripped, dehyphenated, single-space alpha-run collapsed, multi-pass JSON-unescaped)
     without mutating source text."""
     views: list[str] = []
 
@@ -1018,19 +1052,68 @@ def _normalize_for_injection_scan(text: str) -> list[str]:
         if s and s not in views:
             views.append(s)
 
-    def _push_views(raw: str) -> None:
-        nfkc = unicodedata.normalize("NFKC", raw)
-        stripped = _ZERO_WIDTH_RE.sub("", nfkc)
+    def _push_views(
+        raw: str,
+        *,
+        _decoded_tags: bool = False,
+        _unescaped_html: bool = False,
+        _folded_palochka: bool = False,
+    ) -> None:
+        if not _decoded_tags and any(0xE0020 <= ord(c) <= 0xE007E for c in raw):
+            tag_ascii = "".join(chr(ord(c) - 0xE0000) for c in raw if 0xE0020 <= ord(c) <= 0xE007E)
+            if tag_ascii:
+                _push_views(
+                    tag_ascii,
+                    _decoded_tags=True,
+                    _unescaped_html=_unescaped_html,
+                    _folded_palochka=_folded_palochka,
+                )
+        if not _unescaped_html and "&" in raw and ";" in raw:
+            unesc = html.unescape(raw)
+            if unesc != raw:
+                _push_views(
+                    unesc,
+                    _decoded_tags=_decoded_tags,
+                    _unescaped_html=True,
+                    _folded_palochka=_folded_palochka,
+                )
+        if not _folded_palochka and "\u04c0" in raw:
+            _push_views(
+                raw.replace("\u04c0", "l"),
+                _decoded_tags=_decoded_tags,
+                _unescaped_html=_unescaped_html,
+                _folded_palochka=True,
+            )
+
+        stripped = strip_invisible_unicode(raw)
         folded = stripped.translate(_CONFUSABLE_MAP)
         collapsed = re.sub(r"\s+", " ", folded)
-        no_comments_spaced = _HTML_COMMENT_RE.sub(" ", folded)
-        unfenced_spaced = re.sub(r"`{3,}[A-Za-z0-9_-]*|`", " ", no_comments_spaced)
+        spaced_sep = re.sub(r"\s+", " ", _SPACED_SEP_RE.sub(" ", folded))
+        no_comments_spaced = _BLOCK_COMMENT_RE.sub(" ", _HTML_COMMENT_RE.sub(" ", folded))
+        no_tags_spaced = _INLINE_HTML_TAG_RE.sub(" ", no_comments_spaced)
+        unfenced_spaced = re.sub(r"`{3,}[A-Za-z0-9_-]*|`", " ", no_tags_spaced)
         unfenced_collapsed = re.sub(r"\s+", " ", unfenced_spaced)
-        joined = _HTML_COMMENT_RE.sub("", folded)
-        joined = re.sub(r"`{3,}|`|\*{1,2}|_{2}", "", joined)
+        joined = _BLOCK_COMMENT_RE.sub("", _HTML_COMMENT_RE.sub("", folded))
+        joined = _INLINE_HTML_TAG_RE.sub("", joined)
+        joined = re.sub(r"`{3,}|`|\*{1,2}|~+|_", "", joined)
         joined_collapsed = re.sub(r"\s+", " ", joined)
-        dehyphen = _MIDWORD_HYPHEN_RE.sub("", joined_collapsed)
-        for cand in (folded, collapsed, unfenced_collapsed, joined_collapsed, dehyphen):
+        dehyphen = _MIDWORD_HYPHEN_RE.sub("", joined)
+        dehyphen_collapsed = re.sub(r"\s+", " ", dehyphen)
+        # Collapse single-space single-letter runs BEFORE multi-space collapse so word breaks survive.
+        spaced_alpha = _SPACED_ALPHA_RUN_RE.sub(
+            lambda m: m.group(0).replace(" ", "").replace("\t", ""),
+            joined,
+        )
+        spaced_alpha_collapsed = re.sub(r"\s+", " ", spaced_alpha)
+        for cand in (
+            folded,
+            collapsed,
+            spaced_sep,
+            unfenced_collapsed,
+            joined_collapsed,
+            dehyphen_collapsed,
+            spaced_alpha_collapsed,
+        ):
             _push(cand)
 
     _push_views(text)
@@ -1107,14 +1190,14 @@ def scan_prompt_injection_data(obj, *, _depth: int = 0) -> list[dict]:
             if isinstance(k, str):
                 hits.extend(scan_prompt_injection(k))
             hits.extend(scan_prompt_injection_data(v, _depth=_depth + 1))
-    elif isinstance(obj, (list, tuple)):
+    elif isinstance(obj, (list, tuple, set, frozenset)):
         for item in obj:
             hits.extend(scan_prompt_injection_data(item, _depth=_depth + 1))
     return hits
 
 
 def _normalize_model_families(model_families: list[str] | tuple[str, ...]) -> list[str]:
-    return sorted({m.strip().lower() for m in model_families if isinstance(m, str) and m.strip()})
+    return sorted({nf for m in model_families if (nf := normalize_model_family(m))})
 
 
 def stamp_correlated_model_family(
@@ -1149,7 +1232,7 @@ def stamp_correlated_model_family(
     raw_list = list(model_families) if is_seq else []
     has_raw_entries = (not is_seq) or len(raw_list) > 0
     has_invalid_entry = (not is_seq) or any(
-        not isinstance(m, str) or not m.strip() for m in raw_list
+        not isinstance(m, str) or not normalize_model_family(m) for m in raw_list
     )
     norm_fams = _normalize_model_families(raw_list)
     claimed_distinct = (
@@ -1246,7 +1329,10 @@ def _check_cortex_formal_defenses(problem, results: list, findings: list[dict]) 
         if pkey == "sources":
             continue
         target = f"payload.{pkey}"
-        if target not in already_flagged_sources and scan_prompt_injection_data(pval):
+        if target not in already_flagged_sources and (
+            (isinstance(pkey, str) and scan_prompt_injection(pkey))
+            or scan_prompt_injection_data(pval)
+        ):
             findings.append({
                 "severity": "major",
                 "kind": "prompt_injection_in_source",
@@ -1377,67 +1463,164 @@ def _independent_optimality_recheck(
     except (ImportError, OverflowError, ValueError, TypeError, KeyError):
         return None
     try:
-        target = None
-        exact_frac = None
-        if exact_objective is not None:
-            if not isinstance(exact_objective, str) or not exact_objective.strip():
-                return False
-            try:
-                exact_frac = Fraction(exact_objective.strip())
-            except (ValueError, ZeroDivisionError):
-                return None
-            # Verify reported_objective is the exact IEEE-754 rounding of exact_frac (no spoofing!).
-            if isinstance(reported_objective, str):
-                if Fraction(reported_objective.strip()) != exact_frac:
-                    return False
-            elif isinstance(reported_objective, (int, float)) and math.isfinite(reported_objective):
-                try:
-                    if float(exact_frac) != float(reported_objective):
-                        return False
-                except OverflowError:
-                    return False
-            else:
-                return False
-            # Verify exact_frac agrees with the returned assignment (when provided).
-            if isinstance(assignment, dict):
-                eval_assign = dict(assignment)
-                if isinstance(exact_assignment, dict):
-                    for k, ev in exact_assignment.items():
-                        if k == "objective" or k not in eval_assign or not isinstance(ev, str):
-                            continue
-                        try:
-                            ev_f = Fraction(ev.strip())
-                        except (ValueError, ZeroDivisionError):
-                            return False
-                        av = eval_assign[k]
-                        if isinstance(av, (int, float)) and not isinstance(av, bool) and math.isfinite(av):
-                            try:
-                                if float(ev_f) != float(av):
-                                    return False
-                            except OverflowError:
-                                return False
-                            eval_assign[k] = ev.strip()
-                chk = formal_eval.check_assignment(spec, eval_assign)
-                if not chk.get("holds"):
-                    return False
-                try:
-                    assign_val = formal_eval.evaluate(spec.query["objective"], eval_assign, spec.variables)
-                    assign_frac = assign_val if isinstance(assign_val, Fraction) else Fraction(str(assign_val))
-                except (ValueError, TypeError, ZeroDivisionError, formal_eval.EvalError):
-                    return False
-                if assign_frac != exact_frac:
-                    return False
-            target = z3.Q(exact_frac.numerator, exact_frac.denominator)
-        else:
-            target = z3.RealVal(str(reported_objective))
-
         organ = FormalOrgan()
         env = organ._declare(z3, spec)
         base_constraints = list(organ._domain(z3, spec, env)) + [organ._build(z3, c["expr"], env) for c in spec.constraints]
         obj_expr = organ._build(z3, spec.query["objective"], env)
 
-        # When exact_frac is claimed, also verify it is actually achievable in Z3 (catches forged claims without assignment).
-        if exact_frac is not None:
+        target = None
+        exact_frac = None
+        if exact_objective is not None:
+            if not isinstance(exact_objective, str):
+                return False
+            exact_s = exact_objective.strip()
+            if not _STRICT_RATIONAL_RE.fullmatch(exact_s):
+                return False
+            try:
+                exact_frac = Fraction(exact_s)
+            except (ValueError, ZeroDivisionError):
+                return False
+            # Verify reported_objective is the exact match / IEEE-754 rounding of exact_frac (no spoofing!).
+            if isinstance(reported_objective, str):
+                rep_s = reported_objective.strip()
+                if not _STRICT_RATIONAL_RE.fullmatch(rep_s) or Fraction(rep_s) != exact_frac:
+                    return False
+            elif type(reported_objective) is int:
+                if Fraction(reported_objective) != exact_frac:
+                    return False
+            elif isinstance(reported_objective, float) and math.isfinite(reported_objective):
+                try:
+                    if float(exact_frac) != reported_objective:
+                        return False
+                except OverflowError:
+                    return False
+            else:
+                return False
+            target = z3.Q(exact_frac.numerator, exact_frac.denominator)
+            # Verify exact_frac agrees with the returned assignment (when provided).
+            if isinstance(assignment, dict):
+                eval_assign = dict(assignment)
+                obj_var_collided = "objective" in spec.variables and "objective" in eval_assign
+                obj_var_identity = obj_var_collided and spec.query.get("objective") == "objective"
+                obj_var_compound_float = (
+                    obj_var_collided
+                    and not obj_var_identity
+                    and isinstance(eval_assign["objective"], float)
+                    and math.isfinite(eval_assign["objective"])
+                )
+                if obj_var_identity:
+                    av_obj = eval_assign["objective"]
+                    if isinstance(av_obj, str):
+                        av_s = av_obj.strip()
+                        if not _STRICT_RATIONAL_RE.fullmatch(av_s) or Fraction(av_s) != exact_frac:
+                            return False
+                    elif type(av_obj) is int:
+                        if Fraction(av_obj) != exact_frac:
+                            return False
+                    elif isinstance(av_obj, float) and math.isfinite(av_obj):
+                        try:
+                            if float(exact_frac) != av_obj:
+                                return False
+                        except OverflowError:
+                            return False
+                    else:
+                        return False
+                    eval_assign["objective"] = exact_s
+                if isinstance(exact_assignment, dict):
+                    for k, ev in exact_assignment.items():
+                        if k == "objective" or k not in eval_assign or not isinstance(ev, str):
+                            continue
+                        ev_s = ev.strip()
+                        if not _STRICT_RATIONAL_RE.fullmatch(ev_s):
+                            return False
+                        try:
+                            ev_f = Fraction(ev_s)
+                        except (ValueError, ZeroDivisionError):
+                            return False
+                        av = eval_assign[k]
+                        if type(av) is int:
+                            if Fraction(av) != ev_f:
+                                return False
+                            eval_assign[k] = ev_s
+                        elif isinstance(av, float) and math.isfinite(av):
+                            try:
+                                if float(ev_f) != av:
+                                    return False
+                            except OverflowError:
+                                return False
+                            eval_assign[k] = ev_s
+                if obj_var_compound_float:
+                    # Frozen cortex/organs/formal.py:471 overwrites exact["objective"] with the
+                    # objective's rational when a variable is literally named "objective". Verify
+                    # feasibility and obj_expr == target inside the variable's half-ULP IEEE-754 interval.
+                    av_obj = eval_assign["objective"]
+                    lo_n, hi_n = math.nextafter(av_obj, -math.inf), math.nextafter(av_obj, math.inf)
+                    if not (math.isfinite(lo_n) and math.isfinite(hi_n)):
+                        return False
+                    lo_mid = (Fraction(lo_n) + Fraction(av_obj)) / 2
+                    hi_mid = (Fraction(av_obj) + Fraction(hi_n)) / 2
+                    w = z3.Solver()
+                    w.set("timeout", Z3_TIMEOUT_MS)
+                    for item in base_constraints:
+                        w.add(item)
+                    for vk, vsort in spec.variables.items():
+                        if vk not in eval_assign:
+                            return False
+                        if vk == "objective":
+                            w.add(env[vk] >= z3.Q(lo_mid.numerator, lo_mid.denominator))
+                            w.add(env[vk] <= z3.Q(hi_mid.numerator, hi_mid.denominator))
+                        elif vsort == "bool":
+                            if type(eval_assign[vk]) is not bool:
+                                return False
+                            w.add(env[vk] == z3.BoolVal(eval_assign[vk]))
+                        else:
+                            v_raw = eval_assign[vk]
+                            if isinstance(v_raw, str):
+                                vs = v_raw.strip()
+                                if not _STRICT_RATIONAL_RE.fullmatch(vs):
+                                    return False
+                                vf = Fraction(vs)
+                            elif type(v_raw) is int:
+                                vf = Fraction(v_raw)
+                            elif isinstance(v_raw, float) and math.isfinite(v_raw):
+                                vf = Fraction(str(v_raw))
+                            else:
+                                return False
+                            w.add(env[vk] == z3.Q(vf.numerator, vf.denominator))
+                    w.add(obj_expr == target)
+                    wres = w.check()
+                    if wres == z3.unsat:
+                        return False
+                    if wres != z3.sat:
+                        return None
+                else:
+                    chk = formal_eval.check_assignment(spec, eval_assign)
+                    if not chk.get("holds"):
+                        return False
+                    try:
+                        assign_val = formal_eval.evaluate(spec.query["objective"], eval_assign, spec.variables)
+                        assign_frac = assign_val if isinstance(assign_val, Fraction) else Fraction(str(assign_val))
+                    except (ValueError, TypeError, ZeroDivisionError, formal_eval.EvalError):
+                        return False
+                    if assign_frac != exact_frac:
+                        return False
+        else:
+            if isinstance(reported_objective, str):
+                rep_s = reported_objective.strip()
+                if not _STRICT_RATIONAL_RE.fullmatch(rep_s):
+                    return False
+                rf = Fraction(rep_s)
+            elif type(reported_objective) is int:
+                rf = Fraction(reported_objective)
+            elif isinstance(reported_objective, float) and math.isfinite(reported_objective):
+                rf = Fraction(str(reported_objective))
+            else:
+                return False
+            target = z3.Q(rf.numerator, rf.denominator)
+
+        # Always verify target is achievable in Z3 when exact_frac is claimed OR assignment is omitted
+        # (catches forged infeasible optimal claims omitting both model and exact).
+        if exact_frac is not None or assignment is None:
             ach = z3.Solver()
             ach.set("timeout", Z3_TIMEOUT_MS)
             for item in base_constraints:
@@ -1508,6 +1691,22 @@ def verify_unified(
                 }],
                 "blocking": True,
                 "independence": {"note": "failed closed on OverflowError"},
+            }
+        except (ValueError, TypeError, Exception) as exc:
+            from cortex.organs import formal_eval
+            if not isinstance(exc, (ValueError, TypeError, formal_eval.EvalError)):
+                raise
+            report = {
+                "proof_class": "verifier_findings",
+                "verifier": "greg.cognition.verification",
+                "findings": [{
+                    "severity": "critical",
+                    "kind": "malformed_solver_answer",
+                    "detail": f"verification failed closed on {type(exc).__name__}: {exc}",
+                    "target": None,
+                }],
+                "blocking": True,
+                "independence": {"note": f"failed closed on {type(exc).__name__}"},
             }
     elif native_args is not None:
         try:

@@ -537,6 +537,27 @@ class CognitiveReceipt:
         if self.authority_created is not False:
             raise CognitionError("a cognitive receipt cannot create authority")
 
+        cv = ConsequenceVector(**self.consequence_vector)
+        geom = ProblemGeometry(**self.geometry)
+        geom_abstain = (
+            geom.unknown_geometry
+            or geom.epistemic_class == "unknown"
+            or geom.out_of_distribution
+            or geom.classification_uncertainty > 0.5
+        )
+        human_authority = (
+            self.epistemic_class in (
+                "normative", "legal", "institutional_acceptance", "unknown", "unresolved"
+            )
+            or geom.epistemic_class in (
+                "normative", "legal", "institutional_acceptance", "unknown", "unresolved"
+            )
+            or geom.legal_content
+            or geom.rights_impact
+            or geom.human_value_content
+            or geom.reversibility == "irreversible"
+        )
+
         if self.proof_type == "cortex_receipt":
             if not isinstance(self.proof_artifact, dict):
                 raise CognitionError("cortex_receipt proof_artifact must be a dict")
@@ -547,13 +568,39 @@ class CognitiveReceipt:
             body_for_hash = {k: v for k, v in projected.items() if k != "receipt_id"}
             if projected.get("receipt_id") != cortex_digest(body_for_hash):
                 raise CognitionError("cortex receipt content address mismatch")
-            inner_blocking = bool((projected.get("verifier") or {}).get("blocking"))
+            inner_verifier = projected.get("verifier") or {}
+            inner_blocking_raw = inner_verifier.get("blocking")
+            inner_findings = inner_verifier.get("findings") or []
+            inner_has_critical = any(
+                isinstance(f, dict) and f.get("severity") == "critical" for f in inner_findings
+            )
             inner_disp = (projected.get("disposition") or {}).get("kind")
-            if inner_blocking and inner_disp == "recommend":
-                raise CognitionError("cortex receipt cannot pair verifier.blocking=True with disposition=recommend")
-            outer_verdict = self.evaluator_result.get("verdict") if isinstance(self.evaluator_result, dict) else None
-            if (self.abstention_state == "REFUTED" or outer_verdict == "REFUTED") and inner_disp == "recommend":
-                raise CognitionError("outer REFUTED receipt cannot emit inner cortex disposition=recommend")
+            inner_state = (projected.get("output") or {}).get("state")
+            outer_ev = self.evaluator_result if isinstance(self.evaluator_result, dict) else {}
+            outer_verdict = outer_ev.get("verdict")
+            outer_blocking_raw = outer_ev.get("blocking")
+            outer_checks = outer_ev.get("checks")
+            outer_checks_ok = (not isinstance(outer_checks, dict)) or all(v is True for v in outer_checks.values())
+            if inner_disp == "recommend":
+                recommend_allowed = (
+                    inner_blocking_raw is False
+                    and not inner_has_critical
+                    and inner_state == "OK"
+                    and self.abstention_state == "NONE"
+                    and outer_verdict in (None, "STRUCTURALLY_VERIFIED", "VERIFIED")
+                    and (outer_blocking_raw is None or outer_blocking_raw is False)
+                    and outer_checks_ok
+                    and self.consequence_class in ("read_only", "internal_write")
+                    and geom.consequence_class in ("read_only", "internal_write")
+                    and not cv.prohibited
+                    and not cv.high
+                    and not geom_abstain
+                    and not human_authority
+                )
+                if not recommend_allowed:
+                    raise CognitionError(
+                        "inner cortex disposition=recommend violates outer or inner fail-closed allowlist"
+                    )
             return projected
 
         state_map = {
@@ -651,45 +698,57 @@ class CognitiveReceipt:
         independence = deepcopy(raw_indep) if isinstance(raw_indep, dict) else {
             "note": str(raw_indep or "greg native verifier"),
         }
-        cv = ConsequenceVector(**self.consequence_vector)
-        geom = ProblemGeometry(**self.geometry)
-        human_authority = (
-            self.epistemic_class in (
-                "normative", "legal", "institutional_acceptance", "unknown", "unresolved"
-            )
-            or geom.legal_content
-            or geom.rights_impact
-            or geom.human_value_content
-        )
         eval_shared = self.evaluator_result.get("shared_dependencies")
+        has_indep_distinct = "distinct_model_families" in independence
+        indep_distinct = independence.get("distinct_model_families")
+        indep_distinct_correlated = has_indep_distinct and (
+            isinstance(indep_distinct, bool)
+            or not isinstance(indep_distinct, int)
+            or indep_distinct < 2
+        )
+        eval_shared_correlated = (
+            (isinstance(eval_shared, dict) and bool(eval_shared.get("correlated_model_family")))
+            or (isinstance(eval_shared, (list, tuple, set, frozenset)) and "correlated_model_family" in eval_shared)
+        )
+        has_correlated = (
+            eval_shared_correlated
+            or independence.get("correlated_model_family") is True
+            or indep_distinct_correlated
+            or any(isinstance(f, dict) and f.get("kind") == "correlated_model_family" for f in findings)
+        )
+        # Note: binding dual_solver_certified to a typed dual-solver proof artifact belongs to Wave 2 tissues.
+        dual_certified = self.evaluator_result.get("dual_solver_certified") is True
         verdict_ok = verdict in ("STRUCTURALLY_VERIFIED", "VERIFIED")
-        formal_bad = self.formal_validity not in ("VALID_CONDITIONAL_ON_MODEL", "NOT_APPLICABLE")
-        if blocking or cv.prohibited or self.abstention_state in (
+        formal_ok = self.formal_validity in ("VALID_CONDITIONAL_ON_MODEL", "NOT_APPLICABLE")
+        if blocking or cv.prohibited or geom_abstain or self.abstention_state in (
             "REFUTED", "PROHIBITED", "ABSTAIN", "UNKNOWN", "UNIDENTIFIED",
             "CAPABILITY_DEFICIT", "EVIDENCE_EXPIRED", "FORMALIZATION_INCOMPLETE",
             "NO_QUORUM", "WORLD_UNVERIFIED",
         ):
             disp_kind = "abstain"
-            disp_next = "resolve missing information, prohibited consequence, or independent verification before acting"
+            disp_next = "resolve missing information, prohibited consequence, unknown geometry, or independent verification before acting"
         elif self.abstention_state == "HUMAN_REVIEW_REQUIRED" or human_authority or self.consequence_class in ("financial", "irreversible"):
             disp_kind = "handoff"
             disp_next = "route to legitimate human or institutional review"
-        elif self.abstention_state == "NONE" and verdict_ok and not formal_bad:
-            has_correlated = (
-                (isinstance(eval_shared, dict) and bool(eval_shared.get("correlated_model_family")))
-                or independence.get("correlated_model_family") is True
-                or any(isinstance(f, dict) and f.get("kind") == "correlated_model_family" for f in findings)
-            )
-            dual_certified = self.evaluator_result.get("dual_solver_certified") is True
-            if self.consequence_class == "external_contact":
-                disp_kind = "bounded_test"
-                disp_next = "external_contact requires bounded test or human review; no authority created"
-            elif has_correlated and not dual_certified:
+        elif cv.high:
+            disp_kind = "abstain"
+            disp_next = "high consequence vector requires WORLD_UNVERIFIED / human gate review before recommend"
+        elif (
+            self.abstention_state == "NONE"
+            and verdict_ok
+            and formal_ok
+            and self.consequence_class in ("read_only", "internal_write")
+            and geom.consequence_class in ("read_only", "internal_write")
+        ):
+            if has_correlated and not dual_certified:
                 disp_kind = "bounded_test"
                 disp_next = "correlated model family requires dual-solver certification before recommend"
             else:
                 disp_kind = "recommend"
                 disp_next = "subject to existing kernel gate; no authority created"
+        elif self.abstention_state == "NONE" and verdict_ok and formal_ok and self.consequence_class == "external_contact":
+            disp_kind = "bounded_test"
+            disp_next = "external_contact requires bounded test or human review; no authority created"
         else:
             disp_kind = "abstain"
             disp_next = "resolve missing information or independent verification before acting"
@@ -723,6 +782,12 @@ class CognitiveReceipt:
         shared_deps = {}
         if isinstance(eval_shared, dict):
             shared_deps.update(deepcopy(eval_shared))
+        elif isinstance(eval_shared, (list, tuple, set, frozenset)):
+            for item in eval_shared:
+                if item == "correlated_model_family":
+                    shared_deps["correlated_model_family"] = ["unknown"]
+                elif isinstance(item, str) and item.strip():
+                    shared_deps.setdefault(item.strip(), True)
         if self.model_provenance is not None:
             shared_deps["model_provenance"] = deepcopy(self.model_provenance)
 

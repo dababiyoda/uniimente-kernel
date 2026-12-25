@@ -2570,7 +2570,7 @@ class Genesis:
         reused, taught = None, []
         needs = {e.payload["deficit_id"] for e in self.journal.replay("deficit.opened")
                  if e.payload["function"] == function}
-        already_registered = {e.payload["manifest"].get("provenance", {}).get("source_sha256")
+        already_registered = {(e.payload["manifest"].get("provenance") or {}).get("source_sha256")
                               for e in self.journal.replay("capability.registered")}
         already_rejected = {(e.payload["deficit_id"], e.payload["capability_id"])
                             for e in self.journal.replay("genesis.verified") if not e.payload["passed"]}
@@ -2912,7 +2912,7 @@ class Genesis:
         is one rejected under this very deficit, except for its lessons: that verdict stands."""
         needs = {e.payload["deficit_id"] for e in self.journal.replay("deficit.opened")
                  if e.payload["function"] == function}
-        registered = {e.payload["manifest"].get("provenance", {}).get("source_sha256")
+        registered = {(e.payload["manifest"].get("provenance") or {}).get("source_sha256")
                       for e in self.journal.replay("capability.registered")}
         rejected = {(e.payload["deficit_id"], e.payload["capability_id"]): e.payload["report"]
                     for e in self.journal.replay("genesis.verified") if not e.payload["passed"]}

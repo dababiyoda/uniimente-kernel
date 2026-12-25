@@ -37,6 +37,7 @@ from egregore.contracts import ContractError
 from egregore.local_model import LocalModelClient, LocalModelConfig
 
 from .contracts import CognitionError, canonical, strict_data
+from .verification import normalize_model_family, strip_invisible_unicode
 
 ROLE_SOCKETS = (
     "formalizer_A",
@@ -60,6 +61,15 @@ _CERT_ACCEPTED_STATES = frozenset({
 
 def _reject_json_constant(token: str) -> Any:
     raise ValueError(f"non-finite JSON constant {token!r} is prohibited")
+
+
+def _no_dup_json_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj: dict[str, Any] = {}
+    for k, v in pairs:
+        if k in obj:
+            raise ValueError(f"duplicate JSON key {k!r}")
+        obj[k] = v
+    return obj
 
 
 def _is_finite_nonneg(value: Any) -> bool:
@@ -95,11 +105,11 @@ def _validate_loopback_endpoint(
 
 
 def _norm_family(family: str) -> str:
-    return family.strip().lower() if isinstance(family, str) else ""
+    return normalize_model_family(family)
 
 
 def _norm_digest(tag: str) -> str:
-    return tag.strip().lower() if isinstance(tag, str) else ""
+    return strip_invisible_unicode(tag).strip().lower() if isinstance(tag, str) else ""
 
 
 def _wilson_lower_bound(passes: int, attempts: int, z: float = 1.96) -> float:
@@ -184,8 +194,8 @@ class SocketBinding:
     def __post_init__(self):
         if (
             not isinstance(self.engine_id, str) or not self.engine_id.strip()
-            or not isinstance(self.model_family, str) or not self.model_family.strip()
-            or not isinstance(self.weights_digest_or_tag, str) or not self.weights_digest_or_tag.strip()
+            or not isinstance(self.model_family, str) or not _norm_family(self.model_family)
+            or not isinstance(self.weights_digest_or_tag, str) or not _norm_digest(self.weights_digest_or_tag)
         ):
             raise CognitionError("non-blank engine_id, model_family, and weights_digest_or_tag are required")
         if self.origin not in ("local_model", "explicit_adapter", "test_double"):
@@ -368,7 +378,11 @@ class CognitiveEngineSocket:
         output: Any = raw_text
         if strict_json:
             try:
-                output = json.loads(raw_text, parse_constant=_reject_json_constant)
+                output = json.loads(
+                    raw_text,
+                    parse_constant=_reject_json_constant,
+                    object_pairs_hook=_no_dup_json_pairs,
+                )
             except (TypeError, ValueError) as exc:
                 return self._unavailable(f"invalid JSON completion: {exc}", started)
 
@@ -379,11 +393,16 @@ class CognitiveEngineSocket:
             else self.binding.weights_digest_or_tag.strip()
         )
         norm_fam = _norm_family(self.binding.model_family)
-        deps = tuple(sorted(set(self.binding.shared_dependencies) | {
+        dep_set = set(self.binding.shared_dependencies) | {
             f"engine:{self.binding.engine_id}",
             f"model_family:{norm_fam}",
             f"weights:{digest_or_tag}",
-        }))
+        }
+        # Only propagate actually reported served_model (never default to binding.model_name).
+        raw_served = meta.get("served_model")
+        if isinstance(raw_served, str) and (norm_served := _norm_family(raw_served)):
+            dep_set.add(f"served_model:{norm_served}")
+        deps = tuple(sorted(dep_set))
         return EngineResponse(
             role=self.role,
             socket_id=self.socket_id,
@@ -775,7 +794,11 @@ class BlindBacktranslatorBTestDouble:
         return deepcopy(self._received_payloads)
 
     def __call__(self, _system_prompt: str, ast_json: str) -> str:
-        ast_obj = json.loads(ast_json, parse_constant=_reject_json_constant)
+        ast_obj = json.loads(
+            ast_json,
+            parse_constant=_reject_json_constant,
+            object_pairs_hook=_no_dup_json_pairs,
+        )
         if not isinstance(ast_obj, dict):
             raise ValueError("blind backtranslator requires a serialized AST JSON object")
         leaked = _find_forbidden_keys(ast_obj, self.FORBIDDEN_KEYS)
@@ -800,7 +823,11 @@ class BlindBacktranslatorBTestDouble:
 
 # -- Speed-3 Append-Only JSONL Distillation Corpus Export --------------------
 
-_DISTILL_REJECTED_STATES = _CERT_REJECTED_STATES | frozenset({"REJECTED", "FAILED"})
+_DISTILL_REJECTED_STATES = _CERT_REJECTED_STATES | frozenset({
+    "REJECTED", "FAILED", "PROHIBITED", "PROMPT_INJECTION_IN_SOURCE",
+    "ERROR", "BLOCKED", "HUMAN_REVIEW_REQUIRED", "CAPABILITY_DEFICIT",
+    "NO_QUORUM", "WORLD_UNVERIFIED", "EVIDENCE_EXPIRED",
+})
 
 
 def _assert_no_symlink_chain(target: Path) -> None:
@@ -811,41 +838,84 @@ def _assert_no_symlink_chain(target: Path) -> None:
             raise CognitionError(f"refusing to access distillation corpus through symlinked parent directory: {parent}")
 
 
+def _open_parent_nofollow(parent: Path) -> int:
+    """Open ``parent`` by walking every segment from ``/`` with ``O_DIRECTORY | O_NOFOLLOW``."""
+    abs_parent = Path(os.path.abspath(parent))
+    dir_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    cur_fd = os.open("/", dir_flags)
+    try:
+        for part in abs_parent.parts[1:]:
+            nxt_fd = os.open(part, dir_flags, dir_fd=cur_fd)
+            os.close(cur_fd)
+            cur_fd = nxt_fd
+    except OSError as exc:
+        os.close(cur_fd)
+        raise CognitionError(
+            f"refusing to append distillation tuple through symlinked or invalid parent directory: {parent} ({exc})"
+        ) from exc
+    return cur_fd
+
+
 def _validate_winning_certificate(
     verified_winning_trace: Mapping[str, Any],
     proof_certificate: Mapping[str, Any],
 ) -> None:
+    """Strict positive allowlist and identity-bool checks for Speed-3 distillation exports."""
     if not isinstance(verified_winning_trace, Mapping) or not isinstance(proof_certificate, Mapping):
         raise CognitionError("distillation winning trace and proof certificate must be mappings")
-    if verified_winning_trace.get("authority_created") not in (None, False):
-        raise CognitionError("distillation winning trace cannot claim authority_created")
-    if proof_certificate.get("authority_created") not in (None, False):
-        raise CognitionError("distillation proof certificate cannot claim authority_created")
     for label, obj in (("verified_winning_trace", verified_winning_trace), ("proof_certificate", proof_certificate)):
-        exec_auth = obj.get("execution_authority")
-        if exec_auth not in (None, "none"):
-            raise CognitionError(f"{label} cannot claim execution_authority={exec_auth!r}")
-        if obj.get("verified") is False:
-            raise CognitionError(f"refusing to export {label} with verified=False")
-        if obj.get("refuted") is True:
-            raise CognitionError(f"refusing to export {label} with refuted=True")
-        if obj.get("blocking") is True:
-            raise CognitionError(f"refusing to export {label} with blocking=True")
-    win_states = [
-        str(verified_winning_trace.get(k)).strip().upper()
-        for k in ("status", "verdict", "abstention_state")
-        if verified_winning_trace.get(k) is not None
+        if "authority_created" in obj and obj["authority_created"] is not None and obj["authority_created"] is not False:
+            raise CognitionError(f"{label} cannot claim authority_created={obj['authority_created']!r}")
+        if "execution_authority" in obj and obj["execution_authority"] is not None:
+            exec_auth = obj["execution_authority"]
+            if not isinstance(exec_auth, str) or exec_auth != "none":
+                raise CognitionError(f"{label} cannot claim execution_authority={exec_auth!r}")
+        if "verified" in obj and obj["verified"] is not None and obj["verified"] is not True:
+            raise CognitionError(f"refusing to export {label} with verified={obj['verified']!r}")
+        if "refuted" in obj and obj["refuted"] is not None and obj["refuted"] is not False:
+            raise CognitionError(f"refusing to export {label} with refuted={obj['refuted']!r}")
+        if "blocking" in obj and obj["blocking"] is not None and obj["blocking"] is not False:
+            raise CognitionError(f"refusing to export {label} with blocking={obj['blocking']!r}")
+        for key in ("status", "verdict"):
+            if key in obj and obj[key] is not None:
+                val = obj[key]
+                if not isinstance(val, str) or val.strip().upper() not in _CERT_ACCEPTED_STATES:
+                    raise CognitionError(f"refusing to export {label} with non-accepted {key}={val!r}")
+        if "abstention_state" in obj and obj["abstention_state"] is not None:
+            ab_val = obj["abstention_state"]
+            if not isinstance(ab_val, str) or ab_val.strip().upper() != "NONE":
+                raise CognitionError(f"refusing to export {label} with abstention_state={ab_val!r}")
+        if "outcome_state" in obj and obj["outcome_state"] is not None:
+            oc_val = obj["outcome_state"]
+            if not isinstance(oc_val, str) or oc_val.strip().upper() != "ANSWERED_WITHIN_SCOPE":
+                raise CognitionError(f"refusing to export {label} with outcome_state={oc_val!r}")
+        if "disposition" in obj and obj["disposition"] is not None:
+            disp = obj["disposition"]
+            disp_ok = (
+                (isinstance(disp, str) and disp.strip().lower() == "recommend")
+                or (isinstance(disp, Mapping) and disp.get("kind") == "recommend")
+            )
+            if not disp_ok:
+                raise CognitionError(f"refusing to export {label} with disposition={disp!r}")
+        if "verifier" in obj and obj["verifier"] is not None:
+            ver = obj["verifier"]
+            if not isinstance(ver, Mapping):
+                raise CognitionError(f"refusing to export {label} with non-mapping verifier")
+            if "blocking" in ver and ver["blocking"] is not None and ver["blocking"] is not False:
+                raise CognitionError(f"refusing to export {label} with verifier.blocking={ver['blocking']!r}")
+            ver_findings = ver.get("findings")
+            if ver_findings is not None:
+                if not isinstance(ver_findings, list):
+                    raise CognitionError(f"refusing to export {label} with non-list verifier.findings")
+                if any(isinstance(f, Mapping) and f.get("severity") == "critical" for f in ver_findings):
+                    raise CognitionError(f"refusing to export {label} with critical verifier finding")
+
+    cert_states = [
+        proof_certificate[k].strip().upper()
+        for k in ("status", "verdict")
+        if k in proof_certificate and proof_certificate[k] is not None
     ]
-    if any(s in _DISTILL_REJECTED_STATES for s in win_states):
-        raise CognitionError(f"refusing to export refuted/rejected/unverified winning trace: {win_states}")
-    states = [
-        str(proof_certificate.get(k)).strip().upper()
-        for k in ("status", "verdict", "abstention_state")
-        if proof_certificate.get(k) is not None
-    ]
-    if any(s in _DISTILL_REJECTED_STATES for s in states):
-        raise CognitionError(f"refusing to export refuted/unverified certificate as winning trace: {states}")
-    positive = any(s in _CERT_ACCEPTED_STATES for s in states) or proof_certificate.get("verified") is True
+    positive = any(s in _CERT_ACCEPTED_STATES for s in cert_states) or proof_certificate.get("verified") is True
     if not positive:
         raise CognitionError("proof_certificate must carry a verified positive status/verdict before export")
 
@@ -875,20 +945,30 @@ def export_distillation_tuple(
     }
     strict_data(record)
     target = Path(path)
+    if target.name in ("", ".", ".."):
+        raise CognitionError(f"invalid distillation corpus target path: {target}")
     _assert_no_symlink_chain(target)
     target.parent.mkdir(parents=True, exist_ok=True)
-    # Re-check resolved path after mkdir in case an ancestor turned into a symlink.
-    if os.path.realpath(target.parent) != str(target.parent.resolve(strict=True)):
-        raise CognitionError(f"refusing to append distillation tuple through redirected parent directory: {target.parent}")
+    # Re-check full ancestor chain post-mkdir and open via dir_fd O_DIRECTORY|O_NOFOLLOW walk.
+    _assert_no_symlink_chain(target)
     # ensure_ascii=True escapes \u2028/\u2029/\x85 so JSONL lines can never split unexpectedly.
     line = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False) + "\n"
     flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(target, flags, 0o600)
+    parent_fd = _open_parent_nofollow(target.parent)
     try:
-        with os.fdopen(fd, "a", encoding="utf-8") as fh:
-            fh.write(line)
+        try:
+            fd = os.open(target.name, flags, 0o600, dir_fd=parent_fd)
+        except OSError as exc:
+            raise CognitionError(f"refusing to open distillation corpus target {target}: {exc}") from exc
+    finally:
+        os.close(parent_fd)
+    try:
+        fh = os.fdopen(fd, "a", encoding="utf-8")
     except Exception:
+        os.close(fd)
         raise
+    with fh:
+        fh.write(line)
     return record
 
 
@@ -901,5 +981,11 @@ def load_distillation_corpus(path: Path | str) -> list[dict[str, Any]]:
     # Split strictly on '\n', never str.splitlines() (which splits on \u2028/\u2029/\x85).
     for raw in target.read_text(encoding="utf-8").split("\n"):
         if raw.strip():
-            rows.append(json.loads(raw, parse_constant=_reject_json_constant))
+            rows.append(
+                json.loads(
+                    raw,
+                    parse_constant=_reject_json_constant,
+                    object_pairs_hook=_no_dup_json_pairs,
+                )
+            )
     return rows

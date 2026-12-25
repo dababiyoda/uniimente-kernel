@@ -45,8 +45,14 @@ from cortex.organs.schedule_extraction import ExtractionError, parse_controlled
 from greg.tools.contracts import CONSEQUENCE_CLASSES
 
 from .contracts import CognitionError, canonical
-from .engines import CognitiveEngineSocket
-from .verification import CORTEX_NUMBER_RE, scan_prompt_injection, scan_prompt_injection_data
+from .engines import CognitiveEngineSocket, _no_dup_json_pairs
+from .verification import (
+    CORTEX_NUMBER_RE,
+    normalize_model_family,
+    scan_prompt_injection,
+    scan_prompt_injection_data,
+    strip_invisible_unicode,
+)
 
 _ALLOWED_OPS = frozenset({"<=", ">=", "==", "!=", "<", ">"})
 _ALLOWED_SENSES = frozenset({"min", "max", "feasible"})
@@ -180,6 +186,8 @@ def _norm_num(value: Any, *, allow_fraction: bool = True) -> Fraction:
     if _COMMA_NUM_RE.fullmatch(raw):
         body = raw[:-1].replace(",", "") if is_pct else raw.replace(",", "")
         f = Fraction(body)
+        if f.denominator == 1 and len(str(abs(f.numerator))) > _MAX_INT_DIGITS:
+            raise OverflowError("integer literal exceeds safe digit limit")
         return f / 100 if is_pct else f
     if _STD_NUM_RE.fullmatch(raw):
         body = raw[:-1] if is_pct else raw
@@ -190,6 +198,8 @@ def _norm_num(value: Any, *, allow_fraction: bool = True) -> Fraction:
         if len(digits_only) > _MAX_INT_DIGITS:
             raise OverflowError("numeric literal exceeds safe digit limit")
         f = Fraction(body)
+        if f.denominator == 1 and len(str(abs(f.numerator))) > _MAX_INT_DIGITS:
+            raise OverflowError("integer literal exceeds safe digit limit")
         return f / 100 if is_pct else f
     if allow_fraction and _FRAC_NUM_RE.fullmatch(raw):
         num_s, den_s = raw.split("/")
@@ -249,9 +259,12 @@ def _extract_raw_numbers(text: str) -> list[tuple[str, str, int, int]]:
     return out
 
 
-def _extract_raw_units(text: str) -> set[str]:
+def _extract_raw_units(text: str, declared_vars: set[str] | None = None) -> set[str]:
     units: set[str] = set()
+    declared_low = {v.lower() for v in (declared_vars or ())}
     for m in _RAW_UNIT_SCAN_RE.finditer(text):
+        if m.group(4) is not None and m.group(4).lower() in declared_low:
+            continue
         tok = m.group(1) or m.group(2) or m.group(3) or m.group(4)
         if tok:
             norm = _norm_unit(tok)
@@ -504,33 +517,49 @@ def _canonical_schedule_shape(ast: Mapping[str, Any]) -> dict[str, Any]:
     for c in (ast.get("constraints") or []):
         if not isinstance(c, Mapping):
             continue
+        c_terms = c.get("terms") or {}
+        if not isinstance(c_terms, Mapping):
+            raise ValueError("schedule constraint 'terms' must be a mapping")
+        if "durations" in c and not isinstance(c["durations"], Mapping):
+            raise ValueError("schedule constraint 'durations' must be a mapping")
         c_norm: dict[str, Any] = {
             "id": str(c.get("id", "")),
-            "terms": {str(k): v for k, v in sorted((c.get("terms") or {}).items())},
+            "terms": {str(k): v for k, v in sorted(c_terms.items())},
             "op": _CANON_OP.get(str(c.get("op")), str(c.get("op"))),
             "rhs": c.get("rhs"),
             "unit": _norm_unit(c.get("unit")),
             **({"durations": dict(sorted(c["durations"].items()))} if isinstance(c.get("durations"), Mapping) else {}),
         }
         if "branches" in c:
-            if isinstance(c.get("branches"), list):
-                c_norm["branches"] = [
-                    {
-                        "terms": {str(k): v for k, v in sorted((b.get("terms") or {}).items())},
-                        "op": _CANON_OP.get(str(b.get("op")), str(b.get("op"))),
-                        "rhs": b.get("rhs"),
-                    }
-                    for b in c["branches"]
-                    if isinstance(b, Mapping)
-                ]
-            else:
-                c_norm["branches"] = c.get("branches")
+            raw_branches = c["branches"]
+            if not isinstance(raw_branches, list):
+                raise ValueError("schedule no_overlap 'branches' must be a list")
+            norm_branches = []
+            for b in raw_branches:
+                if not isinstance(b, Mapping):
+                    raise ValueError("schedule no_overlap branch must be a mapping")
+                if set(b.keys()) != {"terms", "op", "rhs"}:
+                    raise ValueError(f"schedule no_overlap branch has unexpected keys: {sorted(b.keys())}")
+                b_terms = b["terms"]
+                if not isinstance(b_terms, Mapping):
+                    raise ValueError("schedule no_overlap branch 'terms' must be a mapping")
+                norm_branches.append({
+                    "terms": {str(k): v for k, v in sorted(b_terms.items())},
+                    "op": _CANON_OP.get(str(b["op"]), str(b["op"])),
+                    "rhs": b["rhs"],
+                })
+            c_norm["branches"] = norm_branches
         cons_norm.append(c_norm)
     cons_norm.sort(key=lambda item: canonical(item))
     obj = ast.get("objective") or {}
+    if not isinstance(obj, Mapping):
+        raise ValueError("schedule 'objective' must be a mapping")
+    obj_terms = obj.get("terms") or {}
+    if not isinstance(obj_terms, Mapping):
+        raise ValueError("schedule objective 'terms' must be a mapping")
     obj_norm = {
         "sense": str(obj.get("sense", "feasible")),
-        "terms": {str(k): v for k, v in sorted((obj.get("terms") or {}).items())},
+        "terms": {str(k): v for k, v in sorted(obj_terms.items())},
         "unit": _norm_unit(obj.get("unit")),
     }
     return {"variables": vars_norm, "constraints": cons_norm, "objective": obj_norm}
@@ -669,15 +698,6 @@ def _validate_unit_homogeneity(
                 "span": objective.get("span") if isinstance(objective.get("span"), list) else None,
             })
     return errs
-
-
-def _no_dup_json_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    obj: dict[str, Any] = {}
-    for k, v in pairs:
-        if k in obj:
-            raise ValueError(f"duplicate JSON key {k!r}")
-        obj[k] = v
-    return obj
 
 
 def _validate_json_dsl(obj: dict[str, Any], text: str, start_off: int, end_off: int) -> tuple[dict[str, Any] | None, str | None]:
@@ -1452,8 +1472,14 @@ def _collect_ast_numbers_strict(ast: Mapping[str, Any]) -> tuple[list[str], list
 
 def _detect_raw_sense(raw_text: str) -> str | None:
     low = raw_text.lower()
-    has_min = bool(re.search(r"\bmin(?:imize|imise|imum|imiz\w*|imis\w*)\b|\bat least cost\b|\blowest\b|\bleast\s+(?:cost|time|risk|loss|spend|effort)\b", low))
-    has_max = bool(re.search(r"\bmax(?:imize|imise|imum|imiz\w*|imis\w*)\b|\bhighest\b|(?<!at\s)\bmost\s+(?:profit|revenue|value|output|utility)\b", low))
+    has_min = bool(re.search(
+        r'\bmin(?:imize|imise|imum|imiz\w*|imis\w*)\b|\bat least cost\b|\blowest\b|\bleast\s+(?:cost|time|risk|loss|spend|effort)\b|"sense"\s*:\s*"min"',
+        low,
+    ))
+    has_max = bool(re.search(
+        r'\bmax(?:imize|imise|imum|imiz\w*|imis\w*)\b|\bhighest\b|(?<!at\s)\bmost\s+(?:profit|revenue|value|output|utility)\b|"sense"\s*:\s*"max"',
+        low,
+    ))
     if has_min and has_max:
         return "mixed"
     if has_min:
@@ -1489,10 +1515,13 @@ def _extract_ops(lines: list[str]) -> list[str]:
 
 _PROSE_COMP_RE = re.compile(
     r"\b(?P<phrase>"
-    r"must\s+not\s+exceed|cannot\s+exceed|no\s+more\s+than|not\s+more\s+than|at\s+most|up\s+to|maximum\s+of"
-    r"|must\s+be\s+at\s+least|no\s+less\s+than|not\s+less\s+than|at\s+least|minimum\s+of"
+    r"must\s+not\s+exceed|cannot\s+exceed|no\s+more\s+than|not\s+more\s+than|at\s+most|up\s+to|capped\s+at|maximum\s+of|less\s+than\s+or\s+equal\s+to"
+    r"|must\s+be\s+at\s+least|no\s+less\s+than|not\s+less\s+than|at\s+least|minimum\s+of|greater\s+than\s+or\s+equal\s+to|more\s+than\s+or\s+equal\s+to"
     r"|(?:strictly\s+)?less\s+than|(?:strictly\s+)?(?:greater|more)\s+than"
-    r")\s+(?:\$|€|£)?(?P<num>[+-]?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?%?|[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?%?)(?![0-9]|\.\d)",
+    r"|must\s+equal|equal\s+to|equals"
+    r")\s+(?:(?:\$|€|£|\b(?:USD|EUR|GBP|CAD|AUD|JPY)\b)[ \t]*)?"
+    r"(?P<num>[+-]?\d+[ \t]*/[ \t]*\d+|[+-]?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?%?|[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?%?)"
+    r"(?![0-9/]|\.\d)",
     re.I,
 )
 _PROSE_OP_MAP = {
@@ -1502,18 +1531,25 @@ _PROSE_OP_MAP = {
     "not more than": "<=",
     "at most": "<=",
     "up to": "<=",
+    "capped at": "<=",
     "maximum of": "<=",
+    "less than or equal to": "<=",
     "must be at least": ">=",
     "no less than": ">=",
     "not less than": ">=",
     "at least": ">=",
     "minimum of": ">=",
+    "greater than or equal to": ">=",
+    "more than or equal to": ">=",
     "less than": "<",
     "strictly less than": "<",
     "greater than": ">",
     "strictly greater than": ">",
     "more than": ">",
     "strictly more than": ">",
+    "must equal": "==",
+    "equal to": "==",
+    "equals": "==",
 }
 
 
@@ -1612,10 +1648,9 @@ def _extract_raw_objectives(raw_text: str) -> list[tuple[str, dict[str, Fraction
                 rest = rest[:u_m.start()].strip()
         parsed_obj = _parse_linear_expr_consts(rest)
         if parsed_obj is not None:
-            _, terms_f, const_f, raw_consts = parsed_obj
-            if const_f == 0 and not raw_consts:
-                r_sense = "min" if sense_raw.lower().startswith("min") else "max"
-                out.append((r_sense, terms_f, r_unit, start, end))
+            _, terms_f, _const_f, _raw_consts = parsed_obj
+            r_sense = "min" if sense_raw.lower().startswith("min") else "max"
+            out.append((r_sense, terms_f, r_unit, start, end))
     return out
 
 
@@ -1630,15 +1665,14 @@ def _extract_prose_comparators(raw_text: str) -> list[tuple[str, Fraction, int, 
     for stmt, start, _end in lines:
         if _VAR_DECL_RE.match(stmt) or _CHAINED_BOUND_RE.match(stmt) or _OBJ_RE.match(stmt):
             continue
-        if len(list(_OP_RE.finditer(stmt))) == 1:
-            continue
         for m in _PROSE_COMP_RE.finditer(stmt):
             phrase = re.sub(r"\s+", " ", m.group("phrase").strip().lower())
             op = _PROSE_OP_MAP.get(phrase)
             if op is None:
                 continue
+            raw_num = m.group("num")
             try:
-                num_f = _norm_num(m.group("num"), allow_fraction=False)
+                num_f = _norm_num(raw_num, allow_fraction="/" in raw_num)
             except (ValueError, ZeroDivisionError, OverflowError):
                 continue
             out.append((op, num_f, start + m.start(), start + m.end()))
@@ -1769,25 +1803,60 @@ def _model_free_judge(
         else:
             ast_vars_by_name[vname] = v
 
-    # Detect structured JSON DSL or Markdown table source so op/unit/bound flips via dual-channel LLM are caught.
+    # Fail-closed structured JSON DSL or Markdown table detection: any source resembling JSON
+    # or a Markdown table that fails strict Tier-0 schema aborts immediately (never falls through
+    # to linear extractors that skip {...} / |... lines).
     structured_expected: dict[str, Any] | None = None
     stripped_raw = raw_text.strip()
-    if stripped_raw.startswith("{") and stripped_raw.endswith("}"):
-        start_off = raw_text.index(stripped_raw)
-        end_off = start_off + len(stripped_raw)
-        try:
-            raw_json_obj = json.loads(stripped_raw, parse_constant=_reject_json_constant, object_pairs_hook=_no_dup_json_pairs)
-        except ValueError as exc:
-            fail("invalid_source_json", f"source JSON could not be parsed cleanly: {exc}", [start_off, end_off])
+    is_braced_json = stripped_raw.startswith("{") and stripped_raw.endswith("}")
+    looks_like_json = is_braced_json or bool(re.search(r'"\s*(?:variables|constraints|objective)\s*"\s*:', raw_text))
+    if looks_like_json:
+        if is_braced_json:
+            start_off = raw_text.index(stripped_raw)
+            end_off = start_off + len(stripped_raw)
+            try:
+                raw_json_obj = json.loads(
+                    stripped_raw,
+                    parse_constant=_reject_json_constant,
+                    object_pairs_hook=_no_dup_json_pairs,
+                )
+            except ValueError as exc:
+                fail("invalid_source_json", f"source JSON could not be parsed cleanly: {exc}", [start_off, end_off])
+                return False, drifts, offending_span
+            if not isinstance(raw_json_obj, dict):
+                fail("unverified_structured_source", "JSON source must be an object matching strict Tier-0 schema", [start_off, end_off])
+                return False, drifts, offending_span
+            expected_dsl, dsl_err = _validate_json_dsl(raw_json_obj, raw_text, start_off, end_off)
+            if expected_dsl is None:
+                fail(
+                    "unverified_structured_source",
+                    f"JSON source failed strict Tier-0 schema ({dsl_err})",
+                    [start_off, end_off],
+                )
+                return False, drifts, offending_span
+            structured_expected = expected_dsl
         else:
-            if isinstance(raw_json_obj, dict):
-                expected_dsl, _ = _validate_json_dsl(raw_json_obj, raw_text, start_off, end_off)
-                if expected_dsl is not None:
-                    structured_expected = expected_dsl
+            fail(
+                "unverified_structured_source",
+                "JSON-like source failed strict Tier-0 schema",
+                [0, len(raw_text)],
+            )
+            return False, drifts, offending_span
     else:
         raw_lines = _split_lines_with_spans(raw_text)
-        if raw_lines and raw_lines[0][0].startswith("|"):
+        looks_like_md_table = bool(raw_lines) and (
+            raw_lines[0][0].startswith("|")
+            or any(_TABLE_SEP_RE.match(line) for line, _, _ in raw_lines)
+        )
+        if looks_like_md_table:
             structured_expected = _compile_markdown_table(raw_lines)
+            if structured_expected is None:
+                fail(
+                    "unverified_structured_source",
+                    "Markdown table source failed strict Tier-0 schema",
+                    [0, len(raw_text)],
+                )
+                return False, drifts, offending_span
 
     # 2. Schedule AST audit (audit() returns list[str], [] == OK) + exact canonical projection match.
     is_schedule = ast.get("grammar") == "greg-schedule-cl/0.1" and isinstance(ast.get("schedule"), Mapping)
@@ -1834,11 +1903,19 @@ def _model_free_judge(
                 if _norm_unit(av.get("unit")) != _norm_unit(ev.get("unit")):
                     fail("unit_mismatch_with_source", f"AST unit for {vname!r} differs from structured source", [0, len(raw_text)])
         exp_cons = list(structured_expected["constraints"])
-        got_cons = [c for c in (ast.get("constraints") or []) if isinstance(c, Mapping)]
-        if len(exp_cons) != len(got_cons):
-            fail("constraint_count_mismatch", f"structured source has {len(exp_cons)} constraint(s) but AST has {len(got_cons)}", [0, len(raw_text)])
+        raw_ast_cons = ast.get("constraints")
+        got_cons = raw_ast_cons if isinstance(raw_ast_cons, list) else []
+        if not isinstance(raw_ast_cons, list) or len(exp_cons) != len(got_cons):
+            fail(
+                "constraint_count_mismatch",
+                f"structured source has {len(exp_cons)} constraint(s) but AST has {len(got_cons)}",
+                [0, len(raw_text)],
+            )
         else:
             for ec, ac in zip(exp_cons, got_cons):
+                if not isinstance(ac, Mapping):
+                    fail("constraint_binding_mismatch", "AST constraint entry must be a mapping", [0, len(raw_text)])
+                    continue
                 e_op = _CANON_OP.get(str(ec.get("op")), str(ec.get("op")))
                 a_op = _CANON_OP.get(str(ac.get("op")), str(ac.get("op")))
                 if e_op != a_op:
@@ -1848,8 +1925,11 @@ def _model_free_judge(
                 if _norm_unit(ec.get("unit")) != _norm_unit(ac.get("unit")):
                     fail("unit_mismatch_with_source", f"AST constraint {ac.get('id')} unit differs from structured source", [0, len(raw_text)])
         exp_obj = structured_expected["objective"]
-        got_obj = ast.get("objective") or {}
-        if isinstance(got_obj, Mapping):
+        got_obj_raw = ast.get("objective")
+        if got_obj_raw is not None and not isinstance(got_obj_raw, Mapping):
+            fail("objective_binding_mismatch", "AST objective must be a mapping", [0, len(raw_text)])
+        else:
+            got_obj = got_obj_raw or {}
             if str(got_obj.get("sense", "feasible")) != str(exp_obj.get("sense", "feasible")):
                 fail("objective_sense_inverted", f"structured source asks for {exp_obj.get('sense')!r} but AST has {got_obj.get('sense')!r}", [0, len(raw_text)])
             if (got_obj.get("terms") or {}) != (exp_obj.get("terms") or {}):
@@ -1876,7 +1956,7 @@ def _model_free_judge(
         implicit_counts = Counter(implicit_list)
         explicit_unit_coef_counts = Counter(
             _fmt_fraction(_norm_num(m.group(1).replace(" ", "").replace("\t", ""), allow_fraction=False))
-            for m in re.finditer(r"(?<![A-Za-z0-9_])([+-]?[ \t]*1)[ \t]*\*[ \t]*[A-Za-z_]", raw_text)
+            for m in re.finditer(r"(?<![A-Za-z0-9_.])([+-]?[ \t]*1(?:\.0+)?)[ \t]*\*[ \t]*[A-Za-z_]", raw_text)
         )
         ast_all_counts = explicit_counts + implicit_counts
         ast_bt_counts = Counter(bt_expected_list)
@@ -1913,7 +1993,18 @@ def _model_free_judge(
     ):
         fail(u_err["kind"], u_err["detail"], u_err.get("span"))
 
-    raw_units = _extract_raw_units(raw_text)
+    raw_vars_for_units = _extract_raw_var_decls(raw_text) if not is_schedule and structured_expected is None else []
+    raw_cons_for_units = _extract_raw_constraint_statements(raw_text) if not is_schedule and structured_expected is None else []
+    declared_raw_var_names = {r_name for r_name, _, _, _, _, _ in raw_vars_for_units}
+    raw_units = _extract_raw_units(raw_text, declared_vars=declared_raw_var_names)
+    raw_var_units_used: dict[str, set[str]] = {}
+    for r_name, _, _, r_unit, _, _ in raw_vars_for_units:
+        if r_unit is not None:
+            raw_var_units_used.setdefault(r_name, set()).add(r_unit)
+    for _, _, _, _, parsed_lhs, _, r_unit in raw_cons_for_units:
+        if r_unit is not None and parsed_lhs is not None:
+            for vn in parsed_lhs[1]:
+                raw_var_units_used.setdefault(vn, set()).add(r_unit)
     ast_units = set()
     for v in ast.get("variables", []):
         if isinstance(v, Mapping) and _norm_unit(v.get("unit")) is not None:
@@ -1946,7 +2037,7 @@ def _model_free_judge(
     ast_cons = list(ast.get("constraints", []))
     if not is_schedule and structured_expected is None:
         # 5b. Per-variable declarations & unit bindings (catches TR_UNIT_SWAP_X_Y, 3.4b, 3.4c, dup conflicting vars).
-        raw_vars = _extract_raw_var_decls(raw_text)
+        raw_vars = raw_vars_for_units
         seen_raw_vars: dict[str, tuple[Fraction, Fraction, str | None]] = {}
         for r_name, r_lo_f, r_hi_f, r_unit, r_s, r_e in raw_vars:
             if r_name in seen_raw_vars:
@@ -1973,7 +2064,7 @@ def _model_free_judge(
             av_unit = _norm_unit(av.get("unit"))
             if r_unit is not None and av_unit != r_unit:
                 fail("unit_mismatch_with_source", f"source variable {r_name!r} uses unit {r_unit!r} but AST uses {av_unit!r}", [r_s, r_e])
-            elif r_unit is None and av_unit is not None and not raw_units:
+            elif r_unit is None and av_unit is not None and not raw_var_units_used.get(r_name):
                 fail("unit_mismatch_with_source", f"AST invented unit {av_unit!r} for unitless variable {r_name!r}", [r_s, r_e])
 
         # 5c. Per-objective terms/sense/unit binding (catches TR_OBJ_INVENT_MINUS_Y).
@@ -1996,7 +2087,7 @@ def _model_free_judge(
                 fail("unit_mismatch_with_source", f"source objective uses unit {r_o_unit!r} but AST differs", [r_s, r_e])
 
         # 5. Symbolic constraint operators, terms, rhs, and per-constraint units.
-        raw_cons = _extract_raw_constraint_statements(raw_text)
+        raw_cons = raw_cons_for_units
         if raw_cons:
             if len(raw_cons) != len(ast_cons):
                 fail(
@@ -2015,7 +2106,13 @@ def _model_free_judge(
                             f"source constraint {r_stmt!r} uses {r_op!r} but AST has {c_op!r}",
                             [r_s, r_e],
                         )
-                    elif parsed_lhs is not None and rhs_f is not None:
+                    elif parsed_lhs is None or rhs_f is None:
+                        fail(
+                            "ambiguous_mixed_prose",
+                            f"symbolic constraint line {r_stmt!r} contains unparseable mixed prose",
+                            [r_s, r_e],
+                        )
+                    else:
                         _, r_terms_f, r_const_f = parsed_lhs
                         expected_rhs = rhs_f - r_const_f
                         try:
@@ -2035,12 +2132,46 @@ def _model_free_judge(
                             f"source constraint {r_stmt!r} uses unit {r_unit!r} but AST uses {_norm_unit(c.get('unit'))!r}",
                             [r_s, r_e],
                         )
+                    elif (
+                        r_unit is None
+                        and parsed_lhs is not None
+                        and _norm_unit(c.get("unit")) is not None
+                        and not any(raw_var_units_used.get(vn) for vn in parsed_lhs[1])
+                    ):
+                        fail(
+                            "unit_mismatch_with_source",
+                            f"AST invented unit {_norm_unit(c.get('unit'))!r} for unitless constraint {r_stmt!r}",
+                            [r_s, r_e],
+                        )
 
-        # 5d. Prose comparator checks (catches 7.1 "at most 10 usd" -> >= 10).
+        # 5d. Prose comparator checks with local subject binding (fail closed on ambiguous equal-RHS).
         prose_comps = _extract_prose_comparators(raw_text)
         if prose_comps:
             matched_idx: set[int] = set()
+            prev_end = 0
             for p_op, p_num_f, p_s, p_e in prose_comps:
+                seg = raw_text[prev_end:p_s]
+                delims = list(re.finditer(r"[\n.;,]|\b(?:and|but)\b", seg, re.I))
+                local_slice = seg[delims[-1].end():] if delims else seg
+                local_vars = {
+                    vn for vn in ast_vars_by_name
+                    if re.search(rf"(?<![A-Za-z0-9_]){re.escape(vn)}(?![A-Za-z0-9_])", local_slice)
+                }
+                prev_end = p_e
+                if len(local_vars) > 1:
+                    fail(
+                        "ambiguous_prose_binding",
+                        f"prose comparator {raw_text[p_s:p_e]!r} matches multiple variables {sorted(local_vars)}",
+                        [p_s, p_e],
+                    )
+                    continue
+                if not local_vars and sum(1 for _, nf, _, _ in prose_comps if nf == p_num_f) > 1:
+                    fail(
+                        "ambiguous_prose_binding",
+                        f"prose comparator {raw_text[p_s:p_e]!r} has ambiguous equal-RHS binding without unique subject",
+                        [p_s, p_e],
+                    )
+                    continue
                 found_idx = None
                 for ci, c in enumerate(ast_cons):
                     if ci in matched_idx or not isinstance(c, Mapping):
@@ -2050,9 +2181,14 @@ def _model_free_judge(
                         c_rhs_f = _constraint_exact_rhs_fraction(c)
                     except (ValueError, ZeroDivisionError, OverflowError):
                         continue
-                    if c_op == p_op and c_rhs_f == p_num_f:
-                        found_idx = ci
-                        break
+                    if c_op != p_op or c_rhs_f != p_num_f:
+                        continue
+                    if len(local_vars) == 1:
+                        c_vars = set((c.get("terms") or {}).keys()) if isinstance(c.get("terms"), Mapping) else set()
+                        if c_vars != local_vars:
+                            continue
+                    found_idx = ci
+                    break
                 if found_idx is not None:
                     matched_idx.add(found_idx)
                 else:
@@ -2080,6 +2216,46 @@ def _model_free_judge(
                 f"AST has {ast_no_overlap} no_overlap constraint(s) but backtranslation rendered {bt_no_overlap}",
                 [0, len(raw_text)],
             )
+        elif ast_no_overlap > 0:
+            ast_dur_sets: Counter[frozenset[tuple[str, str]]] = Counter()
+            ast_dur_ok = True
+            for c in ast_cons:
+                if isinstance(c, Mapping) and c.get("op") == "no_overlap":
+                    durs = c.get("durations")
+                    if isinstance(durs, Mapping):
+                        try:
+                            ast_dur_sets[frozenset(
+                                (str(k), _fmt_fraction(_norm_num(v, allow_fraction=False)))
+                                for k, v in durs.items()
+                            )] += 1
+                        except (ValueError, ZeroDivisionError, OverflowError):
+                            ast_dur_ok = False
+            bt_dur_sets: Counter[frozenset[tuple[str, str]]] = Counter()
+            bt_dur_ok = True
+            for line in bt_cons_strs:
+                if "no_overlap" in line.lower() or "no overlap" in line.lower():
+                    pairs = re.findall(
+                        r"([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*([+-]?\d+(?:\.\d+)?)(?:\s+[A-Za-z/_-]+)?\s*\)",
+                        line,
+                    )
+                    try:
+                        mapped = frozenset(
+                            (
+                                rev_map.get(vn, vn) if bt_was_anonymized else vn,
+                                _fmt_fraction(_norm_num(dv, allow_fraction=False)),
+                            )
+                            for vn, dv in pairs
+                        )
+                    except (ValueError, ZeroDivisionError, OverflowError):
+                        bt_dur_ok = False
+                    else:
+                        bt_dur_sets[mapped] += 1
+            if ast_dur_sets and (not ast_dur_ok or not bt_dur_ok or bt_dur_sets != ast_dur_sets):
+                fail(
+                    "constraint_binding_mismatch",
+                    "backtranslated no_overlap per-variable durations do not match AST durations",
+                    [0, len(raw_text)],
+                )
         ast_ops = [
             _CANON_OP.get(str(c.get("op", "")), str(c.get("op", "")))
             for c in ast_cons
@@ -2249,7 +2425,7 @@ class ReversalResult:
 
 
 def _norm_fam_tag(value: str | None) -> str:
-    return value.strip().lower() if isinstance(value, str) and value.strip() else ""
+    return normalize_model_family(value)
 
 
 def _count_distinct_families(participants: list[tuple[str, str]]) -> tuple[list[str], int]:
@@ -2258,7 +2434,11 @@ def _count_distinct_families(participants: list[tuple[str, str]]) -> tuple[list[
     Requires BOTH distinct non-empty normalized model_family AND distinct non-empty
     normalized weights_digest_or_tag for two calls to count as >= 2 families.
     """
-    valid = [(_norm_fam_tag(f), _norm_fam_tag(d)) for f, d in participants if _norm_fam_tag(f)]
+    valid = [
+        (_norm_fam_tag(f), strip_invisible_unicode(d).strip().lower() if isinstance(d, str) else "")
+        for f, d in participants
+        if _norm_fam_tag(f)
+    ]
     if not valid:
         return [], 0
     fams = sorted({f for f, _ in valid})
@@ -2309,6 +2489,8 @@ def reverse_check(
     shared_deps: list[str] = []
     findings: list[dict[str, Any]] = []
     participants: list[tuple[str, str]] = []
+    served_a: set[str] = set()
+    served_b: set[str] = set()
     effective_origin = origin
     compiled_ast: dict[str, Any] | None = deepcopy(dict(ast)) if ast is not None else None
     verified_tier0 = False
@@ -2432,6 +2614,7 @@ def reverse_check(
         compiled_ast = resp_a.output
         shared_deps.extend(resp_a.shared_dependencies)
         participants.append((resp_a.model_family, resp_a.weights_digest_or_tag))
+        served_a = {d for d in resp_a.shared_dependencies if d.startswith("served_model:")}
     elif formalizer is not None:
         dig_a = formalizer.binding.weights_digest_or_tag if formalizer.binding else ""
         participants.append((formalizer.model_family, dig_a))
@@ -2571,6 +2754,7 @@ def reverse_check(
         bt_output = resp_b.output
         shared_deps.extend(resp_b.shared_dependencies)
         participants.append((resp_b.model_family, resp_b.weights_digest_or_tag))
+        served_b = {d for d in resp_b.shared_dependencies if d.startswith("served_model:")}
     elif not verified_tier0:
         # Non-Tier-0 reversal without a backtranslator fails closed.
         return ReversalResult(
@@ -2598,15 +2782,17 @@ def reverse_check(
     # Post-hoc runtime model_digest collision (e.g. declared digests differed, served digest matched A):
     # retroactively stamp correlated_model_family in BOTH shared_dependencies and verifier_findings,
     # cap distinct_model_families <= 1, and re-run backtranslator_B on the anonymized AST.
-    if (not verified_tier0) and (not anonymized) and distinct_final < 2 and backtranslator is not None:
+    served_collision = bool(served_a & served_b)
+    if (not verified_tier0) and (not anonymized) and (distinct_final < 2 or served_collision) and backtranslator is not None:
         if "correlated_model_family" not in shared_deps:
             shared_deps.append("correlated_model_family")
         if not any(isinstance(f, dict) and f.get("kind") == "correlated_model_family" for f in findings):
+            reason = "runtime served_model collision" if served_collision else "runtime model_digest collision"
             findings.append({
                 "severity": "major",
                 "kind": "correlated_model_family",
                 "detail": (
-                    f"runtime model_digest collision reduced distinct_model_families={distinct_final} (< 2); "
+                    f"{reason} reduced distinct_model_families={min(distinct_final, 1)} (< 2); "
                     "re-running blind backtranslation_B on anonymized AST"
                 ),
                 "target": "socket.backtranslator_B",

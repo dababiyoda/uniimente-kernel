@@ -18,8 +18,6 @@ jobs:
     name: "Tier 1 · Locks, Station Gate, Leak Guard & Changed Unit Tests"
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      PYTHONSAFEPATH: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,6 +44,7 @@ jobs:
       - name: Work Order schema, S2 file-lock collisions and PR diff coverage
         env:
           PYTHONSAFEPATH: "1"
+          FOUNDER_GENESIS_KEY_ID: ${{ vars.FOUNDER_GENESIS_KEY_ID }}
           BASE_REF: ${{ github.base_ref }}
           HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.event.pull_request.head.label }}
           REPO_NAME: ${{ github.repository }}
@@ -59,6 +58,7 @@ jobs:
       - name: Station independence gate (S2 != S3 != S4) and PR diff coverage (>= S2)
         env:
           PYTHONSAFEPATH: "1"
+          FOUNDER_GENESIS_KEY_ID: ${{ vars.FOUNDER_GENESIS_KEY_ID }}
           BASE_REF: ${{ github.base_ref }}
           HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.event.pull_request.head.label }}
           REPO_NAME: ${{ github.repository }}
@@ -86,23 +86,30 @@ jobs:
         env:
           PYTHONSAFEPATH: "1"
         run: python -P scripts/ci/check_schema_refs.py
-      - name: Factory OS & tests mapped to PR diff
+      - name: Select tests mapped to PR diff
         env:
           PYTHONSAFEPATH: "1"
           BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          TARGETS=("tests/unit/test_factory_os.py")
+          sel_file="$(mktemp)"
+          trap 'rm -f "$sel_file"' EXIT
           if [ -n "$BASE_REF" ]; then
-            sel_file="$(mktemp)"
-            trap 'rm -f "$sel_file"' EXIT
             python -P scripts/ci/select_tests_for_diff.py --base-ref "origin/${BASE_REF}" > "$sel_file"
+          fi
+          mv "$sel_file" "${RUNNER_TEMP}/selected_tests.txt"
+      - name: Factory OS & tests mapped to PR diff
+        run: |
+          set -euo pipefail
+          TARGETS=("tests/unit/test_factory_os.py")
+          sel_list="${RUNNER_TEMP}/selected_tests.txt"
+          if [ -f "$sel_list" ]; then
             while IFS= read -r t; do
               if [ -n "$t" ] && [ "$t" != "tests/unit/test_factory_os.py" ]; then
                 TARGETS+=("$t")
               fi
-            done < "$sel_file"
+            done < "$sel_list"
           fi
           echo "Running ${#TARGETS[@]} test file(s):"
           printf '  %s\n' "${TARGETS[@]}"
-          python -P -m pytest -q "${TARGETS[@]}"
+          python -m pytest -q "${TARGETS[@]}"

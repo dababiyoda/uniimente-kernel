@@ -34,6 +34,38 @@ SECRET_PATTERNS = (
     ("private_key_block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----")),
 )
 
+# Exact (repo-relative POSIX path, secret rule label, sha256(exact line without EOL/BOM))
+# for verified non-secret literal PEM header checks and synthetic test fixture strings.
+# Changing even one byte, moving the line to another file, or adding another secret on the
+# same line invalidates the hash and triggers the leak guard normally.
+ALLOWLISTED_NON_SECRET_LINE_HASHES: frozenset[tuple[str, str, str]] = frozenset({
+    # greg/chromebook/install.sh:439 — PEM header comparison against encrypted key prefix
+    ("greg/chromebook/install.sh", "private_key_block", "db4b65d12b8d2834e7e636ef480904a7717e755b46bd976b73c7e2792d352e84"),
+    # greg/cli.py:399 — startswith() check for encrypted private key header
+    ("greg/cli.py", "private_key_block", "09c2a82b2ce502ddef7f836d848a02559bbda659584bdf8e4836f98fa1fcf638"),
+    # tests/integration/test_greg_confined_egress.py:335 — synthetic fixture token
+    ("tests/integration/test_greg_confined_egress.py", "github_pat", "d710fc5d34a677ea6b7b16b0392c82ad1970d195c7857106999d6943b98eb2c7"),
+    # tests/unit/test_greg_account_access.py:23 — synthetic TEST_ONLY fixture token
+    ("tests/unit/test_greg_account_access.py", "github_fine_pat", "4e3be23a308e975f36d367428e917e4febb01ac92b3f686ab4fc404329f9bc21"),
+    # tests/unit/test_greg_blockers.py:27 — synthetic planted test fixture token
+    ("tests/unit/test_greg_blockers.py", "openai_or_anthropic_key", "bd27937963967a60e94e827b33dacb59ddc921d88b638a2f0ae89fe1662ff05c"),
+    # tests/unit/test_greg_founder_key_errors.py:85 — synthetic malformed PEM test input
+    ("tests/unit/test_greg_founder_key_errors.py", "private_key_block", "8e1d6c32ec0ec72311b92e90d9e3b94fef394bb64e42e55f640c5a60b1b4678f"),
+    # tests/unit/test_greg_founder_key_errors.py:118 — synthetic malformed PEM test input
+    ("tests/unit/test_greg_founder_key_errors.py", "private_key_block", "1ccaddbbd5c4c88dbf5fec6804307f26fa9030a6a13b4ae57cc930e50cec5b08"),
+    # tests/unit/test_greg_founder_passphrase_prompt.py:68 — startswith() check for encrypted key header
+    ("tests/unit/test_greg_founder_passphrase_prompt.py", "private_key_block", "d98cae5bbf0ea4339d658202ac69edaf461b58609b475307fcde4f22b0d7f052"),
+    # tests/unit/test_greg_seed_consistency.py:306 — synthetic fake credential backup-redaction test input
+    ("tests/unit/test_greg_seed_consistency.py", "private_key_block", "08c76ed7d11c2f89b6bf951bc7795971ca9cacd3ca270e8e3495a39c9512d973"),
+})
+
+
+def _is_allowlisted_secret_line(rel: str, label: str, line_scan: str) -> bool:
+    """True iff exact (normalized rel path, rule label, line SHA-256) is allowlisted."""
+    norm_rel = rel.replace("\\", "/")
+    digest = hashlib.sha256(line_scan.encode("utf-8", "surrogateescape")).hexdigest()
+    return (norm_rel, label, digest) in ALLOWLISTED_NON_SECRET_LINE_HASHES
+
 DEFAULT_SCOPES = (
     "AGENTS.md",
     "CLAUDE.md",
@@ -467,7 +499,11 @@ def scan_paths(
             for lineno, line in enumerate(text.splitlines(), start=1):
                 line_scan = line.lstrip("\ufeff")
                 for label, rx in SECRET_PATTERNS:
-                    if rx.search(line_scan) and (lineno, "secret", label) not in emitted_line_hits:
+                    if (
+                        rx.search(line_scan)
+                        and not _is_allowlisted_secret_line(rel, label, line_scan)
+                        and (lineno, "secret", label) not in emitted_line_hits
+                    ):
                         emitted_line_hits.add((lineno, "secret", label))
                         findings.append(f"{disp}:{lineno}: matched secret pattern '{label}'")
                 for label, rx in active_denylist:
@@ -610,7 +646,7 @@ def scan_commit_history(
         for text in _decode_text_variants(payload):
             line_scan = text.lstrip("\ufeff")
             for label, rx in (*SECRET_PATTERNS, *active):
-                if rx.search(line_scan):
+                if rx.search(line_scan) and not _is_allowlisted_secret_line(path, label, line_scan):
                     findings.append(f"commit {commit} {_display_path(path, active)}: matched '{label}' in an added line")
     return list(dict.fromkeys(findings))
 

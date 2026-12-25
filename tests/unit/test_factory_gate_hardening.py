@@ -121,7 +121,6 @@ class Forge:
         git(self.work, "push", "-qf", "origin", "HEAD:refs/pull/7/head")
         env = {
             **ENV,
-            "PYTHONSAFEPATH": "1",
             "PR_NUMBER": "7",
             "HEAD_SHA": head,
             "HEAD_REF": branch,
@@ -767,20 +766,30 @@ def test_private_leaks_detects_utf16_and_commit_message(forge: Forge, capsys):
 # -- (15) PYTHONSAFEPATH=1 blocks scripts/ci/argparse.py shadowing across all 3 workflows --
 
 def test_judge_workflows_set_pythonsafepath_and_block_argparse_shadow(tmp_path: Path, forge: Forge):
+    judge_markers = (
+        "check_work_order_locks.py", "check_station_gate.py", "check_private_leaks.py",
+        "check_authority_singleton.py", "check_schema_refs.py", "select_tests_for_diff.py",
+        "governance.integrity",
+    )
     for wf_name in ("pr-base-gate.yml", "tier1-fast-pr.yml", "tier2-merge-gate.yml"):
         wf = yaml.safe_load((WORKFLOWS / wf_name).read_text(encoding="utf-8"))
         for job in wf["jobs"].values():
-            assert str((job.get("env") or {}).get("PYTHONSAFEPATH")) == "1", wf_name
+            assert "PYTHONSAFEPATH" not in (job.get("env") or {}), (wf_name, "job-wide PYTHONSAFEPATH breaks pytest")
             for step in job["steps"]:
                 run = str(step.get("run", ""))
-                if any(s in run for s in (
-                    "check_work_order_locks.py", "check_station_gate.py", "check_private_leaks.py",
-                    "check_authority_singleton.py", "check_schema_refs.py", "select_tests_for_diff.py",
-                    "governance.integrity",
-                )):
-                    assert str((step.get("env") or {}).get("PYTHONSAFEPATH")) == "1", (wf_name, step.get("name"))
+                step_env = step.get("env") or {}
+                if any(s in run for s in judge_markers):
+                    assert str(step_env.get("PYTHONSAFEPATH")) == "1", (wf_name, step.get("name"))
                     assert "python -P " in run, (wf_name, step.get("name"))
-                    assert "pr-tree" not in str((step.get("env") or {}).get("PYTHONPATH", "")).lower()
+                    assert "pytest" not in run, (wf_name, step.get("name"))
+                    assert "pr-tree" not in str(step_env.get("PYTHONPATH", "")).lower()
+                if "check_work_order_locks.py" in run or "check_station_gate.py" in run:
+                    assert step_env.get("FOUNDER_GENESIS_KEY_ID") == "${{ vars.FOUNDER_GENESIS_KEY_ID }}", (
+                        wf_name, step.get("name"),
+                    )
+                if "pytest" in run:
+                    assert "PYTHONSAFEPATH" not in step_env, (wf_name, step.get("name"))
+                    assert "python -P " not in run, (wf_name, step.get("name"))
 
     # Replicate the Victory Auditor's scripts/ci/argparse.py shadowing repro.
     ci_dir = tmp_path / "scripts/ci"
@@ -1153,5 +1162,30 @@ def test_station_gate_rejects_placeholder_reviewers(tmp_path: Path, placeholder:
     errs_lw = check_station_gate.validate_station_gates(tmp_path)
     assert any("placeholder red_team_session" in e for e in errs_lw), (placeholder, errs_lw)
     assert any("distinct reviewer session" in e for e in errs_lw), (placeholder, errs_lw)
+
+
+# -- (23) compiled files & scripts/ci judge-folder shadows blocked by real base gate ----
+
+@pytest.mark.parametrize("rel", [
+    "governance/integrity/__pycache__/__init__.cpython-311.pyc",
+    "governance/integrity/__init__.cpython-311-x86_64-linux-gnu.so",
+    "governance/integrity/__main__.pyo",
+    "governance/integrity/__init__.pyd",
+    "scripts/ci/check_work_order_locks/__init__.py",
+    "jsonschema.py",
+    "contracts/capability-grant.schema.json",
+])
+def test_pr_base_gate_blocks_compiled_and_ci_judge_folder_shadows(forge: Forge, rel: str):
+    forge.branch("wo/pr1-compiled")
+    forge.order("WO-0095", "wo/pr1-compiled", [rel], authority_tier="Lightweight")
+    target = forge.work / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"shadow\n")
+    git(forge.work, "add", "-Af", rel, "work_orders/WO-0095.yaml")
+    git(forge.work, "commit", "-qm", "pr1 shadow")
+    git(forge.work, "push", "-qf", "origin", "HEAD")
+    bad = failed(forge.pr_gate("wo/pr1-compiled"))
+    assert "Work Order locks and founder-only paths" in bad, (rel, bad)
+    assert "Station independence and floor" in bad, (rel, bad)
 
 

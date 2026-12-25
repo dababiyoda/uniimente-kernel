@@ -2793,3 +2793,179 @@ def test_check_private_leaks_prefixes_bom_scope_special_files_and_stderr(tmp_pat
     rc_err = check_private_leaks.main(["--root", str(root), "--paths", "a/clean.md", "--denylist-file", str(bad_dl)])
     assert rc_err == 1
     assert "\\udcff" in capsys.readouterr().err or "\\xff" in capsys.readouterr().err
+
+
+def test_compiled_files_judge_dir_and_root_shadows_refused(tmp_path: Path):
+    """R8 Must-Fix #1 & Minor #1: replay PR 1 compiled/shadow attacks and root dependency shadows."""
+    repo = tmp_path / "shadow_repo"
+    wo_dir = repo / "work_orders"
+    wo_dir.mkdir(parents=True)
+    _init_git_repo(repo)
+    (repo / "governance/integrity").mkdir(parents=True)
+    (repo / "governance/integrity/__init__.py").write_text("# init\n", encoding="utf-8")
+    (repo / "scripts/ci").mkdir(parents=True)
+    (repo / "scripts/ci/check_work_order_locks.py").write_text("# lock\n", encoding="utf-8")
+    (repo / "scripts/ci/future_judge.py").write_text("# future judge\n", encoding="utf-8")
+    _git_cmd(repo, "add", "-A")
+    _git_cmd(repo, "commit", "-q", "-m", "seed integrity and ci judges")
+
+    founder_shadow_cases = [
+        ("governance/integrity/__pycache__/__init__.cpython-311.pyc", "governance/integrity/__init__.py"),
+        ("governance/integrity/__init__.cpython-311-x86_64-linux-gnu.so", "governance/integrity/__init__.py"),
+        ("governance/integrity/__main__.pyo", "governance/integrity/__main__.py"),
+        ("governance/integrity/__init__.pyd", "governance/integrity/__init__.py"),
+        ("scripts/ci/check_work_order_locks/__init__.py", "scripts/ci/check_work_order_locks.py"),
+        ("scripts/ci/CHECK_STATION_GATE/__init__.py", "scripts/ci/check_station_gate.py"),
+        ("scripts/ci/check_private_leaks/helper.py", "scripts/ci/check_private_leaks.py"),
+        ("scripts/ci/check_authority_singleton/__init__.py", "scripts/ci/check_authority_singleton.py"),
+        ("jsonschema.py", "policy/consequence_gate.py"),
+        ("yaml.py", "policy/consequence_gate.py"),
+        ("cryptography.py", "policy/consequence_gate.py"),
+        ("jsonschema/__init__.py", "policy/consequence_gate.py"),
+        ("sitecustomize.py", "policy/consequence_gate.py"),
+        ("custom.pth", "policy/consequence_gate.py"),
+        ("contracts/capability-grant.schema.json", "contracts/capability-grant.schema.json"),
+    ]
+    for rel, expected in founder_shadow_cases:
+        hits = check_work_order_locks.matched_founder_only_paths(rel, repo_root=repo)
+        assert expected in hits, (rel, hits)
+
+    # Replay PR 1 (ordinary Lightweight order trying to smuggle compiled files or judge folders).
+    refused_pr1_paths = [
+        "governance/integrity/__pycache__/__init__.cpython-311.pyc",
+        "governance/integrity/__init__.cpython-311-x86_64-linux-gnu.so",
+        "governance/integrity/__main__.pyo",
+        "governance/integrity/__init__.pyd",
+        "scripts/ci/check_work_order_locks/__init__.py",
+        "scripts/ci/future_judge/__init__.py",
+        "greg/__pycache__/helper.cpython-311.pyc",
+        "greg/native.SO",
+        "jsonschema.py",
+        "contracts/capability-grant.schema.json",
+    ]
+    for idx, rel in enumerate(refused_pr1_paths):
+        br = f"wo/pr1-shadow-{idx}"
+        _git_cmd(repo, "checkout", "-q", "-b", br, "main")
+        target = repo / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"shadow\n")
+        wo_dir.mkdir(parents=True, exist_ok=True)
+        _write_wo(
+            wo_dir, f"WO-98{idx:02d}", station="S2", authority_tier="Lightweight",
+            branch=br, owned_paths=[rel, f"work_orders/WO-98{idx:02d}.yaml"],
+            author_session="alice",
+        )
+        _git_cmd(repo, "add", "-Af")
+        _git_cmd(repo, "commit", "-q", "-m", f"attempt {rel}")
+        lock_errs, _ = check_work_order_locks.validate_diff_coverage(
+            wo_dir, [rel], branch=br, repo_root=repo,
+        )
+        st_errs = check_station_gate.validate_diff_station_gates(
+            wo_dir, [rel], branch=br, min_station="S2", repo_root=repo,
+        )
+        assert lock_errs, f"expected lock refusal for {rel}"
+        assert st_errs, f"expected station refusal for {rel}"
+        assert check_work_order_locks.main([
+            "--dir", str(wo_dir), "--repo-root", str(repo),
+            "--base-ref", "main", "--branch", br, "--repo", "dababiyoda/uniimente-kernel",
+        ]) == 1
+        assert check_station_gate.main([
+            "--dir", str(wo_dir), "--repo-root", str(repo),
+            "--base-ref", "main", "--branch", br, "--repo", "dababiyoda/uniimente-kernel", "--min-station", "S2",
+        ]) == 1
+        _git_cmd(repo, "checkout", "-q", "main")
+
+    # Ordinary non-shadow files under scripts/ci or greg remain open.
+    assert check_work_order_locks.matched_founder_only_paths("greg/helper.py", repo_root=repo) == []
+    assert check_work_order_locks.matched_founder_only_paths("scripts/ci/select_tests_for_diff.py", repo_root=repo) == []
+
+
+def test_workflows_scope_pythonsafepath_to_judges_and_pass_genesis_key():
+    """R8 Major #2 & Minor #2: PYTHONSAFEPATH is judge-only, pytest runs normally, FOUNDER_GENESIS_KEY_ID propagates."""
+    wf_dir = ROOT / ".github/workflows"
+    judge_markers = (
+        "check_work_order_locks.py",
+        "check_station_gate.py",
+        "check_private_leaks.py",
+        "check_authority_singleton.py",
+        "check_schema_refs.py",
+        "select_tests_for_diff.py",
+        "governance.integrity",
+    )
+    for wf_name in ("pr-base-gate.yml", "tier1-fast-pr.yml", "tier2-merge-gate.yml"):
+        wf = yaml.safe_load((wf_dir / wf_name).read_text(encoding="utf-8"))
+        for job_name, job in wf["jobs"].items():
+            assert "PYTHONSAFEPATH" not in (job.get("env") or {}), (wf_name, job_name)
+            saw_judge = False
+            for step in job["steps"]:
+                run = str(step.get("run", ""))
+                step_env = step.get("env") or {}
+                if any(m in run for m in judge_markers):
+                    saw_judge = True
+                    assert str(step_env.get("PYTHONSAFEPATH")) == "1", (wf_name, step.get("name"))
+                    assert "python -P " in run, (wf_name, step.get("name"))
+                    assert "pytest" not in run, (wf_name, step.get("name"))
+                if "check_work_order_locks.py" in run or "check_station_gate.py" in run:
+                    assert step_env.get("FOUNDER_GENESIS_KEY_ID") == "${{ vars.FOUNDER_GENESIS_KEY_ID }}", (
+                        wf_name, step.get("name"),
+                    )
+                if "pytest" in run:
+                    assert "PYTHONSAFEPATH" not in step_env, (wf_name, step.get("name"))
+                    assert "python -P " not in run, (wf_name, step.get("name"))
+            assert saw_judge, (wf_name, job_name)
+
+    # Confirm python -m greg is importable without PYTHONSAFEPATH (as in pytest steps).
+    proc = subprocess.run(
+        [sys.executable, "-m", "greg", "--help"],
+        cwd=ROOT,
+        env={k: v for k, v in os.environ.items() if k != "PYTHONSAFEPATH"},
+        text=True,
+        capture_output=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_alchemy_archive_requires_origin_branch_spelling(tmp_path: Path, capsys):
+    """R8 Minor #3: only origin/<branch> target_ref spelling is accepted."""
+    assert alchemy_archive._validate_target_ref("origin/main") == "main"
+    assert (
+        alchemy_archive._validate_target_ref("origin/claude/greg-full-machine-completion-whgiee")
+        == "claude/greg-full-machine-completion-whgiee"
+    )
+    for bad_ref in ("main", "HEAD", "refs/remotes/origin/main", "origin/", "origin/HEAD", "origin/a..b", "origin/a b", ""):
+        with pytest.raises(ValueError, match="origin/<branch>"):
+            alchemy_archive._validate_target_ref(bad_ref)
+        with pytest.raises(ValueError, match="origin/<branch>"):
+            alchemy_archive._fetch_target_sha(tmp_path, bad_ref)
+        assert alchemy_archive.main(["--repo-dir", str(tmp_path), "--target-ref", bad_ref]) == 2
+        assert "origin/<branch>" in capsys.readouterr().err
+
+
+def test_private_leaks_allowlists_exact_non_secret_lines_only(tmp_path: Path):
+    """R8 Minor #4: 8 verified non-secret files pass cleanly, but any byte change or real secret still fails."""
+    known_files = [
+        "greg/chromebook/install.sh",
+        "greg/cli.py",
+        "tests/integration/test_greg_confined_egress.py",
+        "tests/unit/test_greg_account_access.py",
+        "tests/unit/test_greg_blockers.py",
+        "tests/unit/test_greg_founder_key_errors.py",
+        "tests/unit/test_greg_founder_passphrase_prompt.py",
+        "tests/unit/test_greg_seed_consistency.py",
+    ]
+    assert check_private_leaks.scan_paths(ROOT, known_files) == []
+
+    # Modifying one byte on the allowlisted line or moving it to another file must still fail.
+    cli_copy = tmp_path / "greg/cli.py"
+    cli_copy.parent.mkdir(parents=True)
+    orig_line = (ROOT / "greg/cli.py").read_text(encoding="utf-8").splitlines()[398]
+    cli_copy.write_text(orig_line + "  # tampered\n", encoding="utf-8")
+    assert any("private_key_block" in f for f in check_private_leaks.scan_paths(tmp_path, ["greg/cli.py"]))
+
+    other_copy = tmp_path / "greg/other.py"
+    other_copy.write_text(orig_line + "\n", encoding="utf-8")
+    assert any("private_key_block" in f for f in check_private_leaks.scan_paths(tmp_path, ["greg/other.py"]))
+
+    # Real-looking secret on another line of greg/cli.py is still caught.
+    cli_copy.write_text(orig_line + "\n" + "tok = '" + "ghp_" + "A1B2C3D4E5F6G7H8I9J0K1L2'\n", encoding="utf-8")
+    assert any("github_pat" in f for f in check_private_leaks.scan_paths(tmp_path, ["greg/cli.py"]))

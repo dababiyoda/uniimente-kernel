@@ -29191,7 +29191,7 @@
      101
     ],
     "path": "tests/unit/test_polyintelligence_wave3_alien.py",
-    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+    "sha256": "sha256:7038e0a47a7eb4ed5f0802d104414f73920e748c2e4297cb01a4f28029b424e7"
    },
    "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
    "family": null,
@@ -29230,7 +29230,7 @@
      231
     ],
     "path": "tests/unit/test_polyintelligence_wave3_alien.py",
-    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+    "sha256": "sha256:7038e0a47a7eb4ed5f0802d104414f73920e748c2e4297cb01a4f28029b424e7"
    },
    "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
    "family": null,
@@ -29274,7 +29274,7 @@
      256
     ],
     "path": "tests/unit/test_polyintelligence_wave3_alien.py",
-    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+    "sha256": "sha256:7038e0a47a7eb4ed5f0802d104414f73920e748c2e4297cb01a4f28029b424e7"
    },
    "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
    "family": null,
@@ -29318,7 +29318,7 @@
      178
     ],
     "path": "tests/unit/test_polyintelligence_wave3_alien.py",
-    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+    "sha256": "sha256:7038e0a47a7eb4ed5f0802d104414f73920e748c2e4297cb01a4f28029b424e7"
    },
    "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
    "family": null,
@@ -29358,13 +29358,15 @@
    "artifact": {
     "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
     "line_commits": [
+     "e0526617d5bf3f23a5c4add587e19c71ac7c9962",
      "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
     ],
     "lines": [
-     199
+     199,
+     610
     ],
     "path": "tests/unit/test_polyintelligence_wave3_alien.py",
-    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+    "sha256": "sha256:7038e0a47a7eb4ed5f0802d104414f73920e748c2e4297cb01a4f28029b424e7"
    },
    "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
    "family": null,
@@ -29388,14 +29390,14 @@
    ],
    "looked_at": true,
    "looked_at_basis": "a test asserts on these instances",
-   "n": 1,
+   "n": 2,
    "part": "greg.cognition.fast_weights:instance:199",
    "present_in": [],
    "program": "test fixture",
    "role": "dev",
    "seeds": [
     [
-     1,
+     0,
      1
     ]
    ]
@@ -29410,7 +29412,7 @@
      309
     ],
     "path": "tests/unit/test_polyintelligence_wave3_alien.py",
-    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+    "sha256": "sha256:7038e0a47a7eb4ed5f0802d104414f73920e748c2e4297cb01a4f28029b424e7"
    },
    "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
    "family": null,
@@ -29456,7 +29458,7 @@
      279
     ],
     "path": "tests/unit/test_polyintelligence_wave3_alien.py",
-    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+    "sha256": "sha256:7038e0a47a7eb4ed5f0802d104414f73920e748c2e4297cb01a4f28029b424e7"
    },
    "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
    "family": null,
@@ -29502,7 +29504,7 @@
      316
     ],
     "path": "tests/unit/test_polyintelligence_wave3_alien.py",
-    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+    "sha256": "sha256:7038e0a47a7eb4ed5f0802d104414f73920e748c2e4297cb01a4f28029b424e7"
    },
    "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
    "family": null,
@@ -29548,7 +29550,7 @@
      155
     ],
     "path": "tests/unit/test_polyintelligence_wave3_alien.py",
-    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+    "sha256": "sha256:7038e0a47a7eb4ed5f0802d104414f73920e748c2e4297cb01a4f28029b424e7"
    },
    "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
    "family": null,
@@ -29594,7 +29596,7 @@
      168
     ],
     "path": "tests/unit/test_polyintelligence_wave3_alien.py",
-    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+    "sha256": "sha256:7038e0a47a7eb4ed5f0802d104414f73920e748c2e4297cb01a4f28029b424e7"
    },
    "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
    "family": null,

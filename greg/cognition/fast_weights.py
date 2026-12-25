@@ -194,10 +194,23 @@ def solve_fast_weights(data: dict[str, Any], budget: dict[str, Any] | None = Non
             status="UNKNOWN",
             missing=[f"anchored Gram condition {full_cond:.3e} exceeds {MAX_COND:.1e}"],
         )
-    # By Cauchy interlacing, if d > 1 and ||X_aug||_2 / sqrt(lam) > sqrt(MAX_COND), an intermediate
-    # rank-deficient prefix can exceed MAX_COND where Sherman-Morrison P_0=(1/lam)I loses precision.
+    # Check ||X_aug||_2 / sqrt(lam) > sqrt(MAX_COND): for d == 1, cond([X; sqrt(lam)]) is identically 1
+    # yet P_0=(1/lam)I still cancels catastrophically in float64; for d > 1, Cauchy interlacing means
+    # an intermediate rank-deficient prefix can exceed MAX_COND.
     sv0_over_sqrt_lam = float(full_sv[0]) / sqrt_lam
-    if d > 1 and (not math.isfinite(sv0_over_sqrt_lam) or sv0_over_sqrt_lam > max_s_ratio):
+    if not math.isfinite(sv0_over_sqrt_lam) or sv0_over_sqrt_lam > max_s_ratio:
+        if d == 1:
+            sv_cond = (
+                float(sv0_over_sqrt_lam ** 2)
+                if math.isfinite(sv0_over_sqrt_lam) and sv0_over_sqrt_lam <= 1e150
+                else float("inf")
+            )
+            return answer(
+                None,
+                {"reason": "ILL_CONDITIONED_GRAM", "gram_condition": sv_cond, "authority_created": False},
+                status="UNKNOWN",
+                missing=[f"d=1 Sherman-Morrison conditioning {sv_cond:.3e} exceeds {MAX_COND:.1e}"],
+            )
         for t in range(parsed["n"]):
             try:
                 p_sv = np.linalg.svd(np.vstack([X[: t + 1], sqrt_lam * eye_d]), compute_uv=False)
@@ -406,7 +419,9 @@ def verify_fast_weights(data: dict[str, Any], output: Any, cert: Any) -> dict[st
     except np.linalg.LinAlgError:
         return {"gram_conditioned": False}
     sv0_over_sqrt_lam = float(full_sv[0]) / sqrt_lam
-    if d > 1 and (not math.isfinite(sv0_over_sqrt_lam) or sv0_over_sqrt_lam > max_s_ratio):
+    if not math.isfinite(sv0_over_sqrt_lam) or sv0_over_sqrt_lam > max_s_ratio:
+        if d == 1:
+            return {"gram_conditioned": False}
         for t in range(parsed["n"]):
             try:
                 p_sv = np.linalg.svd(np.vstack([X[: t + 1], sqrt_lam * eye_d]), compute_uv=False)

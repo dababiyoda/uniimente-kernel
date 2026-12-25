@@ -827,3 +827,73 @@ def test_iter3_genesis_ast_dos_guards():
     assert any("ValueError" in r for r in gate_res["reasons"])
 
 
+def test_iter4_genesis_subprocess_isolation_and_subpattern_guard():
+    import time
+    from greg.cognition import program_analysis
+
+    # 1. SUBPATTERN consec_unbounded propagation blocks ReDoS immediately even via direct AST compile.
+    for name, src in (
+        ("subpattern_plus", 'import re\ndef f(x):\n    return bool(re.match("(a+)(a+)(a+)(a+)(a+)(a+)b", "a" * 80 + "c"))\n'),
+        ("subpattern_star", 'import re\ndef f(x):\n    return bool(re.match("(a*)(a*)(a*)(a*)(a*)(a*)b", "a" * 80 + "c"))\n'),
+    ):
+        fn, _, err = genesis._compile_audited_source(src, program_analysis)
+        assert err is None, (name, err)
+        t0 = time.perf_counter()
+        with pytest.raises(ValueError, match="consecutive unbounded"):
+            fn(1)
+        assert time.perf_counter() - t0 < 0.1, name
+
+    # 2. PA failure must NOT execute held_out_cases / forged_cases (fail closed immediately).
+    pa_fail_os = genesis.evaluate_l4_synthesis_gate(
+        source="import os\ndef f(x):\n    return os.listdir('.')\n",
+        held_out_cases=[{"input": 1, "expected": 1}],
+        forged_cases=[{"input": 1, "forged_expected": 0}],
+    )
+    assert pa_fail_os["passed"] is False
+    assert pa_fail_os["bound_to_source"] is False
+    assert pa_fail_os["attach_stage"] == "REJECTED"
+    assert pa_fail_os["evidence_tier"] == "REJECTED"
+    assert pa_fail_os["reasons"] == ["program_analysis_gate_failed", "disallowed_import:os"]
+
+    pa_fail_mod = genesis.evaluate_l4_synthesis_gate(
+        source='def f(x):\n    return "%100000000s%100000000s" % ("a", "b")\n',
+        held_out_cases=[{"input": 1, "expected": 1}],
+        forged_cases=[{"input": 1, "forged_expected": 0}],
+    )
+    assert pa_fail_mod["passed"] is False
+    assert pa_fail_mod["bound_to_source"] is False
+    assert pa_fail_mod["reasons"] == ["program_analysis_gate_failed"]
+
+    # 3. Hermetic subprocess isolation bounds every cw3_4 B2 hang/OOM class cleanly in < 2.5s.
+    isolated_dos_cases = [
+        ("str_mod_printf_tuple", 'def f(x):\n    return "%100000000s%100000000s" % ("a", "b")\n'),
+        ("in_itertools_repeat", 'import itertools\ndef f(x):\n    return 1 in itertools.repeat(2)\n'),
+        ("list_mul_in_comp", 'def f(x):\n    return len([[0] * 100000 for _ in range(1000)])\n'),
+        ("struct_pack_huge", 'import struct\ndef f(x):\n    return len(struct.pack("1000000000s", b"a"))\n'),
+        ("array_mult_1e8", 'import array\ndef f(x):\n    return len(array.array("d", [1.0]) * 100000000)\n'),
+        ("module_assign_repeat", 'import itertools\nX = 1 in itertools.repeat(2)\ndef f(x):\n    return x\n'),
+    ]
+    for name, src in isolated_dos_cases:
+        t0 = time.perf_counter()
+        res = genesis.evaluate_l4_synthesis_gate(
+            source=src,
+            held_out_cases=[{"input": 1, "expected": 1}],
+            forged_cases=[{"input": 1, "forged_expected": 0}],
+        )
+        dt = time.perf_counter() - t0
+        assert dt < 2.5, (name, dt)
+        assert res["passed"] is False, (name, res)
+        assert res["attach_stage"] == "REJECTED", (name, res)
+        assert res["evidence_tier"] == "REJECTED", (name, res)
+        assert res["authority_created"] is False, (name, res)
+
+    # 4. Tagged JSON round-trip preserves tuples/bytes/sets across subprocess boundary.
+    tuple_ok = genesis.evaluate_l4_synthesis_gate(
+        source="def f(p):\n    return (p[1], p[0])\n",
+        held_out_cases=[{"input": (1, 2), "expected": (2, 1)}],
+        forged_cases=[{"input": (1, 2), "forged_expected": [2, 1]}],
+    )
+    assert tuple_ok["passed"] is True
+    assert tuple_ok["bound_to_source"] is True
+    assert tuple_ok["attach_stage"] == "CANARY"
+    assert tuple_ok["authority_created"] is False

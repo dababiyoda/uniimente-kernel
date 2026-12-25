@@ -719,3 +719,79 @@ def test_iter3_fast_weights_cond_prefix_reltol_and_sweep():
     assert fast_weights.solve(pre_data, {})["status"] == "UNKNOWN"
 
 
+def test_iter4_fast_weights_dim1_conditioning_and_sweeps():
+    import warnings
+    from decimal import Decimal, getcontext
+    import numpy as np
+
+    getcontext().prec = 80
+
+    def _dec_ridge_1d(X, Y, w0, lam):
+        x = [Decimal(str(r[0])) for r in X]
+        y = [Decimal(str(r[0])) for r in Y]
+        w0d = Decimal(str(w0[0][0]))
+        ld = Decimal(str(lam))
+        return float((sum(xi * yi for xi, yi in zip(x, y)) + ld * w0d) / (sum(xi * xi for xi in x) + ld))
+
+    def _dummy_1d(w=0.0):
+        return {
+            "weights": [[w]],
+            "anchor_drift": 0.0,
+            "trigger_drift": 0.0,
+            "rolled_back": False,
+            "rollback_step": -1,
+            "accepted_steps": 1,
+            "slot_count": 0,
+            "slot_steps": [],
+            "final_residual_mse": 0.0,
+            "baseline_mse": 0.0,
+            "gram_condition": 1.0,
+        }
+
+    # Minimal cw3_4 B1 repro (data7) must reject honestly in both solve() and verify().
+    data7 = {"X": [[1.0], [0.5], [-0.7]], "Y": [[2.0], [1.0], [-1.0]], "W_0": [[1.0]], "lam": 1e-18, "max_anchor_drift": 1e15}
+    o7 = fast_weights.solve(data7, {})
+    assert o7["status"] == "UNKNOWN"
+    assert o7["certificate"]["reason"] == "ILL_CONDITIONED_GRAM"
+    assert fast_weights.verify(data7, _dummy_1d(1.839080459770115), {}) == {"gram_conditioned": False}
+
+    # Extreme d=1 X=1e160 must produce zero RuntimeWarning and reject cleanly in both solve() and verify().
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        data_big1 = {"X": [[1e160]], "Y": [[1.0]], "W_0": [[0.0]], "lam": 1.0}
+        ob1 = fast_weights.solve(data_big1, {})
+        vb1 = fast_weights.verify(data_big1, _dummy_1d(0.0), {})
+    assert not caught, [str(w.message) for w in caught]
+    assert ob1["status"] == "UNKNOWN" and ob1["certificate"]["reason"] == "ILL_CONDITIONED_GRAM"
+    assert vb1 == {"gram_conditioned": False}
+
+    # Subnormal lam=1e-320 d=1 must reject cleanly in both solve() and verify().
+    data_sub1 = {"X": [[1.0], [0.5]], "Y": [[1.0], [0.5]], "W_0": [[0.0]], "lam": 1e-320}
+    assert fast_weights.solve(data_sub1, {})["status"] == "UNKNOWN"
+    assert fast_weights.verify(data_sub1, _dummy_1d(0.0), {}) == {"gram_conditioned": False}
+
+    # d=1 sweeps (4..12 and 8..12) must have zero solver/verifier disagreements and match 80-digit Decimal.
+    for base_seed, lo, hi in ((91000, 4.0, 12.0), (92000, 8.0, 12.0)):
+        accepted = rejected = 0
+        for seed in range(50):
+            r = np.random.default_rng(base_seed + seed)
+            lc = float(r.uniform(lo, hi))
+            n = int(r.integers(3, 15))
+            X = r.standard_normal((n, 1))
+            Y = r.standard_normal((n, 1))
+            w0 = r.standard_normal((1, 1))
+            lam = float(10.0 ** (-lc))
+            data = {"X": X.tolist(), "Y": Y.tolist(), "W_0": w0.tolist(), "lam": lam, "max_anchor_drift": 1e15}
+            out = fast_weights.solve(data, {})
+            if out["status"] != "ANSWER":
+                rejected += 1
+                assert out["status"] == "UNKNOWN" and out["certificate"]["reason"] == "ILL_CONDITIONED_GRAM"
+                continue
+            accepted += 1
+            chk = fast_weights.verify(data, out["output"], out["certificate"])
+            assert all(chk.values()), (base_seed, seed, chk)
+            w_dec = _dec_ridge_1d(data["X"], data["Y"], data["W_0"], lam)
+            assert abs(out["output"]["weights"][0][0] - w_dec) / max(1.0, abs(w_dec)) < 1e-7
+        assert rejected > 0
+        if lo < 8.0:
+            assert accepted > 0

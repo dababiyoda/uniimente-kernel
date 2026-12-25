@@ -3497,8 +3497,7 @@ def _l4_validate_re_pattern(pattern, flags: int = 0) -> None:
         if hasattr(_rp, name)
     )
 
-    def _walk(items, in_repeat: bool) -> None:
-        consec_unbounded = 0
+    def _walk(items, in_repeat: bool, consec_unbounded: int = 0) -> int:
         for op, av in items:
             if op in bad_ops:
                 raise ValueError("regex backreference disallowed")
@@ -3515,19 +3514,24 @@ def _l4_validate_re_pattern(pattern, flags: int = 0) -> None:
                         raise ValueError("consecutive unbounded regex quantifiers disallowed")
                 else:
                     consec_unbounded = 0
-                _walk(sub, in_repeat=in_repeat or is_multi)
+                _walk(sub, in_repeat=in_repeat or is_multi, consec_unbounded=0)
+            elif op == sub_op:
+                consec_unbounded = _walk(av[-1], in_repeat=in_repeat, consec_unbounded=consec_unbounded)
+            elif op == branch_op:
+                if in_repeat:
+                    raise ValueError("alternation inside repeated regex disallowed")
+                _, branches = av
+                consec_unbounded = max(
+                    (_walk(br, in_repeat=in_repeat, consec_unbounded=consec_unbounded) for br in branches),
+                    default=0,
+                )
+            elif op in assert_ops:
+                _walk(av[-1], in_repeat=in_repeat, consec_unbounded=0)
             else:
                 consec_unbounded = 0
-                if op == branch_op:
-                    if in_repeat:
-                        raise ValueError("alternation inside repeated regex disallowed")
-                    _, branches = av
-                    for br in branches:
-                        _walk(br, in_repeat=in_repeat)
-                elif op == sub_op or op in assert_ops:
-                    _walk(av[-1], in_repeat=in_repeat)
+        return consec_unbounded
 
-    _walk(parsed, in_repeat=False)
+    _walk(parsed, in_repeat=False, consec_unbounded=0)
 
 
 _L4_SAFE_BUILTINS: dict[str, object] = {
@@ -4311,6 +4315,388 @@ def _check_held_out_and_forged(
     return (not reasons), reasons, details
 
 
+_L4_SUBPROCESS_MEM = 512 * 1024 * 1024
+_L4_SUBPROCESS_CPU = 2
+_L4_SUBPROCESS_TIMEOUT = 2.0
+_L4_SUBPROCESS_MAX_IN = 2 * 1024 * 1024
+_L4_SUBPROCESS_MAX_OUT = 64 * 1024
+_L4_SUBPROCESS_DRIVER = (
+    "import resource, signal, sys\n"
+    "signal.signal(signal.SIGXFSZ, signal.SIG_DFL)\n"
+    "mem, cpu = int(sys.argv[2]), int(sys.argv[3])\n"
+    "for _lim, _val in (\n"
+    "    (resource.RLIMIT_NOFILE, (32, 32)),\n"
+    "    (resource.RLIMIT_FSIZE, (0, 0)),\n"
+    "    (resource.RLIMIT_CPU, (cpu, cpu)),\n"
+    "    (resource.RLIMIT_AS, (mem, mem)),\n"
+    "):\n"
+    "    try:\n"
+    "        resource.setrlimit(_lim, _val)\n"
+    "    except (ValueError, OSError):\n"
+    "        if sys.platform.startswith('linux'):\n"
+    "            raise\n"
+    "sys.path.insert(0, sys.argv[1])\n"
+    "from greg.genesis import _l4_subprocess_entry\n"
+    "_l4_subprocess_entry()\n"
+)
+
+
+def _l4_encode_val(val, _depth: int = 0):
+    if _depth > 64:
+        raise ValueError("case_value_depth_exceeded")
+    if val is None:
+        return ["n"]
+    t = type(val)
+    if t is bool:
+        return ["b", val]
+    if t is int:
+        return ["i", str(val)]
+    if t is float:
+        import math
+        if math.isnan(val):
+            return ["f", "nan"]
+        if math.isinf(val):
+            return ["f", "inf" if val > 0 else "-inf"]
+        return ["f", val]
+    if t is str:
+        return ["s", val]
+    if t is bytes:
+        return ["y", val.hex()]
+    if t is complex:
+        return ["c", [_l4_encode_val(val.real, _depth + 1), _l4_encode_val(val.imag, _depth + 1)]]
+    if t is list:
+        return ["l", [_l4_encode_val(x, _depth + 1) for x in val]]
+    if t is tuple:
+        return ["t", [_l4_encode_val(x, _depth + 1) for x in val]]
+    if t is set:
+        return ["S", [_l4_encode_val(x, _depth + 1) for x in val]]
+    if t is frozenset:
+        return ["F", [_l4_encode_val(x, _depth + 1) for x in val]]
+    if t is dict:
+        return ["d", [[_l4_encode_val(k, _depth + 1), _l4_encode_val(v, _depth + 1)] for k, v in val.items()]]
+    raise ValueError(f"unsupported_case_value_type:{t.__name__}")
+
+
+def _l4_decode_val(node, _depth: int = 0):
+    if _depth > 64 or not isinstance(node, list) or not node:
+        raise ValueError("malformed_encoded_value")
+    tag = node[0]
+    if tag == "n" and len(node) == 1:
+        return None
+    if tag == "b" and len(node) == 2 and type(node[1]) is bool:
+        return node[1]
+    if tag == "i" and len(node) == 2 and isinstance(node[1], str):
+        return int(node[1])
+    if tag == "f" and len(node) == 2:
+        if node[1] == "nan":
+            return float("nan")
+        if node[1] == "inf":
+            return float("inf")
+        if node[1] == "-inf":
+            return float("-inf")
+        if type(node[1]) in (int, float):
+            return float(node[1])
+    if tag == "s" and len(node) == 2 and isinstance(node[1], str):
+        return node[1]
+    if tag == "y" and len(node) == 2 and isinstance(node[1], str):
+        return bytes.fromhex(node[1])
+    if tag == "c" and len(node) == 2 and isinstance(node[1], list) and len(node[1]) == 2:
+        return complex(_l4_decode_val(node[1][0], _depth + 1), _l4_decode_val(node[1][1], _depth + 1))
+    if tag == "l" and len(node) == 2 and isinstance(node[1], list):
+        return [_l4_decode_val(x, _depth + 1) for x in node[1]]
+    if tag == "t" and len(node) == 2 and isinstance(node[1], list):
+        return tuple(_l4_decode_val(x, _depth + 1) for x in node[1])
+    if tag == "S" and len(node) == 2 and isinstance(node[1], list):
+        return {_l4_decode_val(x, _depth + 1) for x in node[1]}
+    if tag == "F" and len(node) == 2 and isinstance(node[1], list):
+        return frozenset(_l4_decode_val(x, _depth + 1) for x in node[1])
+    if tag == "d" and len(node) == 2 and isinstance(node[1], list):
+        out = {}
+        for pair in node[1]:
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise ValueError("malformed_encoded_dict_pair")
+            out[_l4_decode_val(pair[0], _depth + 1)] = _l4_decode_val(pair[1], _depth + 1)
+        return out
+    raise ValueError(f"invalid_encoded_tag:{tag!r}")
+
+
+def _extract_entry_def(source: str, program_analysis, *, preferred_name: str | None = None):
+    """Parse ``source`` without executing module-level code and locate the entrypoint FunctionDef."""
+    import ast
+
+    if not isinstance(source, str) or not source.strip():
+        return None, "source_empty"
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None, "source_syntax_error"
+    funcs: dict[str, ast.FunctionDef] = {}
+    top_defs: list[ast.FunctionDef] = []
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name not in program_analysis.ALLOWED_MODULE_ATTRS:
+                    return None, f"disallowed_import:{alias.name}"
+        elif isinstance(node, ast.ImportFrom):
+            if node.level or not node.module:
+                return None, "relative_import_disallowed"
+            allowed = program_analysis.ALLOWED_MODULE_ATTRS.get(node.module)
+            if allowed is None:
+                return None, f"disallowed_import:{node.module}"
+            for alias in node.names:
+                if alias.name == "*" or alias.name not in allowed:
+                    return None, f"disallowed_import_attr:{node.module}.{alias.name}"
+        elif isinstance(node, ast.FunctionDef):
+            funcs[node.name] = node
+            top_defs.append(node)
+        elif isinstance(node, ast.Assign):
+            continue
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            continue
+        elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            continue
+        else:
+            return None, f"unsupported_top_level:{type(node).__name__}"
+    if not top_defs:
+        return None, "source_has_no_entrypoint"
+    entry_def = funcs.get(preferred_name) if preferred_name else None
+    if entry_def is None:
+        entry_def = top_defs[-1]
+    return entry_def, None
+
+
+def _precheck_forged_verifier(
+    forged_cases: list[dict] | tuple[dict, ...],
+    verify_fn=None,
+) -> tuple[list[str], list[dict], list[tuple[int, dict]]]:
+    reasons: list[str] = []
+    details: list[dict] = []
+    to_run: list[tuple[int, dict]] = []
+    for idx, case in enumerate(forged_cases):
+        if verify_fn is not None:
+            try:
+                accepted = bool(verify_fn(case["input"], case["forged_expected"]))
+            except Exception as exc:
+                accepted = False
+                details.append({"kind": "forged_verifier_error", "case": idx, "error": type(exc).__name__})
+            if accepted:
+                reasons.append(f"forged[{idx}] accepted by verifier")
+                details.append({"kind": "forged", "case": idx, "refuted": False})
+                continue
+        to_run.append((idx, case))
+    return reasons, details, to_run
+
+
+def _l4_subprocess_entry() -> None:
+    """Hermetic child entrypoint executing audited AST source under OS rlimits and seccomp."""
+    from greg.cognition import program_analysis
+
+    raw = sys.stdin.buffer.read(_L4_SUBPROCESS_MAX_IN + 1)
+    if len(raw) > _L4_SUBPROCESS_MAX_IN:
+        sys.stdout.buffer.write(b'{"bind_err":"sandbox_input_too_large","ran_source":false,"reasons":["sandbox_input_too_large"],"details":[],"pa_fuzz":null}')
+        sys.stdout.buffer.flush()
+        return
+    req = json.loads(raw.decode("utf-8"))
+    source = req["source"]
+    preferred_name = req.get("preferred_name")
+    held_out = [
+        {"input": _l4_decode_val(c["input"]), "expected": _l4_decode_val(c["expected"])}
+        for c in req["held_out"]
+    ]
+    forged = [
+        (int(c["idx"]), {"input": _l4_decode_val(c["input"]), "forged_expected": _l4_decode_val(c["forged_expected"])})
+        for c in req["forged"]
+    ]
+
+    compiled_fn, _, bind_err = _compile_audited_source(source, program_analysis, preferred_name=preferred_name)
+    if bind_err is not None or compiled_fn is None:
+        resp = {
+            "bind_err": bind_err or "source_compile_failed",
+            "ran_source": False,
+            "reasons": [bind_err or "source_compile_failed"],
+            "details": [],
+            "pa_fuzz": None,
+        }
+    else:
+        pa_fuzz = None
+        input_spec = req.get("input_spec")
+        relations = req.get("relations")
+        if input_spec and relations:
+            fres = program_analysis.metamorphic_fuzz(
+                compiled_fn,
+                input_spec=input_spec,
+                relations=relations,
+                seed=int(req.get("seed", 0)),
+                trials=int(req.get("trials", 100)),
+            )
+            ce = fres.get("counterexample")
+            try:
+                json.dumps(ce, allow_nan=False)
+            except (TypeError, ValueError):
+                ce = repr(ce)[:200]
+            pa_fuzz = {
+                "passed": bool(fres.get("passed")),
+                "abstention_state": fres.get("abstention_state"),
+                "missing": list(fres.get("missing") or []),
+                "counterexample": ce,
+            }
+        reasons: list[str] = []
+        details: list[dict] = []
+        for idx, case in enumerate(held_out):
+            try:
+                got = _run_case_call(compiled_fn, case["input"])
+            except Exception as exc:
+                reasons.append(f"held_out[{idx}] raised {type(exc).__name__}")
+                details.append({"kind": "held_out", "case": idx, "error": type(exc).__name__})
+                continue
+            try:
+                matched = bool(got == case["expected"])
+            except Exception as exc:
+                reasons.append(f"held_out[{idx}] raised {type(exc).__name__}")
+                details.append({"kind": "held_out", "case": idx, "error": type(exc).__name__})
+                continue
+            if not matched:
+                reasons.append(f"held_out[{idx}] mismatch")
+                details.append({"kind": "held_out", "case": idx, "passed": False})
+        for idx, case in forged:
+            try:
+                got = _run_case_call(compiled_fn, case["input"])
+            except Exception as exc:
+                reasons.append(f"forged[{idx}] raised {type(exc).__name__}")
+                details.append({"kind": "forged", "case": idx, "error": type(exc).__name__})
+                continue
+            try:
+                matched = bool(got == case["forged_expected"])
+            except Exception as exc:
+                reasons.append(f"forged[{idx}] raised {type(exc).__name__}")
+                details.append({"kind": "forged", "case": idx, "error": type(exc).__name__})
+                continue
+            if matched:
+                reasons.append(f"forged[{idx}] matched forged expected answer")
+                details.append({"kind": "forged", "case": idx, "refuted": False})
+        resp = {
+            "bind_err": None,
+            "ran_source": True,
+            "reasons": reasons,
+            "details": details,
+            "pa_fuzz": pa_fuzz,
+        }
+    out_bytes = json.dumps(resp, allow_nan=False).encode("utf-8")
+    if len(out_bytes) > _L4_SUBPROCESS_MAX_OUT:
+        out_bytes = b'{"bind_err":null,"ran_source":true,"reasons":["sandbox_output_too_large"],"details":[{"kind":"sandbox","error":"output_too_large"}],"pa_fuzz":null}'
+    sys.stdout.buffer.write(out_bytes)
+    sys.stdout.buffer.flush()
+
+
+def _run_l4_in_sandbox(
+    *,
+    source: str,
+    preferred_name: str | None,
+    held_out_cases: list[dict] | tuple[dict, ...],
+    forged_to_run: list[tuple[int, dict]],
+    input_spec: list[dict] | None = None,
+    relations: tuple[str, ...] | list[str] = (),
+    seed: int = 0,
+    trials: int = 100,
+) -> dict:
+    """Execute audited L4 source strictly inside a network-isolated, resource-limited child process."""
+    try:
+        payload = {
+            "source": source,
+            "preferred_name": preferred_name,
+            "held_out": [
+                {"input": _l4_encode_val(c["input"]), "expected": _l4_encode_val(c["expected"])}
+                for c in held_out_cases
+            ],
+            "forged": [
+                {"idx": int(idx), "input": _l4_encode_val(c["input"]), "forged_expected": _l4_encode_val(c["forged_expected"])}
+                for idx, c in forged_to_run
+            ],
+            "input_spec": list(input_spec) if (input_spec and relations) else None,
+            "relations": list(relations) if (input_spec and relations) else None,
+            "seed": int(seed),
+            "trials": int(trials),
+        }
+        req_bytes = json.dumps(payload, allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError, KeyError) as exc:
+        return {
+            "bind_err": f"sandbox_unserializable_case:{type(exc).__name__}",
+            "ran_source": False,
+            "reasons": [f"sandbox_unserializable_case:{type(exc).__name__}"],
+            "details": [{"kind": "sandbox", "error": type(exc).__name__}],
+            "pa_fuzz": None,
+        }
+    if len(req_bytes) > _L4_SUBPROCESS_MAX_IN:
+        return {
+            "bind_err": "sandbox_input_too_large",
+            "ran_source": False,
+            "reasons": ["sandbox_input_too_large"],
+            "details": [{"kind": "sandbox", "error": "input_too_large"}],
+            "pa_fuzz": None,
+        }
+
+    repo_root = str(Path(__file__).resolve().parents[1])
+    with tempfile.TemporaryDirectory(prefix="greg-l4-sb-") as tmp:
+        try:
+            proc = run_isolated(
+                [
+                    sys.executable, "-I", "-S", "-B", "-c", _L4_SUBPROCESS_DRIVER,
+                    repo_root, str(_L4_SUBPROCESS_MEM), str(_L4_SUBPROCESS_CPU),
+                ],
+                cwd=Path(tmp),
+                isolate_network=True,
+                timeout=_L4_SUBPROCESS_TIMEOUT,
+                extra_env={"PYTHONDONTWRITEBYTECODE": "1"},
+                input_bytes=req_bytes,
+            )
+        except subprocess.TimeoutExpired:
+            return {
+                "bind_err": None,
+                "ran_source": False,
+                "reasons": ["sandbox_timeout"],
+                "details": [{"kind": "sandbox", "error": "timeout"}],
+                "pa_fuzz": None,
+            }
+        except CapabilityError:
+            return {
+                "bind_err": None,
+                "ran_source": False,
+                "reasons": ["sandbox_isolation_unavailable"],
+                "details": [{"kind": "sandbox", "error": "isolation_unavailable"}],
+                "pa_fuzz": None,
+            }
+
+    if proc.returncode != 0:
+        return {
+            "bind_err": None,
+            "ran_source": False,
+            "reasons": ["sandbox_memory_or_crash"],
+            "details": [{"kind": "sandbox", "error": "crash", "returncode": int(proc.returncode)}],
+            "pa_fuzz": None,
+        }
+    if len(proc.stdout) > _L4_SUBPROCESS_MAX_OUT:
+        return {
+            "bind_err": None,
+            "ran_source": False,
+            "reasons": ["sandbox_output_too_large"],
+            "details": [{"kind": "sandbox", "error": "output_too_large"}],
+            "pa_fuzz": None,
+        }
+    try:
+        resp = json.loads(proc.stdout.decode("utf-8"))
+        if not isinstance(resp, dict) or not isinstance(resp.get("reasons"), list) or not isinstance(resp.get("details"), list):
+            raise ValueError("invalid sandbox response schema")
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        return {
+            "bind_err": None,
+            "ran_source": False,
+            "reasons": ["sandbox_protocol_error"],
+            "details": [{"kind": "sandbox", "error": "protocol_error"}],
+            "pa_fuzz": None,
+        }
+    return resp
+
+
 def evaluate_l4_synthesis_gate(
     *,
     source: str,
@@ -4337,10 +4723,12 @@ def evaluate_l4_synthesis_gate(
 
     Order:
       1. Test ``#570`` rejected builds first (``$0.00`` reuse cost), bound to audited ``source``.
-      2. Run ``greg.cognition.program_analysis.gate_l4_candidate(...)``.
-      3. Compile and execute strictly from audited ``source`` via pure-AST evaluator against
-         non-empty ``held_out_cases`` and non-empty ``forged_cases`` (never executing decoupled
-         caller-supplied ``candidate_fn`` or ``prior_fn``).
+      2. Run ``greg.cognition.program_analysis.gate_l4_candidate(...)`` static checks first;
+         on failure, fail closed immediately without executing candidate code.
+      3. Execute audited ``source`` (module assigns, optional metamorphic fuzz, non-empty
+         ``held_out_cases``, and non-empty ``forged_cases``) strictly inside a network-isolated,
+         resource-limited child subprocess via ``run_isolated(isolate_network=True)`` (never
+         executing decoupled caller-supplied ``candidate_fn`` or ``prior_fn``).
       4. Compute DGM novelty stepping-stone dict (without mutating repo catalog).
       5. Attach strictly at ``CANARY`` (``LOCAL_TESTED``, ``authority_ceiling="NONE"``,
          ``authority_created=False``); default routing requires Proof-of-Superiority.
@@ -4350,6 +4738,12 @@ def evaluate_l4_synthesis_gate(
     sandbox_targets = tuple(sorted(evolution_sandbox.TARGETS))
     source_sha = "sha256:" + hashlib.sha256(source.encode("utf-8")).hexdigest()
 
+    empty_case_reasons: list[str] = []
+    if not held_out_cases:
+        empty_case_reasons.append("held_out_cases must be non-empty")
+    if not forged_cases:
+        empty_case_reasons.append("forged_cases must be non-empty")
+
     # 1. #570 rejected-build zero-cost reuse check first.
     reused_from = None
     reused_source_sha = None
@@ -4357,23 +4751,21 @@ def evaluate_l4_synthesis_gate(
     for prior in earlier_builds:
         prior_src = prior.get("source")
         prior_fn = prior.get("fn")
-        if not isinstance(prior_src, str):
+        if not isinstance(prior_src, str) or empty_case_reasons:
             continue
         prior_name = getattr(prior_fn, "__name__", None) if callable(prior_fn) else None
         if prior_name == "<lambda>":
             prior_name = None
-        prior_compiled, prior_def, prior_bind_err = _compile_audited_source(
+        prior_def, prior_bind_err = _extract_entry_def(
             prior_src, program_analysis, preferred_name=prior_name
         )
-        if prior_bind_err is not None or prior_compiled is None or prior_def is None:
+        if prior_bind_err is not None or prior_def is None:
             continue
         if _validate_caller_fn_binding(prior_fn, prior_def, program_analysis) is not None:
             continue
         prior_pa = program_analysis.gate_l4_candidate(
             prior_src,
-            fn=prior_compiled if (input_spec and relations) else None,
-            input_spec=input_spec,
-            relations=relations,
+            fn=None,
             taint_sources=taint_sources,
             allowed_imports=allowed_imports,
             seed=seed,
@@ -4381,23 +4773,37 @@ def evaluate_l4_synthesis_gate(
         )
         if not prior_pa.get("passed"):
             continue
-        prior_ok, _, prior_details = _check_held_out_and_forged(
-            prior_compiled, held_out_cases, forged_cases, verify_fn=verify_fn
+        pre_reasons, pre_details, forged_to_run = _precheck_forged_verifier(forged_cases, verify_fn=verify_fn)
+        sb = _run_l4_in_sandbox(
+            source=prior_src,
+            preferred_name=prior_name,
+            held_out_cases=held_out_cases,
+            forged_to_run=forged_to_run,
+            input_spec=input_spec,
+            relations=relations,
+            seed=seed,
+            trials=trials,
         )
-        if prior_ok:
+        if sb.get("bind_err") is not None:
+            continue
+        fuzz = sb.get("pa_fuzz")
+        if fuzz is not None:
+            if fuzz.get("abstention_state") == "DEPENDENCY_UNAVAILABLE" or not fuzz.get("passed"):
+                continue
+        if not pre_reasons and not sb["reasons"]:
             reused_from = str(prior.get("deficit_id") or prior.get("id") or "earlier_build")
             reused_source_sha = "sha256:" + hashlib.sha256(prior_src.encode("utf-8")).hexdigest()
             pa_result = prior_pa
-            case_ok, case_reasons, case_details = True, [], prior_details
+            case_ok, case_reasons, case_details = True, [], pre_details + sb["details"]
             active_sha = reused_source_sha
             cost_usd = 0.0
-            bound_to_source = True
+            bound_to_source = bool(sb.get("ran_source"))
             break
     else:
         cand_name = getattr(candidate_fn, "__name__", None) if callable(candidate_fn) else None
         if cand_name == "<lambda>":
             cand_name = None
-        compiled_fn, entry_def, bind_err = _compile_audited_source(
+        entry_def, bind_err = _extract_entry_def(
             source, program_analysis, preferred_name=cand_name
         )
         caller_err = (
@@ -4405,31 +4811,61 @@ def evaluate_l4_synthesis_gate(
             if (bind_err is None and entry_def is not None)
             else None
         )
-        # 2. Static AST / taint / interval / recursion / metamorphic-fuzz gate (#26).
+        # 2. Static AST / taint / interval / recursion gate (#26) before any candidate execution.
         pa_result = program_analysis.gate_l4_candidate(
             source,
-            fn=compiled_fn if (compiled_fn is not None and caller_err is None and input_spec and relations) else None,
-            input_spec=input_spec,
-            relations=relations,
+            fn=None,
             taint_sources=taint_sources,
             allowed_imports=allowed_imports,
             seed=seed,
             trials=trials,
         )
-        # 3. Held-out cases & forged-answer refutation executed strictly against audited source.
+        # 3. Fail closed without executing candidate code whenever binding or PA fails.
         case_reasons = []
         case_details = []
-        if bind_err is not None or compiled_fn is None:
+        if bind_err is not None or entry_def is None:
             case_ok = False
             case_reasons.append(bind_err or "source_compile_failed")
         elif caller_err is not None:
             case_ok = False
             case_reasons.append(caller_err)
+        elif not pa_result.get("passed"):
+            case_ok = False
+        elif empty_case_reasons:
+            case_ok = False
+            case_reasons.extend(empty_case_reasons)
         else:
-            bound_to_source = True
-            case_ok, case_reasons, case_details = _check_held_out_and_forged(
-                compiled_fn, held_out_cases, forged_cases, verify_fn=verify_fn
+            pre_reasons, pre_details, forged_to_run = _precheck_forged_verifier(forged_cases, verify_fn=verify_fn)
+            sb = _run_l4_in_sandbox(
+                source=source,
+                preferred_name=cand_name,
+                held_out_cases=held_out_cases,
+                forged_to_run=forged_to_run,
+                input_spec=input_spec,
+                relations=relations,
+                seed=seed,
+                trials=trials,
             )
+            bound_to_source = bool(sb.get("ran_source"))
+            fuzz = sb.get("pa_fuzz")
+            if fuzz is not None:
+                if fuzz.get("abstention_state") == "DEPENDENCY_UNAVAILABLE":
+                    pa_result = {
+                        **pa_result,
+                        "passed": False,
+                        "blocking_findings": [
+                            {"kind": "dependency", "line": 0, "symbol": "stdlib", "detail": "; ".join(fuzz.get("missing") or [])}
+                        ],
+                    }
+                elif not fuzz.get("passed"):
+                    pa_result = {
+                        **pa_result,
+                        "passed": False,
+                        "counterexample": fuzz.get("counterexample"),
+                    }
+            case_reasons = pre_reasons + list(sb["reasons"])
+            case_details = pre_details + list(sb["details"])
+            case_ok = (sb.get("bind_err") is None) and (not case_reasons)
         active_sha = source_sha
         cost_usd = None
 

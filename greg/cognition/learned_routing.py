@@ -259,8 +259,8 @@ def rank_by_superiority(
     if mode not in MODES:
         raise CognitionError(f"routing mode must be one of {MODES} (got {mode!r})")
     rows = [dict(c) for c in candidates]
-    eligible = [c for c in rows if c.get("eligible")]
-    ineligible = [c for c in rows if not c.get("eligible")]
+    eligible = [c for c in rows if c.get("eligible") is True]
+    ineligible = [c for c in rows if c.get("eligible") is not True]
     static_order = [c.get("method") for c in eligible]
 
     if mode == "static" or not ledger_data or not eligible:
@@ -279,6 +279,9 @@ def rank_by_superiority(
 
     from collections.abc import Mapping
     import math
+    from .settlement import _is_measured_provider
+
+    _MISSING = object()
 
     def _is_finite_real(val) -> bool:
         if type(val) not in (int, float):
@@ -303,23 +306,29 @@ def rank_by_superiority(
         if bucket is None:
             entries = ledger_data.get("entries")
             bucket = (
-                [e for e in entries if isinstance(e, Mapping) and e.get("geometry_key") == geometry_key]
+                [
+                    e for e in entries
+                    if isinstance(e, Mapping)
+                    and type(e.get("geometry_key")) is type(geometry_key)
+                    and e.get("geometry_key") == geometry_key
+                ]
                 if isinstance(entries, (list, tuple))
                 else ()
             )
         elif not isinstance(bucket, (list, tuple)):
             bucket = ()
-    _UNMEASURED_PROVIDER_MARKERS = ("test_double", "unconfigured", "unavailable", "unmeasured")
+
     by_method = {}
-    by_fallback = {}
     for entry in bucket:
         if not isinstance(entry, Mapping):
             continue
-        pm = entry.get("provider_mode")
-        if isinstance(pm, str):
-            norm_pm = pm.strip().casefold()
-            if not norm_pm or any(m in norm_pm for m in _UNMEASURED_PROVIDER_MARKERS):
-                continue
+        egk = entry.get("geometry_key", _MISSING)
+        if egk is not _MISSING and (type(egk) is not type(geometry_key) or egk != geometry_key):
+            continue
+        # Only allowlist-check provider_mode when present (legacy mock dicts and SuperiorityEntry omit it).
+        pm = entry.get("provider_mode", _MISSING)
+        if pm is not _MISSING and not _is_measured_provider(pm):
+            continue
         vc = entry.get("verified_count", 0)
         if type(vc) is not int or vc <= 0:
             continue
@@ -327,55 +336,90 @@ def rank_by_superiority(
         cr = entry.get("credit", 0.0)
         if not _is_finite_real(cs) or not _is_finite_real(cr):
             continue
-        cs_f = float(cs)
-        cr_f = float(cr)
-        if cs_f < 0.0 or cr_f < 0.0:
+        cs_f = 0.0 if float(cs) == 0.0 else float(cs)
+        cr_f = 0.0 if float(cr) == 0.0 else float(cr)
+        if cs_f < 0.0 or cs_f > 1.0 or cr_f < 0.0 or cr_f > 1.0:
             continue
-        has_va = "verified_accuracy" in entry
-        has_cc = "correct_count" in entry
+        va = entry.get("verified_accuracy", _MISSING)
+        cc = entry.get("correct_count", _MISSING)
+        has_va = va is not _MISSING
+        has_cc = cc is not _MISSING
         is_zero_acc = False
+        va_f = 0.0
         if has_va:
-            va = entry.get("verified_accuracy")
             if not _is_finite_real(va):
                 continue
-            va_f = float(va)
+            va_f = 0.0 if float(va) == 0.0 else float(va)
             if va_f < 0.0 or va_f > 1.0:
                 continue
             if va_f == 0.0:
                 is_zero_acc = True
         if has_cc:
-            cc = entry.get("correct_count")
             if type(cc) is not int or cc < 0 or cc > vc:
                 continue
             if cc == 0:
                 is_zero_acc = True
         if not has_va and not has_cc:
-            # Legacy mock ledger dicts omit verified_accuracy and correct_count; treat credit <= 0 as zero-credit.
-            is_zero_acc = cr_f <= 0.0
+            # Legacy mock ledger dicts omit verified_accuracy and correct_count; treat sub-rounding/zero credit as zero-credit.
+            is_zero_acc = cr_f < 1e-6
+        if not is_zero_acc:
+            # Cross-field & Option-C consistency checks (forged Tier-2 rows already stayed in Tier 2 above).
+            if has_va and has_cc and abs(va_f - (cc / vc)) > 0.01:
+                continue
+            if has_va and cs_f > va_f + 1e-5:
+                continue
+            if cr_f > cs_f + 1e-5:
+                continue
+            total_receipts = entry.get("total_receipts", vc)
+            if cr_f == 0.0 and cs_f > 0.0 and (type(total_receipts) is not int or total_receipts <= vc):
+                continue
         tier = 2 if is_zero_acc else 0
         method_id = entry.get("method")
-        ver = entry.get("version")
+        raw_ver = entry.get("version", _MISSING)
+        raw_mv = entry.get("method_version", _MISSING)
+        if (
+            raw_ver is not _MISSING and raw_ver is not None
+            and raw_mv is not _MISSING and raw_mv is not None
+            and (type(raw_ver) is not type(raw_mv) or raw_ver != raw_mv)
+        ):
+            continue
+        ver = None if raw_ver is _MISSING else raw_ver
         if ver is None:
-            ver = entry.get("method_version")
-        if not _hashable(method_id) or not _hashable(ver):
+            ver = None if raw_mv is _MISSING else raw_mv
+        if type(ver) is bool or not _hashable(method_id) or not _hashable(ver):
             continue
         rank_tuple = (tier, -cs_f, -cr_f)
-        m_key = (method_id, ver)
-        by_method[m_key] = (rank_tuple, entry)
-        # Also allow fallback match by method id alone if version omitted on candidate dict;
-        # compare full (tier, -composite_score, -credit) so Tier-2 never overwrites Tier-0.
+        m_key = (method_id, type(ver), ver)
+        # Conservative, order-independent duplicate resolution: worse tier (2 > 0) wins;
+        # on the same tier, lower (composite_score, credit) wins (larger negated values).
+        prev_m = by_method.get(m_key)
+        if prev_m is None or rank_tuple > prev_m[0]:
+            by_method[m_key] = (rank_tuple, entry)
+
+    # Build fallback index from deduplicated per-version entries so unversioned lookup agrees
+    # with conservative duplicate resolution while preventing Tier-2 sibling versions from
+    # overwriting a verified Tier-0 version.
+    by_fallback = {}
+    for (method_id, _, _), (rank_tuple, entry) in by_method.items():
         prev = by_fallback.get(method_id)
         if prev is None or rank_tuple < prev[0]:
             by_fallback[method_id] = (rank_tuple, entry)
 
     def _entry_for(cand):
         method_id = cand.get("method")
-        ver = cand.get("version")
-        if not _hashable(method_id) or not _hashable(ver):
+        raw_mv = cand.get("method_version", _MISSING)
+        raw_ver = cand.get("version", _MISSING)
+        if raw_mv is not _MISSING and raw_mv is not None:
+            ver = raw_mv
+        elif raw_ver is not _MISSING:
+            ver = raw_ver
+        else:
+            ver = None
+        if type(ver) is bool or not _hashable(method_id) or not _hashable(ver):
             return None
         if ver is None:
             return by_fallback.get(method_id)
-        return by_method.get((method_id, ver))
+        return by_method.get((method_id, type(ver), ver))
 
     any_verified = any(_entry_for(c) is not None for c in eligible)
     if not any_verified:

@@ -1896,6 +1896,13 @@ def _require_finite_real(name: str, val) -> float:
     return out
 
 
+def _normalize_zero(value: float) -> float:
+    return 0.0 if value == 0.0 else value
+
+
+_BASELINE_METRIC_KEYS = frozenset({"verified_accuracy", "calibration_error", "latency_ms", "total_cost"})
+
+
 @_dataclass(frozen=True)
 class SuperiorityWeights:
     """Normalized weights for composite Proof-of-Superiority scoring."""
@@ -1906,16 +1913,34 @@ class SuperiorityWeights:
     cost: float = 0.15
 
     def __post_init__(self):
+        vals = []
         for name in ("accuracy", "calibration", "latency", "cost"):
-            v = getattr(self, name)
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or not _math.isfinite(v) or v < 0.0:
+            v = _require_finite_real(f"superiority weight {name!r}", getattr(self, name))
+            if v < 0.0:
                 raise CognitionError(f"superiority weight {name!r} must be finite and non-negative")
-        if self.accuracy + self.calibration + self.latency + self.cost <= 0.0:
+            vals.append(v)
+        scale = max(vals)
+        if scale <= 0.0:
             raise CognitionError("superiority weights must have positive sum")
+        scaled_total = _math.fsum(v / scale for v in vals)
+        if not _math.isfinite(scaled_total) or scaled_total <= 0.0:
+            raise CognitionError("superiority weights must have finite positive sum")
 
     def normalized(self) -> tuple[float, float, float, float]:
-        total = float(self.accuracy + self.calibration + self.latency + self.cost)
-        return (self.accuracy / total, self.calibration / total, self.latency / total, self.cost / total)
+        vals = []
+        for name in ("accuracy", "calibration", "latency", "cost"):
+            v = _require_finite_real(f"superiority weight {name!r}", getattr(self, name))
+            if v < 0.0:
+                raise CognitionError(f"superiority weight {name!r} must be finite and non-negative")
+            vals.append(v)
+        scale = max(vals)
+        if scale <= 0.0:
+            raise CognitionError("superiority weights must have positive sum")
+        scaled = tuple(v / scale for v in vals)
+        total = _math.fsum(scaled)
+        if not _math.isfinite(total) or total <= 0.0:
+            raise CognitionError("superiority weights must have finite positive sum")
+        return tuple(s / total for s in scaled)  # type: ignore[return-value]
 
 
 def superiority_score(
@@ -1933,6 +1958,7 @@ def superiority_score(
     Lower calibration_error, lower latency_ms, and lower total_cost yield higher scores.
     Wrong answers (verified_accuracy == 0.0) always earn strictly 0.0 via multiplicative
     linear accuracy gating: ``acc_s * (w_acc + w_cal * cal_s + w_lat * lat_s + w_cost * cost_s)``.
+    ``accuracy_gated`` reflects exact ``verified_accuracy == 0.0`` prior to 6-decimal display rounding.
     """
     verified_accuracy_f = _require_finite_real("verified_accuracy", verified_accuracy)
     calibration_error_f = _require_finite_real("calibration_error", calibration_error)
@@ -1944,27 +1970,35 @@ def superiority_score(
         raise CognitionError("max_latency_ms and max_cost must be positive")
     if verified_accuracy_f < 0.0 or verified_accuracy_f > 1.0:
         raise CognitionError(f"verified_accuracy must be in [0.0, 1.0] (got {verified_accuracy!r})")
-    w_acc, w_cal, w_lat, w_cost = (weights or SuperiorityWeights()).normalized()
-    acc_s = 0.0 if verified_accuracy_f == 0.0 else verified_accuracy_f
-    cal_s = 1.0 - _clamp01(max(0.0, calibration_error_f))
-    lat_s = 1.0 - _clamp01(max(0.0, latency_ms_f) / max_latency_ms_f)
-    cost_s = 1.0 - _clamp01(max(0.0, total_cost_f) / max_cost_f)
+    if calibration_error_f < 0.0:
+        raise CognitionError(f"calibration_error must be non-negative (got {calibration_error!r})")
+    if latency_ms_f < 0.0:
+        raise CognitionError(f"latency_ms must be non-negative (got {latency_ms!r})")
+    if total_cost_f < 0.0:
+        raise CognitionError(f"total_cost must be non-negative (got {total_cost!r})")
+    if weights is not None and type(weights) is not SuperiorityWeights:
+        raise CognitionError(f"weights must be a SuperiorityWeights instance or None (got {type(weights).__name__})")
+    w_acc, w_cal, w_lat, w_cost = (weights if weights is not None else SuperiorityWeights()).normalized()
+    acc_s = _normalize_zero(verified_accuracy_f)
+    cal_s = 1.0 - _clamp01(_normalize_zero(calibration_error_f))
+    lat_s = 1.0 - _clamp01(_normalize_zero(latency_ms_f) / max_latency_ms_f)
+    cost_s = 1.0 - _clamp01(_normalize_zero(total_cost_f) / max_cost_f)
     quality = w_acc + w_cal * cal_s + w_lat * lat_s + w_cost * cost_s
-    score = 0.0 if acc_s == 0.0 else acc_s * quality
+    score = _normalize_zero(_clamp01(0.0 if acc_s == 0.0 else acc_s * quality))
     return {
-        "score": round(score, 6),
+        "score": _normalize_zero(round(score, 6)),
         "accuracy_gated": acc_s == 0.0,
         "components": {
-            "accuracy": round(acc_s, 6),
-            "calibration": round(cal_s, 6),
-            "latency": round(lat_s, 6),
-            "cost": round(cost_s, 6),
+            "accuracy": _normalize_zero(round(acc_s, 6)),
+            "calibration": _normalize_zero(round(cal_s, 6)),
+            "latency": _normalize_zero(round(lat_s, 6)),
+            "cost": _normalize_zero(round(cost_s, 6)),
         },
         "weights": {
-            "accuracy": round(w_acc, 6),
-            "calibration": round(w_cal, 6),
-            "latency": round(w_lat, 6),
-            "cost": round(w_cost, 6),
+            "accuracy": _normalize_zero(round(w_acc, 6)),
+            "calibration": _normalize_zero(round(w_cal, 6)),
+            "latency": _normalize_zero(round(w_lat, 6)),
+            "cost": _normalize_zero(round(w_cost, 6)),
         },
     }
 
@@ -1999,30 +2033,68 @@ def _baseline_score(baseline, *, max_latency_ms: float, max_cost: float, weights
     if baseline is None:
         return None
     if type(baseline) in (int, float):
-        return round(_clamp01(_require_finite_real("baseline score", baseline)), 6)
-    if isinstance(baseline, dict):
-        if "score" in baseline and len(baseline) == 1:
-            return round(_clamp01(_require_finite_real("baseline.score", baseline["score"])), 6)
-        return superiority_score(
-            baseline.get("verified_accuracy", 0.0),
-            baseline.get("calibration_error", 0.0),
-            baseline.get("latency_ms", 0.0),
-            baseline.get("total_cost", 0.0),
-            max_latency_ms=max_latency_ms,
-            max_cost=max_cost,
-            weights=weights,
-        )["score"]
+        val = _require_finite_real("baseline score", baseline)
+        if val < 0.0 or val > 1.0:
+            raise CognitionError(f"baseline score must be in [0.0, 1.0] (got {baseline!r})")
+        return _normalize_zero(round(val, 6))
+    if type(baseline) is dict:
+        if not baseline:
+            raise CognitionError("baseline dict must not be empty")
+        keys = frozenset(baseline.keys())
+        if keys == {"score"}:
+            val = _require_finite_real("baseline.score", baseline["score"])
+            if val < 0.0 or val > 1.0:
+                raise CognitionError(f"baseline.score must be in [0.0, 1.0] (got {baseline['score']!r})")
+            return _normalize_zero(round(val, 6))
+        if keys == _BASELINE_METRIC_KEYS:
+            return superiority_score(
+                baseline["verified_accuracy"],
+                baseline["calibration_error"],
+                baseline["latency_ms"],
+                baseline["total_cost"],
+                max_latency_ms=max_latency_ms,
+                max_cost=max_cost,
+                weights=weights,
+            )["score"]
+        raise CognitionError(
+            f"baseline dict must have key set {{'score'}} or {sorted(_BASELINE_METRIC_KEYS)} (got {sorted(map(str, keys))})"
+        )
     raise CognitionError("baseline must be a float, metric dict, or None")
 
 
 def _extract_receipt_cpu_cost(receipt: dict | None) -> float:
     if not isinstance(receipt, dict):
         return 0.0
-    money = float(receipt.get("money_cost", 0.0) or 0.0)
+    raw_money = receipt.get("money_cost", 0.0)
+    if raw_money is None:
+        money = 0.0
+    else:
+        money = _require_finite_real("receipt.money_cost", raw_money)
+        if money < 0.0:
+            raise CognitionError(f"receipt.money_cost must be non-negative (got {raw_money!r})")
     compute = receipt.get("compute_cost")
-    cpu = compute.get("cpu_seconds") if isinstance(compute, dict) else None
-    cpu_f = float(cpu) if isinstance(cpu, (int, float)) and not isinstance(cpu, bool) and _math.isfinite(cpu) else 0.0
-    return max(0.0, money + 0.01 * max(0.0, cpu_f))
+    cpu_raw = compute.get("cpu_seconds") if isinstance(compute, dict) else None
+    if cpu_raw is None:
+        cpu_f = 0.0
+    else:
+        cpu_f = _require_finite_real("receipt.compute_cost.cpu_seconds", cpu_raw)
+        if cpu_f < 0.0:
+            raise CognitionError(f"receipt.compute_cost.cpu_seconds must be non-negative (got {cpu_raw!r})")
+    total = money + 0.01 * cpu_f
+    if not _math.isfinite(total):
+        raise CognitionError("receipt total cost must be finite")
+    return _normalize_zero(total)
+
+
+def _superiority_entry_rank(e: dict) -> tuple:
+    """Sort key: verified accurate (0) > unverified (1) > verified wrong (2), using exact correct_count."""
+    if e["verified_count"] == 0:
+        tier = 1
+    elif e["correct_count"] > 0:
+        tier = 0
+    else:
+        tier = 2
+    return (tier, -e["composite_score"], -e["credit"], e["method"], e["method_version"])
 
 
 def superiority_ledger(
@@ -2044,9 +2116,15 @@ def superiority_ledger(
     - Compares every method against both ``static_baseline`` and ``llm_baseline``
       when provided.
     """
-    w = weights or SuperiorityWeights()
-    static_s = _baseline_score(static_baseline, max_latency_ms=max_latency_ms, max_cost=max_cost, weights=w)
-    llm_s = _baseline_score(llm_baseline, max_latency_ms=max_latency_ms, max_cost=max_cost, weights=w)
+    if weights is not None and type(weights) is not SuperiorityWeights:
+        raise CognitionError(f"weights must be a SuperiorityWeights instance or None (got {type(weights).__name__})")
+    w = weights if weights is not None else SuperiorityWeights()
+    max_latency_ms_f = _require_finite_real("max_latency_ms", max_latency_ms)
+    max_cost_f = _require_finite_real("max_cost", max_cost)
+    if max_latency_ms_f <= 0.0 or max_cost_f <= 0.0:
+        raise CognitionError("max_latency_ms and max_cost must be positive")
+    static_s = _baseline_score(static_baseline, max_latency_ms=max_latency_ms_f, max_cost=max_cost_f, weights=w)
+    llm_s = _baseline_score(llm_baseline, max_latency_ms=max_latency_ms_f, max_cost=max_cost_f, weights=w)
     if journal is None:
         return {
             "schema": SUPERIORITY_SCHEMA,
@@ -2067,8 +2145,13 @@ def superiority_ledger(
     refuted_receipts = set(contained)
     for event in journal.replay("mission.appraised"):
         payload = event.payload or {}
-        if payload.get("verdict") in _STRIP_VERDICTS and payload.get("receipt"):
-            refuted_receipts.add(payload["receipt"])
+        rec_id = payload.get("receipt")
+        if payload.get("verdict") in _STRIP_VERDICTS and rec_id:
+            try:
+                hash(rec_id)
+            except TypeError as exc:
+                raise CognitionError(f"appraised receipt id must be hashable (got {rec_id!r})") from exc
+            refuted_receipts.add(rec_id)
 
     # Aggregate verified measured outcomes.
     verified_by_receipt = {}
@@ -2085,37 +2168,72 @@ def superiority_ledger(
 
     for outcome in outcomes:
         rhash = outcome.get("receipt")
-        seen_receipts.add(rhash)
+        try:
+            hash(rhash)
+        except TypeError as exc:
+            raise CognitionError(f"outcome receipt id must be hashable (got {rhash!r})") from exc
+        if rhash is not None:
+            if rhash in seen_receipts:
+                continue
+            seen_receipts.add(rhash)
         key = (outcome["method"], outcome["method_version"], outcome["geometry_key"])
         g = groups[key]
         if rhash in refuted_receipts:
             g["stripped"] += 1
             continue
-        verified_by_receipt[rhash] = outcome
-        g["verified"] += 1
-        g["correct"] += int(bool(outcome.get("correct")))
         raw_rec = receipts_by_hash.get(rhash)
         cog = raw_rec.payload.get("result", {}).get("output") if raw_rec is not None else None
+        if isinstance(cog, dict) and cog.get("authority_created") is True:
+            g["stripped"] += 1
+            continue
         cal = None
         if isinstance(cog, dict):
             cal = cog.get("calibration_error")
             if isinstance(cog.get("selected_receipt"), dict):
                 cog = cog["selected_receipt"]
+                if cog.get("authority_created") is True:
+                    g["stripped"] += 1
+                    continue
                 if cal is None:
                     cal = cog.get("calibration_error")
-        cal_val = float(cal) if isinstance(cal, (int, float)) and not isinstance(cal, bool) and _math.isfinite(cal) else (0.0 if outcome.get("correct") else 1.0)
-        g["cal_err_sum"] += _clamp01(abs(cal_val))
-        g["lat_ms_sum"] += max(0.0, float(outcome.get("latency", 0.0) or 0.0) * 1000.0)
-        cost_val = _extract_receipt_cpu_cost(cog) if isinstance(cog, dict) else max(0.0, float(outcome.get("cost_usd", 0.0) or 0.0))
-        g["cost_sum"] += cost_val
+        if cal is None:
+            cal_val = 0.0 if outcome.get("correct") else 1.0
+        else:
+            cal_val = _require_finite_real("receipt.calibration_error", cal)
+            if cal_val < 0.0:
+                raise CognitionError(f"receipt.calibration_error must be non-negative (got {cal!r})")
+        raw_lat = outcome.get("latency", 0.0)
+        lat_s = 0.0 if raw_lat is None else _require_finite_real("outcome.latency", raw_lat)
+        if lat_s < 0.0:
+            raise CognitionError(f"outcome.latency must be non-negative (got {raw_lat!r})")
+        lat_ms = lat_s * 1000.0
+        if not _math.isfinite(lat_ms):
+            raise CognitionError("outcome.latency in ms must be finite")
+        if isinstance(cog, dict):
+            cost_val = _extract_receipt_cpu_cost(cog)
+        else:
+            raw_cost = outcome.get("cost_usd", 0.0)
+            cost_val = 0.0 if raw_cost is None else _require_finite_real("outcome.cost_usd", raw_cost)
+            if cost_val < 0.0:
+                raise CognitionError(f"outcome.cost_usd must be non-negative (got {raw_cost!r})")
+        verified_by_receipt[rhash] = outcome
+        g["verified"] += 1
+        g["correct"] += int(bool(outcome.get("correct")))
+        g["cal_err_sum"] += _clamp01(_normalize_zero(cal_val))
+        g["lat_ms_sum"] += _normalize_zero(lat_ms)
+        g["cost_sum"] += _normalize_zero(cost_val)
 
     # Track unverified and contained/stripped cognitive receipts (earn strictly 0 credit).
     for rhash, rec in receipts_by_hash.items():
         if rhash in seen_receipts:
             continue
         cog = rec.payload.get("result", {}).get("output")
+        if isinstance(cog, dict) and cog.get("authority_created") is True:
+            continue
         if isinstance(cog, dict) and isinstance(cog.get("selected_receipt"), dict):
             cog = cog["selected_receipt"]
+            if cog.get("authority_created") is True:
+                continue
         if not _valid_receipt(cog):
             continue
         from .cortex import geometry_key as _geometry_key
@@ -2138,12 +2256,14 @@ def superiority_ledger(
             m_cal = g["cal_err_sum"] / g["verified"]
             m_lat = g["lat_ms_sum"] / g["verified"]
             m_cost = g["cost_sum"] / g["verified"]
+            if not (_math.isfinite(m_cal) and _math.isfinite(m_lat) and _math.isfinite(m_cost)):
+                raise CognitionError("aggregated receipt telemetry must be finite")
             comp = superiority_score(
                 v_acc, m_cal, m_lat, m_cost,
-                max_latency_ms=max_latency_ms, max_cost=max_cost, weights=w,
+                max_latency_ms=max_latency_ms_f, max_cost=max_cost_f, weights=w,
             )["score"]
             # Unverified receipts never contribute credit; stripped/refuted outcomes lower accuracy & credit.
-            credit = round((g["correct"] / max(1, total)) * comp, 6)
+            credit = _normalize_zero(round((g["correct"] / max(1, total)) * comp, 6))
         else:
             v_acc = 0.0
             m_cal = 1.0
@@ -2152,8 +2272,8 @@ def superiority_ledger(
             comp = 0.0
             credit = 0.0
 
-        d_static = round(comp - static_s, 6) if static_s is not None and g["verified"] > 0 else None
-        d_llm = round(comp - llm_s, 6) if llm_s is not None and g["verified"] > 0 else None
+        d_static = _normalize_zero(round(comp - static_s, 6)) if static_s is not None and g["verified"] > 0 else None
+        d_llm = _normalize_zero(round(comp - llm_s, 6)) if llm_s is not None and g["verified"] > 0 else None
         b_static = (comp > static_s) if static_s is not None and g["verified"] > 0 else None
         b_llm = (comp > llm_s) if llm_s is not None and g["verified"] > 0 else None
 
@@ -2167,10 +2287,10 @@ def superiority_ledger(
             refuted_or_stripped_count=g["stripped"],
             unverified_count=g["unverified"],
             credit=credit,
-            verified_accuracy=round(v_acc, 6),
-            mean_calibration_error=round(m_cal, 6),
-            mean_latency_ms=round(m_lat, 3),
-            mean_cost=round(m_cost, 6),
+            verified_accuracy=_normalize_zero(round(v_acc, 6)),
+            mean_calibration_error=_normalize_zero(round(m_cal, 6)),
+            mean_latency_ms=_normalize_zero(round(m_lat, 3)),
+            mean_cost=_normalize_zero(round(m_cost, 6)),
             composite_score=comp,
             beats_static=b_static,
             beats_llm=b_llm,
@@ -2181,17 +2301,8 @@ def superiority_ledger(
         by_geometry[gk].append(entry)
 
     # Sort each geometry bucket: verified accurate (0) > unverified (1) > verified wrong (2).
-    def _entry_rank(e: dict) -> tuple:
-        if e["verified_count"] == 0:
-            tier = 1
-        elif e["verified_accuracy"] > 0.0:
-            tier = 0
-        else:
-            tier = 2
-        return (tier, -e["composite_score"], -e["credit"], e["method"], e["method_version"])
-
     for gk in by_geometry:
-        by_geometry[gk].sort(key=_entry_rank)
+        by_geometry[gk].sort(key=_superiority_entry_rank)
 
     return {
         "schema": SUPERIORITY_SCHEMA,
@@ -2307,15 +2418,35 @@ def attribute_tissue_credit(
 
 # -- Wave 5 Single Bottleneck Metric (additive) --
 
+import unicodedata as _unicodedata  # noqa: E402
+
 BOTTLENECK_METRIC_SCHEMA = "greg-bottleneck-metric/0.1"
-_UNMEASURED_PROVIDER_MARKERS = ("test_double", "unconfigured", "unavailable", "unmeasured", "mock", "nominal")
+MEASURED_PROVIDER_MODES = frozenset({
+    "local_deterministic_and_verified_solvers",
+    "local_static_legacy_route",
+    "local_redundant_portfolio_no_voi_shortcut",
+    "live_loopback_ollama",
+    "live_loopback_llama_cpp",
+    "live_authorized_provider",
+    "live_measured",
+    "deterministic_solver",
+})
+_MEASURED_MODE_RE = re.compile(r"\A[a-z0-9_]+\Z", re.ASCII)
 
 
-def _is_unmeasured_provider(mode: str) -> bool:
-    norm = mode.strip().casefold()
-    if not norm:
-        return True
-    return any(m in norm for m in _UNMEASURED_PROVIDER_MARKERS)
+def _is_measured_provider(mode) -> bool:
+    """Return True iff ``mode`` is an exact plain-``str`` member of ``MEASURED_PROVIDER_MODES``."""
+    if type(mode) is not str:
+        return False
+    norm = _unicodedata.normalize("NFKC", mode)
+    cleaned = "".join(ch for ch in norm if _unicodedata.category(ch) not in ("Cf", "Mn"))
+    if not _MEASURED_MODE_RE.match(cleaned):
+        return False
+    return cleaned == mode and cleaned in MEASURED_PROVIDER_MODES
+
+
+def _is_unmeasured_provider(mode) -> bool:
+    return not _is_measured_provider(mode)
 
 
 def verified_mission_improvement_per_compute(
@@ -2339,13 +2470,23 @@ def verified_mission_improvement_per_compute(
     Precedence:
     ``DISQUALIFIED_AUTHORITY_VIOLATION`` -> ``UNMEASURED`` -> ``INVALID_COMPUTE``
     -> ``NOT_UNSEEN_SPLIT`` -> ``NOT_COMPARABLE_BUDGET`` -> ``MEASURED``.
+
+    Provider modes are validated against the strict ``MEASURED_PROVIDER_MODES`` allowlist.
+    When ``comparable_budget=True``, ``baseline_compute_units`` must be provided as a
+    finite positive number or the gate fails closed as ``NOT_COMPARABLE_BUDGET``.
+
+    Raises:
+        CognitionError: If inputs have invalid types/ranges (including
+            ``budget_tolerance_ratio`` outside ``[0.0, 1.0)`` or ``str`` subclasses),
+            if ``candidate_verified_gain - baseline_verified_gain`` is non-finite, or if
+            a ``MEASURED`` call's ``delta / compute_units`` overflows to a non-finite float.
     """
     cand = _require_finite_real("candidate_verified_gain", candidate_verified_gain)
     base = _require_finite_real("baseline_verified_gain", baseline_verified_gain)
     comp = _require_finite_real("compute_units", compute_units)
     tol = _require_finite_real("budget_tolerance_ratio", budget_tolerance_ratio)
-    if tol < 0.0:
-        raise CognitionError(f"budget_tolerance_ratio must be non-negative (got {budget_tolerance_ratio!r})")
+    if tol < 0.0 or tol >= 1.0:
+        raise CognitionError(f"budget_tolerance_ratio must be in [0.0, 1.0) (got {budget_tolerance_ratio!r})")
     base_comp = (
         None
         if baseline_compute_units is None
@@ -2361,26 +2502,17 @@ def verified_mission_improvement_per_compute(
         raise CognitionError(f"comparable_budget must be a bool (got {comparable_budget!r})")
     if type(authority_created) is not bool:
         raise CognitionError(f"authority_created must be a bool (got {authority_created!r})")
-    if not isinstance(baseline_provider_mode, str):
+    if type(baseline_provider_mode) is not str:
         raise CognitionError(f"baseline_provider_mode must be a str (got {baseline_provider_mode!r})")
-    if not isinstance(candidate_provider_mode, str):
+    if type(candidate_provider_mode) is not str:
         raise CognitionError(f"candidate_provider_mode must be a str (got {candidate_provider_mode!r})")
-    if not isinstance(baseline_label, str):
+    if type(baseline_label) is not str:
         raise CognitionError(f"baseline_label must be a str (got {baseline_label!r})")
 
     delta = cand - base
     if not _math.isfinite(delta):
         raise CognitionError("candidate_verified_gain - baseline_verified_gain must be finite")
-
-    metric: float | None = None
-    if comp > 0.0:
-        try:
-            candidate_metric = delta / comp
-        except OverflowError as exc:
-            raise CognitionError("delta / compute_units overflowed to non-finite value") from exc
-        if not _math.isfinite(candidate_metric):
-            raise CognitionError("delta / compute_units must be finite")
-        metric = candidate_metric
+    delta = _normalize_zero(delta)
 
     gate_failures: list[str] = []
     disqualified = authority_violations > 0 or authority_created
@@ -2406,11 +2538,14 @@ def verified_mission_improvement_per_compute(
     if not unseen:
         gate_failures.append("not_unseen_split")
 
+    missing_base_comp = comparable_budget and base_comp is None
     budget_divergent = False
     if comp > 0.0 and base_comp is not None and base_comp > 0.0:
         budget_divergent = (abs(comp - base_comp) / max(comp, base_comp)) > tol
     if not comparable_budget:
         gate_failures.append("comparable_budget_false")
+    if missing_base_comp:
+        gate_failures.append("missing_baseline_compute_units")
     if budget_divergent:
         gate_failures.append("budget_divergence_exceeds_tolerance")
 
@@ -2438,15 +2573,21 @@ def verified_mission_improvement_per_compute(
         eligible = False
         beats_baseline = None
         reason = "superiority claims require an unseen evaluation split"
-    elif not comparable_budget or budget_divergent:
+    elif not comparable_budget or missing_base_comp or budget_divergent:
         status = "NOT_COMPARABLE_BUDGET"
         value = None
         eligible = False
         beats_baseline = None
-        reason = "superiority claims require comparable compute budgets within tolerance"
+        reason = "superiority claims require comparable compute budgets with baseline_compute_units within tolerance"
     else:
+        try:
+            candidate_metric = delta / comp
+        except OverflowError as exc:
+            raise CognitionError("delta / compute_units overflowed to non-finite value") from exc
+        if not _math.isfinite(candidate_metric):
+            raise CognitionError("delta / compute_units must be finite")
         status = "MEASURED"
-        value = metric
+        value = _normalize_zero(candidate_metric)
         eligible = True
         beats_baseline = delta > 0.0
         reason = "measured verified improvement per unit of compute"
@@ -2456,9 +2597,9 @@ def verified_mission_improvement_per_compute(
         "status": status,
         "value": value,
         "delta_verified_gain": delta,
-        "compute_units": comp,
-        "baseline_compute_units": base_comp,
-        "budget_tolerance_ratio": tol,
+        "compute_units": _normalize_zero(comp),
+        "baseline_compute_units": None if base_comp is None else _normalize_zero(base_comp),
+        "budget_tolerance_ratio": _normalize_zero(tol),
         "baseline_label": baseline_label,
         "baseline_provider_mode": baseline_provider_mode,
         "candidate_provider_mode": candidate_provider_mode,

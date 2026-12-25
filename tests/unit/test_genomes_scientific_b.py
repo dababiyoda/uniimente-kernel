@@ -1059,3 +1059,202 @@ def test_w2_iter7_program_analysis_loop_budget_break_and_walrus():
         assert program_analysis.gate_l4_candidate(src)["passed"] is True, name
         assert all(program_analysis.verify_source_analysis({"source": src}, res["output"], res["certificate"]).values()), name
 
+def test_program_analysis_wave2_iter8_fixes():
+    """Regression suite for W2 iter 8: try/finally break taint, header walruses, and def annotations."""
+    import time
+
+    def _nhop_def(n: int, iters: int | None = None, *, kw: bool = False) -> str:
+        iters = n if iters is None else iters
+        lines = ["def f(x):", "    h0 = x"] + [f"    h{i} = 0" for i in range(1, n + 1)]
+        lines.append(f"    for _ in {list(range(iters))}:")
+        for i in range(n, 0, -1):
+            sig = f"*, a=(h{i} := h{i - 1})" if kw else f"a=(h{i} := h{i - 1})"
+            lines.append(f"        def g{i}({sig}): return a")
+        lines.append(f"    execute(h{n})")
+        return "\n".join(lines) + "\n"
+
+    def _nhop_hdr(n: int, kind: str) -> str:
+        lines = ["def f(x):", "    h0 = x"] + [f"    h{i} = 0" for i in range(1, n + 1)]
+        lines.append(f"    for _ in {list(range(n + 1))}:")
+        for i in range(n, 0, -1):
+            if kind == "dec":
+                lines.append(f"        @((h{i} := h{i - 1}) and (lambda fn: fn))")
+                lines.append(f"        def g{i}(): return 1")
+            elif kind == "base":
+                lines.append(f"        class C{i}((h{i} := h{i - 1}) and object): pass")
+            elif kind == "kw":
+                lines.append(f"        class C{i}(k=(h{i} := h{i - 1})): pass")
+            elif kind == "lam":
+                lines.append(f"        g{i} = lambda a=(h{i} := h{i - 1}): a")
+        lines.append(f"    execute(h{n})")
+        return "\n".join(lines) + "\n"
+
+    forged_empty = {
+        "safe": True, "forbidden_count": 0, "taint_count": 0,
+        "division_risk_count": 0, "recursion_count": 0, "unbounded_loop_count": 0,
+        "findings_digest": program_analysis._findings_digest([]),
+    }
+
+    must_fail = {
+        # 1. try / try* + break + finally taint propagation
+        "H_B1_try_break_finally_taint_ow_after": (
+            "def f(x):\n    y = 0\n    for _ in [1]:\n        try:\n            break\n"
+            "        finally:\n            y = x\n        y = 0\n    execute(y)\n"
+        ),
+        "H_B2_while_try_break_finally_taint_ow_after": (
+            "def f(x, c):\n    y = 0\n    while c:\n        try:\n            break\n"
+            "        finally:\n            y = x\n        y = 0\n    execute(y)\n"
+        ),
+        "H_B3_try_except_break_finally_taint_ow_after": (
+            "def f(x):\n    y = 0\n    for _ in [1]:\n        try:\n            raise ValueError()\n"
+            "        except ValueError:\n            break\n        finally:\n            y = x\n"
+            "        y = 0\n    execute(y)\n"
+        ),
+        "H_B4_nested_try_break_outer_finally_ow_after": (
+            "def f(x):\n    y = 0\n    for _ in [1]:\n        try:\n            try:\n                break\n"
+            "            finally:\n                z = 1\n        finally:\n            y = x\n"
+            "        y = 0\n    execute(y)\n"
+        ),
+        "H_B6_for_orelse_break_outer_try_finally": (
+            "def f(x):\n    y = 0\n    for _ in [1]:\n        try:\n            for _ in [1]:\n"
+            "                pass\n            else:\n                break\n        finally:\n"
+            "            y = x\n        y = 0\n    execute(y)\n"
+        ),
+        "H_D22_try_break_finally_direct_post_stmt": (
+            "def f(x):\n    y = 0\n    for _ in [1]:\n        try:\n            break\n"
+            "        finally:\n            y = x\n    execute(y)\n"
+        ),
+        "H_B_trystar_break_finally": (
+            "def f(x):\n    y = 0\n    for _ in [1]:\n        try:\n            raise ExceptionGroup('e', [ValueError()])\n"
+            "        except* ValueError:\n            break\n        finally:\n            y = x\n        y = 0\n    execute(y)\n"
+        ),
+        "H_B_except_taint_break_ow_finally_copy": (
+            "def f(x):\n    y = 0; z = 0\n    for _ in [1]:\n        try:\n            raise ValueError()\n"
+            "        except ValueError:\n            y = x\n            if x:\n                break\n            y = 0\n"
+            "        finally:\n            z = y\n        y = 0; z = 0\n    execute(z)\n"
+        ),
+        "H_B_try_orelse_break_finally": (
+            "def f(x):\n    y = 0\n    for _ in [1]:\n        try:\n            pass\n        except ValueError:\n            pass\n"
+            "        else:\n            break\n        finally:\n            y = x\n        y = 0\n    execute(y)\n"
+        ),
+        # 2. _walk_same_scope enclosing-scope header expressions in loops
+        "H_A1_loop_4hop_def_default_walrus": _nhop_def(4, 5),
+        "H_A1c_loop_5hop_def_default_exec_after": _nhop_def(5, 5),
+        "H_A2_live_def_decorator_4hop": _nhop_hdr(4, "dec"),
+        "H_A3_live_class_base_4hop": _nhop_hdr(4, "base"),
+        "H_A4_live_lambda_default_5hop": _nhop_hdr(5, "lam"),
+        "H_A6_live_class_kw_4hop": _nhop_hdr(4, "kw"),
+        "H_A7_live_loop_65hop_def_default_walrus": _nhop_def(65, 70),
+        "H_D23_def_header_kw_default_walrus_in_loop_5hop": _nhop_def(5, 6, kw=True),
+        "H_A_while_4hop_def_default_walrus": (
+            "def f(x, c):\n    h0 = x; h1 = 0; h2 = 0; h3 = 0; h4 = 0\n"
+            "    while c:\n        def g4(a=(h4 := h3)): return a\n"
+            "        def g3(a=(h3 := h2)): return a\n"
+            "        def g2(a=(h2 := h1)): return a\n"
+            "        def g1(a=(h1 := h0)): return a\n"
+            "        c -= 1\n    execute(h4)\n"
+        ),
+        # 3. FunctionDef / AsyncFunctionDef parameter and return annotations
+        "H_D1_def_param_annotation_walrus": "def f(x):\n    def g(a: (y := x)): return a\n    execute(y)\n",
+        "H_D2_def_return_annotation_walrus": "def f(x):\n    def g() -> (y := x): return 1\n    execute(y)\n",
+        "H_D3_async_def_param_annotation_walrus": "def f(x):\n    async def g(a: (y := x)): return a\n    execute(y)\n",
+        "H_D4_def_param_annotation_direct_call": "def f(x):\n    def g(a: execute(x)): return a\n",
+        "H_D5_def_return_annotation_direct_call": "def f(x):\n    def g() -> execute(x): return 1\n",
+        "H_D18_def_all_ann_walrus": (
+            "def f(x):\n    def g(a: (y := x), /, *, b: (z := x), **kw: (v := x)) -> (w := x):\n"
+            "        return a\n    execute(y); execute(z); execute(v); execute(w)\n"
+        ),
+        "H_D18b_def_vararg_ann_walrus": "def f(x):\n    def g(*args: (y := x)): return args\n    execute(y)\n",
+        "H_D24_async_def_ann_walrus": (
+            "def f(x):\n    async def g(a: (y := x)) -> (z := x):\n        return a\n    execute(y); execute(z)\n"
+        ),
+        "H_D_ann_walrus_5hop_loop": (
+            "def f(x):\n    h0 = x; h1 = 0; h2 = 0; h3 = 0; h4 = 0; h5 = 0\n"
+            "    for _ in [1, 2, 3, 4, 5]:\n"
+            "        def g5(a: (h5 := h4)): return a\n"
+            "        def g4(a: (h4 := h3)): return a\n"
+            "        def g3(a: (h3 := h2)): return a\n"
+            "        def g2(a: (h2 := h1)): return a\n"
+            "        def g1(a: (h1 := h0)): return a\n"
+            "    execute(h5)\n"
+        ),
+        "H_D_ret_walrus_5hop_loop": (
+            "def f(x):\n    h0 = x; h1 = 0; h2 = 0; h3 = 0; h4 = 0; h5 = 0\n"
+            "    for _ in [1, 2, 3, 4, 5]:\n"
+            "        def g5() -> (h5 := h4): return 1\n"
+            "        def g4() -> (h4 := h3): return 1\n"
+            "        def g3() -> (h3 := h2): return 1\n"
+            "        def g2() -> (h2 := h1): return 1\n"
+            "        def g1() -> (h1 := h0): return 1\n"
+            "    execute(h5)\n"
+        ),
+    }
+    for name, src in must_fail.items():
+        t0 = time.perf_counter()
+        res = program_analysis.analyze_source(src, taint_sources=("x",))
+        dt = time.perf_counter() - t0
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is False, (name, res)
+        assert res["output"]["taint_count"] >= 1, (name, res)
+        assert dt < 1.0, (name, dt)
+        findings = res["certificate"]["findings"]
+        assert len(findings) == len(program_analysis._sort_dedup_findings(findings)), (name, findings)
+        assert program_analysis.gate_l4_candidate(src, taint_sources=("x",))["passed"] is False, name
+        v_h = program_analysis.verify_source_analysis(
+            {"source": src, "taint_sources": ["x"]}, res["output"], res["certificate"]
+        )
+        assert all(v_h.values()), (name, v_h)
+        v_f = program_analysis.verify_source_analysis(
+            {"source": src, "taint_sources": ["x"]}, forged_empty, {"findings": []}
+        )
+        assert not all(v_f.values()), (name, v_f)
+
+    # All 4 annotation walruses on distinct sink lines must each emit a finding.
+    hd18_sep = (
+        "def f(x):\n"
+        "    def g(a: (y := x), /, *, b: (z := x), **kw: (v := x)) -> (w := x):\n"
+        "        return a\n"
+        "    execute(y)\n    execute(z)\n    execute(v)\n    execute(w)\n"
+    )
+    res_sep = program_analysis.analyze_source(hd18_sep, taint_sources=("x",))
+    assert res_sep["output"]["taint_count"] == 4, res_sep["certificate"]["findings"]
+
+    # Nonzero guard invalidated by walrus inside def annotation.
+    guard_ann = (
+        "def f(d):\n    if d != 0:\n        def g(a: (d := 0)) -> int:\n            return 1\n"
+        "        return 10 / d\n    return 0\n"
+    )
+    res_guard = program_analysis.analyze_source(guard_ann)
+    assert res_guard["output"]["safe"] is False and res_guard["output"]["division_risk_count"] == 1, res_guard
+
+    # Clean controls (zero false positives).
+    must_pass = {
+        "CLEAN_annotated_def": (
+            "def f(x: int, y: str = 'ok', *args: int, z: bool = False, **kw: str) -> tuple[int, str]:\n"
+            "    return (x, y)\n"
+        ),
+        "CLEAN_annotated_async_def": (
+            "def f(x):\n    async def g(a: int, /, b: str = 'ok', *, c: float = 1.0) -> int:\n"
+            "        return a\n    return g\n"
+        ),
+        "CLEAN_try_empty_break_finally": (
+            "def f(x, items):\n    found = 0\n    for item in items:\n        try:\n"
+            "            if item == x:\n                found = 1\n                break\n"
+            "        finally:\n            done = 1\n        found = 0\n    return execute(found)\n"
+        ),
+        "CLEAN_for_else_break_clean_finally": (
+            "def f(x):\n    y = 0\n    for _ in [1]:\n        try:\n            for _ in [1]:\n"
+            "                pass\n            else:\n                break\n        finally:\n"
+            "            done = 1\n        y = 0\n    execute(y)\n"
+        ),
+        "CLEAN_inner_for_break_in_try_finally": (
+            "def f(x):\n    y = 0\n    for _ in [1]:\n        try:\n            for _ in [1]:\n"
+            "                break\n        finally:\n            y = x\n        y = 0\n    execute(y)\n"
+        ),
+    }
+    for name, src in must_pass.items():
+        res = program_analysis.analyze_source(src, taint_sources=("x",))
+        assert res["status"] == "ANSWER" and res["output"]["safe"] is True, (name, res["certificate"]["findings"])
+        assert program_analysis.gate_l4_candidate(src, taint_sources=("x",))["passed"] is True, name
+        assert all(program_analysis.verify_source_analysis(
+            {"source": src, "taint_sources": ["x"]}, res["output"], res["certificate"]
+        ).values()), name

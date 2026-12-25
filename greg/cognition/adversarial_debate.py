@@ -150,8 +150,10 @@ _CTRL_ESC_MAP: dict[str, str] = {
     "f": "\f",
     "v": "\v",
     "a": "\a",
+    "'": "'",
+    '"': '"',
 }
-_CTRL_ESC_RE = re.compile(r"(?<!\\)\\([nrtbfva])")
+_CTRL_ESC_RE = re.compile(r"""(?<!\\)\\([nrtbfva'"])""")
 _ALLOWED_POSITIVE_VERDICTS = frozenset({
     "ACCEPTED",
     "APPROVED",
@@ -467,7 +469,10 @@ def _scan_folded_secret_hits(payload: Any, folded_needles: tuple[str, ...]) -> l
         return False
 
     def _walk(obj: Any, path: str, depth: int) -> None:
-        if len(locations) >= 16 or depth > 40:
+        if len(locations) >= 16:
+            return
+        if depth > 40:
+            locations.append(f"{path}.<depth_exceeded>")
             return
         if isinstance(obj, str):
             if _matches(obj):
@@ -1634,7 +1639,7 @@ def _fact_has_synthetic_provenance(fact: Mapping[str, Any]) -> bool:
         return True
     for prov in provs_iter:
         if isinstance(prov, str):
-            if _text_mentions_synthetic(prov):
+            if (not _fold_token(prov)) or _text_mentions_synthetic(prov):
                 return True
             continue
         if not isinstance(prov, Mapping):
@@ -1643,7 +1648,7 @@ def _fact_has_synthetic_provenance(fact: Mapping[str, Any]) -> bool:
         if sq is not None:
             if type(sq) is not str:
                 return True
-            if _text_mentions_synthetic(sq):
+            if (not _fold_token(sq)) or _text_mentions_synthetic(sq):
                 return True
         if prov.get("synthetic") is not None and prov.get("synthetic") is not False:
             return True
@@ -1651,7 +1656,7 @@ def _fact_has_synthetic_provenance(fact: Mapping[str, Any]) -> bool:
         if src_ref is not None:
             if type(src_ref) is not str:
                 return True
-            if _text_mentions_synthetic(src_ref):
+            if (not _fold_token(src_ref)) or _text_mentions_synthetic(src_ref):
                 return True
             try:
                 from greg.cognition.world_model import _is_synthetic_source_ref

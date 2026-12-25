@@ -2344,6 +2344,30 @@ def _probe_submodular(specs: Mapping[str, Any], findings: list[CritiqueFinding])
 # ------------------------------------------------------------------ public API
 
 
+def _preguard_world_model_and_specs(
+    world_model: Any,
+    organ_specs: Mapping[str, Any] | None,
+    secrets: tuple[str, ...],
+    *,
+    context: str,
+) -> Any:
+    """Convert non-Mapping world_model once via .to_dict() and guard raw inputs before normalization."""
+    raw_wm: Any = world_model
+    invalid_to_dict = False
+    if not isinstance(world_model, Mapping) and world_model is not None:
+        to_dict = getattr(world_model, "to_dict", None)
+        if callable(to_dict):
+            raw_wm = to_dict()
+            invalid_to_dict = not isinstance(raw_wm, Mapping)
+    raw_guard: dict[str, Any] = {"world_model": raw_wm}
+    if organ_specs is not None:
+        raw_guard["organ_specs"] = organ_specs
+    _guard_private_secrets(raw_guard, secrets, context=context)
+    if invalid_to_dict:
+        raise AdversarialDebateError("world_model.to_dict() must return a Mapping")
+    return raw_wm
+
+
 def run_breaker_critique(
     world_model: Any,
     *,
@@ -2393,7 +2417,13 @@ def run_breaker_critique(
         builder_model_family, secrets, context=f"adversarial_debate.builder_family:{debate_id}:{round_id}"
     )
 
-    ctx = build_breaker_context(world_model, organ_specs=organ_specs)
+    wm_input = _preguard_world_model_and_specs(
+        world_model,
+        organ_specs,
+        secrets,
+        context=f"adversarial_debate.raw_context:{debate_id}:{round_id}",
+    )
+    ctx = build_breaker_context(wm_input, organ_specs=organ_specs)
     _guard_private_secrets(ctx, secrets, context=f"adversarial_debate.context:{debate_id}:{round_id}")
     wm = ctx["world_model"]
     specs = ctx["organ_specs"]
@@ -2608,7 +2638,13 @@ def run_debate_round(
     if builder.debate_id != debate_id or builder.round_id != round_id:
         raise AdversarialDebateError("builder_submission debate_id/round_id must match call arguments")
 
-    wm = normalize_world_model(world_model)
+    wm_input = _preguard_world_model_and_specs(
+        world_model,
+        organ_specs,
+        secrets,
+        context=f"adversarial_debate.raw_context:{debate_id}:{round_id}",
+    )
+    wm = normalize_world_model(wm_input)
     if builder.world_model_id != wm["world_model_id"] or builder.version_id != wm["version_id"]:
         raise AdversarialDebateError("builder_submission world_model_id/version_id mismatch")
     if builder.world_model_digest != wm["version_digest"]:

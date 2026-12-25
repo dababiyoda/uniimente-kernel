@@ -3191,3 +3191,221 @@ def test_iter6_quote_escape_blank_provenance_and_depth_fail_closed() -> None:
         pass
 
     assert AD._fact_has_synthetic_provenance({"provenance": [{"source_quality": _MyStr("primary")}]}) is True
+
+
+def test_iter7_preguard_raw_world_model_and_organ_specs() -> None:
+    secret = "TOP_SECRET_WM_DEPTH_KEY"
+    variants = (
+        ("exact", secret),
+        ("lower", secret.lower()),
+        ("u202f", "TOP_SECRET_WM\u202f_DEPTH_KEY"),
+    )
+    socket_calls: list[Any] = []
+
+    class _SpySocket:
+        model_family = "sock-alpha"
+        binding = object()
+
+        def invoke(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+            socket_calls.append(args)
+            return {"abstention_state": "NONE", "output": {"ok": True}, "error": None}
+
+    def _build_depth35(key: str) -> dict[str, Any]:
+        leaf: Any = {"leaf": "x"}
+        for i in range(4, 35):
+            leaf = {f"k{i}": leaf}
+        return {key: leaf}
+
+    def _assert_zero_echo(exc: TOM.CanaryLeakError, key: str, label: str) -> None:
+        locs = " ".join(exc.locations)
+        assert key not in locs and key not in str(exc), (label, locs, str(exc))
+        assert secret.lower() not in locs.lower() and secret.lower() not in str(exc).lower(), (label, locs, str(exc))
+        assert any("<key:" in loc for loc in exc.locations), (label, exc.locations)
+
+    wm_clean = _clean_wm_dict(externally_verified=True, causal_edges=[])
+    builder_clean = _builder(wm_clean, debate_id="deb-i7")
+
+    for variant_label, key in variants:
+        for payload_label, payload in (
+            ("depth35", _build_depth35(key)),
+            ("auth_d1", {key: {"authority_created": True}}),
+        ):
+            # 1 & 2. world_model.extra_map -> run_breaker_critique and run_debate_round
+            wm_bad = copy.deepcopy(wm_clean)
+            wm_bad["extra_map"] = payload
+            with pytest.raises(TOM.CanaryLeakError) as brk_wm_exc:
+                AD.run_breaker_critique(
+                    wm_bad,
+                    debate_id="deb-i7",
+                    round_id="r1",
+                    require_live_llm=True,
+                    llm_sockets={"s": _SpySocket()},
+                    private_secrets=(s for s in (secret,)),
+                )
+            _assert_zero_echo(brk_wm_exc.value, key, f"breaker.wm.{variant_label}.{payload_label}")
+
+            j_wm = _journal()
+            with pytest.raises(TOM.CanaryLeakError) as rnd_wm_exc:
+                AD.run_debate_round(
+                    j_wm,
+                    debate_id="deb-i7",
+                    round_id="r1",
+                    builder_submission=builder_clean,
+                    world_model=wm_bad,
+                    require_live_llm=True,
+                    llm_sockets={"s": _SpySocket()},
+                    private_secrets=(s for s in (secret,)),
+                )
+            _assert_zero_echo(rnd_wm_exc.value, key, f"round.wm.{variant_label}.{payload_label}")
+            assert list(j_wm.replay()) == [], (variant_label, payload_label)
+
+            # 3. organ_specs -> run_breaker_critique and run_debate_round
+            with pytest.raises(TOM.CanaryLeakError) as brk_sp_exc:
+                AD.run_breaker_critique(
+                    wm_clean,
+                    debate_id="deb-i7",
+                    round_id="r1",
+                    organ_specs=payload,
+                    require_live_llm=True,
+                    llm_sockets={"s": _SpySocket()},
+                    private_secrets=(s for s in (secret,)),
+                )
+            _assert_zero_echo(brk_sp_exc.value, key, f"breaker.specs.{variant_label}.{payload_label}")
+
+            j_sp = _journal()
+            with pytest.raises(TOM.CanaryLeakError) as rnd_sp_exc:
+                AD.run_debate_round(
+                    j_sp,
+                    debate_id="deb-i7",
+                    round_id="r1",
+                    builder_submission=builder_clean,
+                    world_model=wm_clean,
+                    organ_specs=payload,
+                    require_live_llm=True,
+                    llm_sockets={"s": _SpySocket()},
+                    private_secrets=(s for s in (secret,)),
+                )
+            _assert_zero_echo(rnd_sp_exc.value, key, f"round.specs.{variant_label}.{payload_label}")
+            assert list(j_sp.replay()) == [], (variant_label, payload_label)
+
+    assert socket_calls == []
+
+    # 4. Real WorldModelVersion (direct + single to_dict() count + non-Mapping to_dict() guard/error + secret inside WM).
+    j_real = _journal()
+    p_ok = WM.ProvenanceRef(
+        source_ref="doc://audit",
+        quote="demand=100",
+        source_quality="primary",
+        externally_verified=True,
+        verification_ref="ver-i7",
+    )
+    f_ok = WM.make_fact("demand", unit={"units": 1}, status="SUPPORTED", value=100, provenance=(p_ok,))
+    wm_real = WM.record_version(
+        j_real,
+        "wm-i7-real",
+        framing_id="clean",
+        facts=(f_ok,),
+        causal_edges=(),
+        contradictions=(),
+        assumptions=("clean assumption",),
+        as_of="2026-12-25T20:00:00Z",
+    )
+
+    class _CountingWM:
+        def __init__(self, inner: Any) -> None:
+            self._inner = inner
+            self.calls = 0
+
+        def to_dict(self) -> Any:
+            self.calls += 1
+            return self._inner.to_dict() if hasattr(self._inner, "to_dict") else self._inner
+
+    c_brk = _CountingWM(wm_real)
+    rep_real = AD.run_breaker_critique(
+        c_brk,
+        debate_id="deb-i7-real",
+        round_id="r1",
+        private_secrets=(s for s in (secret,)),
+    )
+    assert c_brk.calls == 1
+    assert rep_real.world_model_id == wm_real.world_model_id
+    assert rep_real.authority_created is False
+
+    c_rnd = _CountingWM(wm_real)
+    b_real = AD.BuilderSubmission(
+        debate_id="deb-i7-real",
+        round_id="r1",
+        builder_id="builder.real",
+        model_family="family-alpha",
+        world_model_digest=wm_real.version_digest,
+        world_model_id=wm_real.world_model_id,
+        version_id=wm_real.version_id,
+        proposed_verdict="bounded_test",
+        assumptions=("clean assumption",),
+        claimed_score=0.5,
+        receipts=(_peer_receipt("r-real"),),
+    )
+    j_rnd = _journal()
+    out_real = AD.run_debate_round(
+        j_rnd,
+        debate_id="deb-i7-real",
+        round_id="r1",
+        builder_submission=b_real,
+        world_model=c_rnd,
+        private_secrets=(s for s in (secret,)),
+    )
+    assert c_rnd.calls == 1
+    assert out_real["breaker_report"].world_model_id == wm_real.world_model_id
+    assert out_real["authority_created"] is False
+
+    rep_direct = AD.run_breaker_critique(wm_real, debate_id="deb-i7-direct", round_id="r1")
+    assert rep_direct.version_id == wm_real.version_id
+
+    wm_secret_obj = WM.record_version(
+        _journal(),
+        "wm-i7-sec",
+        framing_id="leaky",
+        facts=(f_ok,),
+        causal_edges=(),
+        contradictions=(),
+        assumptions=(f"contains {secret}",),
+        as_of="2026-12-25T20:00:00Z",
+    )
+    with pytest.raises(TOM.CanaryLeakError) as sec_obj_exc:
+        AD.run_breaker_critique(wm_secret_obj, debate_id="deb-i7-sec", round_id="r1", private_secrets=(secret,))
+    assert secret.lower() not in str(sec_obj_exc.value).lower()
+
+    with pytest.raises(TOM.CanaryLeakError) as nonmap_sec_exc:
+        AD.run_breaker_critique(
+            _CountingWM([secret]),
+            debate_id="deb-i7-nm",
+            round_id="r1",
+            private_secrets=(secret,),
+        )
+    assert secret.lower() not in str(nonmap_sec_exc.value).lower()
+
+    with pytest.raises(AD.AdversarialDebateError, match="world_model.to_dict\\(\\) must return a Mapping"):
+        AD.run_breaker_critique(_CountingWM(["clean"]), debate_id="deb-i7-nm", round_id="r1")
+
+    # 5. Generator private_secrets stays materialized across pre-guard AND later socket/output guard.
+    class _LeakingAfterPreGuardSocket:
+        model_family = "sock-alpha"
+        binding = object()
+
+        def invoke(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+            return {"abstention_state": f"ABSTAIN:{secret}", "output": None, "error": None}
+
+    j_gen = _journal()
+    with pytest.raises(TOM.CanaryLeakError) as gen_exc:
+        AD.run_debate_round(
+            j_gen,
+            debate_id="deb-i7-gen",
+            round_id="r1",
+            builder_submission=_builder(wm_clean, debate_id="deb-i7-gen"),
+            world_model=wm_clean,
+            require_live_llm=True,
+            llm_sockets={"s": _LeakingAfterPreGuardSocket()},
+            private_secrets=(s for s in (secret,)),
+        )
+    assert secret.lower() not in str(gen_exc.value).lower()
+    assert list(j_gen.replay()) == []

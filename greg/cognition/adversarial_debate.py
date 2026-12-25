@@ -2408,23 +2408,23 @@ def run_breaker_critique(
             "builder_model_family": builder_model_family,
         },
         secrets,
-        context=f"adversarial_debate.ids:{debate_id}:{round_id}",
+        context="adversarial_debate.ids",
     )
     _guard_model_family(
-        breaker_model_family, secrets, context=f"adversarial_debate.breaker_family:{debate_id}:{round_id}"
+        breaker_model_family, secrets, context="adversarial_debate.breaker_family"
     )
     _guard_model_family(
-        builder_model_family, secrets, context=f"adversarial_debate.builder_family:{debate_id}:{round_id}"
+        builder_model_family, secrets, context="adversarial_debate.builder_family"
     )
 
     wm_input = _preguard_world_model_and_specs(
         world_model,
         organ_specs,
         secrets,
-        context=f"adversarial_debate.raw_context:{debate_id}:{round_id}",
+        context="adversarial_debate.raw_context",
     )
     ctx = build_breaker_context(wm_input, organ_specs=organ_specs)
-    _guard_private_secrets(ctx, secrets, context=f"adversarial_debate.context:{debate_id}:{round_id}")
+    _guard_private_secrets(ctx, secrets, context="adversarial_debate.context")
     wm = ctx["world_model"]
     specs = ctx["organ_specs"]
 
@@ -2460,7 +2460,7 @@ def run_breaker_critique(
             authority_created=False,
         )
         _guard_private_secrets(
-            early_report.to_dict(), secrets, context=f"adversarial_debate:{debate_id}:{round_id}"
+            early_report.to_dict(), secrets, context="adversarial_debate"
         )
         return early_report
 
@@ -2550,7 +2550,7 @@ def run_breaker_critique(
         argument_count=len(bounded_findings),
         authority_created=False,
     )
-    _guard_private_secrets(report.to_dict(), secrets, context=f"adversarial_debate:{debate_id}:{round_id}")
+    _guard_private_secrets(report.to_dict(), secrets, context="adversarial_debate")
     return report
 
 
@@ -2584,22 +2584,37 @@ def run_debate_round(
     secrets = _materialize_secrets(private_secrets)
 
     _guard_private_secrets(
-        {"breaker_model_family": breaker_model_family, "causal_parent": causal_parent},
+        {
+            "debate_id": debate_id,
+            "round_id": round_id,
+            "breaker_id": breaker_id,
+            "breaker_model_family": breaker_model_family,
+            "causal_parent": causal_parent,
+        },
         secrets,
-        context=f"adversarial_debate.round_meta:{debate_id}:{round_id}",
+        context="adversarial_debate.round_meta",
     )
     _guard_model_family(
-        breaker_model_family, secrets, context=f"adversarial_debate.breaker_family:{debate_id}:{round_id}"
+        breaker_model_family, secrets, context="adversarial_debate.breaker_family"
     )
 
     if isinstance(builder_submission, BuilderSubmission):
         builder = builder_submission
         _guard_model_family(
-            builder.model_family, secrets, context=f"adversarial_debate.builder_family:{debate_id}:{round_id}"
+            builder.model_family, secrets, context="adversarial_debate.builder_family"
         )
     elif isinstance(builder_submission, Mapping):
         raw_b = dict(builder_submission)
-        _guard_private_secrets(raw_b, secrets, context=f"adversarial_debate.builder_submission:{debate_id}:{round_id}")
+        for field in ("assumptions", "receipts"):
+            if field in raw_b:
+                val = raw_b[field]
+                if (
+                    val is not None
+                    and not isinstance(val, (str, bytes, bytearray, Mapping))
+                    and isinstance(val, Iterable)
+                ):
+                    raw_b[field] = tuple(val)
+        _guard_private_secrets(raw_b, secrets, context="adversarial_debate.builder_submission")
         _assert_no_authority_escalation(raw_b, "builder_submission")
         raw_assumptions = raw_b.get("assumptions")
         if raw_assumptions is None:
@@ -2607,14 +2622,14 @@ def run_debate_round(
         elif isinstance(raw_assumptions, (str, bytes, bytearray, Mapping)) or not isinstance(raw_assumptions, Iterable):
             raise AdversarialDebateError("builder_submission.assumptions must be a tuple/list of strings")
         else:
-            assumptions_t = tuple(raw_assumptions)
+            assumptions_t = raw_assumptions if isinstance(raw_assumptions, tuple) else tuple(raw_assumptions)
         raw_receipts = raw_b.get("receipts")
         if raw_receipts is None:
             receipts_t: tuple[Any, ...] = ()
         elif isinstance(raw_receipts, (str, bytes, bytearray, Mapping)) or not isinstance(raw_receipts, Iterable):
             raise AdversarialDebateError("builder_submission.receipts must be a tuple/list of mappings")
         else:
-            receipts_t = tuple(raw_receipts)
+            receipts_t = raw_receipts if isinstance(raw_receipts, tuple) else tuple(raw_receipts)
         try:
             builder = BuilderSubmission(
                 debate_id=raw_b["debate_id"],
@@ -2642,7 +2657,7 @@ def run_debate_round(
         world_model,
         organ_specs,
         secrets,
-        context=f"adversarial_debate.raw_context:{debate_id}:{round_id}",
+        context="adversarial_debate.raw_context",
     )
     wm = normalize_world_model(wm_input)
     if builder.world_model_id != wm["world_model_id"] or builder.version_id != wm["version_id"]:
@@ -2705,10 +2720,10 @@ def run_debate_round(
         "can_rewrite_builder_verdict": False,
         "authority_created": False,
     }
-    _guard_private_secrets(round_payload, secrets, context=f"adversarial_debate.round:{debate_id}:{round_id}")
-    _guard_private_secrets(critique_payload, secrets, context=f"adversarial_debate.critique:{debate_id}:{round_id}")
-    _guard_model_family(builder.model_family, secrets, context=f"adversarial_debate.round:{debate_id}:{round_id}")
-    _guard_model_family(report.breaker_model_family, secrets, context=f"adversarial_debate.critique:{debate_id}:{round_id}")
+    _guard_private_secrets(round_payload, secrets, context="adversarial_debate.round")
+    _guard_private_secrets(critique_payload, secrets, context="adversarial_debate.critique")
+    _guard_model_family(builder.model_family, secrets, context="adversarial_debate.round")
+    _guard_model_family(report.breaker_model_family, secrets, context="adversarial_debate.critique")
 
     existing_crit = journal.retained(CRITIQUE_EVENT_KIND, [debate_id, round_id, breaker_id])
     if existing_crit is not None and isinstance(existing_crit.payload, dict):
@@ -2949,9 +2964,19 @@ def score_correction_credit(
     _require_sensitivity(sensitivity)
     secrets = _materialize_secrets(private_secrets)
     _guard_private_secrets(
-        {"causal_parent": causal_parent},
+        {
+            "debate_id": debate_id,
+            "round_id": round_id,
+            "breaker_id": breaker_id,
+            "revision_id": revision_id,
+            "supersedes": supersedes,
+            "causal_parent": causal_parent,
+            "pre_verification": pre_verification,
+            "post_verification": post_verification,
+            "external_appraisal": external_appraisal,
+        },
         secrets,
-        context=f"adversarial_debate.credit_meta:{debate_id}:{revision_id}",
+        context="adversarial_debate.credit_meta",
     )
 
     if isinstance(defect_codes_resolved, (str, bytes, bytearray)) or not isinstance(defect_codes_resolved, Iterable):
@@ -2975,11 +3000,11 @@ def score_correction_credit(
         prior_ev = credit_by_id.get(supersedes)
         if prior_ev is None:
             raise AdversarialDebateError(
-                f"supersedes event_id {supersedes!r} does not reference a valid prior credit event in debate {debate_id!r}"
+                "supersedes event_id does not reference a valid prior credit event in this debate"
             )
         if prior_ev.get("round_id") != round_id or prior_ev.get("breaker_id") != breaker_id:
             raise AdversarialDebateError(
-                f"supersedes event_id {supersedes!r} must match (debate_id, round_id, breaker_id)"
+                "supersedes event_id must match (debate_id, round_id, breaker_id)"
             )
         chain_disqualified = supersedes in rev_state["disq_event_ids"]
         chain_stripped = supersedes in rev_state["stripped_event_ids"]
@@ -3166,7 +3191,7 @@ def score_correction_credit(
         authority_created=False,
     )
     payload = {"schema_version": SCHEMA_VERSION, **rec.to_dict()}
-    _guard_private_secrets(payload, secrets, context=f"adversarial_debate.credit:{debate_id}:{revision_id}")
+    _guard_private_secrets(payload, secrets, context="adversarial_debate.credit")
 
     parent_id = causal_parent or supersedes
     if parent_id is None:
@@ -3391,9 +3416,9 @@ def run_bonus_turn(
     _require_sensitivity(sensitivity)
     secrets = _materialize_secrets(private_secrets)
     _guard_private_secrets(
-        {"causal_parent": causal_parent},
+        {"debate_id": debate_id, "causal_parent": causal_parent},
         secrets,
-        context=f"adversarial_debate.bonus_turn_meta:{debate_id}",
+        context="adversarial_debate.bonus_turn_meta",
     )
 
     if estimated_cost is None:
@@ -3454,12 +3479,12 @@ def run_bonus_turn(
             "breaker_report": breaker_report.to_dict(),
         },
         secrets,
-        context=f"adversarial_debate.bonus_turn_context:{debate_id}",
+        context="adversarial_debate.bonus_turn_context",
     )
     _guard_model_family(
         breaker_report.breaker_model_family,
         secrets,
-        context=f"adversarial_debate.bonus_turn_family:{debate_id}",
+        context="adversarial_debate.bonus_turn_family",
     )
 
     if leverage_report is not None and not isinstance(leverage_report, Mapping):
@@ -3539,7 +3564,7 @@ def run_bonus_turn(
     _guard_private_secrets(
         bonus_ctx,
         secrets,
-        context=f"adversarial_debate.bonus_turn_socket_ctx:{debate_id}",
+        context="adversarial_debate.bonus_turn_socket_ctx",
     )
     llm_status, _, _, _ = _probe_llm_sockets(
         require_live_llm=require_live_llm,
@@ -3596,7 +3621,7 @@ def run_bonus_turn(
         authority_created=False,
     )
     payload = {"schema_version": SCHEMA_VERSION, **result.to_dict()}
-    _guard_private_secrets(payload, secrets, context=f"adversarial_debate.bonus_turn:{debate_id}")
+    _guard_private_secrets(payload, secrets, context="adversarial_debate.bonus_turn")
 
     if turns_exec == 0:
         return result

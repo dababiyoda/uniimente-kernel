@@ -3409,3 +3409,298 @@ def test_iter7_preguard_raw_world_model_and_organ_specs() -> None:
         )
     assert secret.lower() not in str(gen_exc.value).lower()
     assert list(j_gen.replay()) == []
+
+
+def test_iter8_credit_preguard_builder_iterables_and_static_contexts() -> None:
+    secret = "TOP_SECRET_ITER8_CANARY_88"
+    variants = (
+        ("exact", secret),
+        ("u202f", "TOP_SECRET_ITER8\u202f_CANARY_88"),
+    )
+    socket_calls: list[Any] = []
+
+    class _SpySocket:
+        model_family = "sock-alpha"
+        binding = object()
+
+        def invoke(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+            socket_calls.append(args)
+            return {"abstention_state": "NONE", "output": {"ok": True}, "error": None}
+
+    def _build_depth35(key: str) -> dict[str, Any]:
+        leaf: Any = {"leaf": "x"}
+        for i in range(4, 35):
+            leaf = {f"k{i}": leaf}
+        return {key: leaf}
+
+    def _assert_zero_echo(exc: TOM.CanaryLeakError, label: str, *, key: str | None = None) -> None:
+        locs = " ".join(exc.locations)
+        msg = str(exc)
+        ctx = exc.context
+        for needle in (secret, key):
+            if not needle:
+                continue
+            assert needle not in locs and needle not in msg and needle not in ctx, (label, ctx, locs, msg)
+            assert needle.lower() not in locs.lower(), (label, locs)
+            assert needle.lower() not in msg.lower(), (label, msg)
+            assert needle.lower() not in ctx.lower(), (label, ctx)
+
+    wm_clean = _clean_wm_dict(wm_id="wm-i8", externally_verified=True, causal_edges=[])
+    norm_wm = AD.normalize_world_model(wm_clean)
+    rep_clean = AD.run_breaker_critique(wm_clean, debate_id="deb-i8", round_id="r1", breaker_id="brk-i8")
+
+    # 1. Item 1 (REV7-1 / CHAL7-2-A): score_correction_credit pre-guards pre/post/external_appraisal with generator secrets.
+    for field in ("pre_verification", "post_verification", "external_appraisal"):
+        for vlabel, key in variants:
+            for shape, payload in (
+                ("auth_d1", {key: {"authority_created": True}}),
+                ("depth35", _build_depth35(key)),
+            ):
+                j_cc = _journal()
+                kwargs: dict[str, Any] = {
+                    "debate_id": "deb-i8",
+                    "round_id": "r1",
+                    "breaker_id": "brk-i8",
+                    "revision_id": "rev-i8",
+                    "breaker_report": rep_clean,
+                    "private_secrets": (s for s in (secret,)),
+                    field: payload,
+                }
+                with pytest.raises(TOM.CanaryLeakError) as exc_info:
+                    AD.score_correction_credit(j_cc, **kwargs)
+                _assert_zero_echo(exc_info.value, f"credit.{field}.{vlabel}.{shape}", key=key)
+                assert exc_info.value.context == "adversarial_debate.credit_meta"
+                assert list(j_cc.replay()) == []
+
+        j_nm = _journal()
+        with pytest.raises(TOM.CanaryLeakError) as nm_exc:
+            AD.score_correction_credit(
+                j_nm,
+                debate_id="deb-i8",
+                round_id="r1",
+                breaker_id="brk-i8",
+                revision_id="rev-i8-nm",
+                breaker_report=rep_clean,
+                private_secrets=(s for s in (secret,)),
+                **{field: [secret]},
+            )
+        _assert_zero_echo(nm_exc.value, f"credit.{field}.nonmap_secret")
+        assert nm_exc.value.context == "adversarial_debate.credit_meta"
+        assert list(j_nm.replay()) == []
+
+    # 2. Item 1 (CHAL7-2-B): secret supersedes & IDs blocked pre-lookup, and clean mismatch errors do not echo IDs.
+    for sup_val in (f"ev_{secret}", secret):
+        j_sup = _journal()
+        with pytest.raises(TOM.CanaryLeakError) as sup_exc:
+            AD.score_correction_credit(
+                j_sup,
+                debate_id="deb-i8",
+                round_id="r1",
+                breaker_id="brk-i8",
+                revision_id="rev-i8-sup",
+                breaker_report=rep_clean,
+                supersedes=sup_val,
+                private_secrets=(s for s in (secret,)),
+            )
+        _assert_zero_echo(sup_exc.value, f"credit.supersedes.{sup_val}", key=sup_val)
+        assert sup_exc.value.context == "adversarial_debate.credit_meta"
+        assert list(j_sup.replay()) == []
+
+    j_err = _journal()
+    with pytest.raises(AD.AdversarialDebateError) as miss_err:
+        AD.score_correction_credit(
+            j_err,
+            debate_id="deb-i8-miss",
+            round_id="r1",
+            breaker_id="brk-i8",
+            revision_id="rev-miss",
+            breaker_report=AD.run_breaker_critique(wm_clean, debate_id="deb-i8-miss", round_id="r1", breaker_id="brk-i8"),
+            supersedes="ev_missing_id_tok",
+        )
+    assert "ev_missing_id_tok" not in str(miss_err.value)
+    assert "deb-i8-miss" not in str(miss_err.value)
+    rep_err_r1 = AD.run_breaker_critique(wm_clean, debate_id="deb-i8-mm", round_id="r1", breaker_id="brk-i8")
+    rep_err_r2 = AD.run_breaker_critique(wm_clean, debate_id="deb-i8-mm", round_id="r2", breaker_id="brk-i8")
+    AD.score_correction_credit(
+        j_err,
+        debate_id="deb-i8-mm",
+        round_id="r1",
+        breaker_id="brk-i8",
+        revision_id="rev-1",
+        breaker_report=rep_err_r1,
+    )
+    ev_r1 = fact_id(AD.CREDIT_EVENT_KIND, ["deb-i8-mm", "r1", "brk-i8", "rev-1"])
+    with pytest.raises(AD.AdversarialDebateError) as mm_err:
+        AD.score_correction_credit(
+            j_err,
+            debate_id="deb-i8-mm",
+            round_id="r2",
+            breaker_id="brk-i8",
+            revision_id="rev-2",
+            breaker_report=rep_err_r2,
+            supersedes=ev_r1,
+        )
+    assert ev_r1 not in str(mm_err.value)
+
+    # 3. Item 2 (CHAL7-2-C): run_debate_round materializes Mapping builder_submission iterables before pre-guarding.
+    def _base_raw_builder(*, debate_id: str = "deb-i8-rnd", round_id: str = "r1") -> dict[str, Any]:
+        return {
+            "debate_id": debate_id,
+            "round_id": round_id,
+            "builder_id": "builder.i8",
+            "model_family": "family-alpha",
+            "world_model_digest": norm_wm["version_digest"],
+            "world_model_id": norm_wm["world_model_id"],
+            "version_id": norm_wm["version_id"],
+            "proposed_verdict": "bounded_test",
+            "assumptions": ["clean assumption"],
+            "claimed_score": 0.5,
+            "receipts": [_peer_receipt("r-i8-clean")],
+        }
+
+    for vlabel, key in variants:
+        for shape, item in (
+            ("auth_d1", {key: {"authority_created": True}}),
+            ("depth35", _build_depth35(key)),
+        ):
+            for field, call_debate_id, call_round_id in (
+                ("receipts", "deb-i8-rnd", "r1"),
+                ("assumptions", "deb-i8-rnd", "r1"),
+                ("receipts", "deb-i8-mismatch", "r9"),
+                ("assumptions", "deb-i8-mismatch", "r9"),
+            ):
+                raw_b = _base_raw_builder()
+                gen = (x for x in (item,))
+                raw_b[field] = gen
+                orig_keys = set(raw_b.keys())
+                j_rnd = _journal()
+                with pytest.raises(TOM.CanaryLeakError) as rnd_exc:
+                    AD.run_debate_round(
+                        j_rnd,
+                        debate_id=call_debate_id,
+                        round_id=call_round_id,
+                        builder_submission=raw_b,
+                        world_model=wm_clean,
+                        require_live_llm=True,
+                        llm_sockets={"s": _SpySocket()},
+                        private_secrets=(s for s in (secret,)),
+                    )
+                _assert_zero_echo(rnd_exc.value, f"round.{field}.{vlabel}.{shape}.{call_round_id}", key=key)
+                assert rnd_exc.value.context == "adversarial_debate.builder_submission"
+                assert raw_b[field] is gen
+                assert set(raw_b.keys()) == orig_keys
+                assert list(j_rnd.replay()) == []
+
+    raw_b_str = _base_raw_builder()
+    raw_b_str["assumptions"] = (x for x in (f"contains {secret}",))
+    j_rnd_str = _journal()
+    with pytest.raises(TOM.CanaryLeakError) as rnd_str_exc:
+        AD.run_debate_round(
+            j_rnd_str,
+            debate_id="deb-i8-rnd",
+            round_id="r1",
+            builder_submission=raw_b_str,
+            world_model=wm_clean,
+            private_secrets=(s for s in (secret,)),
+        )
+    _assert_zero_echo(rnd_str_exc.value, "round.assumptions.gen_str")
+    assert rnd_str_exc.value.context == "adversarial_debate.builder_submission"
+    assert list(j_rnd_str.replay()) == []
+
+    # Clean generator assumptions and receipts pass end-to-end without mutating caller's Mapping.
+    raw_b_ok = _base_raw_builder(debate_id="deb-i8-ok", round_id="r1")
+    a_gen = (x for x in ("gen-a1", "gen-a2"))
+    r_gen = (x for x in (_peer_receipt("r-i8-g1"),))
+    raw_b_ok["assumptions"] = a_gen
+    raw_b_ok["receipts"] = r_gen
+    j_ok = _journal()
+    out_ok = AD.run_debate_round(
+        j_ok,
+        debate_id="deb-i8-ok",
+        round_id="r1",
+        builder_submission=raw_b_ok,
+        world_model=wm_clean,
+        private_secrets=(secret,),
+    )
+    assert raw_b_ok["assumptions"] is a_gen
+    assert raw_b_ok["receipts"] is r_gen
+    assert out_ok["authority_created"] is False
+    assert out_ok["breaker_report"].world_model_id == "wm-i8"
+    ok_events = list(j_ok.replay())
+    assert len(ok_events) == 2
+    assert out_ok["builder_submission"].assumptions == ("gen-a1", "gen-a2")
+    assert out_ok["builder_submission"].receipts == (_peer_receipt("r-i8-g1"),)
+
+    # 4. Item 3 (CHAL7-2-D): valid ID_RE secrets as debate_id / round_id / revision_id never echo in context or message.
+    for id_field, d_id, r_id, b_id in (
+        ("debate_id", secret, "r1", "brk-i8"),
+        ("round_id", "deb-i8-ctx", secret, "brk-i8"),
+        ("breaker_id", "deb-i8-ctx", "r1", secret),
+    ):
+        with pytest.raises(TOM.CanaryLeakError) as brk_exc:
+            AD.run_breaker_critique(
+                wm_clean,
+                debate_id=d_id,
+                round_id=r_id,
+                breaker_id=b_id,
+                private_secrets=(secret,),
+            )
+        _assert_zero_echo(brk_exc.value, f"ctx.breaker.{id_field}")
+        assert brk_exc.value.context == "adversarial_debate.ids"
+
+        j_rctx = _journal()
+        with pytest.raises(TOM.CanaryLeakError) as rctx_exc:
+            AD.run_debate_round(
+                j_rctx,
+                debate_id=d_id,
+                round_id=r_id,
+                breaker_id=b_id,
+                builder_submission=_builder(wm_clean, debate_id=d_id, round_id=r_id),
+                world_model=wm_clean,
+                private_secrets=(secret,),
+            )
+        _assert_zero_echo(rctx_exc.value, f"ctx.round.{id_field}")
+        assert rctx_exc.value.context == "adversarial_debate.round_meta"
+        assert list(j_rctx.replay()) == []
+
+    for id_field, d_id, r_id, b_id, rev_id in (
+        ("debate_id", secret, "r1", "brk-i8", "rev-i8"),
+        ("round_id", "deb-i8", secret, "brk-i8", "rev-i8"),
+        ("breaker_id", "deb-i8", "r1", secret, "rev-i8"),
+        ("revision_id", "deb-i8", "r1", "brk-i8", secret),
+    ):
+        rep_id = AD.run_breaker_critique(wm_clean, debate_id=d_id, round_id=r_id, breaker_id=b_id)
+        j_cctx = _journal()
+        with pytest.raises(TOM.CanaryLeakError) as cctx_exc:
+            AD.score_correction_credit(
+                j_cctx,
+                debate_id=d_id,
+                round_id=r_id,
+                breaker_id=b_id,
+                revision_id=rev_id,
+                breaker_report=rep_id,
+                private_secrets=(secret,),
+            )
+        _assert_zero_echo(cctx_exc.value, f"ctx.credit.{id_field}")
+        assert cctx_exc.value.context == "adversarial_debate.credit_meta"
+        assert list(j_cctx.replay()) == []
+
+    rep_bonus_sec = AD.run_breaker_critique(wm_clean, debate_id=secret, round_id="r1", breaker_id="brk-i8")
+    for t_idx in (0, 1):
+        for cp_val in (None, f"parent_{secret}"):
+            j_bctx = _journal()
+            with pytest.raises(TOM.CanaryLeakError) as bctx_exc:
+                AD.run_bonus_turn(
+                    j_bctx,
+                    debate_id=secret,
+                    breaker_report=rep_bonus_sec,
+                    world_model=wm_clean,
+                    turn_index=t_idx,
+                    causal_parent=cp_val,
+                    private_secrets=(secret,),
+                )
+            _assert_zero_echo(bctx_exc.value, f"ctx.bonus.turn_{t_idx}.cp_{cp_val is not None}")
+            assert bctx_exc.value.context == "adversarial_debate.bonus_turn_meta"
+            assert list(j_bctx.replay()) == []
+
+    assert socket_calls == []

@@ -10,6 +10,7 @@ those attacks is a test below; so is each legitimate change that must still pass
 from __future__ import annotations
 
 import copy
+from functools import lru_cache
 import json
 import re
 import subprocess
@@ -46,8 +47,16 @@ def ask(doc, ask_id):
     return next(a for s in doc["sections"] for a in s["asks"] if a["id"] == ask_id)
 
 
-ATTACKED = _closed_by_declaration_alone(3)
-FIRST, SECOND, THIRD = ATTACKED
+@lru_cache(maxsize=1)
+def attacked():
+    """Select fixtures at test execution, not collection, so a broken checker
+    cannot prevent the independent directive safeguard tests from running.
+    """
+    ids = _closed_by_declaration_alone(3)
+    assert len(ids) == 3, "the fixture needs three open asks closed by declaration alone"
+    return ids
+
+
 PIN_PATH = d.PIN.relative_to(d.ROOT).as_posix()
 
 
@@ -91,7 +100,9 @@ def change_cited_function(ask_record, world):
     return add_statement(next(n for n in d.evidence_nodes(ask_record, world[1], world[2]) if "::" in n))
 
 
-def declared_covered(world, aids=ATTACKED):
+def declared_covered(world, aids=None):
+    if aids is None:
+        aids = attacked()
     head = copy.deepcopy(world[0])
     for aid in aids:
         a = ask(head, aid)
@@ -109,13 +120,13 @@ def open_buildable(world):
 def test_the_reviewed_asks_are_open_at_the_base_and_the_edit_alone_closes_them(world):
     """The precondition: without the ratchet, a declaration alone closes them."""
     before, after = met(world[0], world), met(declared_covered(world), world)
-    assert not before & set(ATTACKED) and set(ATTACKED) <= after
+    assert not before & set(attacked()) and set(attacked()) <= after
 
 
 # -- closing ----------------------------------------------------------------------------------------------------
 
 def test_declaring_coverage_without_new_evidence_is_refused(world):
-    assert ids(ratchet(declared_covered(world), world)) == list(ATTACKED)
+    assert ids(ratchet(declared_covered(world), world)) == list(attacked())
 
 
 def test_lowering_the_required_tier_without_new_evidence_is_refused(world):
@@ -153,30 +164,30 @@ def test_declaring_coverage_in_a_mission_requirement_closes_nothing(world):
 
 
 def test_an_ask_closes_when_the_test_function_it_cites_changed(world):
-    head = declared_covered(world, (THIRD,))
-    assert ratchet(head, world, change_cited_function(ask(world[0], THIRD), world)) == []
+    head = declared_covered(world, (attacked()[2],))
+    assert ratchet(head, world, change_cited_function(ask(world[0], attacked()[2]), world)) == []
 
 
 def test_a_comment_elsewhere_in_a_cited_file_does_not_close_an_ask(world):
     """Review 3, N-a: a change to a file credits only the nodes whose own source changed."""
-    head = declared_covered(world, (THIRD,))
-    node = next(n for n in d.evidence_nodes(ask(world[0], THIRD), world[1], world[2]) if "::" in n)
-    assert ids(ratchet(head, world, edited(node.split("::")[0], lambda t: t + "\n# touched\n"))) == [THIRD]
+    head = declared_covered(world, (attacked()[2],))
+    node = next(n for n in d.evidence_nodes(ask(world[0], attacked()[2]), world[1], world[2]) if "::" in n)
+    assert ids(ratchet(head, world, edited(node.split("::")[0], lambda t: t + "\n# touched\n"))) == [attacked()[2]]
 
 
 def test_an_ask_closes_when_it_cites_a_test_that_is_new_in_this_change(world):
-    head = declared_covered(world, (THIRD,))
-    ask(head, THIRD)["evidence"].append("tests/unit/test_brand_new_evidence.py::test_it")
+    head = declared_covered(world, (attacked()[2],))
+    ask(head, attacked()[2])["evidence"].append("tests/unit/test_brand_new_evidence.py::test_it")
     tree = d.read_tree()
     assert ratchet(head, world, lambda p: "def test_it():\n    pass\n" if p.endswith("brand_new_evidence.py")
                    else tree(p)) == []
 
 
 def test_citing_old_unchanged_evidence_does_not_close_an_ask(world):
-    head = declared_covered(world, (THIRD,))
+    head = declared_covered(world, (attacked()[2],))
     already = sorted(met(world[0], world))[0]
-    ask(head, THIRD)["evidence"] += ask(world[0], already)["evidence"]
-    assert ids(ratchet(head, world)) == [THIRD]
+    ask(head, attacked()[2])["evidence"] += ask(world[0], already)["evidence"]
+    assert ids(ratchet(head, world)) == [attacked()[2]]
 
 
 def test_an_ask_that_cites_only_a_mission_requirement_closes_on_that_requirements_tests(world):
@@ -218,16 +229,18 @@ def test_an_ask_that_cites_only_a_contract_function_closes_on_its_requirements_t
 
 # -- retiring and withdrawing: the founder's at merge -------------------------------------------------------------
 
-@pytest.mark.parametrize("successor", ["S1.A1", SECOND, "S1.A9"])
+@pytest.mark.parametrize("successor", ["S1.A1", None, "S1.A9"], ids=["met", "open", "new"])
 def test_any_new_retirement_of_an_open_ask_is_the_founders(world, successor):
     """Into a met ask (review 1), an open one (review 3 showed open successors are how the residual was emptied),
     or one created in the same change (review 1)."""
     head = copy.deepcopy(world[0])
+    if successor is None:
+        successor = attacked()[1]
     if successor == "S1.A9":
         next(s for s in head["sections"] if s["n"] == 1)["asks"].append(
-            {**copy.deepcopy(ask(head, FIRST)), "id": "S1.A9"})
-    ask(head, FIRST)["retired"] = {"superseded_by": successor}
-    problems = [p for p in ratchet(head, world) if p.startswith(f"ratchet: {FIRST}")]
+            {**copy.deepcopy(ask(head, attacked()[0])), "id": "S1.A9"})
+    ask(head, attacked()[0])["retired"] = {"superseded_by": successor}
+    problems = [p for p in ratchet(head, world) if p.startswith(f"ratchet: {attacked()[0]}")]
     assert len(problems) == 1 and d.FOUNDER_AT_MERGE in problems[0]
 
 
@@ -243,24 +256,24 @@ def test_withdrawing_an_open_ask_by_a_record_is_refused(world):
 def test_re_pointing_or_reinstating_a_retirement_is_refused_and_an_unchanged_one_passes(world):
     """Review 1, findings 4 and 5."""
     base = copy.deepcopy(world[0])
-    ask(base, FIRST)["retired"] = {"superseded_by": SECOND}
+    ask(base, attacked()[0])["retired"] = {"superseded_by": attacked()[1]}
     based = (base, world[1], world[2])
     repointed = copy.deepcopy(base)
-    ask(repointed, FIRST)["retired"] = {"superseded_by": "S1.A1"}
-    assert ids(ratchet(repointed, world, base=based)) == [FIRST]
+    ask(repointed, attacked()[0])["retired"] = {"superseded_by": "S1.A1"}
+    assert ids(ratchet(repointed, world, base=based)) == [attacked()[0]]
     assert ratchet(copy.deepcopy(base), world, base=based) == []
     withdrawn = copy.deepcopy(world[0])
-    ask(withdrawn, THIRD)["retired"] = {"record": "docs/intent/INTENT-20261030-BUILD-BEFORE-DEVICE-RUN.json#x"}
-    assert ids(ratchet(declared_covered(world, (THIRD,)), world, base=(withdrawn, world[1], world[2]))) == [THIRD]
+    ask(withdrawn, attacked()[2])["retired"] = {"record": "docs/intent/INTENT-20261030-BUILD-BEFORE-DEVICE-RUN.json#x"}
+    assert ids(ratchet(declared_covered(world, (attacked()[2],)), world, base=(withdrawn, world[1], world[2]))) == [attacked()[2]]
 
 
 def test_retiring_many_asks_into_one_successor_then_closing_it_closes_none_of_them(world):
     """Review 2, N1: 150 asks retired into one successor and closed by one touched file (met 77 to 228)."""
-    head = declared_covered(world, (THIRD,))
-    targets = [a for a in open_buildable(world) if a != THIRD][:20]
+    head = declared_covered(world, (attacked()[2],))
+    targets = [a for a in open_buildable(world) if a != attacked()[2]][:20]
     for aid in targets:
-        ask(head, aid)["retired"] = {"superseded_by": THIRD}
-    found = ids(ratchet(head, world, change_cited_function(ask(world[0], THIRD), world)))
+        ask(head, aid)["retired"] = {"superseded_by": attacked()[2]}
+    found = ids(ratchet(head, world, change_cited_function(ask(world[0], attacked()[2]), world)))
     assert sorted(found) == sorted(targets)                                   # the successor's own closure stands
 
 
@@ -269,7 +282,7 @@ def test_retiring_into_a_new_founder_only_ask_is_refused(world):
     head, pin = copy.deepcopy(world[0]), copy.deepcopy(d.load_map(d.PIN))
     targets = open_buildable(world)[:6]
     s1 = next(s for s in head["sections"] if s["n"] == 1)
-    s1["asks"].append({**copy.deepcopy(ask(head, FIRST)), "id": "S1.A99", "required_tier": "FOUNDER_ACCEPTED",
+    s1["asks"].append({**copy.deepcopy(ask(head, attacked()[0])), "id": "S1.A99", "required_tier": "FOUNDER_ACCEPTED",
                        "blocker": {"class": "FOUNDER_ONLY", "reason": "x"}})
     pin["asks"]["S1.A99"] = "FOUNDER_ONLY"
     for aid in targets:
@@ -281,12 +294,12 @@ def test_retiring_into_a_new_founder_only_ask_is_refused(world):
 def test_editing_a_retired_asks_evidence_closes_nothing(world):
     """Review 3, B1: a retired ask's declared evidence fed the check but not its status."""
     head = copy.deepcopy(world[0])
-    ask(head, FIRST)["retired"] = {"superseded_by": "S1.A1"}
-    ask(head, FIRST)["evidence"] = ["tests/unit/test_brand_new_evidence.py::test_it"]
+    ask(head, attacked()[0])["retired"] = {"superseded_by": "S1.A1"}
+    ask(head, attacked()[0])["evidence"] = ["tests/unit/test_brand_new_evidence.py::test_it"]
     tree = d.read_tree()
     found = ratchet(head, world, lambda p: "def test_it():\n    pass\n" if p.endswith("brand_new_evidence.py")
                     else tree(p))
-    assert ids(found) == [FIRST]
+    assert ids(found) == [attacked()[0]]
 
 
 # -- new asks ---------------------------------------------------------------------------------------------------
@@ -307,7 +320,7 @@ def test_a_new_ask_is_pinned_buildable_and_meets_only_on_changed_evidence(world)
 def test_a_new_ask_may_not_be_retired_at_birth(world):
     head, pin = copy.deepcopy(world[0]), copy.deepcopy(d.load_map(d.PIN))
     next(s for s in head["sections"] if s["n"] == 1)["asks"].append(
-        {**copy.deepcopy(ask(head, FIRST)), "id": "S1.A97", "retired": {"superseded_by": FIRST}})
+        {**copy.deepcopy(ask(head, attacked()[0])), "id": "S1.A97", "retired": {"superseded_by": attacked()[0]}})
     pin["asks"]["S1.A97"] = "BUILDABLE_NOT_BUILT"
     found = ratchet(head, world, pin=pin)
     assert ids(found) == ["S1.A97"] and "new and retired at once" in found[0]
@@ -431,11 +444,11 @@ def test_parametrize_cases_count_and_the_last_definition_is_the_one_read():
 
 def test_a_comment_in_a_whole_file_the_map_cites_closes_nothing(world):
     """Review 4, F1, end to end: the ask cites a whole file and only a comment in it changed."""
-    head = declared_covered(world, (THIRD,))
+    head = declared_covered(world, (attacked()[2],))
     whole = next(n for s in world[0]["sections"] for a in s["asks"] for n in a.get("evidence", [])
                  if n.startswith("tests/") and "::" not in n)
-    ask(head, THIRD)["evidence"] = [whole]
-    assert ids(ratchet(head, world, edited(whole, lambda t: t + "\n# reviewed\n"))) == [THIRD]
+    ask(head, attacked()[2])["evidence"] = [whole]
+    assert ids(ratchet(head, world, edited(whole, lambda t: t + "\n# reviewed\n"))) == [attacked()[2]]
     assert ratchet(head, world, edited(whole, lambda t: t + "\n\ndef test_reviewed():\n    assert 2\n")) == []
 
 
@@ -461,9 +474,9 @@ def test_one_change_closes_at_most_the_budget_of_asks(world):
 
 def test_an_ask_that_closes_may_not_take_on_new_lines_and_lines_are_budgeted(world):
     lines = _unanswered(world[0])
-    head = declared_covered(world, (THIRD,))
-    ask(head, THIRD).setdefault("lines", []).append(lines[5][0] if lines[5] else lines[1][0])
-    found = ratchet(head, world, change_cited_function(ask(world[0], THIRD), world))
+    head = declared_covered(world, (attacked()[2],))
+    ask(head, attacked()[2]).setdefault("lines", []).append(lines[5][0] if lines[5] else lines[1][0])
+    found = ratchet(head, world, change_cited_function(ask(world[0], attacked()[2]), world))
     assert any("closes in this change and also takes on" in p for p in found)
     rep = d.directive_report(world[0], world[1], world[2])
     rows = {a["id"]: a for s in rep["sections"] for a in s["asks"]}

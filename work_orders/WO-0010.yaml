@@ -1,0 +1,24 @@
+id: WO-0010
+title: Build Shared Regenerative Treasury and Per-Organ Metabolic Homeostasis
+milestone: Wave-3-Autonomy-Metabolism
+lane: core
+station: S1
+repo: dababiyoda/uniimente-kernel
+base_ref: main
+branch: ''
+owned_paths:
+- capital/metabolism.py
+- capital/treasury.py
+- capital/allocation-policy.yaml
+alchemy_checked:
+- none-found:metabolism
+authority_tier: Standard
+author_session: ''
+red_team_session: ''
+verifier_session: ''
+product_delta: Implements 7-tier regenerative waterfall funding shared R&D organs
+  and THRIVING->CONSERVING->HIBERNATING->APOPTOSIS auto-throttling.
+acceptance_commands:
+- python -m pytest -q tests/unit/test_capital_metabolism.py
+updated_utc: '2026-12-24T15:56:00Z'
+expires_utc: ''

@@ -1,0 +1,194 @@
+{
+ "schema": "mind-coverage-delta/3",
+ "date": "2026-12-23",
+ "prior": "docs/collaboration/MIND-COVERAGE-2026-12-23.json",
+ "trace": "docs/evidence/greg-mind-exercise/2026-12-23-gravity/trace.json",
+ "trace_head": "sha256:e11081987735e59ec101c9f8626e12e52e5ef20e18f2d84068ee715a0ae8b6e5",
+ "signer": "TEST FOUNDER KEY, not Alfonso",
+ "reality": "temporary body in a container; no founder use; VEPMC 0; no VPL claim; not a benchmark",
+ "counts": {
+  "1": {
+   "BENCHMARKED": 2,
+   "ADMITTED": 21
+  },
+  "2": {
+   "ADMITTED": 8
+  },
+  "3": {
+   "INTEGRATED": 2,
+   "BENCHMARKED": 18,
+   "ADMITTED": 62,
+   "EXERCISED": 11
+  },
+  "3.mental_models": {
+   "EXERCISED": 33
+  },
+  "4": {
+   "INTEGRATED": 1,
+   "BENCHMARKED": 2,
+   "ADMITTED": 17,
+   "EXERCISED": 1
+  },
+  "5": {
+   "INTEGRATED": 3,
+   "BENCHMARKED": 8,
+   "ADMITTED": 2,
+   "EXERCISED": 23
+  }
+ },
+ "exercised": [
+  {
+   "id": "L3.adv.red_team",
+   "requirement": "red-team / abuse-case / exploit-path search",
+   "exercised_by": {
+    "step": "goal-turn",
+    "ledger_seq": 66,
+    "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
+    "path": "red_team.exploit_paths",
+    "value_digest": "sha256:9c18decb377cd3e110dba87d3df6bbdbe0f1d80430d2ed6c3757b1deac30eabe"
+   }
+  },
+  {
+   "id": "L5.loop.observe_outcome_credit",
+   "requirement": "observe real outcome -> attribute credit and error -> update competence",
+   "exercised_by": {
+    "step": "quick-check",
+    "ledger_seq": 96,
+    "ledger_hash": "sha256:c7a750b011107cf51ae0d253167900b3d5a57a678d5ceca7c3fdcb7be282e7cc",
+    "path": "result.profit",
+    "value_digest": "sha256:a88a7902cb4ef697ba0b6759c50e8c10297ff58f942243de19b984841bfe1f73"
+   }
+  },
+  {
+   "id": "L5.leverage_compiler",
+   "requirement": "Section 17: lawful asymmetric advantage compiler (generation, not only ranking)",
+   "exercised_by": {
+    "step": "goal-turn",
+    "ledger_seq": 66,
+    "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
+    "path": "leverage.generated",
+    "value_digest": "sha256:3b355c4898aa03c59cbddb83b99459fd25c7f112276a7796c704366a0a5fbdc4"
+   }
+  },
+  {
+   "id": "L5.asymmetric_objective",
+   "requirement": "Section 18: eligibility gates before a vector objective",
+   "exercised_by": {
+    "step": "goal-turn",
+    "ledger_seq": 66,
+    "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
+    "path": "leverage.rejected",
+    "value_digest": "sha256:676e9c66e3e5f99ff65e0e0409a6dba809486ef08d02cb470a84a1f7f403bcde"
+   }
+  },
+  {
+   "id": "L5.goal_gravity",
+   "requirement": "Section 19: Goal Gravity / Infinite Goal Chase",
+   "exercised_by": {
+    "step": "goal-turn",
+    "ledger_seq": 66,
+    "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
+    "path": "goals.active",
+    "value_digest": "sha256:e00de6ed26b35870e98069d25f6764fcac8bbd5e6773516090617b8cc2552a75"
+   }
+  },
+  {
+   "id": "L5.asymmetry_production_line",
+   "requirement": "Section 20: every closed cycle leaves a durable asset",
+   "exercised_by": {
+    "step": "goal-turn",
+    "ledger_seq": 66,
+    "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
+    "path": "asset_line.planned_assets",
+    "value_digest": "sha256:ca273c672b0478fb5c85bc229e7a31dfb04918caf9ed1bdc450d42d1a198b498"
+   }
+  },
+  {
+   "id": "L5.community",
+   "requirement": "Section 23: community intelligence through typed evidence",
+   "exercised_by": {
+    "step": "goal-turn",
+    "ledger_seq": 66,
+    "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
+    "path": "community.channels.0.by_kind",
+    "value_digest": "sha256:209a57e2045dd44ccc4e4181f7c0932cf527982f4fb714c097db2d92229abe46"
+   }
+  },
+  {
+   "id": "L5.metrics_distinct",
+   "requirement": "Section 27: VPL and VEPMC kept distinct",
+   "exercised_by": {
+    "step": "goal-turn",
+    "ledger_seq": 66,
+    "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
+    "path": "metrics",
+    "value_digest": "sha256:bc6b91f1af607362938886bea42bfb5c0b67a9e156da91de1d164ee2f39e648b"
+   }
+  },
+  {
+   "id": "L5.interp.meniscus",
+   "requirement": "Section 2: meniscus as the verified-envelope frontier with margins",
+   "exercised_by": {
+    "step": "goal-turn",
+    "ledger_seq": 66,
+    "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
+    "path": "leverage.eligible_routes_with_harm",
+    "value_digest": "sha256:cc40910ab3690cd4584edf96e34615d1df4f22fe526311a1a3b7f1316fe2e1bb"
+   }
+  },
+  {
+   "id": "L5.interp.victim_protection",
+   "requirement": "Section 2: victim protection first-class",
+   "exercised_by": {
+    "step": "data-rights",
+    "ledger_seq": 80,
+    "ledger_hash": "sha256:2b30f09908a68c5383ba5dbbc91f8f3e7c8e5ccfd75038a4eb3d05fa2b08eefc",
+    "path": "result.victim_protection_review.review_order",
+    "value_digest": "sha256:b3c51c5f2d05a4cc32763fe3ec3dc535fa6c2e88f44b5ffd33cf2f202edcf2aa"
+   }
+  },
+  {
+   "id": "L5.interp.collateral_vector",
+   "requirement": "Section 2: collateral harm as a vector, hard constraints first",
+   "exercised_by": {
+    "step": "goal-turn",
+    "ledger_seq": 66,
+    "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
+    "path": "leverage.eligible_routes_with_harm",
+    "value_digest": "sha256:cc40910ab3690cd4584edf96e34615d1df4f22fe526311a1a3b7f1316fe2e1bb"
+   }
+  }
+ ],
+ "still_integrated": [
+  {
+   "id": "L3.semantic",
+   "requirement": "Semantic intelligence (LLM interpretation, hypotheses, translation, synthesis, ontology, qualitative)",
+   "why": "needs a language model; none is configured, and choosing or paying for one is the founder's"
+  },
+  {
+   "id": "L3.human_adjudication",
+   "requirement": "Human/expert adjudication: THIS REQUIRES QUALIFIED HUMAN JUDGMENT",
+   "why": "a question reached the human route and waits; only a qualified person can judge it"
+  },
+  {
+   "id": "L4.organ_formation",
+   "requirement": "tissue/organ formation",
+   "why": "GREG formed two functions, not an organ; draft #550 proposes an organ from a proven procedure"
+  },
+  {
+   "id": "L5.antifragility",
+   "requirement": "Section 21: resilience and evidence-gated antifragility",
+   "why": "needs a real failure, a signed lesson and later improvement of the same capability; a failure staged for the record would not be one"
+  },
+  {
+   "id": "L5.new_intelligence",
+   "requirement": "Section 24: generate new intelligence when necessary",
+   "why": "GREG constructed a solver from a reduction someone wrote; it generated no new intelligence"
+  },
+  {
+   "id": "L5.interp.deterrence",
+   "requirement": "Section 2: lawful deterrence only",
+   "why": "no real misconduct is in front of GREG; a staged case would not be a real use"
+  }
+ ]
+}

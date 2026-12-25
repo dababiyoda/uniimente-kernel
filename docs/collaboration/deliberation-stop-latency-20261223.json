@@ -1,0 +1,321 @@
+{
+ "decision_id": "STOP-LATENCY-20261223",
+ "title": "A STOP is measured to the confirmed end of what it stops, and ends what would not end by itself",
+ "problem": "Acceptance gap K.G3: directive 2026-12-15 section XV wants STOP enforced in under 60 seconds, and nothing measured it. Measured on 4227a8ac with one signed BODY_STOP dropped in the inbox of a real `greg run`: a worker and its tree were gone in 0.1 s; an organ child inside the turn held the Body for 90 s (its own timeout) and its child outlived the Body; an unconfined coding agent called by Genesis outlived the Body; a capability blocking inside the Body held it for as long as the test looked (150 s). The turn reads the inbox, so a STOP was not even read while an adapter held it.",
+ "founder_intent_refs": [
+  "Founder directive of 2026-12-15, section XV (STOP enforced in under 60 seconds; acknowledgment is not cessation)",
+  "acceptance/missions.json K.G3, component 'STOP latency measured from the authenticated action to confirmed enforcement'"
+ ],
+ "baseline": "4227a8ac: STOP is polled by supervised workers and by the model stage in greg/organs.py; every other child runs under a plain subprocess.run with its own timeout (45 to 660 s), and no end is recorded",
+ "alternatives": [
+  {
+   "name": "One watch thread in the Body that hears, ends and measures (selected)",
+   "description": "greg/stopping.py: authenticates a waiting BODY_STOP off the turn with the Body's own verifier, follows every process the Body started, gives each 5 s to stop by itself, then SIGTERM and SIGKILL, and records when each was gone.",
+   "advantages": [
+    "One place covers every capability, present and future",
+    "No adapter and no frozen file changes",
+    "The measurement and the enforcement read the same process table"
+   ],
+   "disadvantages": [
+    "Reads Linux /proc",
+    "A second reader of the inbox, for one command kind"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Make every adapter poll STOP",
+   "description": "Replace each subprocess.run with the supervised runner.",
+   "advantages": [
+    "Stops at once, no grace needed"
+   ],
+   "disadvantages": [
+    "Edits about eight adapters, some pinned by frozen evaluations",
+    "The next adapter that forgets is the same defect",
+    "Does not end a capability that blocks inside the Body"
+   ],
+   "revival_evidence": "An adapter whose 5 s grace proves harmful"
+  },
+  {
+   "name": "Lower every adapter timeout below 60 s",
+   "description": "Let timeouts bound the STOP.",
+   "advantages": [
+    "No new code"
+   ],
+   "disadvantages": [
+    "Breaks legitimate long calls",
+    "subprocess.run's timeout ends the direct child only, as measured"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Exit the Body at once on STOP",
+   "description": "os._exit when a STOP is heard.",
+   "advantages": [
+    "Fastest"
+   ],
+   "disadvantages": [
+    "Unconfined children survive it",
+    "No interrupted outcome is recorded; every stop becomes a crash to reconcile"
+   ],
+   "revival_evidence": "Kept only as the last resort, at 45 s"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "STOP is acknowledged late or not at all while an organ, a tool or a model call holds the turn, and a paid coding agent can run on after it.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "STOP does not always win",
+   "The under-60-seconds requirement stays unmeasured and is false"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "STOP means that the work ends, and the founder can read when it ended and what is not confirmed.",
+   "material_concerns": [
+    "A device-signed STOP counts exactly as it did before"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_stop_latency_process.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "The Body owns STOP; the watch reads its verifier and its flag, writes no ledger record and holds no turn lock. The Gate, the office and the adapters are unchanged; the adapter is wrapped through the office's existing `around`.",
+   "material_concerns": [
+    "PR #499 changes the start of Body.run; the watch starts after it"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/stopping.py",
+    "greg/body.py",
+    "greg/missions.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: a forged, expired, replayed, altered or other-body STOP while the turn is held; a STOP older than a restore; a child that ignores SIGTERM, left its process group or ended its first thread; a reused pid; a Body embedded in another program.",
+   "material_concerns": [
+    "A process fully detached before the STOP is not seen without the OS envelope"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_stopping.py",
+    "scripts/ci/check_stop_enforcement_mutants.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "`greg status` shows `last_stop` with seconds per boundary. A forced exit is code 0, so the supervisor leaves the Body stopped.",
+   "material_concerns": [
+    "After a forced exit the command is still in the inbox, so the first start after --clear-stop accepts it and stops once more"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/cli.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Confirmed means absent from the process table, never signalled or acknowledged. A cut-off dispatch is UNCERTAIN and is put to the founder.",
+   "material_concerns": [
+    "Program names are recorded, never arguments, which can hold prompts"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_stopping.py"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Every boundary ends in under 60 seconds",
+   "finding": "Work gone after: worker 0.12 s (confined) and 0.22 s (supervised); organ child 6.2 s; coding agent 0.21 s (unconfined) and 0.12 s (confined); the Body with a blocking capability 45.1 s",
+   "reference": "tests/integration/test_greg_stop_latency_process.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Only a STOP the Body would accept is heard",
+   "finding": "Seven refused files are left for the turn; the valid one is heard, then accepted once on the record",
+   "reference": "tests/unit/test_greg_stopping.py::test_a_stop_the_turn_cannot_read_is_heard_only_when_the_body_would_accept_it",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "An interrupted dispatch is never done or retried",
+   "finding": "UNCERTAIN; the restart asks for a reconciliation and dispatches nothing",
+   "reference": "tests/integration/test_greg_stop_latency_process.py",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Everything a Body ever started is seen",
+   "finding": "A process whose parent ended before the STOP and that has its own session is not the Body's descendant; only the OS envelope ends it",
+   "reference": "greg/stopping.py, limits",
+   "tier": "other"
+  },
+  {
+   "claim": "The founder's STOP is proven",
+   "finding": "Per-test keys in a container; Alfonso's phone, key and body are not involved",
+   "reference": "acceptance/missions.json K.G3",
+   "tier": "other"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "STOP ends all of the Body's work in under 60 seconds, measured and shown.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "One mechanism covers every child",
+    "amplified_value": "A new capability is stoppable without knowing about STOP"
+   },
+   {
+    "id": "A2",
+    "statement": "Seconds per boundary are retained",
+    "amplified_value": "A slow boundary is visible after every stop, not only in a test"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "A signal can cut a consequence in half",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "Its own supervisor has 5 s first; the outcome is then unknown (StopInterrupted), never a failure or a success"
+   },
+   {
+    "id": "D2",
+    "statement": "A second path accepts a STOP",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "It uses the same verifier, keys, devices, nonces and restore rule, records nothing, and can only stop; the turn still accepts the command"
+   },
+   {
+    "id": "D3",
+    "statement": "Linux only",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "Elsewhere the record says that no child's end is confirmed"
+   }
+  ],
+  "selected_design": "A watch thread per main loop; own stop 5 s, SIGTERM 2 s, SIGKILL; forced exit at 45 s for `greg run`; the measurement in body.stopped and `greg status`",
+  "comparisons": {
+   "baseline": "90 s, orphans, or no end",
+   "do_nothing": "As the baseline",
+   "simplest_viable_alternative": "Lower the timeouts",
+   "strongest_competing_architecture": "Every adapter under the supervised runner",
+   "reversible_experiment": "Revert the commit; the added fields stay as history"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Every adapter polls STOP",
+    "rejection_reason": "Pinned files, and one omission reopens the defect",
+    "revival_evidence": "Harm from the 5 s grace"
+   },
+   {
+    "name": "Exit at once",
+    "rejection_reason": "Leaves orphans and no recorded outcome",
+    "revival_evidence": "None"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for a watch that harms ordinary stops, claims too much, or fails quietly.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "Commands that record an interrupted dispatch start after the STOP and could be cut short",
+    "strengthening_response": "Each process has its own 5 s from when it is first seen; one that ends by itself is not reported"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A process can end its first thread and look like a zombie",
+    "strengthening_response": "A zombie with more than one thread counts as running, and is ended"
+   },
+   {
+    "id": "W3",
+    "category": "fragility",
+    "statement": "The join and grace bounds added up to more than 60 s (60 + 5)",
+    "strengthening_response": "The join is 30 s; a test adds up every bound below the forced exit and the limit"
+   },
+   {
+    "id": "W4",
+    "category": "fragility",
+    "statement": "A Body embedded in another program could end that program or its children",
+    "strengthening_response": "Only `greg run` owns its process; elsewhere only children started by the Body's threads are ended"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "A supervised-only worker's fully detached process survives a STOP unseen",
+    "mitigation": "The confined envelope, which is the default, ends it",
+    "owner": "the #196 integrator",
+    "review_trigger": "A supervised body in real use"
+   },
+   {
+    "risk": "A Genesis verification run cut off after 5 s can be recorded as a failed candidate",
+    "mitigation": "Not tested; an unverified candidate is never attached",
+    "owner": "the #196 integrator",
+    "review_trigger": "A candidate lost to a STOP"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "resolved",
+    "owner": "this session",
+    "rationale": "Tested on real processes",
+    "review_trigger": "Integrator review"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "owner": "this session",
+    "rationale": "Each check has a mutant",
+    "review_trigger": "A change to FounderVerifier or apply()"
+   },
+   {
+    "disadvantage_id": "D3",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "The first body is a Linux container",
+    "review_trigger": "A macOS body"
+   }
+  ],
+  "final_design": "As selected, with a separate time for each process, a zombie check, bounds that add up and explicit process ownership.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: body.stopped gains one optional field; a STOP recorded by an older body is shown as having no measured end.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; recorded measurements stay as history"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A STOP delayed or refused because of the watch",
+  "A boundary reported confirmed while its process runs",
+  "A process the Body did not start is signalled"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "Integrator review, the first founder-device STOP, or a boundary over 60 s"
+}

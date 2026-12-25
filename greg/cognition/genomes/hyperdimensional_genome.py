@@ -1,0 +1,88 @@
+"""IntelligenceGenome wrapper for #29 hyperdimensional (HDC/VSA)."""
+from __future__ import annotations
+
+from greg.cognition.genomes.contract import Executable, IntelligenceGenome
+from greg.cognition.hyperdimensional import (
+    DEFAULT_DIM,
+    INTELLIGENCE_ID,
+    LINEAGE,
+    MODES,
+    OPERATION,
+    baseline,
+    competitor,
+    instance,
+    score,
+    solve,
+    subregion,
+    verify,
+)
+
+EXECUTABLE = Executable(
+    genome=IntelligenceGenome(
+        intelligence_id=INTELLIGENCE_ID,
+        version="1.0.0",
+        family="hyperdimensional",
+        layer=1,
+        operation=OPERATION,
+        epistemic_class="estimate",
+        subgeometry="10,000-bit holographic HDC/VSA structural analogy transfer under bit noise",
+        source_provenance="Kanerva (2009) HDC/VSA; Plate (1995) HRR; Frady et al. (2020) resonator networks",
+        buildability="BUILDABLE_NOW",
+        native_representation="deterministic bipolar/ternary hypervectors over declared symbol codebook",
+        required_inputs=("symbols", "source_fields", "target_fields", "query_filler"),
+        output_contract={
+            "predicted_symbol": "str",
+            "cosine_similarity": "float",
+            "runner_up_symbol": "str",
+            "runner_up_cosine": "float",
+            "margin": "float",
+            "mapping_digest": "str",
+            "query_hamming_ratio": "float",
+            "dim": "int",
+            "mode": "str",
+            "converged": "bool",
+        },
+        algorithm_or_runtime="bind/bundle/unbind holistic record analogy M = Y * inv(X) + exact cosine cleanup",
+        parameters={"default_dim": DEFAULT_DIM, "modes": list(MODES), "max_noise_rate": 0.49},
+        memory_model="stateless deterministic codebook generation from seed",
+        learning_rule="one-shot algebraic binding M = Y * inv(X) (no gradient descent)",
+        composition_inputs=("symbols", "source_fields", "target_fields", "query_filler"),
+        composition_outputs=("predicted_symbol", "cosine_similarity", "margin"),
+        evidence_type="exact_calculation",
+        verification_method="independent vector regeneration, mapping hash, noise replay, and full argmax cosine check",
+        confidence_semantics="exact algebraic cosine similarity on declared codebook seed; WORLD_UNVERIFIED",
+        resource_profile="lazy numpy; O(D * |candidates|) integer/float dot products",
+        latency_profile="milliseconds at D=10,000",
+        known_strengths=("microsecond-scale one-shot analogy", "robust under 30% bit noise", "holographic fault tolerance"),
+        known_failure_modes=("crowded bundles reduce SNR", "ambiguous margin abstains", "ternary zero coordinates attenuate signal"),
+        counterindications=("exact symbolic arithmetic requiring zero interference", "dim < 256", "unbounded free-form prose"),
+        abstention_conditions=("dim outside [256, 20000]", "empty/duplicate symbols", "zero-norm vector", "margin < min_margin"),
+        benchmark_suite="10,000-bit bipolar/ternary role-filler analogies under 25-30% bit noise (dev seeds 0-9)",
+        baseline="low-dimensional (dim=256) bipolar HDC analogy",
+        competitor="unthresholded integer-sum VSA at D=2048",
+        lineage=LINEAGE,
+        dependency="numpy",
+    ),
+    solve=solve,
+    verify=verify,
+    instance=instance,
+    score=score,
+    baseline=baseline,
+    competitor=competitor,
+    subregion=subregion,
+    competitor_deployable=True,
+)
+
+INTELLIGENCES = [EXECUTABLE]
+
+__all__ = [
+    "EXECUTABLE",
+    "INTELLIGENCES",
+    "baseline",
+    "competitor",
+    "instance",
+    "score",
+    "solve",
+    "subregion",
+    "verify",
+]

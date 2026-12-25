@@ -39,8 +39,10 @@ conservative full-cap reservation when unknown.
 from __future__ import annotations
 
 import contextlib
+import ctypes
 from dataclasses import dataclass, field, asdict, replace
 from datetime import datetime, timedelta, timezone
+import errno
 from fnmatch import fnmatchcase
 import hashlib
 import json
@@ -49,6 +51,10 @@ import os
 from pathlib import Path
 import posixpath
 import re
+try:
+    import resource
+except ImportError:
+    resource = None
 import shutil
 import signal
 import subprocess
@@ -56,6 +62,8 @@ import sys
 import tempfile
 import threading
 import time
+
+_LIBC = ctypes.CDLL(None, use_errno=True) if sys.platform.startswith("linux") else None
 
 from greg import evidence_strength, isolation
 from greg.capabilities import CapabilityError, InvocationContext, _inside
@@ -68,7 +76,7 @@ PROTECTED_SURFACES = (
     "policy/*", "constitution/*", "authority/*", "identity/*", "provenance/*", "contracts/*",
     "greg/authority.py", "greg/founder.py", "greg/lightcone.py", "greg/appraisal.py", "greg/workers.py",
     "greg/capabilities.py", "greg/body.py", "greg/missions.py", "greg/genesis.py", "greg/asks.py",
-    "greg/pipeline.py", "greg/isolation.py",
+    "greg/pipeline.py", "greg/isolation.py", "greg/stopping.py",
     "greg/cognition/contracts.py", "greg/cognition/verification.py",
     "greg/cognition/budget.py",
     "greg/cognition/cortex.py", "greg/cognition/bridge.py", "greg/cognition/seed_path.py", "greg/cognition/seed_compat.py",
@@ -169,6 +177,7 @@ def kill_live_workers(threads=None) -> list[int]:
     with _LIVE_LOCK:
         groups = sorted(pid for pid, owner in _LIVE_GROUPS.items() if threads is None or owner in threads)
     for group in groups:
+        kill_worker_tree(group, None, rounds=5)      # what left the group is still under its keeper (_keep)
         try:
             os.killpg(group, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
@@ -216,8 +225,8 @@ def _descendants(root: int, table: dict[int, int]) -> set[int]:
 def _carrying(token: bytes, table: dict[int, int]) -> set[int]:
     """Processes whose environment carries this run's lease token: what a worker started that has since left its
     process tree. On Linux an orphan is reparented to the worker's leader while that lives (``_die_with_body`` makes it
-    a subreaper), so it stays in the tree. One that scrubbed its environment and outlived its leader, or whose leader
-    gave up being a subreaper, is out of reach without a PID namespace (bubblewrap) or a cgroup: a stated limit."""
+    a subreaper) and then to the keeper (``_keep``), so it stays in the tree. One that scrubbed its environment is out
+    of reach only when the worker also killed its keeper, or elsewhere than on Linux: a stated limit."""
     found = set()
     for pid in table:
         try:
@@ -233,8 +242,13 @@ def kill_worker_tree(root: int, token: str | None, *, rounds: int = 20) -> list[
     """Kill everything a supervised worker started (decision 2 of 2026-12-15: at its lease's end the worker's whole
     process tree dies). Descendants are found by parent links before the leader dies and frozen (SIGSTOP) so they
     cannot fork away, then killed; processes that already left the tree are found by the lease token in their
-    environment. Repeated until a pass finds nothing. Returns the pids signalled."""
-    me = {os.getpid(), os.getppid()}
+    environment. Repeated until a pass finds nothing. Returns the pids signalled.
+
+    A root that is a keeper (``_keep``) is left to end by itself: every orphan lands on it, so nothing slips out
+    between two passes, and it reaps the dead, which would otherwise stay as zombies until init took them. It is
+    killed only when it has not ended a second after its last process did."""
+    kept = root in _KEEPERS
+    me = {os.getpid(), os.getppid()} | ({root} if kept else set())
     marker = f"{LEASE_MARKER}={token}".encode() if token else None
     killed: list[int] = []
     for _ in range(rounds):
@@ -258,6 +272,14 @@ def kill_worker_tree(root: int, token: str | None, *, rounds: int = 20) -> list[
                 os.kill(pid, signal.SIGKILL)
                 killed.append(pid)
         time.sleep(0.02)
+    for _ in range(50):
+        if not kept or root not in _proc_table():
+            break
+        time.sleep(0.02)
+    else:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(root, signal.SIGKILL)
+            killed.append(root)
     return killed
 # Linux kills a worker with its Body (``_die_with_body``). macOS has no such signal, so a watcher does it there.
 PARENT_DEATH_SIGNAL = sys.platform.startswith("linux")
@@ -295,6 +317,77 @@ def _killed_with_body():
         watcher.wait()
 
 
+_KEEPERS: set[int] = set()       # the running children of this Body that are keepers
+KEEPER_POLL_SECONDS = 0.05
+
+
+def _keep(body: int, preexec_fn):
+    """Linux: the ``preexec_fn`` that puts one small process, the keeper, between this Body and a worker.
+
+    A worker without a PID namespace can start a child in a session of its own, orphan it and clear its environment.
+    Neither the process group, the parent links nor the lease token then lead to it, and the kernel's parent-death
+    signal reaches only the worker's leader. So such a child outlived a founder STOP, and any detached child outlived
+    a killed Body (acceptance K.G4). The keeper is a child subreaper: whatever the worker orphans becomes the
+    keeper's child. It ends all of it when the worker's leader exits and when this Body is gone, then exits with the
+    leader's own status. It runs before the worker's confinement, reads no input and holds none of its descriptors.
+
+    A worker that means harm can signal the keeper, which runs as the same user: that is what the default
+    ``required`` envelope and its PID namespace are for."""
+    libc = _LIBC
+
+    def split():
+        if libc is None:
+            os._exit(127)
+        held = libc.prctl(36, 1, 0, 0, 0) == 0            # PR_SET_CHILD_SUBREAPER
+        if not held or os.getppid() != body:
+            os._exit(127)
+        if hasattr(preexec_fn, "parent"):                 # the envelope ends a worker that starts under another parent
+            preexec_fn.parent = os.getpid()               # in this process's copy only, never the Body's
+        leader = os.fork()
+        if leader == 0:
+            if preexec_fn is not None:
+                preexec_fn()
+            return
+        try:
+            _keeper(body, leader)
+        finally:
+            os._exit(126)
+    return split
+
+
+def _keeper(body: int, leader: int) -> None:
+    os.closerange(0, os.sysconf("SC_OPEN_MAX"))           # Popen's own error pipe included: it waits on that one
+    me, status = os.getpid(), None
+    while status is None and os.getppid() == body:
+        with contextlib.suppress(ChildProcessError):
+            while True:
+                pid, code = os.waitpid(-1, os.WNOHANG)
+                if pid == leader:
+                    status = code
+                if pid == 0:
+                    break
+        if status is None:
+            time.sleep(KEEPER_POLL_SECONDS)
+    while True:                                           # until nothing is left: a fork can race one pass
+        left = _descendants(me, _proc_table())
+        for sig in (signal.SIGSTOP, signal.SIGKILL):
+            for pid in left:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.kill(pid, sig)
+        with contextlib.suppress(ChildProcessError):
+            while os.waitpid(-1, os.WNOHANG)[0]:
+                pass
+        if not left:
+            break
+        time.sleep(0.01)
+    if status is not None and os.WIFSIGNALED(status):
+        if resource is not None:
+            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        signal.signal(os.WTERMSIG(status), signal.SIG_DFL) if os.WTERMSIG(status) != signal.SIGKILL else None
+        os.kill(me, os.WTERMSIG(status))
+    os._exit(os.WEXITSTATUS(status) if status is not None else 125)
+
+
 def supervised_run(argv, *, input=None, capture_output=True, text=False, timeout, cwd, env,
                    preexec_fn=None, close_fds=True, stop_check=None, pass_fds=()):
     """Cancellable child supervision with file-backed, bounded stdout/stderr (extracted from #157).
@@ -311,9 +404,12 @@ def supervised_run(argv, *, input=None, capture_output=True, text=False, timeout
         incoming.seek(0)
         token = os.urandom(16).hex()
         env = {**(os.environ if env is None else env), LEASE_MARKER: token}
+        kept = sys.platform.startswith("linux")
         proc = subprocess.Popen(argv, stdin=incoming, stdout=outgoing, stderr=errors, cwd=cwd, env=env,
-                                preexec_fn=preexec_fn, close_fds=close_fds, pass_fds=tuple(pass_fds),
+                                preexec_fn=_keep(os.getpid(), preexec_fn) if kept else preexec_fn, close_fds=close_fds, pass_fds=tuple(pass_fds),
                                 start_new_session=True)
+        if kept:
+            _KEEPERS.add(proc.pid)
         _live(proc.pid)
         watch(proc.pid)
         deadline = time.monotonic() + timeout
@@ -349,6 +445,7 @@ def supervised_run(argv, *, input=None, capture_output=True, text=False, timeout
                 except (ProcessLookupError, PermissionError):
                     pass
                 kill_worker_tree(proc.pid, token)
+            _KEEPERS.discard(proc.pid)
 
 
 def _tracked_run(argv, *, timeout, env, text=True) -> subprocess.CompletedProcess:
@@ -641,12 +738,10 @@ def _die_with_body():
         os.setsid()
     except PermissionError:   # already a session leader (supervised_run starts a new session)
         pass
-    if sys.platform.startswith("linux"):
-        import ctypes
-        libc = ctypes.CDLL("libc.so.6", use_errno=True)
-        libc.prctl(1, 9)                 # PR_SET_PDEATHSIG = 1, SIGKILL = 9
-        libc.prctl(36, 1, 0, 0, 0)       # PR_SET_CHILD_SUBREAPER = 36: a detached child is reparented to this leader,
-        #                                  not init, so kill_worker_tree still finds it by parent links; survives exec
+    if _LIBC is not None:
+        _LIBC.prctl(1, 9)                 # PR_SET_PDEATHSIG = 1, SIGKILL = 9
+        _LIBC.prctl(36, 1, 0, 0, 0)       # PR_SET_CHILD_SUBREAPER = 36: a detached child is reparented to this leader,
+        #                                   not init, so kill_worker_tree still finds it by parent links; survives exec
 
 
 def _confined(cwd: Path, binary, read_files=()) -> tuple:

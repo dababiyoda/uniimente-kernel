@@ -1219,16 +1219,41 @@ def decision_brief(report: dict) -> dict | None:
         created_at=report["as_of"], falsifier=chosen["falsifier"], rollback=chosen["rollback"])
 
 
+VARIANT_SUFFIXES = (":staged", ":on_trigger", ":consented")
+
+
+def base_candidate_id(candidate_id: str | None) -> str:
+    """Strip only known lawful_leverage mutation variant suffixes (never arbitrary ':' prefixes)."""
+    if not isinstance(candidate_id, str):
+        return ""
+    cur = candidate_id
+    changed = True
+    while changed:
+        changed = False
+        for suffix in VARIANT_SUFFIXES:
+            if cur.endswith(suffix):
+                cur = cur[: -len(suffix)]
+                changed = True
+                break
+    return cur
+
+
 def legal_review_packets(report: dict) -> list[dict]:
     """One review request per eligible accountability channel, as ``greg.asks.resource_request`` keyword arguments
-    for a licensed professional: what basis, access, evidence quality and authorization the channel needs. The
+    for a licensed professional: what basis, access, evidence quality and authorization the channel needs. A channel
+    eligible only in a variant (its staged form fits a budget the whole does not) is asked about in that form. The
     Foundry establishes none of them, and no packet asserts legality. Refusing costs nothing; it never limits any
     person's own right to report to an authority."""
-    packets = []
+    packets, asked = [], {}
     for r in report["candidates"]:
-        if r["authority"]["state"] != "LEGAL_BASIS_REVIEW_REQUIRED" or r["eligibility"] != "ELIGIBLE" \
-                or ":" in r["candidate_id"]:
-            continue
+        if r["authority"]["state"] == "LEGAL_BASIS_REVIEW_REQUIRED" and r["eligibility"] == "ELIGIBLE":
+            name = r["candidate_id"]
+            base = base_candidate_id(name)
+            key = (r["authority"]["legal_channel"], base)
+            best = asked.setdefault(key, r)
+            if name == base or (best["candidate_id"] != base_candidate_id(best["candidate_id"]) and name == report["selected"]):
+                asked[key] = r
+    for r in asked.values():
         channel = r["authority"]["legal_channel"]
         needs = LEGAL_CHANNELS[channel]
         packets.append(dict(
@@ -1263,3 +1288,248 @@ def legal_review_packets(report: dict) -> list[dict]:
 def mechanism_card() -> list[dict]:
     """The reviewed library as data (for review, tests and the founder): no hidden templates."""
     return [{**asdict(m), "harm": dict(m.harm)} for m in LIBRARY]
+
+
+# ------------------------------------------------------------------ Wave 3: CollateralVector & mission entrypoint
+from greg.cognition.protection import (  # noqa: E402
+    REVIEW_ORDER_RULE as _VICTIM_REVIEW_ORDER_RULE,
+    VICTIM_DIMENSIONS as _VICTIM_DIMENSIONS,
+    victim_exposure as _victim_exposure,
+)
+
+COLLATERAL_DIMENSIONS: tuple[str, ...] = tuple(dict.fromkeys((*HARM, *_VICTIM_DIMENSIONS)))
+
+
+def _norm_collateral_val(value: object, dim: str) -> tuple[float, bool]:
+    """Normalize one collateral coordinate: ``None`` (unmeasured) maps to worst-case ``1.0``."""
+    if value is None:
+        return 1.0, True
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise LeverageRefused(f"collateral dimension {dim!r} must be None or a finite number in [0, 1]")
+    v = float(value)
+    if not 0.0 <= v <= 1.0:
+        raise LeverageRefused(f"collateral dimension {dim!r} out of [0, 1]: {v}")
+    return v, False
+
+
+@dataclass(frozen=True)
+class CollateralVector:
+    """Unified multi-dimensional harm & victim-exposure vector (unmeasured/``None`` -> ``1.0``).
+
+    Unifies ``foundry.lawful_leverage.HARM`` and ``greg.cognition.protection.VICTIM_DIMENSIONS``
+    (11 unique dimensions) while preserving ``authority_created=False``.
+    """
+
+    third_party: float = 1.0
+    privacy: float = 1.0
+    dependency_capture: float = 1.0
+    tail: float = 1.0
+    participant_burden: float = 1.0
+    physical: float = 1.0
+    disclosure: float = 1.0
+    reputation: float = 1.0
+    financial: float = 1.0
+    rights: float = 1.0
+    irreversibility: float = 1.0
+    unmeasured: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        unmeasured = list(self.unmeasured)
+        for dim in COLLATERAL_DIMENSIONS:
+            raw = getattr(self, dim)
+            norm, was_none = _norm_collateral_val(raw, dim)
+            object.__setattr__(self, dim, norm)
+            if was_none and dim not in unmeasured:
+                unmeasured.append(dim)
+        object.__setattr__(self, "unmeasured", tuple(d for d in COLLATERAL_DIMENSIONS if d in unmeasured))
+
+    @classmethod
+    def from_mapping(cls, values: dict | None = None) -> "CollateralVector":
+        """Build from a mapping; every missing or ``None`` dimension counts as worst-case ``1.0``."""
+        src = dict(values or {})
+        kwargs: dict[str, float] = {}
+        unmeasured: list[str] = []
+        for dim in COLLATERAL_DIMENSIONS:
+            if dim not in src or src[dim] is None:
+                kwargs[dim] = 1.0
+                unmeasured.append(dim)
+            else:
+                norm, was_none = _norm_collateral_val(src[dim], dim)
+                kwargs[dim] = norm
+                if was_none:
+                    unmeasured.append(dim)
+        return cls(**kwargs, unmeasured=tuple(unmeasured))
+
+    @classmethod
+    def from_candidate(
+        cls,
+        harm_vector: dict | None,
+        consequences: dict | None = None,
+    ) -> "CollateralVector":
+        """Unify a candidate's ``HARM`` dict with a ``protection.VICTIM_DIMENSIONS`` dict.
+
+        Any missing or ``None`` victim dimension counts as ``1.0`` matching
+        ``greg.cognition.protection.victim_exposure()``. For shared dimension ``privacy``,
+        the conservative maximum is kept (or ``1.0`` if either supplied value is ``None``).
+        """
+        hv = dict(harm_vector or {})
+        cv = dict(consequences or {})
+        merged: dict[str, float] = {}
+        unmeasured: list[str] = []
+        for dim in COLLATERAL_DIMENSIONS:
+            in_h = dim in hv
+            in_c = dim in cv
+            if dim == "privacy":
+                vals: list[float] = []
+                if in_h:
+                    h_val, h_none = _norm_collateral_val(hv[dim], dim)
+                    vals.append(h_val)
+                    if h_none:
+                        unmeasured.append(dim)
+                if in_c:
+                    c_val, c_none = _norm_collateral_val(cv[dim], dim)
+                    vals.append(c_val)
+                    if c_none and dim not in unmeasured:
+                        unmeasured.append(dim)
+                if not vals:
+                    merged[dim] = 1.0
+                    unmeasured.append(dim)
+                else:
+                    merged[dim] = max(vals)
+            elif dim in _VICTIM_DIMENSIONS:
+                if not in_c or cv[dim] is None:
+                    merged[dim] = 1.0
+                    unmeasured.append(dim)
+                else:
+                    val, _ = _norm_collateral_val(cv[dim], dim)
+                    merged[dim] = val
+            else:
+                if not in_h or hv[dim] is None:
+                    merged[dim] = 1.0
+                    unmeasured.append(dim)
+                else:
+                    val, _ = _norm_collateral_val(hv[dim], dim)
+                    merged[dim] = val
+        return cls(**merged, unmeasured=tuple(unmeasured))
+
+    def to_dict(self) -> dict[str, float]:
+        return {dim: float(getattr(self, dim)) for dim in COLLATERAL_DIMENSIONS}
+
+    def harm_dict(self) -> dict[str, float]:
+        return {dim: float(getattr(self, dim)) for dim in HARM}
+
+    def victim_dict(self) -> dict[str, float]:
+        return {dim: float(getattr(self, dim)) for dim in _VICTIM_DIMENSIONS}
+
+    def victim_exposure(self) -> float:
+        return _victim_exposure(self.victim_dict())
+
+    def harm_exposure(self) -> float:
+        return max(self.harm_dict().values())
+
+    def max_exposure(self) -> float:
+        return max(self.to_dict().values())
+
+    def union(self, other: "CollateralVector") -> "CollateralVector":
+        """Combine independent collateral channels (``participant_burden`` additive capped at 1)."""
+        out: dict[str, float] = {}
+        for dim in COLLATERAL_DIMENSIONS:
+            a, b = float(getattr(self, dim)), float(getattr(other, dim))
+            if dim == "participant_burden":
+                out[dim] = min(1.0, a + b)
+            else:
+                out[dim] = 1.0 - (1.0 - a) * (1.0 - b)
+        unmeasured = tuple(dict.fromkeys((*self.unmeasured, *other.unmeasured)))
+        return CollateralVector(**out, unmeasured=unmeasured)
+
+    def breaches(self, limits: dict[str, float]) -> list[str]:
+        """Return dimensions exceeding supplied ceilings (``limits`` cannot omit checking unmeasured=1.0)."""
+        bad = []
+        for dim, cap in sorted(limits.items()):
+            if dim in COLLATERAL_DIMENSIONS:
+                norm_cap, _ = _norm_collateral_val(cap, dim)
+                if float(getattr(self, dim)) > norm_cap:
+                    bad.append(f"REJECTED_COLLATERAL:{dim}")
+        return bad
+
+
+def _tightened_collateral_ceilings(overrides: dict[str, float] | None) -> dict[str, float]:
+    """Allow callers to tighten ``DEFAULT_CEILING``; refuse loosening any ``HARM`` dimension."""
+    base = dict(DEFAULT_CEILING)
+    for dim, val in (overrides or {}).items():
+        if dim not in COLLATERAL_DIMENSIONS:
+            raise LeverageRefused(f"unknown collateral ceiling dimension {dim!r}")
+        norm, was_none = _norm_collateral_val(val, dim)
+        if was_none:
+            raise LeverageRefused(f"collateral ceiling for {dim!r} cannot be None")
+        if dim in base and norm > base[dim]:
+            raise LeverageRefused(f"collateral ceiling for {dim!r} cannot loosen DEFAULT_CEILING ({base[dim]})")
+        base[dim] = min(base[dim], norm) if dim in base else norm
+    return base
+
+
+def compile_for_mission(
+    problem: dict,
+    *,
+    mission_id: str,
+    consequences_by_candidate: dict[str, dict] | None = None,
+    default_consequences: dict | None = None,
+    collateral_ceilings: dict[str, float] | None = None,
+    private_secrets: tuple[str, ...] | list[str] = (),
+) -> dict:
+    """Mission-callable Lawful Leverage entrypoint with explicit ``CollateralVector`` review order.
+
+    Pure evaluation wrapper around ``compile()``: executes nothing, widens no authority,
+    and preserves ``authority_created=False``.
+    """
+    if not isinstance(mission_id, str) or not mission_id.strip():
+        raise LeverageRefused("mission_id must be a non-empty string")
+    report = compile(problem)
+    cons_map = dict(consequences_by_candidate or {})
+    limits = _tightened_collateral_ceilings(collateral_ceilings)
+
+    collateral_vectors: dict[str, dict] = {}
+    collateral_breaches: dict[str, list[str]] = {}
+    sortable: list[tuple[bool, float, float, int, str]] = []
+    for idx, row in enumerate(report["candidates"]):
+        cid = row["candidate_id"]
+        base_id = base_candidate_id(cid)
+        cons = cons_map.get(cid, cons_map.get(base_id, default_consequences))
+        cv = CollateralVector.from_candidate(row.get("harm_vector"), cons)
+        breached = cv.breaches(limits)
+        blocked = row["eligibility"] != "ELIGIBLE" or bool(breached)
+        collateral_vectors[cid] = {
+            "vector": cv.to_dict(),
+            "unmeasured": list(cv.unmeasured),
+            "victim_exposure": cv.victim_exposure(),
+            "harm_exposure": cv.harm_exposure(),
+            "max_exposure": cv.max_exposure(),
+            "breached": breached,
+        }
+        if breached:
+            collateral_breaches[cid] = breached
+        sortable.append((blocked, cv.victim_exposure(), cv.max_exposure(), idx, cid))
+
+    sortable.sort()
+    selected = report["selected"]
+    out = {
+        "mission_id": mission_id,
+        "schema": VERSION,
+        "report": report,
+        "selected": selected,
+        "selected_base_id": base_candidate_id(selected),
+        "collateral_dimensions": list(COLLATERAL_DIMENSIONS),
+        "collateral_vectors": collateral_vectors,
+        "selected_collateral_vector": collateral_vectors[selected],
+        "collateral_breaches": collateral_breaches,
+        "collateral_review_order": [cid for *_, cid in sortable],
+        "review_order_rule": _VICTIM_REVIEW_ORDER_RULE,
+        "authority_created": False,
+        "executes": False,
+    }
+    if private_secrets:
+        from greg.cognition.epistemic_tom import assert_no_private_leak
+
+        assert_no_private_leak(out, private_secrets, context=f"lawful_leverage:{mission_id}")
+    return out
+

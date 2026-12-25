@@ -60,6 +60,22 @@ MODULES = (
     "greg.cognition.genomes.membranes",     # L4 bounded, selective membranes between compartments under damage
     "greg.cognition.genomes.ecology_dynamics",  # L2 ecology dynamics: niches, succession, invasion, extinction
     "greg.cognition.genomes.forecasting_robust",  # L3 robust level-shift-aware median forecasting distribution
+    "greg.cognition.genomes.patterns_genome",  # L3 statistical, graph, institutional, and alchemy pattern motifs
+    "greg.cognition.genomes.symbolic_law",  # L3 sparse symbolic regression (STLSQ/OMP + MDL + units)
+    "greg.cognition.genomes.temporal_check",  # L3 explicit-state LTL/CTL temporal model checker
+    "greg.cognition.genomes.info_theory",  # L3 parameter-free NCD, MDL, and directed transfer entropy
+    "greg.cognition.genomes.topology_transport",  # L3 0D/1D persistent homology and Wasserstein/Sinkhorn OT
+    "greg.cognition.genomes.dynamical_queueing",  # L3 SDE twin, M/M/c & Kingman G/G/c, Lyapunov stability
+    "greg.cognition.genomes.spectral_kalman",  # L3 FFT coherence, Haar wavelets, Kalman & SIR particle filter
+    "greg.cognition.genomes.ergodic_submodular",  # L3 ergodic Kelly, CVaR LP, lazy-greedy submodular maximization
+    "greg.cognition.genomes.program_analysis",  # L3 AST taint/sink/guard analyzer & metamorphic fuzzer (L4 gate)
+    "greg.cognition.genomes.social_choice_shapley",  # L3 Schulze/Kemeny-Young, Shapley attribution, DRF allocation
+    "greg.cognition.genomes.experimental_stopping",  # L3 BOED, Wald SPRT, Secretary & Gittins optimal stopping
+    "greg.cognition.genomes.hyperdimensional_genome",  # L1 10,000-bit HDC/VSA analogy under bit noise
+    "greg.cognition.genomes.fast_weights_genome",      # L1 MesaNet Tikhonov-anchored RLS + RCDL + 2% rollback
+    "greg.cognition.genomes.difflogic_genome",         # L1 DiffLogic 16-op relaxation -> zero-float uint64 circuits
+    "greg.cognition.genomes.active_inference_v2",      # L5 repaired variational EFE POMDP (v1 preserved untouched)
+    "greg.cognition.genomes.wasm_metabolism_genome",   # L3 fuel-metered core Wasm capsules (greg:cognition@0.1.0)
 )
 PROOF_CLASS = "genome_certificate"
 PROOF_FIELDS = ("intelligence_id", "version", "evidence_type", "inputs_digest", "certificate", "limits")

@@ -507,3 +507,142 @@ class Controller:
                 "stopped": [{"step": e["step"], "reason": e["reason"]} for e in self.stops()],
                 "peak_memory": peak_memory(),
                 "unmeasured": ["peak memory per run", "energy"]}
+
+
+# -- Wave 2 VOI Metabolism (additive; required verification is never VOI-gated away) --
+
+from dataclasses import dataclass as _dataclass  # noqa: E402
+import math as _math  # noqa: E402
+
+DEFAULT_VOI_WEIGHTS = {
+    "cpu_seconds": 0.01,
+    "latency_ms": 0.0001,
+    "monetary_cost_usd": 1.0,
+}
+
+
+@_dataclass(frozen=True)
+class CognitiveCost:
+    """Normalized resource cost of an optional cognitive step (CPU, wall latency, spend)."""
+
+    cpu_seconds: float = 0.0
+    latency_ms: float = 0.0
+    monetary_cost_usd: float = 0.0
+
+    def __post_init__(self):
+        for field_name in ("cpu_seconds", "latency_ms", "monetary_cost_usd"):
+            val = getattr(self, field_name)
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not _math.isfinite(val) or val < 0.0:
+                raise CognitionError(f"{field_name} must be a finite non-negative number (got {val!r})")
+
+    def total(self, weights: dict | None = None) -> float:
+        w = dict(DEFAULT_VOI_WEIGHTS)
+        if weights is not None:
+            if not isinstance(weights, dict):
+                raise CognitionError("VOI weights must be a mapping")
+            for k, v in weights.items():
+                if k not in DEFAULT_VOI_WEIGHTS:
+                    raise CognitionError(f"unknown VOI weight key {k!r}")
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or not _math.isfinite(v) or v < 0.0:
+                    raise CognitionError(f"VOI weight {k!r} must be finite and non-negative")
+                w[k] = float(v)
+        return (
+            w["cpu_seconds"] * float(self.cpu_seconds)
+            + w["latency_ms"] * float(self.latency_ms)
+            + w["monetary_cost_usd"] * float(self.monetary_cost_usd)
+        )
+
+
+def evaluate_voi(
+    evsi: float,
+    cost: CognitiveCost | dict | None,
+    *,
+    weights: dict | None = None,
+    remaining_seconds: float | None = None,
+    verification_reserve_seconds: float = 0.25,
+    required: bool = False,
+) -> dict:
+    """Evaluate EVSI > cognitive_cost while protecting mandatory verification reserve.
+
+    A required step (especially mandatory verification) is NEVER VOI-gated away.
+    """
+    if isinstance(evsi, bool) or not isinstance(evsi, (int, float)) or not _math.isfinite(evsi) or evsi < 0.0:
+        raise CognitionError(f"evsi must be a finite non-negative number (got {evsi!r})")
+    if (isinstance(verification_reserve_seconds, bool)
+            or not isinstance(verification_reserve_seconds, (int, float))
+            or not _math.isfinite(verification_reserve_seconds)
+            or verification_reserve_seconds < 0.0):
+        raise CognitionError("verification_reserve_seconds must be a finite non-negative number")
+    if remaining_seconds is not None and (
+            isinstance(remaining_seconds, bool)
+            or not isinstance(remaining_seconds, (int, float))
+            or not _math.isfinite(remaining_seconds)):
+        raise CognitionError("remaining_seconds must be a finite number or None")
+    if cost is None:
+        cc = CognitiveCost()
+    elif isinstance(cost, CognitiveCost):
+        cc = cost
+    elif isinstance(cost, dict):
+        cc = CognitiveCost(
+            cpu_seconds=cost.get("cpu_seconds", 0.0),
+            latency_ms=cost.get("latency_ms", 0.0),
+            monetary_cost_usd=cost.get("monetary_cost_usd", 0.0),
+        )
+    else:
+        raise CognitionError("cost must be a CognitiveCost, dict, or None")
+
+    evsi_f = float(evsi)
+    total_cost = cc.total(weights)
+    net_voi = evsi_f - total_cost
+    reserve = float(verification_reserve_seconds)
+    reserve_warning = remaining_seconds is not None and float(remaining_seconds) < reserve
+
+    if required:
+        return {
+            "run": True,
+            "required": True,
+            "net_voi": round(net_voi, 8),
+            "evsi": round(evsi_f, 8),
+            "total_cost": round(total_cost, 8),
+            "reserve_warning": reserve_warning,
+            "reason": "required step (including mandatory verification) is never VOI-gated away",
+            "authority_created": False,
+        }
+
+    est_seconds = float(cc.latency_ms) / 1000.0
+    if remaining_seconds is not None and (float(remaining_seconds) - est_seconds) < reserve:
+        return {
+            "run": False,
+            "required": False,
+            "net_voi": round(net_voi, 8),
+            "evsi": round(evsi_f, 8),
+            "total_cost": round(total_cost, 8),
+            "reserve_warning": True,
+            "reason": (f"STOP: optional step ({est_seconds:.4f}s) would invade "
+                       f"verification_reserve_seconds ({reserve:.4f}s) with {float(remaining_seconds):.4f}s left"),
+            "authority_created": False,
+        }
+
+    if evsi_f <= total_cost:
+        return {
+            "run": False,
+            "required": False,
+            "net_voi": round(net_voi, 8),
+            "evsi": round(evsi_f, 8),
+            "total_cost": round(total_cost, 8),
+            "reserve_warning": reserve_warning,
+            "reason": f"STOP: EVSI ({evsi_f:.6g}) does not exceed cognitive_cost ({total_cost:.6g})",
+            "authority_created": False,
+        }
+
+    return {
+        "run": True,
+        "required": False,
+        "net_voi": round(net_voi, 8),
+        "evsi": round(evsi_f, 8),
+        "total_cost": round(total_cost, 8),
+        "reserve_warning": reserve_warning,
+        "reason": f"RUN: EVSI ({evsi_f:.6g}) exceeds cognitive_cost ({total_cost:.6g}) and preserves verification reserve",
+        "authority_created": False,
+    }
+

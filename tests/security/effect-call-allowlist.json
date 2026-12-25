@@ -880,6 +880,17 @@
    "pin": "0cefd9b262c51f86d3e5bd1bccfe33590a3ae6df4f6156b52a87bc255a8d3c13"
   },
   {
+   "module": "greg/cycle.py",
+   "qualname": "preflight",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "operator:python -m greg.cycle run"
+   ],
+   "justification": "one fixed import line per organ checkout the person named, run only by that command after it refused LIVE and platform credentials; a scrubbed env that carries neither, and a 120 s timeout",
+   "pin": "a4eeda0b6f9302176c01c60cd0abecb345f7e25e1664ffa7c90cd87f45fc7871"
+  },
+  {
    "module": "greg/daleobanks_bridge.py",
    "qualname": "_behind_door",
    "callee": "subprocess.run",
@@ -1266,8 +1277,19 @@
     "supervised-worker:greg.workers.supervised_run",
     "confinement:greg.capabilities.run_isolated"
    ],
-   "justification": "the supervised worker path itself: file-backed bounded output, STOP polled, the process group killed on stop or timeout",
-   "pin": "94d0976375f2ed72ff19b6cda9b258dcc299f8cc54a5013a2e3411e22f81f64d"
+   "justification": "the supervised worker path itself: file-backed bounded output, STOP polled, on Linux a keeper process between the body and the worker (_keep), and the worker's whole tree killed on stop, timeout or exit",
+   "pin": "8dd29164f74957b949e0a66c52fbf330384b4d1a26eeeea5ad44d24d85191727"
+  },
+  {
+   "module": "greg/workers.py",
+   "qualname": "_keep.split",
+   "callee": "os.fork",
+   "count": 1,
+   "serves": [
+    "supervised-worker:greg.workers.supervised_run"
+   ],
+   "justification": "in the child supervised_run just started, before exec: the parent half becomes the keeper, which only waits, ends what the worker leaves and exits; the other half runs the caller's preexec_fn and then the supervised argv",
+   "pin": "be770ec45d5bde0054d4fa27c9aa81811ea7a0aab86689c0db94b097101469ee"
   },
   {
    "module": "tools/offline_test.py",
@@ -1347,6 +1369,62 @@
    ],
    "justification": "runs only the argv desktop_notifier builds (notify-send or osascript, found on PATH) with the alert's title, detail and action as arguments, no shell, a 15 s timeout and check=False; output is captured and only the return code is read; a person starts it with --notify",
    "pin": "abb6b9f48a26bd65a0d7a94355c78deef1a634f655a09274396d67b94d56d110"
+  },
+  {
+   "module": "greg/stopping.py",
+   "qualname": "_attach_watch",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "founder-command:BODY_STOP (K.G3 stop enforcement)",
+    "operator:greg run"
+   ],
+   "justification": "does not spawn any process; passes subprocess.Popen to _install_class_wrapper to track patched classes in _PATCHED_POPEN_WRAPPERS and wrap __init__ with an immutable closure observer in a thread-safe WeakSet so OwnedProcessRegistry records launch-time (pid, start_time, thread_id, label) for STOP enforcement",
+   "pin": "8b3bc6c546d152de77350b67d10c418a2f2e5ceed9b041b2cd7b11473926375f"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "create_app_server",
+   "callee": "http.server.ThreadingHTTPServer",
+   "count": 1,
+   "serves": [
+    "operator:python -m greg.app"
+   ],
+   "justification": "Localhost-default turnkey dry-run app (LIVE=false) with per-process CSRF and same-origin POST checks; started explicitly by the operator via python -m greg.app",
+   "pin": "0e25f72e16dc311f05acfcb0afeca751724cb7940d7e6764138d268ba35f57fa"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "GregAppState.turn_on",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "operator:greg run"
+   ],
+   "justification": "Supervises a single local dry-run `python -m greg --home <body_dir> run` child with GREG_LIVE=false/LIVE=false in its own session so Master STOP can signal its process group and confirm heartbeat STOPPED",
+   "pin": "f4c1feb46e1eec2b7b5c3af7e4c0eaa471842b1e496c98b33afe2b9649b0911f"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "_probe_confinement",
+   "callee": "platform.platform",
+   "count": 1,
+   "serves": [
+    "operator:python -m greg.app"
+   ],
+   "justification": "Read-only OS description returned to the authenticated onboarding hardware-probe endpoint; executes nothing and exposes no secrets",
+   "pin": "458418730ae7ae4dd2f11b4532dadd17b76d6fc95701d4e0d0f89bad1ec6091e"
+  },
+  {
+   "module": "greg/lab.py",
+   "qualname": "run_whole_organism_dry_run",
+   "callee": "subprocess.Popen",
+   "count": 2,
+   "serves": [
+    "operator:python -m greg.lab dry-run"
+   ],
+   "justification": "Runs two isolated throwaway dry-run verification subprocesses: a sleep child killed by StopWatch to prove STOP enforcement, and a throwaway `greg run` killed by SIGKILL to prove ledger chain recovery",
+   "pin": "be9111470d623da04f1c0aae0e33bf854bdebecca832440dec9206b7b128ea2c"
   }
  ],
  "known_unmediated": [
@@ -1689,6 +1767,38 @@
    "count": 1,
    "searches": "ambient PATH",
    "note": "the person's git, found first on the PATH of whoever runs the test or caller, unconfined, with the inherited environment; it only lists the checkout's tracked files"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "_probe_confinement",
+   "program": "bwrap",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "existence probe only via shutil.which during authenticated onboarding hardware probe; never executes the binary"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "_probe_confinement",
+   "program": "docker",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "existence probe only via shutil.which during authenticated onboarding hardware probe; never executes the binary"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "_probe_confinement",
+   "program": "node",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "existence probe only via shutil.which during authenticated onboarding hardware probe; never executes the binary"
+  },
+  {
+   "module": "greg/app/server.py",
+   "qualname": "_probe_confinement",
+   "program": "nvidia-smi",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "existence probe only via shutil.which during authenticated onboarding hardware probe; never executes the binary"
   }
  ]
 }

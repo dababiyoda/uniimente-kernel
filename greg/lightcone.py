@@ -162,3 +162,135 @@ class LightCone:
         if problems:
             raise ScopeError("; ".join(problems))
         return child
+
+    def deform(
+        self,
+        *,
+        objective_weights: dict[str, float] | None = None,
+        intake_schema: dict | None = None,
+        **scope_changes,
+    ) -> tuple["LightCone", dict]:
+        """Top-down option-space deformation inside a strictly shrinking ``LightCone`` envelope.
+
+        Deforms sub-cell objective weights, budget ceilings, or System 2 intake schema
+        while enforcing monotonic containment via ``narrow()`` and ``authority_created=False``.
+        """
+        child = self.narrow(**scope_changes) if scope_changes else self
+        weights: dict[str, float] = {}
+        for key, value in sorted((objective_weights or {}).items()):
+            if not isinstance(key, str) or not key.strip():
+                raise ScopeError("objective weight key must be a non-empty string")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ScopeError(f"objective weight for {key!r} must be finite and nonnegative")
+            weights[key] = float(value)
+        deformation = {
+            "objective_weights": weights,
+            "intake_schema": dict(intake_schema) if intake_schema is not None else None,
+            "cone": child.to_dict(),
+            "monotonic_containment": not self.contains(child),
+            "authority_created": False,
+        }
+        return child, deformation
+
+
+@dataclass(frozen=True)
+class LightConeRadius:
+    """Empirical cognitive light-cone radius for one Organ.
+
+    ``radius = verified_planning_horizon * dependency_depth * zero_intervention_reliability``.
+    Measurement only: never grants or widens authority (``authority_created=False``).
+    """
+
+    organ_id: str
+    verified_planning_horizon: float
+    dependency_depth: float
+    zero_intervention_reliability: float
+    evidence_count: int = 0
+    radius: float = 0.0
+    authority_created: bool = False
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.organ_id, str) or not self.organ_id.strip():
+            raise ScopeError("organ_id must be a non-empty string")
+        for label in ("verified_planning_horizon", "dependency_depth"):
+            val = getattr(self, label)
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0:
+                raise ScopeError(f"{label} must be finite and nonnegative")
+        rel = self.zero_intervention_reliability
+        if isinstance(rel, bool) or not isinstance(rel, (int, float)) or not math.isfinite(rel) or not 0.0 <= rel <= 1.0:
+            raise ScopeError("zero_intervention_reliability must be finite in [0, 1]")
+        if isinstance(self.evidence_count, bool) or not isinstance(self.evidence_count, int) or self.evidence_count < 0:
+            raise ScopeError("evidence_count must be a nonnegative integer")
+        if self.authority_created is not False:
+            raise ScopeError("LightConeRadius never creates authority")
+        computed = float(self.verified_planning_horizon) * float(self.dependency_depth) * float(rel)
+        object.__setattr__(self, "verified_planning_horizon", float(self.verified_planning_horizon))
+        object.__setattr__(self, "dependency_depth", float(self.dependency_depth))
+        object.__setattr__(self, "zero_intervention_reliability", float(rel))
+        object.__setattr__(self, "radius", computed)
+
+    def to_dict(self) -> dict:
+        return {
+            "organ_id": self.organ_id,
+            "verified_planning_horizon": self.verified_planning_horizon,
+            "dependency_depth": self.dependency_depth,
+            "zero_intervention_reliability": self.zero_intervention_reliability,
+            "evidence_count": self.evidence_count,
+            "radius": self.radius,
+            "authority_created": False,
+        }
+
+
+def compute_light_cone_radius(
+    organ_id: str,
+    *,
+    verified_planning_horizon: float,
+    dependency_depth: float,
+    zero_intervention_reliability: float,
+    evidence_count: int = 0,
+) -> LightConeRadius:
+    """Compute empirical ``LightConeRadius = horizon * depth * zero_intervention_reliability``."""
+    return LightConeRadius(
+        organ_id=organ_id,
+        verified_planning_horizon=verified_planning_horizon,
+        dependency_depth=dependency_depth,
+        zero_intervention_reliability=zero_intervention_reliability,
+        evidence_count=evidence_count,
+    )
+
+
+def radius_from_receipts(organ_id: str, receipts: list[dict] | tuple[dict, ...]) -> LightConeRadius:
+    """Compute empirical ``LightConeRadius`` strictly from verified mission/cognitive receipts."""
+    if not receipts:
+        return compute_light_cone_radius(
+            organ_id,
+            verified_planning_horizon=0.0,
+            dependency_depth=0.0,
+            zero_intervention_reliability=0.0,
+            evidence_count=0,
+        )
+    horizons: list[float] = []
+    depths: list[float] = []
+    clean_count = 0
+    for rec in receipts:
+        if not isinstance(rec, dict):
+            continue
+        verified = bool(rec.get("verified", rec.get("abstention_state") == "NONE"))
+        intervened = bool(rec.get("human_intervention", False))
+        if verified and not intervened:
+            clean_count += 1
+        h = rec.get("planning_horizon", 0.0)
+        d = rec.get("dependency_depth", 0.0)
+        if verified and not isinstance(h, bool) and isinstance(h, (int, float)) and math.isfinite(h) and h >= 0:
+            horizons.append(float(h))
+        if verified and not isinstance(d, bool) and isinstance(d, (int, float)) and math.isfinite(d) and d >= 0:
+            depths.append(float(d))
+    total = len(receipts)
+    return compute_light_cone_radius(
+        organ_id,
+        verified_planning_horizon=max(horizons, default=0.0),
+        dependency_depth=max(depths, default=0.0),
+        zero_intervention_reliability=clean_count / total if total else 0.0,
+        evidence_count=total,
+    )
+

@@ -912,12 +912,27 @@ def test_recipe_lifts_bind_the_recipe_code_they_measured():
     # binding (_certified, _optimality and the two compositions that read them; PR #189 at 42dea08b). Those sit in
     # the closure identify_then_optimize and estimate_then_optimize share, so their P6 joined v1 lifts no longer
     # bind today's code and route UNEVALUATED until a pre-registered re-measurement: the rule working as designed,
-    # not a weakened one. bayes_then_voi still binds the code it measured.
+    # not a weakened one. Wave 2 moved "tissue"/"raw_text" dispatch to cortex.reason_poly() so reason() stayed
+    # byte-identical, and wired the 4 #143 residual families (flow, spanning, advantage, outcome_review) into
+    # greg/cognition/solvers.py::SOLVERS; that legitimately changed dispatch:SOLVERS (table_statements) while
+    # leaving bayes_then_voi's closure_sha256, recipe_entry_sha256, and every other stage unchanged until Wave 4
+    # re-measurement. Verify that exact scope rather than allowing blanket staleness.
     stale_by_binding_fix = {"identify_then_optimize", "estimate_then_optimize"}
-    assert live == lifts - stale_by_binding_fix == {"bayes_then_voi"}, \
+    stale_by_wave2_solvers = {"bayes_then_voi"}
+    assert live == lifts - stale_by_binding_fix - stale_by_wave2_solvers == set(), \
         "a lift routes on code that differs from what it measured"
-    for r in stale_by_binding_fix:
+    for r in stale_by_binding_fix | stale_by_wave2_solvers:
         assert "needs re-measurement" in C.recipe_stale(r, index["recipes"][r])
+    btv_old = index["recipes"]["bayes_then_voi"]["code"]
+    btv_now = C.recipe_code("bayes_then_voi")
+    assert btv_now["closure_sha256"] == btv_old["closure_sha256"], "bayes_then_voi closure changed"
+    assert btv_now.get("recipe_entry_sha256", "") == btv_old.get("recipe_entry_sha256", ""), \
+        "bayes_then_voi entry changed"
+    btv_old_stages = btv_old.get("stage_closures") or {}
+    btv_now_stages = btv_now.get("stage_closures") or {}
+    changed_stages = {k for k in set(btv_old_stages) | set(btv_now_stages)
+                      if btv_old_stages.get(k) != btv_now_stages.get(k)}
+    assert changed_stages == {"dispatch:SOLVERS"}, changed_stages
     assert all(index["recipes"][r]["evidence"].startswith(joined) for r in live), \
         "a lift routes on code that differs from what it measured"
     assert all(C.recipe_stale(r, v) for r, v in index["recipes"].items()

@@ -6,6 +6,8 @@ from enum import StrEnum
 import hashlib
 import json
 import math
+from collections.abc import Callable, Iterable
+from typing import Any
 
 
 # The exit status of a numeric or cortex worker whose memory ceiling (RLIMIT_AS) stopped it: the allocation raised
@@ -512,10 +514,558 @@ class CognitiveReceipt:
                 raise CognitionError("outcome must use the directive taxonomy")
         retained_data(asdict(self))
 
-    def to_dict(self):
+    def to_dict(self, *, private_secrets: Iterable[str] = ()):
         value = asdict(self)
         for name in ("authority_refs", "reason_code", "stopping_reason"):
             if value[name] is None:
                 value.pop(name)
         value["receipt_id"] = digest(value)
+        _check_receipt_canary(value, private_secrets=private_secrets, context="CognitiveReceipt.to_dict")
         return value
+
+    def to_cortex_v02(
+        self,
+        *,
+        created_at: str = "1970-01-01T00:00:00Z",
+        private_secrets: Iterable[str] = (),
+    ) -> dict:
+        """Lossless projection onto contracts/cortex-receipt.schema.json (cortex-receipt/0.2).
+
+        Case A (proof_type == 'cortex_receipt'): returns a deep copy verbatim after strict
+        schema validation and authority invariants check.
+        Case B (native greg/cognition receipt): deterministically synthesizes all 26 required
+        keys plus cortex-receipt/0.2 required keys (l1_checks, budget_controller, outcome) with
+        additionalProperties=False, authority_created=False, execution_authority='none'.
+        """
+        from copy import deepcopy
+        from cortex.contracts import CORTEX_VERSION, digest as cortex_digest
+        from cortex.outcomes import classify_greg
+        from cortex.schemas import validate as validate_cortex
+
+        if self.authority_created is not False:
+            raise CognitionError("a cognitive receipt cannot create authority")
+
+        cv = ConsequenceVector(**self.consequence_vector)
+        geom = ProblemGeometry(**self.geometry)
+        geom_abstain = (
+            geom.unknown_geometry
+            or geom.epistemic_class == "unknown"
+            or geom.out_of_distribution
+            or geom.classification_uncertainty > 0.5
+        )
+        human_authority = (
+            self.epistemic_class in (
+                "normative", "legal", "institutional_acceptance", "unknown", "unresolved"
+            )
+            or geom.epistemic_class in (
+                "normative", "legal", "institutional_acceptance", "unknown", "unresolved"
+            )
+            or geom.legal_content
+            or geom.rights_impact
+            or geom.human_value_content
+            or geom.reversibility == "irreversible"
+        )
+
+        def _has_correlated_marker(ev: dict, ev_findings: list) -> bool:
+            raw_indep_local = ev.get("independence")
+            indep_local = raw_indep_local if isinstance(raw_indep_local, dict) else {}
+            eval_shared_local = ev.get("shared_dependencies")
+            has_distinct = "distinct_model_families" in indep_local
+            indep_d = indep_local.get("distinct_model_families")
+            distinct_corr = has_distinct and (
+                isinstance(indep_d, bool)
+                or not isinstance(indep_d, int)
+                or indep_d < 2
+            )
+            shared_corr = False
+            if isinstance(eval_shared_local, dict):
+                for sk, sv in eval_shared_local.items():
+                    if isinstance(sk, str) and sk.strip().lower() == "correlated_model_family" and sv is not False:
+                        shared_corr = True
+            elif isinstance(eval_shared_local, (list, tuple, set, frozenset)):
+                shared_corr = any(
+                    isinstance(item, str) and item.strip().lower() == "correlated_model_family"
+                    for item in eval_shared_local
+                )
+            return (
+                shared_corr
+                or indep_local.get("correlated_model_family") is True
+                or distinct_corr
+                or any(isinstance(f, dict) and f.get("kind") == "correlated_model_family" for f in ev_findings)
+            )
+
+        if self.proof_type == "cortex_receipt":
+            if not isinstance(self.proof_artifact, dict):
+                raise CognitionError("cortex_receipt proof_artifact must be a dict")
+            projected = deepcopy(self.proof_artifact)
+            if projected.get("authority_created") is not False or projected.get("execution_authority") != "none":
+                raise CognitionError("cortex receipt claims authority")
+            validate_cortex(projected, "cortex-receipt")
+            body_for_hash = {k: v for k, v in projected.items() if k != "receipt_id"}
+            if projected.get("receipt_id") != cortex_digest(body_for_hash):
+                raise CognitionError("cortex receipt content address mismatch")
+            inner_verifier = projected.get("verifier") or {}
+            inner_blocking_raw = inner_verifier.get("blocking")
+            inner_findings = inner_verifier.get("findings") or []
+            inner_has_critical = any(
+                isinstance(f, dict) and str(f.get("severity", "")).strip().lower() == "critical"
+                for f in inner_findings
+            )
+            inner_disp = (projected.get("disposition") or {}).get("kind")
+            inner_state = (projected.get("output") or {}).get("state")
+            if inner_disp == "recommend":
+                outer_ev_is_dict = isinstance(self.evaluator_result, dict)
+                outer_ev = self.evaluator_result if outer_ev_is_dict else {}
+                outer_verdict = outer_ev.get("verdict")
+                outer_blocking_raw = outer_ev.get("blocking")
+                outer_checks = outer_ev.get("checks")
+                outer_checks_ok = (
+                    outer_checks is None
+                    or (isinstance(outer_checks, dict) and all(v is True for v in outer_checks.values()))
+                )
+                outer_findings = outer_ev.get("findings")
+                outer_findings_ok = outer_findings is None or (
+                    isinstance(outer_findings, list)
+                    and not any(
+                        isinstance(f, dict) and str(f.get("severity", "")).strip().lower() == "critical"
+                        for f in outer_findings
+                    )
+                )
+                outer_correlated = _has_correlated_marker(
+                    outer_ev,
+                    outer_findings if isinstance(outer_findings, list) else [],
+                )
+                outer_dual_certified = outer_ev.get("dual_solver_certified") is True
+                selected_keys = set((projected.get("route") or {}).get("selected") or [])
+                inner_elig_ok = all(
+                    e.get("may_recommend") is not False
+                    for e in (projected.get("eligibility") or [])
+                    if isinstance(e, dict) and e.get("key") in selected_keys
+                )
+                # bridge._geometry() maps harm["rights"] == "unknown" -> rights_impact=True while
+                # bridge._vector() preserves cv.rights=None (not asserted low/high/critical). Only allow
+                # that exact read_only/internal_write Cortex bridge mapping through Case A; every other
+                # rights_impact=True (or any asserted cv.rights) remains blocked.
+                inner_geom = projected.get("geometry")
+                inner_geom_is_dict = isinstance(inner_geom, dict)
+                inner_harm_raw = inner_geom.get("consequence_vector") if inner_geom_is_dict else None
+                inner_harm_is_dict = inner_harm_raw is None or isinstance(inner_harm_raw, dict)
+                inner_harm = inner_harm_raw if isinstance(inner_harm_raw, dict) else {}
+                inner_harm_ok = (
+                    inner_harm_is_dict
+                    and all(v in ("none", "unknown") for v in inner_harm.values())
+                )
+                inner_truth = projected.get("truth")
+                inner_fv_ok = (
+                    isinstance(inner_truth, dict)
+                    and inner_truth.get("formal_validity") in ("not_applicable", "valid_given_encoding")
+                )
+                inner_geom_ok = (
+                    inner_geom_is_dict
+                    and inner_geom.get("consequence_class") in ("read_only", "internal_write")
+                    and inner_geom.get("reversibility") != "irreversible"
+                    and inner_geom.get("epistemic_class") not in (
+                        "normative", "normative_value", "legal", "institutional_acceptance", "unknown", "unresolved"
+                    )
+                    and inner_harm_ok
+                )
+                bridge_unknown_rights = (
+                    inner_geom_is_dict
+                    and inner_harm_is_dict
+                    and inner_harm.get("rights") == "unknown"
+                    and cv.rights is None
+                    and self.consequence_class in ("read_only", "internal_write")
+                    and geom.consequence_class in ("read_only", "internal_write")
+                    and inner_geom.get("consequence_class") in ("read_only", "internal_write")
+                    and not geom.legal_content
+                    and not geom.human_value_content
+                )
+                inner_rights_ok = inner_harm.get("rights") != "unknown" or bridge_unknown_rights
+                human_authority_case_a = (
+                    self.epistemic_class in (
+                        "normative", "legal", "institutional_acceptance", "unknown", "unresolved"
+                    )
+                    or geom.epistemic_class in (
+                        "normative", "legal", "institutional_acceptance", "unknown", "unresolved"
+                    )
+                    or geom.legal_content
+                    or (geom.rights_impact and not bridge_unknown_rights)
+                    or geom.human_value_content
+                    or geom.reversibility == "irreversible"
+                )
+                recommend_allowed = (
+                    outer_ev_is_dict
+                    and inner_blocking_raw is False
+                    and not inner_has_critical
+                    and inner_elig_ok
+                    and inner_state == "OK"
+                    and inner_geom_ok
+                    and inner_rights_ok
+                    and inner_fv_ok
+                    and self.abstention_state == "NONE"
+                    and self.formal_validity in (None, "VALID_CONDITIONAL_ON_MODEL", "NOT_APPLICABLE")
+                    and outer_verdict in (None, "STRUCTURALLY_VERIFIED", "VERIFIED")
+                    and (outer_blocking_raw is None or outer_blocking_raw is False)
+                    and outer_checks_ok
+                    and outer_findings_ok
+                    and (not outer_correlated or outer_dual_certified)
+                    and self.consequence_class in ("read_only", "internal_write")
+                    and geom.consequence_class in ("read_only", "internal_write")
+                    and not cv.prohibited
+                    and not cv.high
+                    and not geom_abstain
+                    and not human_authority_case_a
+                )
+                if not recommend_allowed:
+                    raise CognitionError(
+                        "inner cortex disposition=recommend violates outer or inner fail-closed allowlist"
+                    )
+            _check_receipt_canary(projected, private_secrets=private_secrets, context="CognitiveReceipt.to_cortex_v02")
+            return projected
+
+        state_map = {
+            "NONE": "OK",
+            "WORLD_UNVERIFIED": "WORLD_UNVERIFIED",
+            "UNIDENTIFIED": "NOT_IDENTIFIED",
+            "FORMALIZATION_INCOMPLETE": "FORMALIZATION_INCOMPLETE",
+            "CAPABILITY_DEFICIT": "NO_ELIGIBLE_METHOD",
+            "UNKNOWN": "INCONCLUSIVE",
+            "PROHIBITED": "GATE_FAILED",
+            "HUMAN_REVIEW_REQUIRED": "REQUIRES_HUMAN_AUTHORITY",
+            "REFUTED": "CONTESTED",
+            "EVIDENCE_EXPIRED": "INSUFFICIENT_EVIDENCE",
+            "NO_QUORUM": "INCONCLUSIVE",
+            "ABSTAIN": "INCONCLUSIVE",
+        }
+        proof_class_map = {
+            "exact_calculation": "formal",
+            "formal_model": "formal",
+            "optimization_certificate": "optimization",
+            "bounded_estimate": "estimation",
+            "posterior": "bayesian",
+            "causal_identification": "causal_estimate",
+            "sourced_claims": "semantic_sourced",
+            "evidence_binding": "evidence_assessment",
+            "simulation_trace": "simulation",
+            "human_judgment": "human_adjudication",
+            "genome_certificate": "measurement",
+            "pattern_evidence": "measurement",
+            "control_trace": "measurement",
+            "search_trace": "measurement",
+            "information_value": "measurement",
+            "game_model": "measurement",
+            "collective_trace": "measurement",
+        }
+        formal_map = {
+            "VALID_CONDITIONAL_ON_MODEL": "valid_given_encoding",
+            "UNKNOWN": "not_established",
+            "REFUTED": "not_established",
+            "CONTESTED": "not_established",
+            "NOT_APPLICABLE": "not_applicable",
+        }
+
+        def _nonneg_int_or_none(val, key: str) -> int | None:
+            if val is None:
+                return None
+            if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+                raise CognitionError(f"compute_cost[{key!r}] must be a non-negative integer or None")
+            return val
+
+        if isinstance(self.money_cost, bool) or not isinstance(self.money_cost, (int, float)) or not math.isfinite(self.money_cost) or self.money_cost < 0:
+            raise CognitionError("money_cost must be a finite non-negative number")
+        if isinstance(self.latency, bool) or not isinstance(self.latency, (int, float)) or not math.isfinite(self.latency) or self.latency < 0:
+            raise CognitionError("latency must be a finite non-negative number")
+        if not isinstance(self.compute_cost, dict):
+            raise CognitionError("compute_cost must be a dict")
+        money_val = 0.0 if self.money_cost == 0 else float(self.money_cost)
+        latency_val = 0.0 if self.latency == 0 else float(self.latency)
+        # Reject NaN/Inf anywhere inside uncertainty even when "statement" is truthy (V9).
+        canonical(self.uncertainty)
+        canonical(self.output)
+
+        model_calls = _nonneg_int_or_none(self.compute_cost.get("model_calls", 0), "model_calls")
+        solver_calls = _nonneg_int_or_none(self.compute_cost.get("solver_calls", 0), "solver_calls")
+
+        route_key = f"{self.method}@{self.method_version}"
+        mapped_state = state_map.get(self.abstention_state, "INCONCLUSIVE")
+        verdict = self.evaluator_result.get("verdict")
+        raw_findings = self.evaluator_result.get("findings")
+        findings = deepcopy(raw_findings) if isinstance(raw_findings, list) else []
+        raw_checks = self.evaluator_result.get("checks")
+        if isinstance(raw_checks, dict):
+            existing_crit_failed = {
+                f.get("detail")
+                for f in findings
+                if isinstance(f, dict)
+                and f.get("kind") == "native_check_failed"
+                and f.get("severity") == "critical"
+            }
+            for cname, ok in raw_checks.items():
+                if ok is not True and str(cname) not in existing_crit_failed:
+                    findings.append({
+                        "severity": "critical",
+                        "kind": "native_check_failed",
+                        "detail": str(cname),
+                        "target": self.method,
+                    })
+        elif raw_checks is not None:
+            findings.append({
+                "severity": "critical",
+                "kind": "native_check_failed",
+                "detail": "checks_not_dict",
+                "target": self.method,
+            })
+        blocking = (
+            self.abstention_state == "REFUTED"
+            or verdict == "REFUTED"
+            or bool(self.evaluator_result.get("blocking"))
+            or any(isinstance(f, dict) and str(f.get("severity", "")).strip().lower() == "critical" for f in findings)
+        )
+        raw_indep = self.evaluator_result.get("independence")
+        independence = deepcopy(raw_indep) if isinstance(raw_indep, dict) else {
+            "note": str(raw_indep or "greg native verifier"),
+        }
+        eval_shared = self.evaluator_result.get("shared_dependencies")
+        has_correlated = _has_correlated_marker(self.evaluator_result, findings)
+        # Note: binding dual_solver_certified to a typed dual-solver proof artifact belongs to Wave 2 tissues.
+        dual_certified = self.evaluator_result.get("dual_solver_certified") is True
+        verdict_ok = verdict in ("STRUCTURALLY_VERIFIED", "VERIFIED")
+        formal_ok = self.formal_validity in ("VALID_CONDITIONAL_ON_MODEL", "NOT_APPLICABLE")
+        if blocking or cv.prohibited or geom_abstain or self.abstention_state in (
+            "REFUTED", "PROHIBITED", "ABSTAIN", "UNKNOWN", "UNIDENTIFIED",
+            "CAPABILITY_DEFICIT", "EVIDENCE_EXPIRED", "FORMALIZATION_INCOMPLETE",
+            "NO_QUORUM", "WORLD_UNVERIFIED",
+        ):
+            disp_kind = "abstain"
+            disp_next = "resolve missing information, prohibited consequence, unknown geometry, or independent verification before acting"
+        elif self.abstention_state == "HUMAN_REVIEW_REQUIRED" or human_authority or self.consequence_class in ("financial", "irreversible"):
+            disp_kind = "handoff"
+            disp_next = "route to legitimate human or institutional review"
+        elif cv.high:
+            disp_kind = "abstain"
+            disp_next = "high consequence vector requires WORLD_UNVERIFIED / human gate review before recommend"
+        elif (
+            self.abstention_state == "NONE"
+            and verdict_ok
+            and formal_ok
+            and self.consequence_class in ("read_only", "internal_write")
+            and geom.consequence_class in ("read_only", "internal_write")
+        ):
+            if has_correlated and not dual_certified:
+                disp_kind = "bounded_test"
+                disp_next = "correlated model family requires dual-solver certification before recommend"
+            else:
+                disp_kind = "recommend"
+                disp_next = "subject to existing kernel gate; no authority created"
+        elif self.abstention_state == "NONE" and verdict_ok and formal_ok and self.consequence_class == "external_contact":
+            disp_kind = "bounded_test"
+            disp_next = "external_contact requires bounded test or human review; no authority created"
+        else:
+            disp_kind = "abstain"
+            disp_next = "resolve missing information or independent verification before acting"
+
+        if self.proof_artifact is not None:
+            mapped_pc = proof_class_map.get(self.proof_type or "", "measurement")
+            proof_artifacts = [{
+                "proof_class": mapped_pc,
+                "greg_proof_type": self.proof_type,
+                "artifact": deepcopy(self.proof_artifact),
+            }]
+        else:
+            proof_artifacts = []
+
+        if self.later_outcome is None:
+            outcome_status = "unresolved"
+        elif self.later_outcome.get("verified") is True:
+            outcome_status = "verified_success"
+        elif self.later_outcome.get("verified") is False:
+            outcome_status = "observed_failure"
+        else:
+            outcome_status = "unresolved"
+
+        payload_digest = (
+            self.input_digest
+            if isinstance(self.input_digest, str)
+            and self.input_digest.startswith("sha256:")
+            and len(self.input_digest) == 71
+            else cortex_digest({"input_digest": self.input_digest})
+        )
+        shared_deps = {}
+        if isinstance(eval_shared, dict):
+            shared_deps.update(deepcopy(eval_shared))
+        elif isinstance(eval_shared, (list, tuple, set, frozenset)):
+            for item in eval_shared:
+                if isinstance(item, str) and item.strip().lower() == "correlated_model_family":
+                    shared_deps["correlated_model_family"] = ["unknown"]
+                elif isinstance(item, str) and item.strip():
+                    shared_deps.setdefault(item.strip(), True)
+        if self.model_provenance is not None:
+            shared_deps["model_provenance"] = deepcopy(self.model_provenance)
+
+        counter = (
+            {"severity": "critical" if blocking else "minor", "kind": "greg_counterargument",
+             "detail": str(self.strongest_counterargument)}
+            if self.strongest_counterargument
+            else None
+        )
+        falsification = (
+            [{"route": self.method, "condition": str(self.falsification_condition)}]
+            if self.falsification_condition
+            else []
+        )
+        missing_info = [str(m) for m in self.missing_information if str(m)]
+        outcome_obj = (
+            deepcopy(self.outcome)
+            if self.outcome is not None
+            else classify_greg(self.abstention_state, has_output=self.output is not None)
+        )
+        selected_routes = [route_key]
+        body = {
+            "schema": "cortex-receipt/0.2",
+            "created_at": created_at,
+            "problem": {
+                "problem_id": self.problem_id,
+                "question_digest": cortex_digest({"problem_id": self.problem_id, "input_digest": self.input_digest}),
+                "payload_digest": payload_digest,
+            },
+            "inputs": {
+                "evidence_refs": [str(r) for r in self.evidence_refs],
+                "payload_keys": [],
+            },
+            "versions": {
+                "cortex": CORTEX_VERSION,
+                "policy": self.policy_version,
+                "routes": {self.method: self.method_version},
+            },
+            "geometry": deepcopy(self.geometry),
+            "eligibility": [{
+                "key": route_key,
+                "eligible": self.abstention_state not in ("CAPABILITY_DEFICIT", "PROHIBITED") and not cv.prohibited,
+                "may_recommend": disp_kind == "recommend",
+                "reasons": list(missing_info) if disp_kind != "recommend" else [],
+            }],
+            "route": {
+                "policy": self.policy_version,
+                "selected": selected_routes,
+                "composition": len(selected_routes),
+                "rationale": self.method_selection_reason,
+            },
+            "alternatives": deepcopy(self.alternative_methods_considered),
+            "assumptions": [str(a) for a in self.assumptions],
+            "output": {
+                "state": mapped_state,
+                "answer": deepcopy(self.output),
+                "per_route": [{"organ_id": route_key, "state": mapped_state, "answer": deepcopy(self.output)}],
+            },
+            "uncertainty": str(self.uncertainty.get("statement") or canonical(self.uncertainty)),
+            "proof_artifacts": proof_artifacts,
+            "verifier": {
+                "proof_class": "verifier_findings",
+                "verifier": self.evaluator,
+                "findings": findings,
+                "blocking": blocking,
+                "independence": independence,
+            },
+            "gates": None,
+            "ranking": None,
+            "shared_dependencies": shared_deps,
+            "expenditure": {
+                "usd": money_val,
+                "seconds": latency_val,
+                "model_calls": model_calls,
+                "solver_calls": solver_calls,
+            },
+            "disposition": {
+                "kind": disp_kind,
+                "reason": self.stopping_reason,
+                "next_step": disp_next,
+            },
+            "truth": {
+                "formal_validity": formal_map.get(self.formal_validity, "not_established"),
+                "empirical_validity": self.empirical_validity,
+                "legitimate_authority": "not_granted_by_cortex",
+                "authority_path": self.legitimate_authority,
+            },
+            "protection": None,
+            "accountability": {
+                "strongest_counterargument": counter,
+                "falsification_conditions": falsification,
+                "missing_information": missing_info,
+                "note": "competence evidence and proof narrow disputes; they never create authority",
+            },
+            "outcome_link": {
+                "status": outcome_status,
+                "settlement_ref": None,
+                "memory_keys": [],
+            },
+            "l1_checks": [],
+            "budget_controller": {
+                "policy": self.policy_version,
+                "decisions": [],
+                "mandatory": ["verification"],
+                "note": self.stopping_reason,
+            },
+            "outcome": outcome_obj,
+            "authority_created": False,
+            "execution_authority": "none",
+        }
+        projected = {"receipt_id": cortex_digest(body), **body}
+        validate_cortex(projected, "cortex-receipt")
+        _check_receipt_canary(projected, private_secrets=private_secrets, context="CognitiveReceipt.to_cortex_v02")
+        return projected
+
+
+_RECEIPT_CANARY_HOOK: Callable[[Any], None] | None = None
+
+
+def set_receipt_canary_hook(hook: Callable[[Any], None] | None) -> None:
+    """Register an optional blocking canary tripwire for ``CognitiveReceipt`` exports (2A-Sealed-Tripwire)."""
+    global _RECEIPT_CANARY_HOOK
+    _RECEIPT_CANARY_HOOK = hook
+
+
+def get_receipt_canary_hook() -> Callable[[Any], None] | None:
+    """Return the currently registered receipt canary hook, if any."""
+    return _RECEIPT_CANARY_HOOK
+
+
+def install_receipt_canary_hook(
+    secrets_provider: Callable[[], Iterable[str]] | Iterable[str],
+    *,
+    context: str = "CognitiveReceipt",
+    include_delimiter_tokens: bool = False,
+) -> Callable[[Any], None]:
+    """Wire ``epistemic_tom.assert_no_private_leak`` into ``CognitiveReceipt`` serialization/export."""
+    source: Callable[[], Iterable[str]] | tuple[str, ...] = (
+        secrets_provider if callable(secrets_provider) else tuple(secrets_provider)
+    )
+
+    def _hook(payload: Any) -> None:
+        from greg.cognition.epistemic_tom import assert_no_private_leak
+
+        secrets_iter = source() if callable(source) else source
+        assert_no_private_leak(
+            payload,
+            secrets_iter,
+            context=context,
+            include_delimiter_tokens=include_delimiter_tokens,
+        )
+
+    set_receipt_canary_hook(_hook)
+    return _hook
+
+
+def _check_receipt_canary(
+    payload: dict,
+    *,
+    private_secrets: Iterable[str] = (),
+    context: str = "CognitiveReceipt",
+) -> None:
+    secrets_tuple = tuple(private_secrets)
+    if secrets_tuple:
+        from greg.cognition.epistemic_tom import assert_no_private_leak
+
+        assert_no_private_leak(payload, secrets_tuple, context=context)
+    if _RECEIPT_CANARY_HOOK is not None:
+        _RECEIPT_CANARY_HOOK(payload)
+

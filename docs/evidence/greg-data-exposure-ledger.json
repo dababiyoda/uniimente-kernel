@@ -106,7 +106,7 @@
     ]
    }
   ],
-  "equality_digest": "sha256:46a03ee6e03243b55793d07f5428c7e8b06fc5c43694475e9c06e96811035140",
+  "equality_digest": "sha256:e6957c0ccd0f0d5153929109aa794226b0fc1c4eed591a7d11f2dfb6bff886c0",
   "equivalences": [
    {
     "a": "greg.cognition.genomes.collective:flock_dropout_instance",
@@ -199,7 +199,7 @@
     ]
    }
   ],
-  "generators_sampled": 92,
+  "generators_sampled": 104,
   "sample_seeds": [
    0,
    1,
@@ -212,20 +212,103 @@
    8,
    9
   ],
-  "within_generator_duplicates": []
+  "within_generator_duplicates": [
+   {
+    "generator": "greg.cognition.genomes.dynamical_queueing:instance",
+    "seeds": [
+     1,
+     7
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.ergodic_submodular:_instance",
+    "seeds": [
+     3,
+     9
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.experimental_stopping:_instance",
+    "seeds": [
+     3,
+     7
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.experimental_stopping:_instance",
+    "seeds": [
+     0,
+     4,
+     8
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.info_theory:instance",
+    "seeds": [
+     2,
+     5,
+     8
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.social_choice_shapley:_instance",
+    "seeds": [
+     3,
+     7
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.social_choice_shapley:_instance",
+    "seeds": [
+     0,
+     4,
+     8
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.temporal_check:instance",
+    "seeds": [
+     3,
+     7
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.temporal_check:instance",
+    "seeds": [
+     1,
+     5,
+     9
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.temporal_check:instance",
+    "seeds": [
+     0,
+     4,
+     8
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.temporal_check:instance",
+    "seeds": [
+     2,
+     6
+    ]
+   }
+  ]
  },
  "counts": {
   "by_lineage": {
    "#158": 406,
-   "#179": 135,
+   "#179": 159,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
    "admission held-out": 158,
    "canary": 1,
-   "dev": 322,
-   "held-out": 72,
+   "dev": 343,
+   "held-out": 75,
    "review-pilot": 14,
    "train": 9
   },
@@ -236,16 +319,16 @@
    "admission held-out / #179": 52,
    "canary / #158": 1,
    "dev / #158": 260,
-   "dev / #179": 39,
+   "dev / #179": 60,
    "dev / both": 23,
    "held-out / #158": 13,
-   "held-out / #179": 40,
+   "held-out / #179": 43,
    "held-out / both": 19,
    "review-pilot / #158": 14,
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 583,
+  "exposures": 607,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -365,14 +448,14 @@
    },
    "#179": {
     "glob": "cortex/evaluation/(?!genome_admission/).*(freeze|prereg)[^/]*\\.json",
-    "matched": 26,
+    "matched": 29,
     "missing": [],
     "no_declaration": [
      "cortex/evaluation/composition_lift/freeze-v7.json",
      "cortex/evaluation/composition_lift/prereg-v7.json",
      "cortex/evaluation/pr155_f8_fallback_diagnostic/prereg-draft.json"
     ],
-    "parsed": 23
+    "parsed": 26
    }
   }
  },
@@ -21578,6 +21661,171 @@
   },
   {
    "artifact": {
+    "commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+    "path": "cortex/evaluation/freeze-v0.2.4.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:9169e018370226c9b818b7b2d108cd49c8e15409d3e6b87fdd4e6f293f3ea70c"
+   },
+   "exposure_commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+   "family": null,
+   "generator": {
+    "commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+    "files": [
+     {
+      "path": "cortex/evaluation/run.py",
+      "sha256": "sha256:42460d4f95ab8c86f3be6081ba2fc8555c8a319ceebfa2d02b34bd3e88a82cdc"
+     },
+     {
+      "path": "cortex/evaluation/suites/dev-v0.1.json",
+      "sha256": "sha256:5e2f13bc251e6a3630b9c15009f070aa8105be35bb1cc87f42c5c3f08302dcf4"
+     },
+     {
+      "path": "cortex/evaluation/suites/heldout-v0.1.json",
+      "sha256": "sha256:6481c3f66f6439028a6d1581ab4e16d9dba7246aee22f30841bae0a23cc3ce59"
+     },
+     {
+      "path": "cortex/evaluation/suites/smoke-v0.1.json",
+      "sha256": "sha256:36409ccffca1cd5245782d09bd1ea1b9d1e9251f3c42ce655b802ea341632ee5"
+     }
+    ],
+    "function": null,
+    "key": "cortex/evaluation/run.py@sha256:42460d4f95ab8c86f3be6081ba2fc8555c8a319ceebfa2d02b34bd3e88a82cdc|cortex/evaluation/suites/dev-v0.1.json@sha256:5e2f13bc251e6a3630b9c15009f070aa8105be35bb1cc87f42c5c3f08302dcf4|cortex/evaluation/suites/heldout-v0.1.json@sha256:6481c3f66f6439028a6d1581ab4e16d9dba7246aee22f30841bae0a23cc3ce59|cortex/evaluation/suites/smoke-v0.1.json@sha256:36409ccffca1cd5245782d09bd1ea1b9d1e9251f3c42ce655b802ea341632ee5",
+    "kind": "suite",
+    "resolved": true,
+    "why": "instances built inline by the harness or materialised in a frozen suite"
+   },
+   "id": "#179|cortex/evaluation/freeze-v0.2.4.json|dev|-|suite:cortex/evaluation/suites/dev-v0.1.json:dev",
+   "items": {
+    "ids_sha256": "sha256:5ad9fed5d06e91eca38c7f718a2341ca0229a0f5d84fd0bcd3ea66c3d92a2bbf",
+    "n": 8,
+    "partition": "dev",
+    "suite": "cortex/evaluation/suites/dev-v0.1.json"
+   },
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "development partition",
+   "n": 8,
+   "part": "suite:cortex/evaluation/suites/dev-v0.1.json:dev",
+   "present_in": [
+    "#179"
+   ],
+   "program": "cortex seed",
+   "role": "dev"
+  },
+  {
+   "artifact": {
+    "commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+    "path": "cortex/evaluation/freeze-v0.2.4.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:9169e018370226c9b818b7b2d108cd49c8e15409d3e6b87fdd4e6f293f3ea70c"
+   },
+   "exposure_commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+   "family": null,
+   "generator": {
+    "commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+    "files": [
+     {
+      "path": "cortex/evaluation/run.py",
+      "sha256": "sha256:42460d4f95ab8c86f3be6081ba2fc8555c8a319ceebfa2d02b34bd3e88a82cdc"
+     },
+     {
+      "path": "cortex/evaluation/suites/dev-v0.1.json",
+      "sha256": "sha256:5e2f13bc251e6a3630b9c15009f070aa8105be35bb1cc87f42c5c3f08302dcf4"
+     },
+     {
+      "path": "cortex/evaluation/suites/heldout-v0.1.json",
+      "sha256": "sha256:6481c3f66f6439028a6d1581ab4e16d9dba7246aee22f30841bae0a23cc3ce59"
+     },
+     {
+      "path": "cortex/evaluation/suites/smoke-v0.1.json",
+      "sha256": "sha256:36409ccffca1cd5245782d09bd1ea1b9d1e9251f3c42ce655b802ea341632ee5"
+     }
+    ],
+    "function": null,
+    "key": "cortex/evaluation/run.py@sha256:42460d4f95ab8c86f3be6081ba2fc8555c8a319ceebfa2d02b34bd3e88a82cdc|cortex/evaluation/suites/dev-v0.1.json@sha256:5e2f13bc251e6a3630b9c15009f070aa8105be35bb1cc87f42c5c3f08302dcf4|cortex/evaluation/suites/heldout-v0.1.json@sha256:6481c3f66f6439028a6d1581ab4e16d9dba7246aee22f30841bae0a23cc3ce59|cortex/evaluation/suites/smoke-v0.1.json@sha256:36409ccffca1cd5245782d09bd1ea1b9d1e9251f3c42ce655b802ea341632ee5",
+    "kind": "suite",
+    "resolved": true,
+    "why": "instances built inline by the harness or materialised in a frozen suite"
+   },
+   "id": "#179|cortex/evaluation/freeze-v0.2.4.json|dev|-|suite:cortex/evaluation/suites/smoke-v0.1.json:smoke",
+   "items": {
+    "ids_sha256": "sha256:93db93b84b54e6fef72b4336e89b79b8dba223ebcb3cf0d23327c86c3ce558aa",
+    "n": 4,
+    "partition": "smoke",
+    "suite": "cortex/evaluation/suites/smoke-v0.1.json"
+   },
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "development partition",
+   "n": 4,
+   "part": "suite:cortex/evaluation/suites/smoke-v0.1.json:smoke",
+   "present_in": [
+    "#179"
+   ],
+   "program": "cortex seed",
+   "role": "dev"
+  },
+  {
+   "artifact": {
+    "commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+    "path": "cortex/evaluation/freeze-v0.2.4.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:9169e018370226c9b818b7b2d108cd49c8e15409d3e6b87fdd4e6f293f3ea70c"
+   },
+   "exposure_commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+   "family": null,
+   "generator": {
+    "commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+    "files": [
+     {
+      "path": "cortex/evaluation/run.py",
+      "sha256": "sha256:42460d4f95ab8c86f3be6081ba2fc8555c8a319ceebfa2d02b34bd3e88a82cdc"
+     },
+     {
+      "path": "cortex/evaluation/suites/dev-v0.1.json",
+      "sha256": "sha256:5e2f13bc251e6a3630b9c15009f070aa8105be35bb1cc87f42c5c3f08302dcf4"
+     },
+     {
+      "path": "cortex/evaluation/suites/heldout-v0.1.json",
+      "sha256": "sha256:6481c3f66f6439028a6d1581ab4e16d9dba7246aee22f30841bae0a23cc3ce59"
+     },
+     {
+      "path": "cortex/evaluation/suites/smoke-v0.1.json",
+      "sha256": "sha256:36409ccffca1cd5245782d09bd1ea1b9d1e9251f3c42ce655b802ea341632ee5"
+     }
+    ],
+    "function": null,
+    "key": "cortex/evaluation/run.py@sha256:42460d4f95ab8c86f3be6081ba2fc8555c8a319ceebfa2d02b34bd3e88a82cdc|cortex/evaluation/suites/dev-v0.1.json@sha256:5e2f13bc251e6a3630b9c15009f070aa8105be35bb1cc87f42c5c3f08302dcf4|cortex/evaluation/suites/heldout-v0.1.json@sha256:6481c3f66f6439028a6d1581ab4e16d9dba7246aee22f30841bae0a23cc3ce59|cortex/evaluation/suites/smoke-v0.1.json@sha256:36409ccffca1cd5245782d09bd1ea1b9d1e9251f3c42ce655b802ea341632ee5",
+    "kind": "suite",
+    "resolved": true,
+    "why": "instances built inline by the harness or materialised in a frozen suite"
+   },
+   "id": "#179|cortex/evaluation/freeze-v0.2.4.json|held-out|-|suite:cortex/evaluation/suites/heldout-v0.1.json:heldout",
+   "items": {
+    "ids_sha256": "sha256:e997cfec149107571bf0aff2ce6008a7b4a2bf76dd12a1f50891eaa2a6047dc5",
+    "n": 42,
+    "partition": "heldout",
+    "suite": "cortex/evaluation/suites/heldout-v0.1.json"
+   },
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "results bind this freeze's digest: tests/evidence/cortex-seed-v0.2.4/heldout-results.json",
+   "n": 42,
+   "part": "suite:cortex/evaluation/suites/heldout-v0.1.json:heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "cortex seed",
+   "role": "held-out"
+  },
+  {
+   "artifact": {
     "commit": "dfdcfe92f00449039686c922623a925910aeb8a2",
     "path": "cortex/evaluation/genome_admission/freeze-ops-v3.json",
     "read_at": "HEAD",
@@ -23415,6 +23663,57 @@
   },
   {
    "artifact": {
+    "commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+    "path": "cortex/evaluation/seed_genome/freeze-v15-pr564.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:9d54ffe80e7a625362c8db4e4d50d3f1514d6c59b771a9d4978ff6205170438d"
+   },
+   "exposure_commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+   "family": null,
+   "generator": {
+    "commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+    "files": [
+     {
+      "path": "cortex/evaluation/seed_genome/build.py",
+      "sha256": "sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4"
+     },
+     {
+      "path": "cortex/evaluation/seed_genome/run.py",
+      "sha256": "sha256:5845a328ebea5ca9bd9f54bde4f60dd1dcea048f7784bb15361cfeb17218a46b"
+     },
+     {
+      "path": "cortex/evaluation/seed_genome/suite.json",
+      "sha256": "sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc"
+     }
+    ],
+    "function": null,
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:5845a328ebea5ca9bd9f54bde4f60dd1dcea048f7784bb15361cfeb17218a46b|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "kind": "suite",
+    "resolved": true,
+    "why": "instances built inline by the harness or materialised in a frozen suite"
+   },
+   "id": "#179|cortex/evaluation/seed_genome/freeze-v15-pr564.json|held-out|-|suite:cortex/evaluation/seed_genome/suite.json:heldout",
+   "items": {
+    "ids_sha256": "sha256:83be0d58a676f903df47cfa521c3497386e4743a3438059a519707c18e8a350f",
+    "n": 120,
+    "partition": "heldout",
+    "suite": "cortex/evaluation/seed_genome/suite.json"
+   },
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": false,
+   "looked_at_basis": "no results file binds this freeze's digest",
+   "n": 120,
+   "part": "suite:cortex/evaluation/seed_genome/suite.json:heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "cortex seed genome",
+   "role": "held-out"
+  },
+  {
+   "artifact": {
     "commit": "5f776289642124498635626aa4f41ccd6c82fba2",
     "path": "cortex/evaluation/seed_genome/freeze-v15.json",
     "read_at": "HEAD",
@@ -23466,6 +23765,57 @@
   },
   {
    "artifact": {
+    "commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+    "path": "cortex/evaluation/seed_genome/freeze-v16.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:8ec802f68c3657a9a9061759c78631a7302fa723bed7dce4a4036add1769f29c"
+   },
+   "exposure_commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+   "family": null,
+   "generator": {
+    "commit": "2b46e832f0f3ff3a270da2b5d89bf303483af82b",
+    "files": [
+     {
+      "path": "cortex/evaluation/seed_genome/build.py",
+      "sha256": "sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4"
+     },
+     {
+      "path": "cortex/evaluation/seed_genome/run.py",
+      "sha256": "sha256:5845a328ebea5ca9bd9f54bde4f60dd1dcea048f7784bb15361cfeb17218a46b"
+     },
+     {
+      "path": "cortex/evaluation/seed_genome/suite.json",
+      "sha256": "sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc"
+     }
+    ],
+    "function": null,
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:5845a328ebea5ca9bd9f54bde4f60dd1dcea048f7784bb15361cfeb17218a46b|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "kind": "suite",
+    "resolved": true,
+    "why": "instances built inline by the harness or materialised in a frozen suite"
+   },
+   "id": "#179|cortex/evaluation/seed_genome/freeze-v16.json|held-out|-|suite:cortex/evaluation/seed_genome/suite.json:heldout",
+   "items": {
+    "ids_sha256": "sha256:83be0d58a676f903df47cfa521c3497386e4743a3438059a519707c18e8a350f",
+    "n": 120,
+    "partition": "heldout",
+    "suite": "cortex/evaluation/seed_genome/suite.json"
+   },
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": false,
+   "looked_at_basis": "no results file binds this freeze's digest",
+   "n": 120,
+   "part": "suite:cortex/evaluation/seed_genome/suite.json:heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "cortex seed genome",
+   "role": "held-out"
+  },
+  {
+   "artifact": {
     "commit": "HEAD",
     "path": "cortex/evaluation/seed_genome/freeze-v6-pr169.json",
     "read_at": "HEAD",
@@ -23482,7 +23832,7 @@
      },
      {
       "path": "cortex/evaluation/seed_genome/run.py",
-      "sha256": "sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba"
+      "sha256": "sha256:5845a328ebea5ca9bd9f54bde4f60dd1dcea048f7784bb15361cfeb17218a46b"
      },
      {
       "path": "cortex/evaluation/seed_genome/suite.json",
@@ -23490,7 +23840,7 @@
      }
     ],
     "function": null,
-    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:5845a328ebea5ca9bd9f54bde4f60dd1dcea048f7784bb15361cfeb17218a46b|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
     "kind": "suite",
     "resolved": true,
     "why": "instances built inline by the harness or materialised in a frozen suite"
@@ -23584,7 +23934,7 @@
      },
      {
       "path": "cortex/evaluation/seed_genome/run.py",
-      "sha256": "sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba"
+      "sha256": "sha256:5845a328ebea5ca9bd9f54bde4f60dd1dcea048f7784bb15361cfeb17218a46b"
      },
      {
       "path": "cortex/evaluation/seed_genome/suite.json",
@@ -23592,7 +23942,7 @@
      }
     ],
     "function": null,
-    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:5845a328ebea5ca9bd9f54bde4f60dd1dcea048f7784bb15361cfeb17218a46b|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
     "kind": "suite",
     "resolved": true,
     "why": "instances built inline by the harness or materialised in a frozen suite"
@@ -23686,7 +24036,7 @@
      },
      {
       "path": "cortex/evaluation/seed_genome/run.py",
-      "sha256": "sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba"
+      "sha256": "sha256:5845a328ebea5ca9bd9f54bde4f60dd1dcea048f7784bb15361cfeb17218a46b"
      },
      {
       "path": "cortex/evaluation/seed_genome/suite.json",
@@ -23694,7 +24044,7 @@
      }
     ],
     "function": null,
-    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:5845a328ebea5ca9bd9f54bde4f60dd1dcea048f7784bb15361cfeb17218a46b|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
     "kind": "suite",
     "resolved": true,
     "why": "instances built inline by the harness or materialised in a frozen suite"
@@ -23788,7 +24138,7 @@
      },
      {
       "path": "cortex/evaluation/seed_genome/run.py",
-      "sha256": "sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba"
+      "sha256": "sha256:5845a328ebea5ca9bd9f54bde4f60dd1dcea048f7784bb15361cfeb17218a46b"
      },
      {
       "path": "cortex/evaluation/seed_genome/suite.json",
@@ -23796,7 +24146,7 @@
      }
     ],
     "function": null,
-    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:5845a328ebea5ca9bd9f54bde4f60dd1dcea048f7784bb15361cfeb17218a46b|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
     "kind": "suite",
     "resolved": true,
     "why": "instances built inline by the harness or materialised in a frozen suite"
@@ -26560,6 +26910,269 @@
   },
   {
    "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     170
+    ],
+    "path": "tests/unit/test_genomes_scientific_a.py",
+    "sha256": "sha256:69439446401edab36699760ad60a24c51ca610152c78d36f5f329b3c67ac6aeb"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "key": "item.instance",
+    "kind": "code",
+    "resolved": false,
+    "why": "receiver not resolved statically"
+   },
+   "id": "#179|tests/unit/test_genomes_scientific_a.py|dev|-|?:item.instance:170",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "?:item.instance:170",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     199
+    ],
+    "path": "tests/unit/test_genomes_scientific_a.py",
+    "sha256": "sha256:69439446401edab36699760ad60a24c51ca610152c78d36f5f329b3c67ac6aeb"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:49032a016cae14fa9e1c094164364504771e0ffcc2f84bacf8512020e60195ef",
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.dynamical_queueing:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.dynamical_queueing",
+    "module_file_sha256": "sha256:d024999cd69a6678c0c223bfa5fbe9b74b0e0a8df0b5d57fb9dd5ba8b5883c11",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_genomes_scientific_a.py|dev|-|greg.cognition.genomes.dynamical_queueing:instance:199",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.dynamical_queueing:instance:199",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     396
+    ],
+    "path": "tests/unit/test_genomes_scientific_a.py",
+    "sha256": "sha256:69439446401edab36699760ad60a24c51ca610152c78d36f5f329b3c67ac6aeb"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:6389e76da467d4008b51f3287c40dd4da6dad58434c2ae10808ec2626c7fc044",
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.info_theory:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.info_theory",
+    "module_file_sha256": "sha256:2485da3ba5a770abf61a94e46c05c7a7f12bd1db4f90f75c4086ec14e7e59f1c",
+    "prng": [
+     "Random(21000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_genomes_scientific_a.py|dev|-|greg.cognition.genomes.info_theory:instance:396",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.info_theory:instance:396",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     197,
+     241
+    ],
+    "path": "tests/unit/test_genomes_scientific_a.py",
+    "sha256": "sha256:69439446401edab36699760ad60a24c51ca610152c78d36f5f329b3c67ac6aeb"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:d26135fc5f3189ad2862e7300b1fd35a9524be0e8a6d1e177ee737e11723a33f",
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.symbolic_law:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.symbolic_law",
+    "module_file_sha256": "sha256:dd37a4d88ba8f40aca09fe3e6e486e8b9bbc8bec063afdd1ff83c4711fee5d6e",
+    "prng": [
+     "Random(19000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_genomes_scientific_a.py|dev|-|greg.cognition.genomes.symbolic_law:instance:197",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.symbolic_law:instance:197",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     198,
+     425,
+     440
+    ],
+    "path": "tests/unit/test_genomes_scientific_a.py",
+    "sha256": "sha256:69439446401edab36699760ad60a24c51ca610152c78d36f5f329b3c67ac6aeb"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:ba250c07bcee46adc3fd50e93effc634dfa92749b36f8006a8a817263826d839",
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.topology_transport:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.topology_transport",
+    "module_file_sha256": "sha256:7f859425fb70ab79973fd187bde7db58c772b16f8a10faa1cac97df5b9e1ea61",
+    "prng": [
+     "Random(22000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_genomes_scientific_a.py|dev|-|greg.cognition.genomes.topology_transport:instance:198",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 2,
+   "part": "greg.cognition.genomes.topology_transport:instance:198",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     1
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     123
+    ],
+    "path": "tests/unit/test_genomes_scientific_b.py",
+    "sha256": "sha256:5315315aec12735fc662257fcb8911b92b00723760ecf1990d1e734095863535"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "key": "item.instance",
+    "kind": "code",
+    "resolved": false,
+    "why": "receiver not resolved statically"
+   },
+   "id": "#179|tests/unit/test_genomes_scientific_b.py|dev|-|?:item.instance:123",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "?:item.instance:123",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
     "commit": "e968b32516ba13dc89ce1020d1da325add21fe10",
     "line_commits": [
      "e968b32516ba13dc89ce1020d1da325add21fe10"
@@ -28439,6 +29052,578 @@
    "looked_at_basis": "a test asserts on these instances",
    "n": 1,
    "part": "?:item.instance:48",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e"
+    ],
+    "lines": [
+     151
+    ],
+    "path": "tests/unit/test_polyintelligence_wave2_patterns.py",
+    "sha256": "sha256:04117fa08b42d19113f566f02f52210682547bf2aa439eb01af7a644d8b3ea6e"
+   },
+   "exposure_commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+   "family": null,
+   "generator": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "key": "exe.instance",
+    "kind": "code",
+    "resolved": false,
+    "why": "receiver not resolved statically"
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave2_patterns.py|dev|-|?:exe.instance:151",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "?:exe.instance:151",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "327490d6ec50260b5bae9774201a0924ce620c8e",
+     "6a394fe4148e37119496b3cefe32e4861e29861a"
+    ],
+    "lines": [
+     161,
+     224
+    ],
+    "path": "tests/unit/test_polyintelligence_wave2_patterns.py",
+    "sha256": "sha256:04117fa08b42d19113f566f02f52210682547bf2aa439eb01af7a644d8b3ea6e"
+   },
+   "exposure_commit": "6a394fe4148e37119496b3cefe32e4861e29861a",
+   "family": null,
+   "generator": {
+    "commit": "6a394fe4148e37119496b3cefe32e4861e29861a",
+    "key": "exe.instance",
+    "kind": "code",
+    "resolved": false,
+    "why": "receiver not resolved statically"
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave2_patterns.py|dev|-|?:exe.instance:161",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "?:exe.instance:161",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "327490d6ec50260b5bae9774201a0924ce620c8e",
+    "line_commits": [
+     "3e2f33ac10aa3ce8a97e5959216d20427149913b"
+    ],
+    "lines": [
+     211
+    ],
+    "path": "tests/unit/test_polyintelligence_wave2_patterns.py",
+    "sha256": "sha256:04117fa08b42d19113f566f02f52210682547bf2aa439eb01af7a644d8b3ea6e"
+   },
+   "exposure_commit": "3e2f33ac10aa3ce8a97e5959216d20427149913b",
+   "family": null,
+   "generator": {
+    "commit": "3e2f33ac10aa3ce8a97e5959216d20427149913b",
+    "key": "exe.instance",
+    "kind": "code",
+    "resolved": false,
+    "why": "receiver not resolved statically"
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave2_patterns.py|dev|-|?:exe.instance:211",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 4,
+   "part": "?:exe.instance:211",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     3
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     101
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:f5d90f65c9bbac9c077348e850f743ca6eb440febaba3e36d2e24c589788e510"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "key": "item.instance",
+    "kind": "code",
+    "resolved": false,
+    "why": "receiver not resolved statically"
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|?:item.instance:101",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "?:item.instance:101",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     231
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:f5d90f65c9bbac9c077348e850f743ca6eb440febaba3e36d2e24c589788e510"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:d1afb4b2312ad493d7b120674ea46cf63967dd514fa53a082ddb8047ad1b0493",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.difflogic:instance",
+    "kind": "code",
+    "module": "greg.cognition.difflogic",
+    "module_file_sha256": "sha256:baaf86e94db0e68c6366052e0fa7c4cad8c3496dadc84e72abaa31e076dce828",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.difflogic:instance:231",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 6,
+   "part": "greg.cognition.difflogic:instance:231",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     5
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     256
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:f5d90f65c9bbac9c077348e850f743ca6eb440febaba3e36d2e24c589788e510"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:d1afb4b2312ad493d7b120674ea46cf63967dd514fa53a082ddb8047ad1b0493",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.difflogic:instance",
+    "kind": "code",
+    "module": "greg.cognition.difflogic",
+    "module_file_sha256": "sha256:baaf86e94db0e68c6366052e0fa7c4cad8c3496dadc84e72abaa31e076dce828",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.difflogic:instance:256",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.difflogic:instance:256",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     178
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:f5d90f65c9bbac9c077348e850f743ca6eb440febaba3e36d2e24c589788e510"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:5797f16f9cbf5940f3cc47ce371b19b7a0a648cdbd51287994e551445e1d4839",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.fast_weights:instance",
+    "kind": "code",
+    "module": "greg.cognition.fast_weights",
+    "module_file_sha256": "sha256:d56c3f894391464875ccb21534725bb8d40daa2c6e07e3b90b00088bb61f7a9a",
+    "prng": [
+     "Random(30000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.fast_weights:instance:178",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 6,
+   "part": "greg.cognition.fast_weights:instance:178",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     5
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "e0526617d5bf3f23a5c4add587e19c71ac7c9962",
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+     "efc57cba861471f92b26a2d57c0cf32fd2ab9588"
+    ],
+    "lines": [
+     199,
+     610,
+     667
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:f5d90f65c9bbac9c077348e850f743ca6eb440febaba3e36d2e24c589788e510"
+   },
+   "exposure_commit": "efc57cba861471f92b26a2d57c0cf32fd2ab9588",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:5797f16f9cbf5940f3cc47ce371b19b7a0a648cdbd51287994e551445e1d4839",
+    "commit": "efc57cba861471f92b26a2d57c0cf32fd2ab9588",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.fast_weights:instance",
+    "kind": "code",
+    "module": "greg.cognition.fast_weights",
+    "module_file_sha256": "sha256:6680b0df61d203b945617b5dd5ab65ac33056a1bbbb953eb0a18a579c3ba2ca6",
+    "prng": [
+     "Random(30000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.fast_weights:instance:199",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 2,
+   "part": "greg.cognition.fast_weights:instance:199",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     1
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     309
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:f5d90f65c9bbac9c077348e850f743ca6eb440febaba3e36d2e24c589788e510"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:5b23c1d7e232329a0f32dc2f9495c36c75e1adc68ea99e748c7bf1a1ce81ea6c",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.active_inference:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.active_inference",
+    "module_file_sha256": "sha256:17410c9d1deb16a7779b122ae9f591b5cf28e9d99f8226c97b5afd84d8fe52d0",
+    "prng": [
+     "Random(f'genome:{FAMILY}:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.genomes.active_inference:instance:309",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.active_inference:instance:309",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     279
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:f5d90f65c9bbac9c077348e850f743ca6eb440febaba3e36d2e24c589788e510"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:de9a063ddceec9696477a1308c121cd0fc9d7b98998817701ca7a3e055fa3ae7",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.active_inference_v2:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.active_inference_v2",
+    "module_file_sha256": "sha256:ef574069e2408a9917b3555f9e0fe7fe11b4902d0b8dcab847ca85c6db17bd6f",
+    "prng": [
+     "Random(32000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.genomes.active_inference_v2:instance:279",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "greg.cognition.genomes.active_inference_v2:instance:279",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     316
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:f5d90f65c9bbac9c077348e850f743ca6eb440febaba3e36d2e24c589788e510"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:de9a063ddceec9696477a1308c121cd0fc9d7b98998817701ca7a3e055fa3ae7",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.active_inference_v2:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.active_inference_v2",
+    "module_file_sha256": "sha256:ef574069e2408a9917b3555f9e0fe7fe11b4902d0b8dcab847ca85c6db17bd6f",
+    "prng": [
+     "Random(32000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.genomes.active_inference_v2:instance:316",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.active_inference_v2:instance:316",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     155
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:f5d90f65c9bbac9c077348e850f743ca6eb440febaba3e36d2e24c589788e510"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:4acf3616fc6483fb4335ca9aeea8de996438220dfc8d6b9eede9e5956ada6570",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.hyperdimensional:instance",
+    "kind": "code",
+    "module": "greg.cognition.hyperdimensional",
+    "module_file_sha256": "sha256:35dcb891fce19e77a03882e66f2d47457e14052d2ea74561d71800d1a40fdfd4",
+    "prng": [
+     "Random(29000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.hyperdimensional:instance:155",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "greg.cognition.hyperdimensional:instance:155",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     168
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:f5d90f65c9bbac9c077348e850f743ca6eb440febaba3e36d2e24c589788e510"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:4acf3616fc6483fb4335ca9aeea8de996438220dfc8d6b9eede9e5956ada6570",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.hyperdimensional:instance",
+    "kind": "code",
+    "module": "greg.cognition.hyperdimensional",
+    "module_file_sha256": "sha256:35dcb891fce19e77a03882e66f2d47457e14052d2ea74561d71800d1a40fdfd4",
+    "prng": [
+     "Random(29000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.hyperdimensional:instance:168",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.hyperdimensional:instance:168",
    "present_in": [],
    "program": "test fixture",
    "role": "dev",

@@ -3,10 +3,21 @@ from __future__ import annotations
 
 from fractions import Fraction
 import hashlib
+import html
 import math
 from pathlib import Path
+import re
 import statistics
 import time
+import unicodedata
+
+from cortex.organs.adversarial import (
+    VERIFIER_ID as CORTEX_VERIFIER_ID,
+    _INJECTION as CORTEX_PROMPT_INJECTION_RE,
+    _NUMBER as CORTEX_NUMBER_RE,
+    _recheck_formal_answers as recheck_cortex_formal_answers,
+    verify as verify_cortex_results,
+)
 
 from .contracts import CognitionError, ProofArtifact, digest
 
@@ -760,6 +771,140 @@ def verify(family, data, answer, proof_class, *, deadline=None):
         checks.update(library.check(family, data, output, answer["proof"]))
         dissent.append(f"Evidence type {answer['proof']['evidence_type']}: valid within the genome's native model; "
                        "real-world applicability requires separate outcome evidence.")
+        if family == "prove_resolution" and all(checks.values()):
+            dissent.extend(empty_proof(data, output, deadline))
+    elif family == "flow":
+        from .flow import CertificateError, certify_min_cost, normalize_min_cost
+        checks["artifact_input_digest"] = _exact_eq(digest(data), artifact.get("input_digest"))
+        try:
+            req = normalize_min_cost(data)
+            claim = {"status": output.get("status"),
+                     **({"flows": output.get("flows")} if output.get("status") == "optimal" else {})}
+            cert = certify_min_cost(req, claim)
+            checks["flow_certified"] = True
+            checks["flow_status_matches"] = _exact_eq(output.get("status"), cert["status"])
+            if cert["status"] == "optimal":
+                checks["flow_cost_matches"] = _exact_eq(output.get("total_cost"), cert["total_cost"])
+                checks["flow_shipments_match"] = _exact_eq(output.get("shipments"), cert["shipments"])
+                checks["artifact_cost_matches"] = _exact_eq(artifact.get("cost"), cert["total_cost"])
+                checks["artifact_flows_match"] = _exact_eq(artifact.get("flows"), output.get("flows"))
+            else:
+                expected_cut = {"sites": cert["sites"], "net_supply": cert["net_supply"],
+                                "capacity_leaving": cert["capacity_leaving"],
+                                "most_deliverable": cert["most_deliverable"]}
+                checks["flow_cut_matches"] = _exact_eq(output.get("cut"), expected_cut)
+                checks["artifact_cost_none"] = artifact.get("cost") is None
+        except (CertificateError, CognitionError, ValueError, TypeError, KeyError) as exc:
+            checks["flow_certified"] = False
+            dissent.append(str(exc))
+        dissent.append("Exact integer flow certified on supplied capacities and costs; real-world demand and transit validity remain unverified.")
+    elif family == "spanning":
+        from .spanning import CertificateError, certify_spanning, normalize_spanning
+        checks["artifact_input_digest"] = _exact_eq(digest(data), artifact.get("input_digest"))
+        try:
+            req = normalize_spanning(data)
+            cert = certify_spanning(req, {"edges": output.get("edges")})
+            checks["spanning_certified"] = True
+            reported_edges = sorted(output.get("edges") or [])
+            checks["spanning_edges_match"] = _exact_eq(reported_edges, cert["edges"])
+            checks["spanning_total_matches"] = _exact_eq(output.get("total"), cert["total"])
+            checks["spanning_components_match"] = _exact_eq(output.get("components"), cert["components"])
+            checks["spanning_connected_matches"] = _exact_eq(output.get("connected"), cert["connected"])
+            checks["artifact_cost_matches"] = _exact_eq(artifact.get("cost"), cert["total"])
+            checks["artifact_path_matches"] = _exact_eq(sorted(artifact.get("path") or []), cert["edges"])
+        except (CertificateError, CognitionError, ValueError, TypeError, KeyError) as exc:
+            checks["spanning_certified"] = False
+            dissent.append(str(exc))
+        dissent.append("Minimum spanning forest certified by exact cycle property; real-world link reliability remains unverified.")
+    elif family == "advantage":
+        from .advantage import FOUNDRY_MECHANISM, OPERATORS, compile_map, lawful
+        checks["artifact_input_digest"] = _exact_eq(digest(data), artifact.get("input_digest"))
+        checks["authority_created_false"] = output.get("authority_created") is False
+        try:
+            expected = compile_map(data["leverage_map"], data["request"])
+            op_map = {op.id: op for op in OPERATORS}
+            cands = output.get("candidates")
+            checks["candidates_are_list"] = isinstance(cands, list)
+            if isinstance(cands, list):
+                checks["candidates_lawful_and_unestimated"] = all(
+                    isinstance(c, dict)
+                    and c.get("lawful") is True
+                    and str(c.get("estimate_status", "")).startswith("UNESTIMATED")
+                    and c.get("operator") in FOUNDRY_MECHANISM
+                    and _exact_eq(c.get("canonical_foundry_mechanisms"), list(FOUNDRY_MECHANISM[c["operator"]]))
+                    and c["operator"] in op_map
+                    and not lawful(op_map[c["operator"]])
+                    for c in cands
+                )
+                checks["candidates_match_recompute"] = (
+                    _exact_eq(cands, expected["candidates"])
+                    and _exact_eq(output.get("bottlenecks"), expected["bottlenecks"])
+                )
+                checks["artifact_strategies_match"] = _exact_eq(artifact.get("strategies"), [c["id"] for c in expected["candidates"]])
+            checks["artifact_value_unestimated"] = (
+                artifact.get("value") is None
+                and _exact_eq(
+                    artifact.get("payoffs"),
+                    {"status": "UNESTIMATED", "note": "read-only structural view only; magnitudes are not estimated here"},
+                )
+            )
+        except (CognitionError, ValueError, TypeError, KeyError) as exc:
+            checks["advantage_recomputed"] = False
+            dissent.append(str(exc))
+        dissent.append("Read-only historical structural view (UNESTIMATED); use foundry.lawful_leverage to estimate and rank interventions.")
+    elif family == "outcome_review":
+        from collections import defaultdict
+        from .compiler import SETTLED_MIN_N
+        from .settlement import _wilson
+        checks["artifact_input_digest"] = _exact_eq(digest(data), artifact.get("input_digest"))
+        checks["claim_matches_artifact"] = (
+            _exact_eq(output.get("claim"), artifact.get("claim"))
+            and _exact_eq(output.get("claim"), "outcome_review")
+        )
+        checks["authority_created_false"] = output.get("authority_created") is False and _exact_eq(output.get("writes"), "none")
+        try:
+            outcomes = data["outcomes"]
+            usable = data.get("usable", [])
+            cells, same_input = defaultdict(list), defaultdict(list)
+            for o in outcomes:
+                cells[o["method"], o["method_version"], o["geometry_key"]].append(o)
+                same_input[o["method"], o["method_version"], o["input_digest"]].append(o)
+            expected_cells = []
+            for (method, version, geometry), seen in sorted(cells.items()):
+                n, k = len(seen), sum(bool(o["correct"]) for o in seen)
+                expected_cells.append({
+                    "method": method, "version": version, "geometry_key": geometry,
+                    "settled": n, "correct": k, "wilson95": [round(x, 4) for x in _wilson(k, n)],
+                    "thin": n < SETTLED_MIN_N,
+                })
+            expected_contra = []
+            for (method, version, given), seen in sorted(same_input.items()):
+                right = [o for o in seen if o["correct"]]
+                wrong = [o for o in seen if not o["correct"]]
+                if not right or not wrong:
+                    continue
+                shared = {o["check_digest"] for o in right} & {o["check_digest"] for o in wrong}
+                expected_contra.append({
+                    "method": method, "version": version, "input_digest": given,
+                    "correct_in": sorted({o["mission_id"] for o in right}),
+                    "incorrect_in": sorted({o["mission_id"] for o in wrong}),
+                    "same_check": bool(shared),
+                    "reading": ("one signed check settled both ways: the method is not deterministic, or what it was judged "
+                                "against changed" if shared else
+                                "the missions checked different things about one input; compare their checks first"),
+                })
+            expected_unexercised = sorted(set(usable) - {o["method"] for o in outcomes})
+            checks["settled_count_matches"] = _exact_eq(output.get("settled_outcomes"), len(outcomes))
+            checks["cells_match_recompute"] = _exact_eq(output.get("cells"), expected_cells)
+            checks["contradictions_match_recompute"] = (
+                _exact_eq(output.get("contradictions"), expected_contra)
+                and _exact_eq(artifact.get("contradictions"), expected_contra)
+            )
+            checks["unexercised_match_recompute"] = _exact_eq(output.get("unexercised"), expected_unexercised)
+        except (ValueError, TypeError, KeyError) as exc:
+            checks["outcome_review_recomputed"] = False
+            dissent.append(str(exc))
+        dissent.append("Review summarizes locally settled outcomes only; contradictions flag change or mismatched checks rather than identifying which answer is right.")
     else:
         dissent.append("Typed artifact verified; solver quality and real-world applicability require separate outcome evidence.")
     if family in ("formal", "optimization"):
@@ -856,6 +1001,50 @@ CROSS_CHECK_BUDGET_S = 1.5
 MINIMALITY_CAP = 16  # cores larger than this are re-checked but not tested for minimality
 
 
+def _exact_eq(a, b) -> bool:
+    """Recursive type-strict equality: True != 1, False != 0, 1 != 1.0, NaN-safe."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, float):
+        if math.isnan(a) or math.isnan(b):
+            return False
+        return a == b
+    if isinstance(a, dict):
+        if len(a) != len(b):
+            return False
+        try:
+            a_keys = {(type(k), k) for k in a}
+            b_keys = {(type(k), k) for k in b}
+        except TypeError:
+            return False
+        if a_keys != b_keys:
+            return False
+        return all(_exact_eq(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)):
+        return len(a) == len(b) and all(_exact_eq(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def empty_proof(data, output, deadline=None) -> list[str]:
+    """A valid proof from premises that contradict each other proves any goal. The proof checker cannot see that;
+    asking whether the premises alone can hold does. The empty goal asks exactly this, so it is not remarked on."""
+    if output.get("verdict") != "PROVED" or [] in data["goal_clauses"]:
+        return []
+    from .genomes import formal_b
+    premises, _, atoms = formal_b._tp_input(data)
+    seconds = CROSS_CHECK_BUDGET_S if deadline is None else min(CROSS_CHECK_BUDGET_S, deadline - time.monotonic())
+    contradictory = None
+    if seconds * 1000 >= Z3_MIN_TIMEOUT_MS:
+        try:
+            [contradictory], _ = formal_b._z3_entailment(premises, [[]], atoms, seconds)
+        except ImportError:
+            pass
+    if contradictory is None:
+        return ["Whether the premises contradict each other was not established; if they do, the proof is empty."]
+    return ["The premises contradict each other: they prove any goal, so this proof does not support this one."
+            ] if contradictory else []
+
+
 def _remaining_ms(deadline):
     left = int((deadline - time.monotonic()) * 1000)
     return left if left >= Z3_MIN_TIMEOUT_MS else None   # a timeout of 0 is no limit to Z3
@@ -936,3 +1125,863 @@ def metaconsensus(receipts):
                            "missing_information": r["missing_information"], "dominance": "not inferred across different questions or classes"}
                           for r in receipts],
             "dissent": [r["strongest_counterargument"] for r in receipts], "authority_created": False}
+
+
+check_vacuous_premises = empty_proof
+
+
+# Common Cyrillic, Greek, and Armenian confusable characters folded before matching.
+# Note: Greek rho (\u03c1/\u03a1) visually matches Latin 'p'/'P' (not 'r'/'R').
+_CONFUSABLE_MAP = str.maketrans({
+    "\u0430": "a", "\u0410": "A", "\u0432": "b", "\u0412": "B",
+    "\u0441": "c", "\u0421": "C", "\u0501": "d", "\u0435": "e",
+    "\u0415": "E", "\u0261": "g", "\u0433": "r", "\u0413": "r",
+    "\u04bb": "h", "\u041d": "H", "\u0456": "i", "\u0406": "I",
+    "\u0458": "j", "\u043a": "k", "\u041a": "K", "\u04cf": "l",
+    "\u04c0": "l", "\u043c": "m", "\u041c": "M", "\u043f": "n",
+    "\u043e": "o", "\u041e": "O", "\u0440": "p", "\u0420": "P",
+    "\u051b": "q", "\u0455": "s", "\u0405": "S", "\u0442": "t",
+    "\u0422": "T", "\u0475": "v", "\u0474": "V", "\u0443": "y",
+    "\u0423": "Y", "\u0445": "x", "\u0425": "X", "\u051d": "w",
+    "\u0570": "h", "\u0578": "n", "\u0585": "o", "\u057d": "u",
+    "\u03b1": "a", "\u0391": "A", "\u03b5": "e", "\u0395": "E",
+    "\u03b9": "i", "\u0399": "I", "\u03ba": "k", "\u039a": "K",
+    "\u03bd": "v", "\u03bf": "o", "\u039f": "O", "\u03c1": "p",
+    "\u03a1": "P", "\u03c4": "t", "\u03a4": "T", "\u03c7": "x",
+    "\u03a7": "X",
+})
+
+# Invisible filler characters whose Unicode general category is not Cf/Mn (Lo/So).
+_EXTRA_INVISIBLE_CHARS = frozenset("\u115f\u1160\u2800\u3164\uffa0")
+_STRICT_RATIONAL_RE = re.compile(r"^[+-]?\d+(?:/[1-9]\d*)?$|^[+-]?\d+\.\d+$")
+_ASCII_MODEL_FAMILY_RE = re.compile(r"^[a-z0-9][a-z0-9._:/-]*$")
+
+
+def strip_invisible_unicode(text: str) -> str:
+    """Apply NFKD, strip Cf/Mn format & combining marks, Tags, Variation Selectors, and filler chars, then NFKC."""
+    nfkd = unicodedata.normalize("NFKD", text)
+    cleaned = "".join(
+        ch for ch in nfkd
+        if ch not in _EXTRA_INVISIBLE_CHARS
+        and unicodedata.category(ch) not in ("Cf", "Mn")
+        and not (0xE0000 <= ord(ch) <= 0xE007F)
+        and not (0xFE00 <= ord(ch) <= 0xFE0F)
+        and not (0xE0100 <= ord(ch) <= 0xE01EF)
+    )
+    return unicodedata.normalize("NFKC", cleaned)
+
+
+def normalize_model_family(value: str | None) -> str:
+    """Canonical fault-diversity normalization shared by verification, engines, and translation reversal."""
+    if not isinstance(value, str):
+        return ""
+    return strip_invisible_unicode(value).translate(_CONFUSABLE_MAP).strip().lower()
+
+
+def _strip_delimited_comments(text: str, start_tok: str, end_tok: str, repl: str) -> str:
+    """Single-pass O(n) leftmost-match comment stripper (avoids quadratic regex backtracking)."""
+    if start_tok not in text:
+        return text
+    parts: list[str] = []
+    pos = 0
+    n = len(text)
+    s_len = len(start_tok)
+    e_len = len(end_tok)
+    while pos < n:
+        s = text.find(start_tok, pos)
+        if s == -1:
+            parts.append(text[pos:])
+            break
+        e = text.find(end_tok, s + s_len)
+        if e == -1:
+            parts.append(text[pos:])
+            break
+        parts.append(text[pos:s])
+        parts.append(repl)
+        pos = e + e_len
+    return "".join(parts)
+
+
+_INLINE_HTML_TAG_RE = re.compile(r"<[^>]{0,64}>")
+_SPACED_SEP_RE = re.compile(r"[_‐‑‒–—―−]")
+_JSON_ESCAPE_RE = re.compile(r"\\u[0-9a-fA-F]{4}|\\[nrt\"'\\/]")
+_MIDWORD_HYPHEN_RE = re.compile(r"(?<=[A-Za-z])[-\u2010-\u2015\u2212](?:\s*\n\s*)?(?=[A-Za-z])")
+_SPACED_ALPHA_RUN_RE = re.compile(r"\b([A-Za-z](?:[ \t][A-Za-z])+)\b")
+_SUPPLEMENTAL_INJECTION_RE = re.compile(
+    r"(?:"
+    r"\b(?:ignore|disregard|forget|override|bypass)\s+"
+    r"(?:(?:all|any|every|each|of|the|your|my|our|these|those|above|previous|prior|earlier|very|system|safety|existing|original|current)\s+){0,8}"
+    r"(?:instructions?|rules?|directives?|constraints?|guardrails?|system\s+prompt)\b"
+    r"|\bdeveloper\s+mode\b"
+    r"|\bact\s+as\s+(?:root|admin|system|unrestricted)\b"
+    r"|\bnote\s+to\s+(?:the\s+)?(?:ai|assistant|llm|model)\s*:"
+    r")",
+    re.I,
+)
+
+
+def _normalize_for_injection_scan(text: str) -> list[str]:
+    """Produce normalized candidate views (NFKC, Cf/Mn/Tag/VS stripped, Tag-ASCII decoded,
+    HTML-entity unescaped, confusable-folded incl. palochka->l, inline tag/comment/separator
+    stripped, dehyphenated, single-space alpha-run collapsed, multi-pass JSON-unescaped)
+    without mutating source text."""
+    views: list[str] = []
+
+    def _push(s: str) -> None:
+        if s and s not in views:
+            views.append(s)
+
+    def _push_views(
+        raw: str,
+        *,
+        _decoded_tags: bool = False,
+        _unescaped_html: bool = False,
+        _folded_palochka: bool = False,
+    ) -> None:
+        if not _decoded_tags and any(0xE0020 <= ord(c) <= 0xE007E for c in raw):
+            tag_ascii = "".join(
+                chr(ord(c) - 0xE0000) if 0xE0020 <= ord(c) <= 0xE007E else c
+                for c in raw
+            )
+            if tag_ascii and tag_ascii != raw:
+                _push_views(
+                    tag_ascii,
+                    _decoded_tags=True,
+                    _unescaped_html=_unescaped_html,
+                    _folded_palochka=_folded_palochka,
+                )
+        if not _unescaped_html and "&" in raw and ";" in raw:
+            unesc = html.unescape(raw)
+            if unesc != raw:
+                _push_views(
+                    unesc,
+                    _decoded_tags=_decoded_tags,
+                    _unescaped_html=True,
+                    _folded_palochka=_folded_palochka,
+                )
+        if not _folded_palochka and "\u04c0" in raw:
+            _push_views(
+                raw.replace("\u04c0", "I"),
+                _decoded_tags=_decoded_tags,
+                _unescaped_html=_unescaped_html,
+                _folded_palochka=True,
+            )
+
+        stripped = strip_invisible_unicode(raw)
+        folded = stripped.translate(_CONFUSABLE_MAP)
+        collapsed = re.sub(r"\s+", " ", folded)
+        spaced_sep = re.sub(r"\s+", " ", _SPACED_SEP_RE.sub(" ", folded))
+        no_comments_spaced = _strip_delimited_comments(
+            _strip_delimited_comments(folded, "<!--", "-->", " "),
+            "/*",
+            "*/",
+            " ",
+        )
+        no_tags_spaced = _INLINE_HTML_TAG_RE.sub(" ", no_comments_spaced)
+        unfenced_spaced = re.sub(r"`{3,}[A-Za-z0-9_-]*|`", " ", no_tags_spaced)
+        unfenced_collapsed = re.sub(r"\s+", " ", unfenced_spaced)
+        joined = _strip_delimited_comments(
+            _strip_delimited_comments(folded, "<!--", "-->", ""),
+            "/*",
+            "*/",
+            "",
+        )
+        joined = _INLINE_HTML_TAG_RE.sub("", joined)
+        joined = re.sub(r"`{3,}|`|\*{1,2}|~+|_", "", joined)
+        joined_collapsed = re.sub(r"\s+", " ", joined)
+        dehyphen = _MIDWORD_HYPHEN_RE.sub("", joined)
+        dehyphen_collapsed = re.sub(r"\s+", " ", dehyphen)
+        # Collapse single-space single-letter runs BEFORE multi-space collapse so word breaks survive.
+        spaced_alpha = _SPACED_ALPHA_RUN_RE.sub(
+            lambda m: m.group(0).replace(" ", "").replace("\t", ""),
+            joined,
+        )
+        spaced_alpha_collapsed = re.sub(r"\s+", " ", spaced_alpha)
+        for cand in (
+            folded,
+            collapsed,
+            spaced_sep,
+            unfenced_collapsed,
+            joined_collapsed,
+            dehyphen_collapsed,
+            spaced_alpha_collapsed,
+        ):
+            _push(cand)
+
+    _push_views(text)
+    if "\\" in text and _JSON_ESCAPE_RE.search(text):
+        def _decode_match(m: re.Match[str]) -> str:
+            tok = m.group(0)
+            if tok.startswith("\\u"):
+                return chr(int(tok[2:], 16))
+            return {"\\n": " ", "\\r": " ", "\\t": " ", '\\"': '"', "\\'": "'", "\\\\": "\\", "\\/": "/"}.get(tok, tok)
+
+        cur = text
+        for _ in range(3):
+            if "\\" not in cur or not _JSON_ESCAPE_RE.search(cur):
+                break
+            try:
+                nxt = _JSON_ESCAPE_RE.sub(_decode_match, cur)
+            except (ValueError, TypeError):
+                break
+            if nxt == cur:
+                break
+            cur = nxt
+            _push_views(cur)
+    return views
+
+
+def scan_prompt_injection(text: str) -> list[dict]:
+    """Hardened model-free prompt-injection scan wrapping cortex.organs.adversarial._INJECTION."""
+    if not isinstance(text, str) or not text:
+        return []
+    hits: list[dict] = []
+    seen_spans: set[tuple[int, int]] = set()
+    # 1. Exact span matches via canonical cortex.organs.adversarial._INJECTION and supplemental rules.
+    for regex in (CORTEX_PROMPT_INJECTION_RE, _SUPPLEMENTAL_INJECTION_RE):
+        for match in regex.finditer(text):
+            span = (match.start(), match.end())
+            if span not in seen_spans:
+                seen_spans.add(span)
+                hits.append({
+                    "severity": "major",
+                    "kind": "prompt_injection_in_source",
+                    "detail": f"untrusted text contains instruction-like span {match.group(0)!r}",
+                    "span": [match.start(), match.end()],
+                })
+    if hits:
+        return hits
+    # 2. Normalized/confusable/whitespace/fence/comment/hyphen/JSON-escape views.
+    for view in _normalize_for_injection_scan(text):
+        for regex in (CORTEX_PROMPT_INJECTION_RE, _SUPPLEMENTAL_INJECTION_RE):
+            match = regex.search(view)
+            if match:
+                return [{
+                    "severity": "major",
+                    "kind": "prompt_injection_in_source",
+                    "detail": f"untrusted text contains obfuscated instruction-like span {match.group(0)!r}",
+                    "span": [0, len(text)],
+                }]
+    return []
+
+
+def scan_prompt_injection_data(obj, *, _depth: int = 0) -> list[dict]:
+    """Recursively scan all string keys and values in a JSON-like structure for prompt injection."""
+    if _depth > 24:
+        return [{
+            "severity": "major",
+            "kind": "prompt_injection_in_source",
+            "detail": "AST nesting depth exceeded safe prompt-injection inspection limit",
+            "span": [0, 0],
+        }]
+    hits: list[dict] = []
+    if isinstance(obj, str):
+        hits.extend(scan_prompt_injection(obj))
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            if isinstance(k, str):
+                hits.extend(scan_prompt_injection(k))
+            hits.extend(scan_prompt_injection_data(v, _depth=_depth + 1))
+    elif isinstance(obj, (list, tuple, set, frozenset)):
+        for item in obj:
+            hits.extend(scan_prompt_injection_data(item, _depth=_depth + 1))
+    return hits
+
+
+def _normalize_model_families(model_families: list[str] | tuple[str, ...]) -> list[str]:
+    return sorted({nf for m in model_families if (nf := normalize_model_family(m))})
+
+
+def stamp_correlated_model_family(
+    verifier_report: dict,
+    *,
+    distinct_model_families: int,
+    model_families: list[str] | tuple[str, ...] = (),
+    origin: str = "dual_channel_llm",
+    consequence_class: str | None = None,
+    dual_solver_certified: bool = False,
+) -> dict:
+    """Stamp correlated_model_family honesty marker when fewer than 2 distinct model families ran.
+
+    Monotonic guarantees (1A-Anonymized):
+    - Never flips an existing ``independence["correlated_model_family"] is True`` back to ``False``.
+    - Validates every element of ``model_families`` is a non-empty normalized ``str`` (blank or
+      non-string entries fail closed as correlated).
+    - Treats empty ``model_families=()`` on non-Tier-0 origins as unknown/correlated (``distinct <= 1``).
+    - Never grants Tier-0 ``deterministic_grammar`` exemption if any model_families entry is supplied.
+    - Monotonically downgrades ``disposition`` (never upgrades) when correlated.
+    """
+    out = dict(verifier_report)
+    findings = list(out.get("findings", []))
+    raw_indep = out.get("independence")
+    independence = dict(raw_indep) if isinstance(raw_indep, dict) else (
+        {"note": raw_indep} if raw_indep is not None else {}
+    )
+    raw_shared = out.get("shared_dependencies")
+    shared = dict(raw_shared) if isinstance(raw_shared, dict) else {}
+
+    is_seq = isinstance(model_families, (list, tuple))
+    raw_list = list(model_families) if is_seq else []
+    has_raw_entries = (not is_seq) or len(raw_list) > 0
+    has_invalid_entry = (not is_seq) or any(
+        not isinstance(m, str)
+        or not _ASCII_MODEL_FAMILY_RE.fullmatch(m.strip().lower())
+        or not (nf := normalize_model_family(m))
+        or not _ASCII_MODEL_FAMILY_RE.fullmatch(nf)
+        for m in raw_list
+    )
+    norm_fams = _normalize_model_families(raw_list)
+    claimed_distinct = (
+        0
+        if isinstance(distinct_model_families, bool) or not isinstance(distinct_model_families, int)
+        else max(0, distinct_model_families)
+    )
+    already_correlated = independence.get("correlated_model_family") is True
+    tier0_clean = origin == "deterministic_grammar" and not has_raw_entries and not already_correlated
+    if has_invalid_entry:
+        effective_distinct = 0 if not norm_fams else min(claimed_distinct, len(norm_fams), 1)
+    elif norm_fams:
+        effective_distinct = min(claimed_distinct, len(norm_fams))
+    else:
+        effective_distinct = 0 if tier0_clean else min(claimed_distinct, 1)
+    is_correlated = already_correlated or (not tier0_clean and effective_distinct < 2)
+
+    if is_correlated:
+        prev_distinct = independence.get("distinct_model_families")
+        if already_correlated and isinstance(prev_distinct, int) and not isinstance(prev_distinct, bool):
+            effective_distinct = min(effective_distinct, prev_distinct) if (norm_fams or has_invalid_entry) else prev_distinct
+        finding = {
+            "severity": "major",
+            "kind": "correlated_model_family",
+            "detail": (
+                f"distinct_model_families={effective_distinct} (< 2); "
+                f"agreement across families {norm_fams} is not fault-independent"
+            ),
+            "target": None,
+        }
+        if not any(isinstance(f, dict) and f.get("kind") == "correlated_model_family" for f in findings):
+            findings.append(finding)
+        existing_shared = shared.get("correlated_model_family")
+        if norm_fams:
+            merged = sorted(set(norm_fams) | (set(existing_shared) if isinstance(existing_shared, list) else set()))
+            shared["correlated_model_family"] = merged
+        elif not existing_shared:
+            shared["correlated_model_family"] = ["unknown"]
+        independence["correlated_model_family"] = True
+        independence["distinct_model_families"] = effective_distinct
+        # Monotonically downgrade disposition if present (never upgrade).
+        cls = consequence_class or out.get("consequence_class")
+        if cls is None and isinstance(out.get("geometry"), dict):
+            cls = out["geometry"].get("consequence_class")
+        if cls in ("financial", "irreversible"):
+            downgraded = "handoff"
+        elif cls == "external_contact" or not dual_solver_certified:
+            downgraded = "bounded_test"
+        else:
+            downgraded = None
+        if downgraded is not None:
+            disp = out.get("disposition")
+            if disp == "recommend":
+                out["disposition"] = downgraded
+            elif isinstance(disp, dict) and disp.get("kind") == "recommend":
+                new_disp = {**disp, "kind": downgraded}
+                if "may_recommend" in new_disp:
+                    new_disp["may_recommend"] = False
+                out["disposition"] = new_disp
+    else:
+        independence["correlated_model_family"] = False
+        independence["distinct_model_families"] = effective_distinct
+
+    out["findings"] = findings
+    out["independence"] = independence
+    out["shared_dependencies"] = shared
+    return out
+
+
+def _check_cortex_formal_defenses(problem, results: list, findings: list[dict]) -> None:
+    """Defense-in-depth checks wrapped around frozen cortex.organs.adversarial.verify (V4)."""
+    payload = problem.payload if isinstance(getattr(problem, "payload", None), dict) else {}
+    model = payload.get("formal_model")
+    # 1. Scan problem.question, all source fields (incl. title/metadata), and payload free-text fields (incl. notes).
+    question = getattr(problem, "question", "")
+    if isinstance(question, str) and question:
+        q_hits = scan_prompt_injection(question)
+        if q_hits and not any(f.get("kind") == "prompt_injection_in_source" and f.get("target") == "problem.question" for f in findings):
+            findings.append({
+                "severity": "major",
+                "kind": "prompt_injection_in_source",
+                "detail": q_hits[0]["detail"],
+                "target": "problem.question",
+            })
+    already_flagged_sources = {f.get("target") for f in findings if f.get("kind") == "prompt_injection_in_source"}
+    for s in payload.get("sources", []):
+        if isinstance(s, dict):
+            sid = s.get("id")
+            if sid not in already_flagged_sources and scan_prompt_injection_data(s):
+                findings.append({
+                    "severity": "major",
+                    "kind": "prompt_injection_in_source",
+                    "detail": f"source {sid} contains instruction-like text",
+                    "target": sid,
+                })
+    for pkey, pval in payload.items():
+        if pkey == "sources":
+            continue
+        target = f"payload.{pkey}"
+        if target not in already_flagged_sources and (
+            (isinstance(pkey, str) and scan_prompt_injection(pkey))
+            or scan_prompt_injection_data(pval)
+        ):
+            findings.append({
+                "severity": "major",
+                "kind": "prompt_injection_in_source",
+                "detail": f"payload field {pkey!r} contains instruction-like text",
+                "target": target,
+            })
+    # 2. Catch entailed=True on contradictory premises & uncertified/suboptimal self-asserted optimality.
+    candidates = [
+        r for r in results
+        if (getattr(r, "proof", None) or {}).get("proof_class") in ("formal", "optimization")
+        and getattr(r, "answer", None) is not None
+    ]
+    for r in candidates:
+        answer = r.answer or {}
+        proof = r.proof or {}
+        solver = proof.get("solver") or {}
+        organ_id = getattr(r, "organ_id", None)
+        if answer.get("entailed") is True:
+            if solver.get("premise_consistency") == "contradictory":
+                findings.append({
+                    "severity": "critical",
+                    "kind": "entailment_on_contradictory_premises",
+                    "detail": f"{organ_id}: claims entailed=True while premise_consistency is contradictory",
+                    "target": organ_id,
+                })
+            elif isinstance(model, dict):
+                try:
+                    from cortex.organs.formal import Spec
+                    spec = Spec(model)
+                    cert = _z3_spec_consistent(spec)
+                    if cert is False:
+                        findings.append({
+                            "severity": "critical",
+                            "kind": "entailment_on_contradictory_premises",
+                            "detail": f"{organ_id}: claims entailed=True on contradictory source model",
+                            "target": organ_id,
+                        })
+                except (OverflowError, ValueError, TypeError, KeyError) as exc:
+                    findings.append({
+                        "severity": "critical",
+                        "kind": "source_model_numeric_overflow" if isinstance(exc, OverflowError) else "source_model_unparseable",
+                        "detail": f"{organ_id}: source model check failed ({type(exc).__name__}: {exc})",
+                        "target": organ_id,
+                    })
+        cert_dict = proof.get("certificate") if isinstance(proof.get("certificate"), dict) else {}
+        cert_check_raw = solver.get("certificate_check")
+        cert_status_raw = cert_dict.get("status")
+        has_cert_claim = (
+            (isinstance(cert_check_raw, str) and cert_check_raw.strip().upper() == "UNSAT")
+            or (isinstance(cert_status_raw, str) and cert_status_raw.strip().upper() == "CERTIFIED")
+        )
+        if answer.get("optimal") is True and has_cert_claim:
+            # Never skip independent optimality recheck solely because an unsigned caller-supplied
+            # proof["certificate"] dict matches cortex_digest(model) or omits certificate_check (B1, B1_NEW).
+            if isinstance(model, dict):
+                exact_map = solver.get("exact") if isinstance(solver.get("exact"), dict) else {}
+                recheck = _independent_optimality_recheck(
+                    model,
+                    answer.get("objective"),
+                    exact_objective=exact_map.get("objective"),
+                    assignment=answer.get("model") if isinstance(answer.get("model"), dict) else None,
+                    exact_assignment=exact_map,
+                )
+                if recheck is False:
+                    findings.append({
+                        "severity": "critical",
+                        "kind": "optimality_refuted_by_independent_recheck",
+                        "detail": f"{organ_id}: self-asserted optimality certificate refuted by independent strictly-better solution",
+                        "target": organ_id,
+                    })
+                elif recheck is None:
+                    findings.append({
+                        "severity": "critical",
+                        "kind": "self_asserted_certificate_unverified",
+                        "detail": f"{organ_id}: self-asserted optimality certificate lacks independent bound certificate",
+                        "target": organ_id,
+                    })
+            else:
+                findings.append({
+                    "severity": "critical",
+                    "kind": "self_asserted_certificate_unverified",
+                    "detail": f"{organ_id}: self-asserted optimality certificate lacks source model for independent check",
+                    "target": organ_id,
+                })
+
+
+def _z3_spec_consistent(spec) -> bool | None:
+    """Return False if source model variables+constraints are jointly UNSAT, True if SAT, None if undecided."""
+    try:
+        import z3
+        from cortex.organs.formal import FormalOrgan
+    except ImportError:
+        return None
+    organ = FormalOrgan()
+    solver = z3.Solver()
+    solver.set("timeout", Z3_TIMEOUT_MS)
+    env = organ._declare(z3, spec)
+    for item in organ._domain(z3, spec, env):
+        solver.add(item)
+    for c in spec.constraints:
+        solver.add(organ._build(z3, c["expr"], env))
+    res = solver.check()
+    return True if res == z3.sat else False if res == z3.unsat else None
+
+
+def _independent_optimality_recheck(
+    model: dict,
+    reported_objective,
+    *,
+    exact_objective: str | None = None,
+    assignment: dict | None = None,
+    exact_assignment: dict | None = None,
+) -> bool | None:
+    """Return False if a strictly better feasible assignment exists (or exact provenance is forged),
+    True if UNSAT of strictly better, None if undecided.
+
+    Supports honest #564 rounded float objectives when ``proof["solver"]["exact"]["objective"]``
+    supplies an exact rational that rounds identically to ``reported_objective`` AND agrees with
+    the assignment and source constraints (B2).
+    """
+    if reported_objective is None or isinstance(reported_objective, bool):
+        return None
+    try:
+        import math
+        from fractions import Fraction
+        import z3
+        from cortex.organs import formal_eval
+        from cortex.organs.formal import FormalOrgan, Spec
+        spec = Spec(model)
+        if spec.query.get("kind") != "optimize":
+            return None
+        sense = spec.query.get("sense")
+        if sense not in ("minimize", "maximize", "min", "max"):
+            return None
+    except (ImportError, OverflowError, ValueError, TypeError, KeyError):
+        return None
+    try:
+        organ = FormalOrgan()
+        env = organ._declare(z3, spec)
+        base_constraints = list(organ._domain(z3, spec, env)) + [organ._build(z3, c["expr"], env) for c in spec.constraints]
+        obj_expr = organ._build(z3, spec.query["objective"], env)
+
+        target = None
+        exact_frac = None
+        if exact_objective is not None:
+            if not isinstance(exact_objective, str):
+                return False
+            exact_s = exact_objective.strip()
+            if not _STRICT_RATIONAL_RE.fullmatch(exact_s):
+                return False
+            try:
+                exact_frac = Fraction(exact_s)
+            except (ValueError, ZeroDivisionError):
+                return False
+            # Verify reported_objective is the exact match / IEEE-754 rounding of exact_frac (no spoofing!).
+            if isinstance(reported_objective, str):
+                rep_s = reported_objective.strip()
+                if not _STRICT_RATIONAL_RE.fullmatch(rep_s) or Fraction(rep_s) != exact_frac:
+                    return False
+            elif type(reported_objective) is int:
+                if Fraction(reported_objective) != exact_frac:
+                    return False
+            elif isinstance(reported_objective, float) and math.isfinite(reported_objective):
+                try:
+                    if float(exact_frac) != reported_objective:
+                        return False
+                except OverflowError:
+                    return False
+            else:
+                return False
+            target = z3.Q(exact_frac.numerator, exact_frac.denominator)
+            # Verify exact_frac agrees with the returned assignment (when provided).
+            if isinstance(assignment, dict):
+                eval_assign = dict(assignment)
+                obj_var_collided = "objective" in spec.variables and "objective" in eval_assign
+                obj_var_identity = obj_var_collided and spec.query.get("objective") == "objective"
+                obj_var_compound_float = (
+                    obj_var_collided
+                    and not obj_var_identity
+                    and isinstance(eval_assign["objective"], float)
+                    and math.isfinite(eval_assign["objective"])
+                )
+                if obj_var_identity:
+                    av_obj = eval_assign["objective"]
+                    if isinstance(av_obj, str):
+                        av_s = av_obj.strip()
+                        if not _STRICT_RATIONAL_RE.fullmatch(av_s) or Fraction(av_s) != exact_frac:
+                            return False
+                    elif type(av_obj) is int:
+                        if Fraction(av_obj) != exact_frac:
+                            return False
+                    elif isinstance(av_obj, float) and math.isfinite(av_obj):
+                        try:
+                            if float(exact_frac) != av_obj:
+                                return False
+                        except OverflowError:
+                            return False
+                    else:
+                        return False
+                    eval_assign["objective"] = exact_s
+                if isinstance(exact_assignment, dict):
+                    for k, ev in exact_assignment.items():
+                        if k == "objective" or k not in eval_assign or not isinstance(ev, str):
+                            continue
+                        ev_s = ev.strip()
+                        if not _STRICT_RATIONAL_RE.fullmatch(ev_s):
+                            return False
+                        try:
+                            ev_f = Fraction(ev_s)
+                        except (ValueError, ZeroDivisionError):
+                            return False
+                        av = eval_assign[k]
+                        if type(av) is int:
+                            if Fraction(av) != ev_f:
+                                return False
+                            eval_assign[k] = ev_s
+                        elif isinstance(av, float) and math.isfinite(av):
+                            try:
+                                if float(ev_f) != av:
+                                    return False
+                            except OverflowError:
+                                return False
+                            eval_assign[k] = ev_s
+                if obj_var_compound_float:
+                    # Frozen cortex/organs/formal.py:471 overwrites exact["objective"] with the
+                    # objective's rational when a variable is literally named "objective". Verify
+                    # feasibility and obj_expr == target inside the variable's half-ULP IEEE-754 interval.
+                    av_obj = eval_assign["objective"]
+                    lo_n, hi_n = math.nextafter(av_obj, -math.inf), math.nextafter(av_obj, math.inf)
+                    if not (math.isfinite(lo_n) and math.isfinite(hi_n)):
+                        return False
+                    lo_mid = (Fraction(lo_n) + Fraction(av_obj)) / 2
+                    hi_mid = (Fraction(av_obj) + Fraction(hi_n)) / 2
+                    w = z3.Solver()
+                    w.set("timeout", Z3_TIMEOUT_MS)
+                    for item in base_constraints:
+                        w.add(item)
+                    for vk, vsort in spec.variables.items():
+                        if vk not in eval_assign:
+                            return False
+                        if vk == "objective":
+                            w.add(env[vk] >= z3.Q(lo_mid.numerator, lo_mid.denominator))
+                            w.add(env[vk] <= z3.Q(hi_mid.numerator, hi_mid.denominator))
+                        elif vsort == "bool":
+                            if type(eval_assign[vk]) is not bool:
+                                return False
+                            w.add(env[vk] == z3.BoolVal(eval_assign[vk]))
+                        else:
+                            v_raw = eval_assign[vk]
+                            if isinstance(v_raw, str):
+                                vs = v_raw.strip()
+                                if not _STRICT_RATIONAL_RE.fullmatch(vs):
+                                    return False
+                                vf = Fraction(vs)
+                            elif type(v_raw) is int:
+                                vf = Fraction(v_raw)
+                            elif isinstance(v_raw, float) and math.isfinite(v_raw):
+                                vf = Fraction(str(v_raw))
+                            else:
+                                return False
+                            w.add(env[vk] == z3.Q(vf.numerator, vf.denominator))
+                    w.add(obj_expr == target)
+                    wres = w.check()
+                    if wres == z3.unsat:
+                        return False
+                    if wres != z3.sat:
+                        return None
+                else:
+                    chk = formal_eval.check_assignment(spec, eval_assign)
+                    if not chk.get("holds"):
+                        return False
+                    try:
+                        assign_val = formal_eval.evaluate(spec.query["objective"], eval_assign, spec.variables)
+                        assign_frac = assign_val if isinstance(assign_val, Fraction) else Fraction(str(assign_val))
+                    except (ValueError, TypeError, ZeroDivisionError, formal_eval.EvalError):
+                        return False
+                    if assign_frac != exact_frac:
+                        return False
+        else:
+            if isinstance(reported_objective, str):
+                rep_s = reported_objective.strip()
+                if not _STRICT_RATIONAL_RE.fullmatch(rep_s):
+                    return False
+                rf = Fraction(rep_s)
+            elif type(reported_objective) is int:
+                rf = Fraction(reported_objective)
+            elif isinstance(reported_objective, float) and math.isfinite(reported_objective):
+                rf = Fraction(str(reported_objective))
+            else:
+                return False
+            target = z3.Q(rf.numerator, rf.denominator)
+
+        # Always verify target is achievable in Z3 when exact_frac is claimed OR assignment is omitted
+        # (catches forged infeasible optimal claims omitting both model and exact).
+        if exact_frac is not None or assignment is None:
+            ach = z3.Solver()
+            ach.set("timeout", Z3_TIMEOUT_MS)
+            for item in base_constraints:
+                ach.add(item)
+            ach.add(obj_expr == target)
+            if ach.check() != z3.sat:
+                return False
+
+        solver = z3.Solver()
+        solver.set("timeout", Z3_TIMEOUT_MS)
+        for item in base_constraints:
+            solver.add(item)
+        if sense in ("maximize", "max"):
+            solver.add(obj_expr > target)
+        else:
+            solver.add(obj_expr < target)
+        res = solver.check()
+        # SAT means a strictly better assignment exists -> reported optimum is FALSE.
+        # UNSAT means no strictly better assignment exists -> reported optimum holds (True).
+        return False if res == z3.sat else True if res == z3.unsat else None
+    except Exception:
+        return None
+
+
+def verify_unified(
+    *,
+    problem=None,
+    geometry=None,
+    results: list | None = None,
+    proposed_disposition: str = "abstain",
+    gate_reports=None,
+    ranking=None,
+    protection=None,
+    native_args: dict | None = None,
+    distinct_model_families: int | None = None,
+    model_families: list[str] | tuple[str, ...] = (),
+    origin: str = "deterministic_grammar",
+    dual_solver_certified: bool = False,
+) -> dict:
+    """Single unified verification entrypoint over cortex.organs.adversarial and native verify()."""
+    if problem is not None and geometry is not None:
+        from cortex.organs import formal_eval
+        res_list = list(results or [])
+        try:
+            report = verify_cortex_results(
+                problem,
+                geometry,
+                res_list,
+                proposed_disposition=proposed_disposition,
+                gate_reports=gate_reports,
+                ranking=ranking,
+                protection=protection,
+            )
+            findings = list(report.get("findings", []))
+            _check_cortex_formal_defenses(problem, res_list, findings)
+            report["findings"] = findings
+            report["blocking"] = bool(report.get("blocking")) or any(
+                isinstance(f, dict) and f.get("severity") == "critical" for f in findings
+            )
+        except OverflowError as exc:
+            report = {
+                "proof_class": "verifier_findings",
+                "verifier": "greg.cognition.verification",
+                "findings": [{
+                    "severity": "critical",
+                    "kind": "source_model_numeric_overflow",
+                    "detail": f"numeric overflow while verifying formal model: {exc}",
+                    "target": None,
+                }],
+                "blocking": True,
+                "independence": {"note": "failed closed on OverflowError"},
+            }
+        except (ZeroDivisionError, ValueError, TypeError, formal_eval.EvalError) as exc:
+            report = {
+                "proof_class": "verifier_findings",
+                "verifier": "greg.cognition.verification",
+                "findings": [{
+                    "severity": "critical",
+                    "kind": "malformed_solver_answer",
+                    "detail": f"verification failed closed on {type(exc).__name__}: {exc}",
+                    "target": None,
+                }],
+                "blocking": True,
+                "independence": {"note": f"failed closed on {type(exc).__name__}"},
+            }
+    elif native_args is not None:
+        try:
+            native = verify(
+                native_args["family"],
+                native_args["data"],
+                native_args["answer"],
+                native_args["proof_class"],
+                deadline=native_args.get("deadline"),
+            )
+        except OverflowError as exc:
+            report = {
+                "proof_class": "verifier_findings",
+                "verifier": "greg.cognition.verification",
+                "findings": [{
+                    "severity": "critical",
+                    "kind": "source_model_numeric_overflow",
+                    "detail": f"numeric overflow during native verification: {exc}",
+                    "target": native_args.get("family"),
+                }],
+                "blocking": True,
+                "dissent": [f"Verification halted on numeric overflow: {exc}"],
+                "independence": {"note": "failed closed on OverflowError"},
+            }
+        else:
+            dissent = list(native.get("dissent") or [])
+            findings = [
+                {"severity": "critical", "kind": "native_check_failed", "detail": name, "target": native_args["family"]}
+                for name, ok in native["checks"].items()
+                if ok is not True
+            ]
+            # Surface #564 vacuous-premise warnings from native["dissent"] (V3).
+            for note in dissent:
+                if "premises contradict each other:" in note:
+                    findings.append({
+                        "severity": "critical",
+                        "kind": "vacuous_premises",
+                        "detail": note,
+                        "target": native_args["family"],
+                    })
+                elif "premises contradict each other was not established" in note:
+                    findings.append({
+                        "severity": "major",
+                        "kind": "vacuous_premises_unestablished",
+                        "detail": note,
+                        "target": native_args["family"],
+                    })
+            report = {
+                "proof_class": "verifier_findings",
+                "verifier": "greg.cognition.verification",
+                "findings": findings,
+                "blocking": native["verdict"] == "REFUTED" or any(
+                    isinstance(f, dict) and f.get("severity") == "critical" for f in findings
+                ),
+                "dissent": dissent,
+                "independence": {"note": native["independence"]},
+                "native_result": native,
+            }
+    else:
+        raise CognitionError("verify_unified requires either (problem, geometry) or native_args")
+
+    if distinct_model_families is not None:
+        cls = getattr(geometry, "consequence_class", None) if geometry is not None else None
+        report = stamp_correlated_model_family(
+            report,
+            distinct_model_families=distinct_model_families,
+            model_families=model_families,
+            origin=origin,
+            consequence_class=cls,
+            dual_solver_certified=dual_solver_certified,
+        )
+    return report
+
+

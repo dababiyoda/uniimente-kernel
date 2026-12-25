@@ -294,6 +294,16 @@ def genome_generators(commit: str) -> dict:
         if parsed is None:
             continue
         aliases = _import_aliases(parsed[1], module.rpartition(".")[0])
+        bound_families = {}
+        for stmt in parsed[1].body:
+            if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call):
+                fam = next((k.value.value for k in stmt.value.keywords
+                            if k.arg == "family" and isinstance(k.value, ast.Constant)
+                            and isinstance(k.value.value, str)), None)
+                if fam:
+                    for tgt in stmt.targets:
+                        if isinstance(tgt, ast.Name):
+                            bound_families[tgt.id] = fam
         for node in ast.walk(parsed[1]):
             if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "Executable"):
                 continue
@@ -301,6 +311,10 @@ def genome_generators(commit: str) -> dict:
             family = next((k.value.value for sub in ast.walk(node) if isinstance(sub, ast.Call)
                            for k in sub.keywords if k.arg == "family" and isinstance(k.value, ast.Constant)
                            and isinstance(k.value.value, str)), None)
+            if not family:
+                garg = next((k.value for k in node.keywords if k.arg == "genome"), None)
+                if isinstance(garg, ast.Name):
+                    family = bound_families.get(garg.id)
             target = None if inst is None else _target(inst, aliases, module)
             if family and target:
                 out[family] = target
@@ -1081,9 +1095,11 @@ def current_generators() -> dict:
 
 
 def _pool() -> ProcessPoolExecutor:
-    """Forked samplers. Each freezes what it inherits, so the collection after every sample scans that sample only and
-    not the parent's parsed history: rescanning it about 900 times cost the ledger build more than ten minutes."""
-    return ProcessPoolExecutor(mp_context=multiprocessing.get_context("fork"), initializer=gc.freeze)
+    """Samplers in fresh processes. Never fork here: once the calling process has solved with HiGHS, a forked child
+    inherits its scheduler without the threads and spins forever in its first solve, which hung the full test run. A
+    fresh process also inherits none of the parent's parsed history, which the collection after every sample would
+    otherwise rescan about 900 times (more than ten minutes)."""
+    return ProcessPoolExecutor(mp_context=multiprocessing.get_context("spawn"))
 
 
 def _sample_digest(job: tuple[str, int]) -> str:

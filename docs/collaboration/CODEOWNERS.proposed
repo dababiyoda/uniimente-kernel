@@ -1,0 +1,20 @@
+# Proposed `.github/CODEOWNERS` (Staged — Founder Applies Manually)
+#
+# `.github/CODEOWNERS` is listed in `FOUNDER_ONLY_PATHS` (`scripts/ci/check_work_order_locks.py`)
+# with no automated signature route, so automated/Draft PRs stage it here instead of
+# modifying `.github/CODEOWNERS` directly.
+#
+# Founder apply command (see `scripts/founder_merge_queue.sh`):
+#   cp docs/collaboration/CODEOWNERS.proposed .github/CODEOWNERS
+#   git add .github/CODEOWNERS
+#   git commit -m "chore(governance): install founder CODEOWNERS locks"
+
+/constitution/                        @dababiyoda
+/authority/                           @dababiyoda
+/identity/                            @dababiyoda
+/policy/consequence_gate.py           @dababiyoda
+/governance/integrity/                @dababiyoda
+/.github/                             @dababiyoda
+/AGENTS.md                            @dababiyoda
+/CLAUDE.md                            @dababiyoda
+/GEMINI.md                            @dababiyoda

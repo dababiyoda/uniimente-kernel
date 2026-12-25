@@ -127,3 +127,93 @@ def test_a_machine_where_code_missions_cannot_close_is_told_before_installing(mo
     assert "other missions are unaffected" in report["effect"]
     monkeypatch.setattr(isolation, "available", lambda: {"available": True, "abi": 6, "errno": None})
     assert doctor.chromebook()["acceptance_isolation"] == {"code_missions_can_close": True, "mechanism": "Landlock ABI 6"}
+
+
+def test_optional_substrates_reported_without_blocking_readiness(monkeypatch):
+    monkeypatch.setattr(doctor.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(doctor.shutil, "which", lambda binary: "/usr/bin/" + binary)
+    monkeypatch.setattr(doctor.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=0))
+    from greg import mechanisms
+    monkeypatch.setattr(mechanisms, "installed", lambda name: None)
+    report = doctor.chromebook()
+    assert report["ready_for_linux_service"] and report["missing"] == []
+    assert report["engines"]["total"] == 5
+    subs = report["optional_substrates"]
+    assert subs["present"] == 0 and subs["total"] == 2
+    assert set(subs["missing"]) == {"wasmtime", "brotli"}
+    by_name = {row["distribution"]: row for row in subs["substrates"]}
+    assert by_name["wasmtime"]["missing_abstention"] == "DEPENDENCY_UNAVAILABLE"
+    assert by_name["brotli"]["missing_abstention"] == "lz77_huffman_fallback"
+    assert by_name["wasmtime"]["installed"] is False and by_name["wasmtime"]["version"] is None
+
+    fake = {
+        "wasmtime": SimpleNamespace(version="49.0.0", metadata={"License-Expression": "Apache-2.0 WITH LLVM-exception"}),
+        "brotli": SimpleNamespace(version="1.2.1", metadata={"License-Expression": "MIT"}),
+    }
+    monkeypatch.setattr(mechanisms, "installed", lambda name: fake.get(name))
+    subs_present = doctor.optional_substrates()
+    assert subs_present["present"] == 2 and subs_present["missing"] == []
+    present_by_name = {row["distribution"]: row for row in subs_present["substrates"]}
+    assert present_by_name["wasmtime"]["version"] == "49.0.0"
+    assert present_by_name["wasmtime"]["license"] == "Apache-2.0 WITH LLVM-exception"
+    assert present_by_name["brotli"]["version"] == "1.2.1"
+    assert present_by_name["brotli"]["license"] == "MIT"
+
+
+def test_cognitive_engine_sockets_fail_closed_loopback_only_no_network(monkeypatch):
+    import sys
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.setattr(doctor.subprocess, "run", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("no subprocess")))
+    before_engines = "greg.cognition.engines" in sys.modules
+    unconfigured = doctor.cognitive_engine_sockets()
+    if not before_engines:
+        assert "greg.cognition.engines" not in sys.modules
+    assert unconfigured["status"] == "ENGINE_UNAVAILABLE"
+    assert unconfigured["configured"] is False
+    assert unconfigured["endpoint"] is None
+    assert unconfigured["network_probed"] is False
+    assert unconfigured["zero_silent_cloud_fallback"] is True
+    assert unconfigured["roles"] == [
+        "formalizer_A",
+        "backtranslator_B",
+        "semantic_sourced",
+        "hypothesis_inventor",
+        "orbit_translator",
+    ]
+    assert [s["socket_id"] for s in unconfigured["sockets"]] == [f"socket.{r}" for r in unconfigured["roles"]]
+    assert all(s["status"] == "ENGINE_UNAVAILABLE" for s in unconfigured["sockets"])
+
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.example.com/v1?key=secret")
+    remote = doctor.cognitive_engine_sockets()
+    assert remote["status"] == "ENGINE_UNAVAILABLE"
+    assert remote["configured"] is False
+    assert remote["loopback_endpoint"] is False
+    assert "secret" not in (remote["endpoint"] or "")
+
+    monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:11434/v1")
+    monkeypatch.setenv("LLM_MODEL", "qwen3.5:4b")
+    loopback = doctor.cognitive_engine_sockets()
+    assert loopback["status"] == "CONFIGURED_UNPROBED"
+    assert loopback["configured"] is True
+    assert loopback["loopback_endpoint"] is True
+    assert loopback["model_env"] == "qwen3.5:4b"
+    assert loopback["network_probed"] is False
+
+
+def test_missing_optional_wheels_abstain_cleanly(monkeypatch):
+    import sys
+    from greg.cognition import patterns, wasm_metabolism
+    monkeypatch.setitem(sys.modules, "wasmtime", None)
+    monkeypatch.setitem(sys.modules, "networkx", None)
+
+    wasm_res = wasm_metabolism.execute_capsule(b"", {}, "add_loop", [1])
+    assert wasm_res["status"] == "ABSTAIN"
+    assert wasm_res["reason"] == "DEPENDENCY_UNAVAILABLE"
+    assert wasm_res["authority_created"] is False
+
+    graph_res = patterns.detect_graph_motifs({"edges": [{"source": "a", "target": "b"}]})
+    assert graph_res["status"] == "DEPENDENCY_UNAVAILABLE"
+    assert graph_res["abstention_state"] == "DEPENDENCY_UNAVAILABLE"
+    assert graph_res["authority_created"] is False
+

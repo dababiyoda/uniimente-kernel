@@ -42,6 +42,7 @@ from greg.background import BACKGROUND_CAPABILITIES, BuildHandedOff
 from greg.capabilities import CapabilityError, InvocationContext, ROUTES
 from greg.genesis import is_capability_fault
 from greg import asks, improvement, retry, routing
+from greg.cognition import efference
 from greg.founder import instant
 from greg.journal import Journal, fact_id, iso
 from greg.lightcone import LightCone
@@ -2078,6 +2079,18 @@ class MissionEngine:
         # greg.background.OffTurnBuilds when the Body's main loop runs a Genesis builder call off its turn; None
         # calls every builder inline
         self.builds = None
+        self.stop_watch = None        # greg.stopping.StopWatch while the Body's main loop runs
+
+    def _stoppable(self, m, manifest, *, action_id: str | None = None, cost_usd: float = 0.0):
+        """What ``office.act`` puts around an adapter so that a STOP can name, and end, the process it runs, and the
+        outcome of an adapter cut off that way is unknown (greg.stopping.StopWatch.guard)."""
+        watch = self.stop_watch
+        if watch is None:
+            return None
+        label = {"boundary": manifest.capability_id, "mission_id": m.mission_id,
+                 **({"action_id": action_id} if action_id else {})}
+        repeatable = manifest.consequence_class == "read_only" and not cost_usd
+        return lambda adapter: watch.guard(adapter, repeatable=repeatable, **label)
 
     # -- founder inputs (already signature-verified by the body) ---------------
     def register(self, spec: dict, command_digest: str) -> str:
@@ -2461,7 +2474,7 @@ class MissionEngine:
                                                                                              "worker.appraise")
                                  else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome")
                                  or manifest.capability_id.startswith(("artifact.", "cognition.", "pipeline.", "institution.",
-                                                                       "organ.", "foundry.", "market.")) else None,
+                                                                       "organ.", "foundry.", "market.", "gravity.")) else None,
                                  artifact_root=self.artifact_root, stop_check=self._stop_check,
                                  # eligibility view for the Mind, and for the evaluator that asks it
                                  capability_registry=self.registry if manifest.capability_id.startswith("cognition.")
@@ -3281,8 +3294,8 @@ class MissionEngine:
                 continue
             outcome = self.office.act(
                 mission_id=m.mission_id, cone=m.cone, command_digest=m.command_digest, manifest=manifest,
-                adapter=adapter, ctx=self._context(m, manifest), params=bound_params,
-                target=sensor["target"], cost_usd=0.0, expected_outcome="observation captured",
+                adapter=adapter, around=self._stoppable(m, manifest), ctx=self._context(m, manifest),
+                params=bound_params, target=sensor["target"], cost_usd=0.0, expected_outcome="observation captured",
                 evidence_refs=[], attempt=f"{attempt}@{iso(now)}", spent_usd=m.committed_usd,
                 approved_scopes=m.approved_scopes)
             if outcome.status != "DONE":
@@ -3559,7 +3572,8 @@ class MissionEngine:
         self._admit()
         outcome = self.office.act(
             mission_id=m.mission_id, cone=m.cone, command_digest=m.command_digest, manifest=manifest,
-            adapter=adapter, ctx=self._context(m, manifest), params=watch["sensor"].get("params", {}),
+            adapter=adapter, around=self._stoppable(m, manifest), ctx=self._context(m, manifest),
+            params=watch["sensor"].get("params", {}),
             target=watch["sensor"]["target"], cost_usd=0.0, expected_outcome="observation captured",
             evidence_refs=[], attempt=f"declined:{attempt}@{iso(now)}", spent_usd=m.committed_usd,
             approved_scopes=m.approved_scopes)
@@ -4276,7 +4290,8 @@ class MissionEngine:
             return "WAITING"
         outcome = self.office.act(
             mission_id=mid, cone=m.cone, command_digest=m.command_digest, manifest=manifest, adapter=adapter,
-            ctx=self._context(m, manifest), params=params, target=target, cost_usd=0.0,
+            around=self._stoppable(m, manifest, action_id=aid), ctx=self._context(m, manifest), params=params,
+            target=target, cost_usd=0.0,
             expected_outcome=f"compensation of {aid}", evidence_refs=[original] if original else [],
             # Unpaid by construction (cost 0; self-spending capabilities refused), so an overrun of the cone
             # by earlier spend is no reason to refuse undoing an effect: the budget clause sees what it adds.
@@ -4698,6 +4713,18 @@ class MissionEngine:
             "mission_id": m.mission_id, "action_id": aid, "attempt": attempt, "capability": manifest.capability_id,
             "scope_digest": scope, "proposal_id": AuthorityOffice.proposal_id(scope, attempt)},
             key=[m.mission_id, aid, attempt, scope])
+        o_hat = efference.predict_post_state(
+            manifest.capability_id,
+            aid,
+            bound_params,
+            consequence_class=manifest.consequence_class,
+            dry_run=False,
+        )
+        self.journal.record(
+            efference.EFFERENCE_PREDICTED_EVENT,
+            {**o_hat, "mission_id": m.mission_id, "action_id": aid, "attempt": attempt, "scope_digest": scope},
+            key=[m.mission_id, aid, attempt, scope, "efference.predicted"],
+        )
         # A founder-signed SOP pre-approval covers exactly this step's final scope: the one dispatched,
         # after any budget cap, so a pre-approval never covers a scope it did not name.
         signed = frozenset({scope}) if pre_approved(m.spec, s, manifest) else frozenset()
@@ -4708,10 +4735,12 @@ class MissionEngine:
             # can read the inbox, which writes the ledger).
             ctx = dataclasses.replace(ctx, stop_check=background.stop_for(m.mission_id))
 
+        guard = self._stoppable(m, manifest, action_id=aid, cost_usd=float(s.get("cost_usd", 0.0))) or (lambda a: a)
+
         def act(wrap):
             return self.office.act(
                 mission_id=m.mission_id, cone=m.cone, command_digest=m.command_digest, manifest=manifest,
-                adapter=adapter, around=wrap, ctx=ctx, params=bound_params, target=s["target"],
+                adapter=adapter, around=lambda a: wrap(guard(a)), ctx=ctx, params=bound_params, target=s["target"],
                 cost_usd=float(s.get("cost_usd", 0.0)),
                 expected_outcome=s.get("expected_outcome", "strategy executed"),
                 evidence_refs=evidence + [r for r in sources if r not in evidence], attempt=attempt,
@@ -4737,6 +4766,66 @@ class MissionEngine:
                 # no-blind-retry reconciliation as any uncertain act, with the signed cap reserved.
                 outcome.status = "UNCERTAIN"
                 outcome.reasons = ["worker execution interrupted; partial outcome and spend require reconciliation"]
+            if outcome.status == "DONE":
+                eff_res = efference.verify_post_state(o_hat, outcome.output)
+                self.journal.record(
+                    efference.EFFERENCE_RESIDUAL_EVENT,
+                    {
+                        **eff_res,
+                        "mission_id": mission.mission_id,
+                        "action_id": aid,
+                        "attempt": attempt,
+                        "scope_digest": outcome.scope_digest or scope,
+                    },
+                    key=[mission.mission_id, aid, attempt, outcome.scope_digest or scope, "efference.residual"],
+                )
+                if eff_res["latched"]:
+                    self.journal.record(
+                        efference.EFFERENCE_LATCHED_EVENT,
+                        {
+                            "mission_id": mission.mission_id,
+                            "action_id": aid,
+                            "attempt": attempt,
+                            "latch_code": efference.EFFERENCE_UNREADABLE_LATCH,
+                            "prediction_id": o_hat["prediction_id"],
+                            "reason": eff_res["reason"],
+                            "retry_allowed": False,
+                            "authority_created": False,
+                        },
+                        key=[mission.mission_id, aid, attempt, "efference.latched"],
+                    )
+                    ask_prose = efference.latch_ask_text(
+                        target=manifest.capability_id,
+                        action=aid,
+                        prediction_id=o_hat["prediction_id"],
+                        reason=eff_res["reason"],
+                    )
+                    self._request(
+                        mission,
+                        kind="EFFERENCE_LATCH",
+                        scope_digest=outcome.scope_digest or scope,
+                        action_id=aid,
+                        why=ask_prose["why_now"],
+                        recommendation=ask_prose["recommendation"],
+                        alternatives=["reconcile", "re-observe", "stop"],
+                        requested={
+                            "action_id": aid,
+                            "capability": manifest.capability_id,
+                            "action": "reconcile_efference_latch",
+                            "money_usd": 0.0,
+                        },
+                        consequence=ask_prose["consequence_of_no_response"],
+                        now=when,
+                        instance={"efference_latch": o_hat["prediction_id"], "action_id": aid, "attempt": attempt},
+                        evidence={
+                            "prediction_id": o_hat["prediction_id"],
+                            "latch_code": efference.EFFERENCE_UNREADABLE_LATCH,
+                            "reason": eff_res["reason"],
+                            "retry_allowed": False,
+                        },
+                    )
+                    outcome.status = "UNCERTAIN"
+                    outcome.reasons = [f"{efference.EFFERENCE_UNREADABLE_LATCH}: {eff_res['reason']}"]
             return self._record_outcome(mission, s, manifest, outcome, attempt=attempt,
                                         routing_decision=routing_decision, input_bindings=input_bindings,
                                         bindings=bindings, budget_capped=budget_capped, prepare_for=prepare_for,

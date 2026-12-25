@@ -563,3 +563,118 @@ SOLVERS.update({family: _genome_solver(family) for family in _genome_families()}
 # library's families (checked in tests/unit/test_greg_mind_convergence.py).
 from .repertoire import REPERTOIRE
 SOLVERS.update(REPERTOIRE)
+
+
+# -- #143 residual family adapters (zero duplication; SEED_FAMILIES unchanged) --
+
+def flow_min_cost(data, geometry):
+    """Exact-certified minimum-cost delivery using greg.cognition.flow."""
+    from . import flow as _flow
+    _request(data, required=("arcs", "supplies"), optional=())
+    req = _flow.normalize_min_cost(data)
+    _work(geometry, max(1, len(req["nodes"]) * len(req["arcs"])))
+    try:
+        import networkx as nx
+    except ImportError as exc:
+        raise CognitionError(f"DEPENDENCY_UNAVAILABLE: networkx ({exc})") from exc
+    g = nx.MultiDiGraph()
+    for n, b in req["supplies"].items():
+        g.add_node(n, demand=-b)
+    for i, (u, v, cap, cost) in enumerate(req["arcs"]):
+        g.add_edge(u, v, key=i, capacity=cap, weight=cost)
+    try:
+        _, raw_flow = nx.network_simplex(g)
+        claim = {"status": "optimal",
+                 "flows": [int(raw_flow[u][v][i]) for i, (u, v, _, _) in enumerate(req["arcs"])]}
+    except nx.NetworkXUnfeasible:
+        claim = {"status": "infeasible"}
+    cert = _flow.certify_min_cost(req, claim)
+    cut = ({"sites": cert["sites"], "net_supply": cert["net_supply"],
+            "capacity_leaving": cert["capacity_leaving"], "most_deliverable": cert["most_deliverable"]}
+           if cert["status"] == "infeasible" else None)
+    out = {"status": cert["status"], "total_cost": cert.get("total_cost"),
+           "flows": claim.get("flows"), "shipments": cert.get("shipments", []), "cut": cut}
+    proof = {"states": len(req["nodes"]),
+             "path": cert.get("shipments", cert.get("sites", [])),
+             "cost": cert.get("total_cost"),
+             "model": {"nodes": req["nodes"], "arcs": req["arcs"], "supplies": req["supplies"],
+                       "scale": req["scale"], "engine": "networkx.network_simplex"},
+             "certificate": cert["certificate"], "status": cert["status"],
+             "flows": claim.get("flows"), "input_digest": digest(data)}
+    return result(out, proof, formal="VALID_CONDITIONAL_ON_MODEL")
+
+
+def spanning_forest(data, geometry):
+    """Exact-certified minimum spanning forest using greg.cognition.spanning."""
+    from . import spanning as _spanning
+    _request(data, required=("edges",), optional=("nodes",))
+    req = _spanning.normalize_spanning(data)
+    _work(geometry, max(1, len(req["nodes"]) + len(req["edges"])))
+    try:
+        import networkx as nx
+    except ImportError as exc:
+        raise CognitionError(f"DEPENDENCY_UNAVAILABLE: networkx ({exc})") from exc
+    g = nx.Graph()
+    g.add_nodes_from(req["nodes"])
+    for u, v, w in req["edges"]:
+        g.add_edge(u, v, weight=w)
+    forest = nx.minimum_spanning_tree(g, weight="weight", algorithm="kruskal")
+    raw_edges = [[u, v, d["weight"]] for u, v, d in forest.edges(data=True)]
+    cert = _spanning.certify_spanning(req, {"edges": raw_edges})
+    out = {"edges": cert["edges"], "total": cert["total"], "components": cert["components"],
+           "connected": cert["connected"], "dropped_self_loops": cert["dropped_self_loops"]}
+    proof = {"states": len(req["nodes"]), "path": cert["edges"], "cost": cert["total"],
+             "model": {"nodes": req["nodes"], "edges": req["edges"],
+                       "dropped_self_loops": cert["dropped_self_loops"], "engine": "networkx.kruskal"},
+             "certificate": cert["certificate"], "input_digest": digest(data)}
+    return result(out, proof, formal="VALID_CONDITIONAL_ON_MODEL")
+
+
+def advantage_view(data, geometry):
+    """Read-only UNESTIMATED structural advantage view using greg.cognition.advantage."""
+    from . import advantage as _advantage
+    _request(data, required=("leverage_map", "request"), optional=())
+    view = _advantage.compile_map(data["leverage_map"], data["request"])
+    proof = {"payoffs": {"status": "UNESTIMATED",
+                         "note": "read-only structural view only; magnitudes are not estimated here"},
+             "strategies": [c["id"] for c in view["candidates"]],
+             "value": None,
+             "constraints": ["lawful_means_only", "authority_created=false", "historical_read_only_view"],
+             "schema": view["schema"], "canonical_generator": view["canonical_generator"],
+             "historical_view": view["historical_view"], "bottlenecks": view["bottlenecks"],
+             "candidates": view["candidates"], "refused_operators": view["refused_operators"],
+             "input_digest": digest(data)}
+    return result(view, proof, formal="NOT_APPLICABLE")
+
+
+def outcome_review_adapter(data, geometry):
+    """Read-only settled-outcome review using greg.cognition.outcome_review.review_outcomes."""
+    from .outcome_review import review_outcomes
+    _request(data, required=("outcomes",), optional=("usable",))
+    if not isinstance(data["outcomes"], list):
+        raise CognitionError("outcomes list required")
+    usable = data.get("usable", [])
+    if not isinstance(usable, list):
+        raise CognitionError("usable list required")
+    reviewed = review_outcomes(data["outcomes"], usable)
+    out = {**reviewed, "claim": "outcome_review"}
+    proof = {"claim": "outcome_review",
+             "sources": [{"id": f"outcome:{i}", "digest": digest(o)} for i, o in enumerate(data["outcomes"])],
+             "bindings": list(data["outcomes"]),
+             "contradictions": list(reviewed["contradictions"]),
+             "limitations": [reviewed["limit"]],
+             "cells": reviewed["cells"],
+             "unexercised": reviewed["unexercised"],
+             "minimum_evidence": reviewed["minimum_evidence"],
+             "usable": sorted(set(usable)),
+             "input_digest": digest(data)}
+    return result(out, proof, formal="NOT_APPLICABLE")
+
+
+SOLVERS.update({
+    "flow": flow_min_cost,
+    "spanning": spanning_forest,
+    "advantage": advantage_view,
+    "outcome_review": outcome_review_adapter,
+})
+

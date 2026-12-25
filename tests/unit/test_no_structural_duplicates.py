@@ -46,6 +46,8 @@ KEPT = {
         "FROZEN INSTRUMENT: each P8 pilot script reproduces a recorded pilot decision as written",
     frozenset({"scripts/p8_immune8_pilot.py::choose", "scripts/p8_repair1_pilot.py::choose"}):
         "FROZEN INSTRUMENT: each P8 pilot script reproduces a recorded pilot decision as written",
+    frozenset({"capital/metabolism.py::_no_duplicate_json_pairs", "scripts/ci/check_work_order_locks.py::_pairs"}):
+        "INDEPENDENT on purpose: the standalone base-branch CI gate script must not import runtime capital modules",
 }
 
 

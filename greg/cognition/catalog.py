@@ -32,6 +32,11 @@ FAMILIES = {
     "crowd": (4, ("crowd_label",), ("prediction",), "collective_trace", None),
     "swarm": (4, ("swarm_minimize",), ("optimization",), "collective_trace", None),
     "blackbox": (4, ("evolve_blackbox",), ("optimization",), "collective_trace", "scipy"),
+    # #143 residual modules registered as non-seed catalog families (start VERIFIED, withheld until founder attach).
+    "advantage": (5, ("compile_advantage",), ("strategic",), "game_model", None),
+    "flow": (3, ("min_cost_delivery",), ("optimization",), "search_trace", "networkx"),
+    "spanning": (3, ("spanning_forest",), ("optimization",), "search_trace", "networkx"),
+    "outcome_review": (5, ("review_outcomes",), ("prediction",), "evidence_binding", None),
 }
 
 # The executable IntelligenceGenome library (greg/cognition/genomes/) projects onto this same catalog:
@@ -80,7 +85,7 @@ def profile(family):
 # capability: founder CAPABILITY_DETACH withholds the organ from cortex routing.
 # capability id -> (version, epistemic classes, deterministic, network, description)
 CORTEX_ENTRIES = {
-    "cognition.cortex": ("0.2.3", ("constraint_feasibility", "deductive", "optimization", "estimate", "causal",
+    "cognition.cortex": ("0.2.4", ("constraint_feasibility", "deductive", "optimization", "estimate", "causal",
                                    "prediction", "semantic", "strategic", "unresolved"), True, "egress-allowlist",
                          "Cortex router: geometry, hard eligibility, two formal engines, verifier, typed receipt"),
     "cognition.cortex.formal.z3": ("0.2.0", ("deductive", "constraint_feasibility", "optimization", "arithmetic"),

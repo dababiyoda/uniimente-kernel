@@ -216,8 +216,8 @@ def lawful(operator: Operator) -> list[str]:
 
 def _present() -> dict:
     from greg.capabilities import BUILTINS
-    from .genome_library import inventory
-    admission = {e.genome_id: e.admission for e in inventory()}
+    from .genome_library import _families
+    admission = {e.genome_id: e.admission for e in _families()}
     return {cid: admission.get(cid, "PRESENT") for cid in BUILTINS}
 
 

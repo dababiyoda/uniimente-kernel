@@ -1,0 +1,425 @@
+{
+ "schema": "mind-coverage-delta/4",
+ "date": "2026-12-25",
+ "prior": "docs/collaboration/MIND-COVERAGE-2026-12-23-GRAVITY.json",
+ "prior_sha256": "cf430d2ae698773641ebd8185c5cf101095824a7b06efe941c6ea44901c6e3a0",
+ "trace": "docs/evidence/greg-mind-exercise/2026-12-25-wave4/trace.json",
+ "trace_head": "sha256:d6ef866e4cd8c7173808a53963622c700847ec577ca8aa976d6047330099b1a4",
+ "signer": "test_key",
+ "signer_detail": "TEST FOUNDER KEY, not Alfonso",
+ "reality": "temporary_body_vepmc_0",
+ "reality_detail": "temporary body in a container; no founder use; VEPMC 0; no VPL claim; not a benchmark",
+ "vepmc": 0,
+ "authority_created": false,
+ "counts": {
+  "1": {
+   "BENCHMARKED": 2,
+   "ADMITTED": 2,
+   "EXERCISED": 19
+  },
+  "2": {
+   "ADMITTED": 1,
+   "EXERCISED": 7
+  },
+  "3": {
+   "INTEGRATED": 2,
+   "BENCHMARKED": 18,
+   "ADMITTED": 62,
+   "EXERCISED": 11
+  },
+  "3.mental_models": {
+   "EXERCISED": 33
+  },
+  "4": {
+   "INTEGRATED": 1,
+   "BENCHMARKED": 2,
+   "ADMITTED": 17,
+   "EXERCISED": 1
+  },
+  "5": {
+   "INTEGRATED": 3,
+   "BENCHMARKED": 8,
+   "ADMITTED": 2,
+   "EXERCISED": 23
+  }
+ },
+ "delta": {
+  "layer_1_exercised_before": 0,
+  "layer_1_exercised_after": 19,
+  "layer_2_exercised_before": 0,
+  "layer_2_exercised_after": 7
+ },
+ "exercised": [
+  {
+   "id": "L1.anomaly_response",
+   "requirement": "anomaly response",
+   "exercised_by": {
+    "step": "l1-breaker",
+    "ledger_seq": 110,
+    "ledger_hash": "sha256:bbad5856d19fb011adfdd6fddf6a8a7e4e3760f2079c7f67bb6dd7b347466bad",
+    "path": "output",
+    "method": "cognition.basal_breaker",
+    "value_digest": "sha256:a87845ba070d9623e2697e35971bf1a7f0b897b4617a1dca692bd5ea9676718e"
+   }
+  },
+  {
+   "id": "L1.bounded_memory",
+   "requirement": "bounded memory",
+   "exercised_by": {
+    "step": "l1-breaker",
+    "ledger_seq": 110,
+    "ledger_hash": "sha256:bbad5856d19fb011adfdd6fddf6a8a7e4e3760f2079c7f67bb6dd7b347466bad",
+    "path": "output",
+    "method": "cognition.basal_breaker",
+    "value_digest": "sha256:a87845ba070d9623e2697e35971bf1a7f0b897b4617a1dca692bd5ea9676718e"
+   }
+  },
+  {
+   "id": "L1.deterministic_reflexes",
+   "requirement": "deterministic reflexes",
+   "exercised_by": {
+    "step": "l1-micro",
+    "ledger_seq": 206,
+    "ledger_hash": "sha256:d0d2fd406604f2dec04452232d40a197c558f25e0c34876c4e3aa1a7560adcd5",
+    "path": "output",
+    "method": "cognition.micro",
+    "value_digest": "sha256:71b834f63ae3f81ef47e3543347bf4c03a3c02aa7d19287b61d8ec4cc52a97e4"
+   }
+  },
+  {
+   "id": "L1.eval.bandits",
+   "requirement": "evaluate lightweight bandits",
+   "exercised_by": {
+    "step": "l1-bandit",
+    "ledger_seq": 84,
+    "ledger_hash": "sha256:172cdc92371a32d7ca07b1ef821e656f1d581d907eaec40d4fa809581e172cf5",
+    "path": "output",
+    "method": "cognition.basal_bandit",
+    "value_digest": "sha256:16ab89b4726e2fdb6cb170817d3e0661ff9d152faa2ed123c9fb5d632b2dd73b"
+   }
+  },
+  {
+   "id": "L1.eval.bayesian_filters",
+   "requirement": "evaluate simple Bayesian filters",
+   "exercised_by": {
+    "step": "l1-bayes-filter",
+    "ledger_seq": 97,
+    "ledger_hash": "sha256:5ed4985eb089cd599f49236500ed46c8a10cfa1090a06cfaf0a7dab7829c8e2f",
+    "path": "output",
+    "method": "cognition.basal_bayes_filter",
+    "value_digest": "sha256:73e128ab12196881be5ce5e9698039696a347931e432508dfb8f2aabd506699c"
+   }
+  },
+  {
+   "id": "L1.eval.finite_state_control",
+   "requirement": "evaluate finite-state control",
+   "exercised_by": {
+    "step": "l1-breaker",
+    "ledger_seq": 110,
+    "ledger_hash": "sha256:bbad5856d19fb011adfdd6fddf6a8a7e4e3760f2079c7f67bb6dd7b347466bad",
+    "path": "output",
+    "method": "cognition.basal_breaker",
+    "value_digest": "sha256:a87845ba070d9623e2697e35971bf1a7f0b897b4617a1dca692bd5ea9676718e"
+   }
+  },
+  {
+   "id": "L1.eval.kalman",
+   "requirement": "evaluate Kalman-family estimators",
+   "exercised_by": {
+    "step": "l1-kalman",
+    "ledger_seq": 193,
+    "ledger_hash": "sha256:6abc0c348dfa4f30ace99203050c6f94385e2d84730da2da3469f978ea437a06",
+    "path": "output",
+    "method": "cognition.basal_kalman",
+    "value_digest": "sha256:ccc9075562b389fa7a4bf7efd413409d626f2a174f2f3b9f5dd96a2471f3ac2a"
+   }
+  },
+  {
+   "id": "L1.eval.pid",
+   "requirement": "evaluate PID",
+   "exercised_by": {
+    "step": "l1-pid",
+    "ledger_seq": 232,
+    "ledger_hash": "sha256:1f58231ee9f9b88c6b4c0e57abb5c7c523f4ea951e2fc8d8daaebd677d4749c7",
+    "path": "output",
+    "method": "cognition.basal_pid",
+    "value_digest": "sha256:c9abc494f3a6a8e170d52b60657881a265d9ab819355e9275f10921ae6e3c4b5"
+   }
+  },
+  {
+   "id": "L1.eval.small_local_learners",
+   "requirement": "evaluate small local learners",
+   "exercised_by": {
+    "step": "l1-nlms",
+    "ledger_seq": 219,
+    "ledger_hash": "sha256:d477c19788f2adeff631db8dd73922b3399aa291d945527b7e1d58c9591c32ec",
+    "path": "output",
+    "method": "cognition.basal_nlms",
+    "value_digest": "sha256:9cef4660adbe7f801511b7511ef72dd7abad65a9393e05d1d3baf30cf5e6c9bd"
+   }
+  },
+  {
+   "id": "L1.feedback_control",
+   "requirement": "feedback control",
+   "exercised_by": {
+    "step": "l1-pid",
+    "ledger_seq": 232,
+    "ledger_hash": "sha256:1f58231ee9f9b88c6b4c0e57abb5c7c523f4ea951e2fc8d8daaebd677d4749c7",
+    "path": "output",
+    "method": "cognition.basal_pid",
+    "value_digest": "sha256:c9abc494f3a6a8e170d52b60657881a265d9ab819355e9275f10921ae6e3c4b5"
+   }
+  },
+  {
+   "id": "L1.homeostatic_controllers",
+   "requirement": "homeostatic controllers",
+   "exercised_by": {
+    "step": "l1-pid",
+    "ledger_seq": 232,
+    "ledger_hash": "sha256:1f58231ee9f9b88c6b4c0e57abb5c7c523f4ea951e2fc8d8daaebd677d4749c7",
+    "path": "output",
+    "method": "cognition.basal_pid",
+    "value_digest": "sha256:c9abc494f3a6a8e170d52b60657881a265d9ab819355e9275f10921ae6e3c4b5"
+   }
+  },
+  {
+   "id": "L1.hysteresis",
+   "requirement": "hysteresis",
+   "exercised_by": {
+    "step": "l1-hysteresis",
+    "ledger_seq": 180,
+    "ledger_hash": "sha256:e4b60870e179eab1c21fe1ae4c694f9366f7afedcad67ea669722c3afdc15883",
+    "path": "output",
+    "method": "cognition.basal_hysteresis",
+    "value_digest": "sha256:73e128ab12196881be5ce5e9698039696a347931e432508dfb8f2aabd506699c"
+   }
+  },
+  {
+   "id": "L1.local_error_correction",
+   "requirement": "local error correction",
+   "exercised_by": {
+    "step": "l1-hamming",
+    "ledger_seq": 167,
+    "ledger_hash": "sha256:f4ad86e9c68c2a0401275b78608ca6a19553839b5860d64ec2e3045c51a81fb1",
+    "path": "output",
+    "method": "cognition.basal_hamming_correct",
+    "value_digest": "sha256:04ec9d780557f33a476399833c900decd217d386773cfdd91cd1ec4050911ebf"
+   }
+  },
+  {
+   "id": "L1.local_sensing",
+   "requirement": "local sensing",
+   "exercised_by": {
+    "step": "l1-cusum",
+    "ledger_seq": 123,
+    "ledger_hash": "sha256:3336e10641267e8c991684edbfd0cff4626ad0f680654a00bc7ad4da955a148e",
+    "path": "output",
+    "method": "cognition.basal_cusum_detect",
+    "value_digest": "sha256:5e2d1cb161ae3877cf32459960f559ea2bbb0655e306422dffa4908cf6827bbe"
+   }
+  },
+  {
+   "id": "L1.rate_control",
+   "requirement": "rate control",
+   "exercised_by": {
+    "step": "l1-token-bucket",
+    "ledger_seq": 245,
+    "ledger_hash": "sha256:7695fc749596833517bcb39d601e604f8a94ce5049c671fdcb4f55bc383cb29a",
+    "path": "output",
+    "method": "cognition.basal_token_bucket",
+    "value_digest": "sha256:c5b599df073f06cc7f7d17415431c35a41d5b67a4939a986ae100ed7a8081f34"
+   }
+  },
+  {
+   "id": "L1.resource_regulation",
+   "requirement": "resource regulation",
+   "exercised_by": {
+    "step": "l1-bandit",
+    "ledger_seq": 84,
+    "ledger_hash": "sha256:172cdc92371a32d7ca07b1ef821e656f1d581d907eaec40d4fa809581e172cf5",
+    "path": "output",
+    "method": "cognition.basal_bandit",
+    "value_digest": "sha256:16ab89b4726e2fdb6cb170817d3e0661ff9d152faa2ed123c9fb5d632b2dd73b"
+   }
+  },
+  {
+   "id": "L1.simple_adaptive_filters",
+   "requirement": "simple adaptive filters",
+   "exercised_by": {
+    "step": "l1-kalman",
+    "ledger_seq": 193,
+    "ledger_hash": "sha256:6abc0c348dfa4f30ace99203050c6f94385e2d84730da2da3469f978ea437a06",
+    "path": "output",
+    "method": "cognition.basal_kalman",
+    "value_digest": "sha256:ccc9075562b389fa7a4bf7efd413409d626f2a174f2f3b9f5dd96a2471f3ac2a"
+   }
+  },
+  {
+   "id": "L1.state_machine",
+   "requirement": "state-machine intelligence",
+   "exercised_by": {
+    "step": "l1-breaker",
+    "ledger_seq": 110,
+    "ledger_hash": "sha256:bbad5856d19fb011adfdd6fddf6a8a7e4e3760f2079c7f67bb6dd7b347466bad",
+    "path": "output",
+    "method": "cognition.basal_breaker",
+    "value_digest": "sha256:a87845ba070d9623e2697e35971bf1a7f0b897b4617a1dca692bd5ea9676718e"
+   }
+  },
+  {
+   "id": "L1.threshold_control",
+   "requirement": "threshold control",
+   "exercised_by": {
+    "step": "l1-hysteresis",
+    "ledger_seq": 180,
+    "ledger_hash": "sha256:e4b60870e179eab1c21fe1ae4c694f9366f7afedcad67ea669722c3afdc15883",
+    "path": "output",
+    "method": "cognition.basal_hysteresis",
+    "value_digest": "sha256:73e128ab12196881be5ce5e9698039696a347931e432508dfb8f2aabd506699c"
+   }
+  },
+  {
+   "id": "L2.ant_stigmergy",
+   "requirement": "Ant / stigmergic intelligence (route search, exploration, workflow routing, path discovery)",
+   "exercised_by": {
+    "step": "l2-aco",
+    "ledger_seq": 258,
+    "ledger_hash": "sha256:cca774a6f8e2b53c85d0e4ea3d5dbc71b8720696b5d5cd30f096aababf0636cd",
+    "path": "output",
+    "method": "cognition.collective_aco",
+    "value_digest": "sha256:1c21e0f66d6eeba1184b6ddbf3e7e7b05946968d8f46a94d495516c4d075ddc7"
+   }
+  },
+  {
+   "id": "L2.ecological",
+   "requirement": "Ecological intelligence (diversity, niches, succession, extinction, rare-niche preservation)",
+   "exercised_by": {
+    "step": "l2-ecology",
+    "ledger_seq": 271,
+    "ledger_hash": "sha256:721d8df7324359a14bf9cd42e0661450ba5a99109a4609700ce7381d81058974",
+    "path": "output",
+    "method": "cognition.collective_ecology_dynamics",
+    "value_digest": "sha256:5e322ed1a96d3b3e920419525d8e3130ba7a581da14b5ab2791c8aa3a4304e31"
+   }
+  },
+  {
+   "id": "L2.flock",
+   "requirement": "Flock / local-coordination intelligence",
+   "exercised_by": {
+    "step": "l2-flock",
+    "ledger_seq": 284,
+    "ledger_hash": "sha256:2530695ba368bc167fc4150202f7b2e8d6f060bdb17969a271923c0f31f892fe",
+    "path": "output",
+    "method": "cognition.collective_flock",
+    "value_digest": "sha256:c31ade3978cfb31e262f425104e5fb03a08ae64c1d48e1e403b58021541d80bc"
+   }
+  },
+  {
+   "id": "L2.hive_quorum",
+   "requirement": "Hive / quorum intelligence (alternatives, evidence accumulation, recruitment, cross-inhibition, threshold)",
+   "exercised_by": {
+    "step": "l2-quorum",
+    "ledger_seq": 336,
+    "ledger_hash": "sha256:6756d4bf4177c63ee8397c48fce669a970c0315f475410e3902c3b0aef710561",
+    "path": "output",
+    "method": "cognition.collective_quorum",
+    "value_digest": "sha256:63e50014460a029250a95572d585992525984972a852886c0e188a65679d1da2"
+   }
+  },
+  {
+   "id": "L2.immune",
+   "requirement": "Immune intelligence (recognition, tolerance, decoupling, quarantine, challenge, incident memory, recoupling)",
+   "exercised_by": {
+    "step": "l2-immune",
+    "ledger_seq": 297,
+    "ledger_hash": "sha256:4a3db1bd2ebaea73f7b2a72b1ae84ea202887263f0b0bb5798df51c1c0e270a8",
+    "path": "output",
+    "method": "cognition.collective_immune",
+    "value_digest": "sha256:6f471615f619ed9d06a2cfcff9ed2c578a54403a6331ef27eb5785ca16343a00"
+   }
+  },
+  {
+   "id": "L2.market",
+   "requirement": "Market / resource-allocation intelligence",
+   "exercised_by": {
+    "step": "l2-market",
+    "ledger_seq": 310,
+    "ledger_hash": "sha256:bec5f6e9e6414108ed55f085fefe2f79c8977cea077ebf4ac3c7fd8bafc24cee",
+    "path": "output",
+    "method": "cognition.collective_market",
+    "value_digest": "sha256:6846337518a0584ec15c7b6024f9c9c95af7c46b7fdedd27a5c555a2ddc1f6bd"
+   }
+  },
+  {
+   "id": "L2.slime_mold",
+   "requirement": "Slime-mold / adaptive-network intelligence",
+   "exercised_by": {
+    "step": "l2-physarum",
+    "ledger_seq": 323,
+    "ledger_hash": "sha256:310783894c198085d3196879116eff5ece251e407541319e138fec44aeeaf3e5",
+    "path": "output",
+    "method": "cognition.collective_physarum",
+    "value_digest": "sha256:9d27b8d036a613a83c9f454f3ef0e1e055fa497ed067ed187c02cdc792818fb2"
+   }
+  }
+ ],
+ "unmoved_l1_l2": [
+  {
+   "id": "L1.associative_microcircuits",
+   "requirement": "associative microcircuits",
+   "why": "BENCHMARKED only; Hopfield microcircuit not attached in this trace"
+  },
+  {
+   "id": "L1.eval.associative_networks",
+   "requirement": "evaluate associative networks",
+   "why": "BENCHMARKED only; Hopfield microcircuit not attached in this trace"
+  },
+  {
+   "id": "L1.eval.exponential_smoothing",
+   "requirement": "evaluate exponential smoothing",
+   "why": "ADMITTED; forecast_quantile was not executed in this L1 trace"
+  },
+  {
+   "id": "L1.rule_based_classification",
+   "requirement": "rule-based classification",
+   "why": "ADMITTED; pattern/robust_pattern families were not executed in this L1 trace"
+  },
+  {
+   "id": "L2.human_collective",
+   "requirement": "Human collective intelligence (typed human sources, no majority vote)",
+   "why": "ADMITTED; requires real typed human sources, not synthetic test votes"
+  }
+ ],
+ "still_integrated": [
+  {
+   "id": "L3.semantic",
+   "requirement": "Semantic intelligence (LLM interpretation, hypotheses, translation, synthesis, ontology, qualitative)",
+   "why": "needs a live language model; none is configured in this VM, and choosing or paying for one is the founder's"
+  },
+  {
+   "id": "L3.human_adjudication",
+   "requirement": "Human/expert adjudication: THIS REQUIRES QUALIFIED HUMAN JUDGMENT",
+   "why": "only a test founder key ran in this trace; only a qualified person can adjudicate"
+  },
+  {
+   "id": "L4.organ_formation",
+   "requirement": "tissue/organ formation",
+   "why": "only sandboxed CANARY synthesis is tested in unified-v1; no multi-stage persistent organ was formed and founder-attached"
+  },
+  {
+   "id": "L5.antifragility",
+   "requirement": "Section 21: resilience and evidence-gated antifragility",
+   "why": "needs a real failure, a signed lesson and later improvement of the same capability; a staged failure would not be genuine"
+  },
+  {
+   "id": "L5.new_intelligence",
+   "requirement": "Section 24: generate new intelligence when necessary",
+   "why": "scientific organs #19-#28 and alien substrates #29-#33 were authored by engineers, not invented autonomously inside a mission"
+  },
+  {
+   "id": "L5.interp.deterrence",
+   "requirement": "Section 2: lawful deterrence only",
+   "why": "no real misconduct is in front of GREG; a staged case would not be a genuine use"
+  }
+ ]
+}

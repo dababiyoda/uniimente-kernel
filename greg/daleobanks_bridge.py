@@ -23,6 +23,9 @@ Capabilities:
                           ``cognition`` (claim name -> problem id), every sentence of the draft must be a claim
                           that GREG's evidence family answered as written: bound to a supporting span and showing
                           none of the six detected kinds of change (directive section 16, the media case).
+                          ``verdict`` counts every finding and is the one to require before publishing.
+                          ``internal_verdict`` leaves out ``style_findings`` (EthicsGuard and Critic word rules for
+                          public posts) and is only for a text that stays with the founder.
   ``daleobanks.publish``  external_contact: one publish request through DALEOBANKS's gate
   ``daleobanks.outcome``  read_only sensor: projection of this mission's canonical publish receipts
 """
@@ -36,6 +39,7 @@ import re
 import subprocess
 
 from greg.capabilities import CapabilityError, InvocationContext, _inside
+from greg.cognition import efference
 # The sentence-by-sentence rule is shared with the Task Fabric's evaluator (worker.appraise).
 from greg.cognition.restatement import coverage as truth_preservation
 
@@ -129,6 +133,14 @@ def _run(params: dict, ctx: InvocationContext, action: str) -> dict:
     request = {"draft": str(draft), "action": action, "mission_id": ctx.mission_id, "grant_id": ctx.grant_id,
                "content_type": params.get("content_type", "reply"), **_daleobanks_grant(params)}
     argv = [str(python), "-c", SCRIPT]
+    expected_keys = ("ethics", "critic", "firewall") if action == "verify" else ("kill_switch_armed", "results", "ethics", "critic")
+    o_hat = efference.predict_post_state(
+        "daleobanks",
+        action,
+        {"mission_id": ctx.mission_id, "content_type": params.get("content_type", "reply"), "action": action},
+        consequence_class="external_contact" if action == "publish" else "read_only",
+        expected_keys=expected_keys,
+    )
     if ctx.egress is None:
         proc = subprocess.run(argv, input=json.dumps(request), capture_output=True, text=True, cwd=root, env=env,
                               timeout=120)
@@ -136,10 +148,66 @@ def _run(params: dict, ctx: InvocationContext, action: str) -> dict:
         proc = _behind_door(argv, request, env, ctx, root=root, ledger_dir=ledger.parent, draft=draft)
     if proc.returncode:
         raise CapabilityError("DALEOBANKS refused or failed: " + (proc.stderr or proc.stdout)[-400:])
+
+    def _emit_latch_and_raise(verification: dict, cause: BaseException | None = None) -> None:
+        if ctx.journal is not None and ctx.mission_id:
+            efference.record_efference_pair(
+                ctx.journal,
+                mission_id=ctx.mission_id,
+                o_hat=o_hat,
+                verification=verification,
+                key_prefix=[ctx.mission_id, "daleobanks", action, ctx.grant_id or "no-grant", o_hat["prediction_id"]],
+            )
+            ctx.journal.record(
+                efference.EFFERENCE_LATCHED_EVENT,
+                {
+                    "mission_id": ctx.mission_id,
+                    "target": "daleobanks",
+                    "action": action,
+                    "latch_code": efference.EFFERENCE_UNREADABLE_LATCH,
+                    "prediction_id": o_hat["prediction_id"],
+                    "reason": verification["reason"],
+                    "retry_allowed": False,
+                    "authority_created": False,
+                },
+                key=[ctx.mission_id, "daleobanks", action, ctx.grant_id or "no-grant", o_hat["prediction_id"], "latch"],
+            )
+        msg = f"DALEOBANKS produced unreadable output ({efference.EFFERENCE_UNREADABLE_LATCH})"
+        if cause is not None:
+            raise CapabilityError(msg) from cause
+        raise CapabilityError(msg)
+
+    lines = proc.stdout.strip().splitlines()
     try:
-        return json.loads(proc.stdout.strip().splitlines()[-1])
+        parsed = json.loads(lines[-1])
     except (json.JSONDecodeError, IndexError) as exc:
-        raise CapabilityError("DALEOBANKS produced unreadable output") from exc
+        latched = efference.verify_post_state(o_hat, proc.stdout, force_guard=True)
+        _emit_latch_and_raise(latched, cause=exc)
+
+    res = efference.verify_post_state(o_hat, parsed, force_guard=True)
+    if not res["latched"]:
+        if not isinstance(parsed, dict):
+            res = efference.verify_post_state(o_hat, {"efference_unreadable": True, "reason": "expected mapping"}, force_guard=True)
+        else:
+            dict_keys = ("ethics", "critic", "firewall") if action == "verify" else ("results", "ethics", "critic")
+            bad_keys = [k for k in dict_keys if not isinstance(parsed.get(k), dict)]
+            if bad_keys:
+                res = efference.verify_post_state(
+                    o_hat,
+                    {"efference_unreadable": True, "reason": f"non-mapping fields: {bad_keys}"},
+                    force_guard=True,
+                )
+    if res["latched"]:
+        _emit_latch_and_raise(res)
+    if ctx.journal is not None and ctx.mission_id:
+        efference.record_efference_pair(
+            ctx.journal,
+            mission_id=ctx.mission_id,
+            o_hat=o_hat,
+            verification=res,
+            key_prefix=[ctx.mission_id, "daleobanks", action, ctx.grant_id or "no-grant", o_hat["prediction_id"]],
+        )
+    return parsed
 
 
 def _behind_door(argv: list, request: dict, env: dict, ctx: InvocationContext, *, root: Path, ledger_dir: Path,
@@ -184,8 +252,18 @@ def verify(params: dict, ctx: InvocationContext) -> dict:
         return {"present": False, "verdict": "ABSENT"}
     text = draft.read_text(encoding="utf-8")
     source = _inside(Path(params["source"]), ctx.read_roots + (ctx.workspace,)).read_text(encoding="utf-8")
+    o_hat = efference.predict_post_state(
+        "daleobanks",
+        "verify",
+        {"mission_id": ctx.mission_id, "content_type": params.get("content_type", "reply")},
+        consequence_class="read_only",
+        expected_keys=("ethics", "critic", "firewall"),
+    )
     checks = _run(params, ctx, "verify")
-    findings = []
+    eff_res = efference.verify_post_state(o_hat, checks, force_guard=True)
+    findings, style = [], []       # style: DALEOBANKS's word rules for public posts
+    if eff_res["latched"]:
+        findings.append(f"{efference.EFFERENCE_UNREADABLE_LATCH}: {eff_res['reason']}")
     limit = int(params.get("max_chars", 280))
     if len(text.strip()) > limit:
         findings.append(f"draft is {len(text.strip())} characters; limit {limit}")
@@ -193,19 +271,30 @@ def verify(params: dict, ctx: InvocationContext) -> dict:
     if unsupported:
         findings.append(f"figures not found in the source: {unsupported}")
     if not checks["ethics"]["approved"]:
-        findings.append("DALEOBANKS EthicsGuard: " + "; ".join(checks["ethics"]["reasons"])[:300])
+        style.append("DALEOBANKS EthicsGuard: " + "; ".join(checks["ethics"]["reasons"])[:300])
     if checks["critic"]["blocking_issues"]:
-        findings.append("DALEOBANKS Critic blocking: " + "; ".join(checks["critic"]["blocking_issues"])[:300])
+        style.append("DALEOBANKS Critic blocking: " + "; ".join(checks["critic"]["blocking_issues"])[:300])
     if float(checks["firewall"].get("risk", 0)) >= 0.5:
         findings.append(f"DALEOBANKS PromptFirewall risk {checks['firewall']['risk']}: {checks['firewall'].get('patterns')}")
+    memetic = None
+    if params.get("voice_reference") is not None:
+        memetic = efference.memetic_entropy_guard(params["voice_reference"], text)
+        if memetic["drifted"]:
+            style.append(f"Memetic-Entropy voice drift {memetic['cosine_drift']} exceeds {memetic['max_drift']}")
     truth = {"checked": False, "limits": "figures against the source only: no sentence was checked as written"}
     if params.get("cognition"):
         from greg.ventures import cognition_receipts
         truth, problems = truth_preservation(text, cognition_receipts(ctx, params["cognition"]))
         findings += problems
-    return {"present": True, "verdict": "VERIFIED" if not findings else "REJECTED", "findings": findings,
-            "draft_sha256": "sha256:" + hashlib.sha256(text.encode()).hexdigest(), "chars": len(text.strip()),
-            "daleobanks": checks, "truth_preservation": truth, "authority_created": False}
+    out = {"present": True, "verdict": "VERIFIED" if not findings + style else "REJECTED",
+           "findings": findings + style, "style_findings": style,
+           "internal_verdict": "VERIFIED" if not findings else "REJECTED",
+           "draft_sha256": "sha256:" + hashlib.sha256(text.encode()).hexdigest(), "chars": len(text.strip()),
+           "daleobanks": checks, "truth_preservation": truth, "efference": eff_res,
+           "authority_created": False}
+    if memetic is not None:
+        out["memetic_entropy"] = memetic
+    return out
 
 
 def publish(params: dict, ctx: InvocationContext) -> dict:
@@ -217,6 +306,13 @@ def publish(params: dict, ctx: InvocationContext) -> dict:
     if not ctx.grant_id:
         raise CapabilityError("daleobanks.publish runs only under a Kernel grant for this action; none was given, so "
                               "DALEOBANKS was not asked")
+    o_hat = efference.predict_post_state(
+        "daleobanks",
+        "publish",
+        {"mission_id": ctx.mission_id, "grant_id": ctx.grant_id, "content_type": params.get("content_type", "reply")},
+        consequence_class="external_contact",
+        expected_keys=("kill_switch_armed", "results", "ethics", "critic"),
+    )
     result = _run(params, ctx, "publish")
     live = {k: v for k, v in result.get("results", {}).items() if not v["dry_run"]}
     armed = result.get("kill_switch_armed") is True
@@ -242,11 +338,14 @@ def publish(params: dict, ctx: InvocationContext) -> dict:
     else:
         status, why = "BLOCKED_BY_DALEOBANKS", ("armed and no gate recorded a refusal, yet every platform stayed in "
                                                 "dry-run (no platform credentials or client): nothing was posted")
+    obs = {**result, "status": status} if isinstance(result, dict) else result
+    eff_res = efference.verify_post_state(o_hat, obs, force_guard=True)
     return {"status": status, "why": why, "published": posted, "claimed_live": live if live and not armed else {},
             "dry_run": result.get("results", {}),
             "publish_gated": gated,
             "platforms": result.get("platforms", []), "kill_switch_armed": result.get("kill_switch_armed"),
             "daleobanks_ledger": result.get("ledger"), "checks": {k: result[k] for k in ("ethics", "critic")},
+            "efference": eff_res,
             "authority_created": False}
 
 
@@ -301,3 +400,84 @@ def publish_status(params: dict, ctx: InvocationContext) -> dict:
             "organ_consistent": chains_ok and present is not None and witnessed <= present,
             "basis": "canonical daleobanks.publish receipts of the code at the signed root and interpreter; "
                      "its self-report, no platform read-back"}
+
+
+def render_orbit_surface(
+    core=None,
+    *,
+    audience: str | None = "all",
+    venture_assess_output: dict | None = None,
+    objective: str | None = None,
+    legality: str = "requires authenticated human review; no legality asserted",
+    consequence_gate_limits: str = "Kernel Consequence Gate required; authority_created=False",
+    claims_text: str = "",
+    evidence_receipts: dict | None = None,
+    framing: str | None = None,
+    framing_by_audience: dict[str, str] | None = None,
+    action_note: str | None = None,
+    action_note_by_audience: dict[str, str] | None = None,
+    proof_ref: str | None = None,
+    private_secrets=(),
+    sidecar=None,
+    scope: str | None = None,
+    voice_reference: str | None = None,
+) -> dict:
+    """Adapt a locked ``InvariantCore`` (or venture_assess output) into DALEOBANKS ORBIT surface(s).
+
+    Lazily imports ``greg.cognition.orbit`` so import-time footprint stays minimal.
+    Enforces ``epistemic_tom.assert_no_private_leak`` (never catches ``CanaryLeakError``),
+    preserves ``authority_created=False`` and ``executes=False``.
+    """
+    from greg.cognition import orbit
+
+    venture_facts_text = None
+    if core is None:
+        if venture_assess_output is None or not objective:
+            raise ValueError("supply either core or both venture_assess_output and objective")
+        core, venture_facts_text = orbit.core_from_venture_assess(
+            venture_assess_output,
+            objective=objective,
+            legality=legality,
+            consequence_gate_limits=consequence_gate_limits,
+            claims_text=claims_text,
+        )
+
+    if audience is None or audience == "all":
+        result = orbit.render_orbit_triad(
+            organ="DALEOBANKS",
+            core=core,
+            evidence_receipts=evidence_receipts,
+            framing_by_audience=framing_by_audience,
+            action_note_by_audience=action_note_by_audience,
+            proof_ref=proof_ref,
+            venture_facts_text=venture_facts_text,
+            private_secrets=private_secrets,
+            sidecar=sidecar,
+            scope=scope,
+        )
+        if voice_reference is not None:
+            result["memetic_entropy"] = {
+                aud: efference.memetic_entropy_guard(voice_reference, surf["rendered_text"])
+                for aud, surf in result["surfaces"].items()
+            }
+    else:
+        result = orbit.render_orbit(
+            organ="DALEOBANKS",
+            audience=audience,
+            core=core,
+            evidence_receipts=evidence_receipts,
+            framing=framing,
+            action_note=action_note,
+            proof_ref=proof_ref,
+            venture_facts_text=venture_facts_text,
+            private_secrets=private_secrets,
+            sidecar=sidecar,
+            scope=scope,
+        )
+        if voice_reference is not None:
+            result["memetic_entropy"] = efference.memetic_entropy_guard(
+                voice_reference, result["rendered_text"]
+            )
+    result["authority_created"] = False
+    result["executes"] = False
+    return result

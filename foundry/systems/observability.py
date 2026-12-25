@@ -38,7 +38,7 @@ def correlate(events: list[dict], mission_id: str | None = None) -> dict:
     for e in sorted(events, key=lambda e: (e.get("seq", -1), e["at"], e["event_id"])):
         p, kind = e["payload"], _kind(e)
         mid = p.get("mission_id")
-        if not mid or (mission_id and mid != mission_id):
+        if not mid or (mission_id and mid != mission_id) or kind.startswith("efference."):
             continue
         span = {"event_id": e["event_id"], "at": e["at"], "kind": kind}
         if kind == "decision.requested":

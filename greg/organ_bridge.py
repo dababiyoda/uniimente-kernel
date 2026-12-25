@@ -28,6 +28,7 @@ import hashlib
 
 from adapters import bridge_transport as bt
 from greg import dataplane
+from greg.cognition import efference
 from greg.journal import Journal
 
 APPRAISAL_VERDICT = "REPRODUCED"
@@ -69,13 +70,32 @@ def record_exchange(journal: Journal, *, mission_id: str, headers: dict, body: b
     _check_binding(journal, mission_id, trace_id)
     retained = dataplane.ingest(journal, source=f"organ:{meta['identity']}",
                                 content=body.decode("utf-8"), channel=f"bridge:{expected_operation}")
+    content_sha256 = hashlib.sha256(body).hexdigest()
     observed = {"mission_id": mission_id, "organ": meta["identity"], "operation": expected_operation,
-                "content_sha256": hashlib.sha256(body).hexdigest(), "transport_verified": True,
+                "content_sha256": content_sha256, "transport_verified": True,
                 # True only for a per-organ key distinct from every other key; a shared key
                 # authenticates a key holder, not a specific organ. Carried so no trace overstates it.
                 "sender_identity_isolated": meta.get("identity_isolated") == "true",
                 "content_trust": "untrusted", "quarantined": retained.get("quarantined", False),
                 "trace_id": trace_id, "receipt": None}
+    # 3A-Journal-Safe: emit only efference.predicted and efference.residual strictly after
+    # verify_headers and _check_binding succeed; never emit mission.* facts from organ_bridge.
+    o_hat = efference.predict_post_state(
+        f"organ:{meta['identity']}",
+        expected_operation,
+        {"mission_id": mission_id, "trace_id": trace_id, "content_sha256": content_sha256},
+        consequence_class="read_only",
+        expected_keys=("content_sha256", "operation", "organ", "trace_id"),
+    )
+    residual = efference.verify_post_state(o_hat, observed)
+    efference.record_efference_pair(
+        journal,
+        mission_id=mission_id,
+        o_hat=o_hat,
+        verification=residual,
+        key_prefix=[mission_id, "bridge", "efference", content_sha256],
+        extra={"trace_id": trace_id, "organ": meta["identity"], "operation": expected_operation},
+    )
     # No timestamp in the payload: the event envelope carries occurrence time,
     # and a volatile field would make a redelivered message collide with its
     # own retained fact.

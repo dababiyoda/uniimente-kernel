@@ -227,6 +227,8 @@ python -m greg --home ~/.uniimente/greg accept <closure_event_id> --key ~/.greg-
 python -m greg --home ~/.uniimente/greg status | decisions | morning
 python -m greg --home ~/.uniimente/greg decide <request_id> approve --key ~/.greg-founder.pem
 python -m greg --home ~/.uniimente/greg stop --local            # OS-level stop always works
+                                                                     # `status` then shows last_stop: the seconds until each
+                                                                     # process was gone, and anything not confirmed
 ```
 
 ### Optional open-weight local cognition

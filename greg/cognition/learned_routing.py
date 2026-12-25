@@ -236,3 +236,145 @@ def check_summary(routing) -> None:
         raise CognitionError("routing memory changed which engines are eligible")
     if routing["mode"] != "learned" and executed != static:
         raise CognitionError("routing memory changed execution outside a signed learned mission")
+
+
+# -- Wave 2 Proof-of-Superiority ranking hook (never bypasses eligibility/gates/verifier) --
+
+def rank_by_superiority(
+    candidates: list[dict],
+    ledger_data: dict | None,
+    geometry_key: str,
+    *,
+    mode: str = DEFAULT_MODE,
+) -> dict:
+    """Rank eligible candidates using the Proof-of-Superiority ledger.
+
+    Invariants:
+    - Never makes an ineligible candidate eligible or moves it ahead of eligible ones.
+    - In ``static`` and ``shadow`` modes, execution order is unchanged; ``shadow``
+      reports ``memory_order`` and ``would_change``.
+    - Only verified entries (``verified_count > 0``) affect ranking; unverified
+      receipts carry zero superiority credit.
+    """
+    if mode not in MODES:
+        raise CognitionError(f"routing mode must be one of {MODES} (got {mode!r})")
+    rows = [dict(c) for c in candidates]
+    eligible = [c for c in rows if c.get("eligible")]
+    ineligible = [c for c in rows if not c.get("eligible")]
+    static_order = [c.get("method") for c in eligible]
+
+    if mode == "static" or not ledger_data or not eligible:
+        return {
+            "mode": mode,
+            "geometry_key": geometry_key,
+            "candidates": eligible + ineligible,
+            "static_order": static_order,
+            "memory_order": list(static_order),
+            "executed_order": list(static_order),
+            "would_change": False,
+            "changed_execution": False,
+            "authority_created": False,
+            "limits": "reorders eligible methods only; eligibility, gates, verifier, and authority ceilings are unchanged",
+        }
+
+    from collections.abc import Mapping
+    import math
+
+    def _is_finite_real(val) -> bool:
+        if type(val) not in (int, float):
+            return False
+        try:
+            return math.isfinite(val)
+        except OverflowError:
+            return False
+
+    def _hashable(val) -> bool:
+        try:
+            hash(val)
+            return True
+        except TypeError:
+            return False
+
+    if not isinstance(ledger_data, Mapping):
+        bucket = ()
+    else:
+        by_geom = ledger_data.get("by_geometry")
+        bucket = by_geom.get(geometry_key) if isinstance(by_geom, Mapping) else None
+        if bucket is None:
+            entries = ledger_data.get("entries")
+            bucket = (
+                [e for e in entries if isinstance(e, Mapping) and e.get("geometry_key") == geometry_key]
+                if isinstance(entries, (list, tuple))
+                else ()
+            )
+        elif not isinstance(bucket, (list, tuple)):
+            bucket = ()
+    by_method = {}
+    for entry in bucket:
+        if not isinstance(entry, Mapping):
+            continue
+        vc = entry.get("verified_count", 0)
+        if type(vc) is not int or vc <= 0:
+            continue
+        cs = entry.get("composite_score", 0.0)
+        cr = entry.get("credit", 0.0)
+        if not _is_finite_real(cs) or not _is_finite_real(cr):
+            continue
+        method_id = entry.get("method")
+        ver = entry.get("version")
+        if ver is None:
+            ver = entry.get("method_version")
+        if not _hashable(method_id) or not _hashable(ver):
+            continue
+        m_key = (method_id, ver)
+        by_method[m_key] = entry
+        # Also allow fallback match by method id alone if version omitted on candidate dict.
+        prev = by_method.get((method_id, None))
+        if prev is None or float(cs) > float(prev.get("composite_score", 0.0)):
+            by_method[(method_id, None)] = entry
+
+    def _entry_for(cand):
+        method_id = cand.get("method")
+        ver = cand.get("version")
+        if not _hashable(method_id) or not _hashable(ver):
+            return None
+        if ver is None:
+            return by_method.get((method_id, None))
+        return by_method.get((method_id, ver))
+
+    any_verified = any(_entry_for(c) is not None for c in eligible)
+    if not any_verified:
+        ranked_eligible = list(eligible)
+    else:
+        indexed = list(enumerate(eligible))
+        def _sort_key(pair):
+            idx, cand = pair
+            entry = _entry_for(cand)
+            if entry is None:
+                return (1, 0.0, 0.0, idx)
+            return (0, -float(entry.get("composite_score", 0.0)), -float(entry.get("credit", 0.0)), idx)
+        indexed.sort(key=_sort_key)
+        ranked_eligible = [cand for _, cand in indexed]
+
+    memory_order = [c.get("method") for c in ranked_eligible]
+    would_change = memory_order != static_order
+    if mode == "learned":
+        executed_eligible = ranked_eligible
+        executed_order = list(memory_order)
+    else:
+        executed_eligible = eligible
+        executed_order = list(static_order)
+
+    return {
+        "mode": mode,
+        "geometry_key": geometry_key,
+        "candidates": executed_eligible + ineligible,
+        "static_order": static_order,
+        "memory_order": memory_order,
+        "executed_order": executed_order,
+        "would_change": would_change,
+        "changed_execution": executed_order != static_order,
+        "authority_created": False,
+        "limits": "reorders eligible methods only; eligibility, gates, verifier, and authority ceilings are unchanged",
+    }
+

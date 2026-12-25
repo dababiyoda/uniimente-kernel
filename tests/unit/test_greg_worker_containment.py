@@ -251,13 +251,13 @@ def test_a_worker_that_replaces_its_evaluator_never_closes_its_mission(tmp_path,
         assert verdict["independent_tests"] and all(t["passed"] for t in verdict["independent_tests"]), verdict
 
 
-@pytest.mark.skipif(not LANDLOCK, reason="Landlock ABI >= 3 is not available on this kernel")
 def _escape_script(outside):
     return (f"import pathlib, tempfile\n"
             f"pathlib.Path(tempfile.mkdtemp(), 'ok').write_text('ok')\n"
             f"pathlib.Path({str(outside)!r}).write_text('x')\n")
 
 
+@pytest.mark.skipif(not LANDLOCK, reason="Landlock ABI >= 3 is not available on this kernel")
 def test_gregs_own_acceptance_run_is_confined_to_the_clone(tmp_path, monkeypatch):
     """GREG's acceptance commands run the worker's patch, so run_tests confines them as the worker was. Under the
     founder's ``supervised`` setting on a host without the envelope, the run reports Landlock with the clone as its
@@ -440,6 +440,7 @@ def _fake_landlock(monkeypatch, abi, calls):
     monkeypatch.setattr(isolation, "available", lambda: {"available": True, "abi": abi})
     monkeypatch.setattr(isolation, "worker_grants", lambda *a, **k: {})
     monkeypatch.setattr(isolation, "_libc", lambda: None)
+    monkeypatch.setattr(isolation, "host_socket_filter", lambda: None)     # the real one would stay on this process
     monkeypatch.setattr(isolation, "restrict", lambda grants, libc=None, *, scope=0: calls.append(scope))
 
 

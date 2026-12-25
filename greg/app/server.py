@@ -502,6 +502,12 @@ class GregAppState:
         """Archive verified unconsumed ``BODY_STOP`` envelopes older than ``resume_env`` without deleting them."""
         from greg.founder import FounderAuthError, FounderVerifier, instant
 
+        if self.layout.inbox.is_symlink():
+            raise GregAppError(
+                HTTPStatus.CONFLICT,
+                "Refusing to archive BODY_STOP from symlinked inbox directory",
+                payload={"stopped": True, "resumed": False},
+            )
         if not self.layout.inbox.is_dir():
             return []
         resume_issued = instant(resume_env["issued_at"])
@@ -516,6 +522,18 @@ class GregAppState:
             devices=devices,
         )
         superseded_dir = self.layout.inbox / "superseded-by-resume"
+        if superseded_dir.is_symlink():
+            raise GregAppError(
+                HTTPStatus.CONFLICT,
+                "Refusing to archive BODY_STOP into symlinked superseded-by-resume directory",
+                payload={"stopped": True, "resumed": False},
+            )
+        if superseded_dir.exists() and not superseded_dir.is_dir():
+            raise GregAppError(
+                HTTPStatus.CONFLICT,
+                "Refusing to archive BODY_STOP: inbox/superseded-by-resume exists and is not a directory",
+                payload={"stopped": True, "resumed": False},
+            )
         resume_resolved = resume_path.resolve()
         moved: list[str] = []
         for path in sorted(self.layout.inbox.glob("*.json")):
@@ -591,7 +609,19 @@ class GregAppState:
             if not self.is_stopped():
                 return []
             superseded: list[str] = []
-            if self.layout.config.exists() and self.layout.ledger.exists():
+            if self.layout.config.exists():
+                if self.layout.ledger.is_symlink():
+                    raise GregAppError(
+                        HTTPStatus.FORBIDDEN,
+                        "Body ledger is a symlink; refusing to verify founder enrollment for resume",
+                        payload={"stopped": True, "resumed": False},
+                    )
+                if not self.layout.ledger.exists():
+                    raise GregAppError(
+                        HTTPStatus.FORBIDDEN,
+                        "Body ledger is missing; cannot verify founder enrollment for resume (enroll a founder key or clear locally with `greg run --clear-stop`)",
+                        payload={"stopped": True, "resumed": False},
+                    )
                 try:
                     config = self.layout.read_config()
                     body_id = str(config["body_id"])

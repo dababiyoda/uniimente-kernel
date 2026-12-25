@@ -964,3 +964,157 @@ def test_signed_master_stop_first_click_resume_and_zero_founder_refusal(tmp_path
         srv_z.shutdown()
         srv_z.server_close()
         st_z.close()
+
+
+def test_resume_refuses_missing_or_symlinked_ledger_and_symlinked_archive_dir(tmp_path: Path):
+    """R3-NEW-1 & R3-NEW-3: fail closed on missing/symlinked ledger (C5a, C6) and symlinked archive dir (D11)."""
+    from datetime import timedelta
+    from greg.founder import sign_command
+
+    arb_key_path = tmp_path / "r3_arb.pem"
+    generate_founder_key(arb_key_path, passphrase=None)
+    arb_key = load_founder_key(arb_key_path, passphrase=None)
+
+    # --- C5a: Fresh init_body() (body.json exists, no ledger.jsonl) refuses resume=True with 403 ---
+    c5a_dir = tmp_path / "c5a_fresh_body"
+    init_body(c5a_dir, read_roots=[str(c5a_dir)])
+    assert (c5a_dir / "body.json").is_file() and not (c5a_dir / "ledger.jsonl").exists()
+    srv_a, st_a = create_app_server(body_dir=c5a_dir, host="127.0.0.1", port=0, key=arb_key)
+    t_a = threading.Thread(target=srv_a.serve_forever, daemon=True)
+    t_a.start()
+    try:
+        code_a, rec_a = st_a.master_stop()
+        assert code_a == 200 and rec_a["confirmed"] is True
+        port_a = srv_a.server_address[1]
+        owner_a, cookie_a, csrf_a, _ = _bootstrap_client(port_a, st_a.owner_url(port_a))
+        hdrs_a = {"Cookie": cookie_a, "Content-Type": "application/json", "X-GREG-CSRF": csrf_a}
+        c_a, raw_a, _ = _http_req(port_a, "POST", f"{owner_a}api/turn-on", body=b'{"resume": true}', headers=hdrs_a)
+        assert c_a == 403, (c_a, raw_a)
+        assert "ledger is missing" in json.loads(raw_a)["error"].lower()
+        assert (c5a_dir / "STOP").is_file()
+        assert st_a._stop_state_path.is_file()
+        assert not (c5a_dir / "ledger.jsonl").exists()
+        assert st_a._proc is None
+    finally:
+        srv_a.shutdown()
+        srv_a.server_close()
+        st_a.close()
+
+    # Confirm normal unstopped turn_on(resume=False) on a fresh init_body() still works unaffected.
+    fresh_ok_dir = tmp_path / "fresh_unstopped_body"
+    init_body(fresh_ok_dir, read_roots=[str(fresh_ok_dir)])
+    assert (fresh_ok_dir / "body.json").is_file() and not (fresh_ok_dir / "ledger.jsonl").exists()
+    srv_f, st_f = create_app_server(body_dir=fresh_ok_dir, host="127.0.0.1", port=0, tick_seconds=0.5, start_timeout_s=15.0)
+    t_f = threading.Thread(target=srv_f.serve_forever, daemon=True)
+    t_f.start()
+    try:
+        port_f = srv_f.server_address[1]
+        owner_f, cookie_f, csrf_f, _ = _bootstrap_client(port_f, st_f.owner_url(port_f))
+        hdrs_f = {"Cookie": cookie_f, "Content-Type": "application/json", "X-GREG-CSRF": csrf_f}
+        c_f, raw_f, _ = _http_req(port_f, "POST", f"{owner_f}api/turn-on", body=b"{}", headers=hdrs_f)
+        assert c_f == 200, (c_f, raw_f)
+        d_f = json.loads(raw_f)
+        assert d_f["running"] is True and isinstance(d_f["pid"], int)
+        assert (fresh_ok_dir / "ledger.jsonl").is_file()
+    finally:
+        st_f.master_stop()
+        srv_f.shutdown()
+        srv_f.server_close()
+        st_f.close()
+
+    # --- C6: Enrolled Body with ledger.jsonl moved aside refuses BOTH arbitrary and real enrolled key with 403 ---
+    c6_dir = tmp_path / "c6_enrolled_missing_ledger"
+    fk_c6, _ = _open_body_with_key(c6_dir)
+    ledger_backup = tmp_path / "c6_ledger_backup.jsonl"
+    srv_c6, st_c6 = create_app_server(body_dir=c6_dir, host="127.0.0.1", port=0, key=fk_c6)
+    try:
+        code_6, rec_6 = st_c6.master_stop()
+        assert code_6 == 200 and rec_6["confirmed"] is True and rec_6["signed_stop_sent"] is True
+    finally:
+        st_c6.close()
+
+    # Rename (zero deletion) ledger.jsonl aside inside tmp_path.
+    (c6_dir / "ledger.jsonl").rename(ledger_backup)
+    assert not (c6_dir / "ledger.jsonl").exists() and ledger_backup.is_file()
+
+    for label, key_obj in (("arbitrary", arb_key), ("enrolled", fk_c6)):
+        srv_k, st_k = create_app_server(body_dir=c6_dir, host="127.0.0.1", port=0, key=key_obj)
+        t_k = threading.Thread(target=srv_k.serve_forever, daemon=True)
+        t_k.start()
+        try:
+            port_k = srv_k.server_address[1]
+            owner_k, cookie_k, csrf_k, _ = _bootstrap_client(port_k, st_k.owner_url(port_k))
+            hdrs_k = {"Cookie": cookie_k, "Content-Type": "application/json", "X-GREG-CSRF": csrf_k}
+            c_k, raw_k, _ = _http_req(port_k, "POST", f"{owner_k}api/turn-on", body=b'{"resume": true}', headers=hdrs_k)
+            assert c_k == 403, (label, c_k, raw_k)
+            assert "ledger is missing" in json.loads(raw_k)["error"].lower()
+            assert (c6_dir / "STOP").is_file()
+            assert st_k._stop_state_path.is_file()
+            assert not (c6_dir / "ledger.jsonl").exists()
+            assert st_k._proc is None
+        finally:
+            srv_k.shutdown()
+            srv_k.server_close()
+            st_k.close()
+
+    # Symlinked ledger.jsonl MUST also fail closed with 403.
+    (c6_dir / "ledger.jsonl").symlink_to(ledger_backup)
+    srv_s, st_s = create_app_server(body_dir=c6_dir, host="127.0.0.1", port=0, key=fk_c6)
+    t_s = threading.Thread(target=srv_s.serve_forever, daemon=True)
+    t_s.start()
+    try:
+        port_s = srv_s.server_address[1]
+        owner_s, cookie_s, csrf_s, _ = _bootstrap_client(port_s, st_s.owner_url(port_s))
+        hdrs_s = {"Cookie": cookie_s, "Content-Type": "application/json", "X-GREG-CSRF": csrf_s}
+        c_s, raw_s, _ = _http_req(port_s, "POST", f"{owner_s}api/turn-on", body=b'{"resume": true}', headers=hdrs_s)
+        assert c_s == 403, (c_s, raw_s)
+        assert "symlink" in json.loads(raw_s)["error"].lower()
+        assert (c6_dir / "STOP").is_file()
+        assert st_s._stop_state_path.is_file()
+        assert st_s._proc is None
+    finally:
+        srv_s.shutdown()
+        srv_s.server_close()
+        st_s.close()
+
+    # --- D11: Symlinked inbox/superseded-by-resume dir refuses resume with 409 and leaves outside dir untouched ---
+    d11_dir = tmp_path / "d11_symlink_archive_body"
+    fk_d11, _ = _open_body_with_key(d11_dir)
+    body_id_d11 = json.loads((d11_dir / "body.json").read_text(encoding="utf-8"))["body_id"]
+    outside_dir = tmp_path / "d11_outside_dir"
+    outside_dir.mkdir()
+    sup_link = d11_dir / "inbox" / "superseded-by-resume"
+    sup_link.symlink_to(outside_dir)
+
+    older_stop_env = sign_command(
+        fk_d11,
+        "BODY_STOP",
+        {},
+        body_id=body_id_d11,
+        now=datetime.now(timezone.utc) - timedelta(seconds=10),
+    )
+    older_stop_path = d11_dir / "inbox" / "older-genuine-body_stop.json"
+    older_stop_path.write_text(json.dumps(older_stop_env), encoding="utf-8")
+
+    srv_d, st_d = create_app_server(body_dir=d11_dir, host="127.0.0.1", port=0, key=fk_d11)
+    t_d = threading.Thread(target=srv_d.serve_forever, daemon=True)
+    t_d.start()
+    try:
+        code_d, rec_d = st_d.master_stop()
+        assert code_d == 200 and rec_d["confirmed"] is True
+        port_d = srv_d.server_address[1]
+        owner_d, cookie_d, csrf_d, _ = _bootstrap_client(port_d, st_d.owner_url(port_d))
+        hdrs_d = {"Cookie": cookie_d, "Content-Type": "application/json", "X-GREG-CSRF": csrf_d}
+        c_d, raw_d, _ = _http_req(port_d, "POST", f"{owner_d}api/turn-on", body=b'{"resume": true}', headers=hdrs_d)
+        assert c_d == 409, (c_d, raw_d)
+        assert "symlink" in json.loads(raw_d)["error"].lower()
+        assert list(outside_dir.iterdir()) == []
+        assert (d11_dir / "STOP").is_file()
+        assert st_d._stop_state_path.is_file()
+        assert older_stop_path.is_file()
+        assert st_d._proc is None
+    finally:
+        srv_d.shutdown()
+        srv_d.server_close()
+        st_d.close()
+

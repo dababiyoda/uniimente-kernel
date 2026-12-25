@@ -466,6 +466,48 @@ def test_topology_transport_circle_vs_blob_and_ot_highs():
     )
     assert nonconv["status"] == "UNKNOWN"
 
+    # Forged eval_radius=0.0 + betti_1=0 on noisy circle must be rejected.
+    d_h = {"mode": "homology", "spec": {"points": d_circ["spec"]["points"]}}
+    r_h = g_tt.solve(d_h, {})
+    assert r_h["output"]["betti_1"] == 1
+    bad_h_out = dict(r_h["output"], betti_0=len(d_h["spec"]["points"]), betti_1=0)
+    bad_h_cert = dict(r_h["certificate"], eval_radius=0.0)
+    chk_h = g_tt.verify(d_h, bad_h_out, bad_h_cert)
+    assert chk_h["persistence_verified"] is False
+    assert not all(chk_h.values())
+
+    # Forged weights_p/weights_q/cost_matrix on explicit cost_matrix OT spec must be rejected.
+    d_ot = {
+        "mode": "ot",
+        "spec": {
+            "p_samples": [[0.0], [1.0]],
+            "q_samples": [[0.0], [1.0]],
+            "weights_p": [0.9, 0.1],
+            "weights_q": [0.1, 0.9],
+            "cost_matrix": [[0.0, 10.0], [10.0, 0.0]],
+            "shift_threshold": 0.5,
+        },
+    }
+    r_ot = g_tt.solve(d_ot, {})
+    assert r_ot["output"]["shift_detected"] is True
+    assert all(g_tt.verify(d_ot, r_ot["output"], r_ot["certificate"]).values())
+    forged_ot_out = {"transport_cost": 0.0, "marginal_error": 0.0, "shift_detected": False}
+    forged_ot_cert = {
+        **r_ot["certificate"],
+        "weights_p": [1.0, 0.0],
+        "weights_q": [1.0, 0.0],
+        "cost_matrix": [[0.0, 0.0], [0.0, 0.0]],
+        "transport_plan": [[1.0, 0.0], [0.0, 0.0]],
+    }
+    chk_ot = g_tt.verify(d_ot, forged_ot_out, forged_ot_cert)
+    assert chk_ot["ot_plan_nonneg_and_marginals"] is False
+    assert chk_ot["ot_cost_recomputed"] is False
+    assert not all(chk_ot.values())
+
+    ragged_cert = {**r_ot["certificate"], "transport_plan": [[0.9], [0.1, 0.0]]}
+    assert g_tt.verify(d_ot, r_ot["output"], ragged_cert) == {"ot_plan_shape": False}
+
+
 
 # ------------------------------------------------------------------ #23 dynamical_queueing
 def test_dynamical_queueing_cliff_lyapunov_and_sde():

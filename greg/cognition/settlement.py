@@ -2233,6 +2233,22 @@ def attribute_tissue_credit(
         except TypeError:
             raw = fn(methods, marginal_value_fn)
 
+    if isinstance(raw, dict) and (
+        raw.get("status") not in (None, "ANSWER")
+        or ("output" in raw and raw.get("output") is None)
+    ):
+        missing = raw.get("missing")
+        reason = ("; ".join(str(x) for x in missing) if isinstance(missing, (list, tuple)) and missing
+                  else str(raw.get("abstention_state") or raw.get("status") or "shapley abstained"))
+        return {
+            "status": "ABSTAIN",
+            "reason": reason,
+            "tissue_receipt_id": tissue_receipt.get("receipt_id") if isinstance(tissue_receipt, dict) else None,
+            "credit": {},
+            "meta": {k: v for k, v in raw.items() if k != "output"},
+            "authority_created": False,
+        }
+
     if (isinstance(raw, dict)
             and isinstance(raw.get("output"), dict)
             and isinstance(raw["output"].get("values"), dict)):

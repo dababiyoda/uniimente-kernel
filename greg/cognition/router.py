@@ -20,7 +20,7 @@ Enforces universal ternary epistemic states (``CONTRADICTED``,
 from __future__ import annotations
 
 import ast
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import math
 import re
 from typing import Any, Mapping
@@ -46,6 +46,18 @@ SEQUENTIALITY_LEVELS = ("static", "sequential")
 OBSERVABILITY_LEVELS = ("full", "partial", "latent", "unknown")
 DATA_AVAILABILITY_LEVELS = ("none", "sparse", "sufficient", "rich", "unknown")
 HIGH_CONSEQUENCE_CLASSES = frozenset({"external_contact", "financial", "irreversible"})
+_CONSEQUENCE_RANK = {c: i for i, c in enumerate(CONSEQUENCE_CLASSES)}
+
+
+def _max_consequence_class(caller_cc: str, inner_cc: Any) -> str:
+    """Return the stricter consequence_class monotonically; reject unknown values."""
+    if not isinstance(caller_cc, str) or caller_cc not in _CONSEQUENCE_RANK:
+        raise CognitionError(f"unknown consequence_class {caller_cc!r}")
+    if inner_cc is None:
+        return caller_cc
+    if not isinstance(inner_cc, str) or inner_cc not in _CONSEQUENCE_RANK:
+        raise CognitionError(f"unknown consequence_class {inner_cc!r}")
+    return caller_cc if _CONSEQUENCE_RANK[caller_cc] >= _CONSEQUENCE_RANK[inner_cc] else inner_cc
 PROBABILISTIC_FAMILIES = frozenset({
     "estimation", "probabilistic", "simulation", "semantic", "crowd", "swarm",
     "evolutionary", "blackbox", "robust_pattern", "pattern", "pattern_intel",
@@ -402,6 +414,7 @@ def _try_pure_arithmetic(text: str) -> str | None:
 
 def _build_rich_geometry(raw: Mapping[str, Any] | None, **defaults) -> RichProblemGeometry:
     allowed = set(RichProblemGeometry.__dataclass_fields__)
+    caller_cc = defaults.get("consequence_class")
     merged = {**defaults}
     if isinstance(raw, Mapping):
         for k, v in raw.items():
@@ -420,6 +433,8 @@ def _build_rich_geometry(raw: Mapping[str, Any] | None, **defaults) -> RichProbl
             merged["physical_embodiment"] = raw["embodiment_requirement"]
         if "partially_observed" in raw and "observability" not in raw:
             merged["observability"] = "partial" if raw["partially_observed"] else "full"
+    if caller_cc is not None:
+        merged["consequence_class"] = _max_consequence_class(caller_cc, merged.get("consequence_class"))
     return RichProblemGeometry(**merged)
 
 
@@ -499,8 +514,9 @@ def classify_geometry(
     if isinstance(request_or_text, Mapping) and "operation" in request_or_text and "data" in request_or_text:
         op = request_or_text.get("operation")
         raw_geom = request_or_text.get("geometry")
-        eff_cc = (raw_geom.get("consequence_class", consequence_class)
-                  if isinstance(raw_geom, Mapping) else consequence_class)
+        raw_geom_map = raw_geom.to_dict() if isinstance(raw_geom, RichProblemGeometry) else raw_geom
+        inner_cc = raw_geom_map.get("consequence_class") if isinstance(raw_geom_map, Mapping) else None
+        eff_cc = _max_consequence_class(consequence_class, inner_cc)
         # Resolve operation -> catalog family.
         matched_family = None
         matched_epistemic = "unknown"
@@ -510,7 +526,7 @@ def classify_geometry(
                 matched_epistemic = classes[0]
                 break
         if matched_family is None:
-            geom = _build_rich_geometry(raw_geom, epistemic_class="unknown", consequence_class=eff_cc)
+            geom = _build_rich_geometry(raw_geom_map, epistemic_class="unknown", consequence_class=eff_cc)
             return GeometryClassification(
                 geometry=geom, route_key="capability_deficit", primary_family="CAPABILITY_DEFICIT",
                 primary_operation=None, challenger=None, shortcut_used=False, wake_tissue=False,
@@ -519,9 +535,9 @@ def classify_geometry(
                 reasons=(f"unknown operation {op!r}",),
             )
         geom = _build_rich_geometry(
-            raw_geom,
-            epistemic_class=(raw_geom.get("epistemic_class", matched_epistemic)
-                             if isinstance(raw_geom, Mapping) else matched_epistemic),
+            raw_geom_map,
+            epistemic_class=(raw_geom_map.get("epistemic_class", matched_epistemic)
+                             if isinstance(raw_geom_map, Mapping) else matched_epistemic),
             consequence_class=eff_cc,
             exact_constraints=(matched_family in ("exact", "formal", "optimization", "flow", "spanning")),
         )
@@ -556,9 +572,11 @@ def classify_geometry(
     # 2. Structured geometry-only dict (no raw_text, no operation).
     if isinstance(request_or_text, Mapping) and "geometry" in request_or_text and "raw_text" not in request_or_text:
         raw_geom = request_or_text["geometry"]
-        geom = raw_geom if isinstance(raw_geom, RichProblemGeometry) else _build_rich_geometry(
-            raw_geom, consequence_class=consequence_class
-        )
+        if isinstance(raw_geom, RichProblemGeometry):
+            eff_cc = _max_consequence_class(consequence_class, raw_geom.consequence_class)
+            geom = raw_geom if eff_cc == raw_geom.consequence_class else replace(raw_geom, consequence_class=eff_cc)
+        else:
+            geom = _build_rich_geometry(raw_geom, consequence_class=consequence_class)
         route_key = route_geometry(geom)
         spec = GEOMETRY_ROUTES[route_key]
         epi = "UNRESOLVED_ABSTAIN" if route_key in ("capability_deficit", "human_value_legal") else "SUPPORTED"
@@ -583,9 +601,7 @@ def classify_geometry(
         eff_cc = consequence_class
     elif isinstance(request_or_text, Mapping) and isinstance(request_or_text.get("raw_text"), str):
         text = request_or_text["raw_text"]
-        eff_cc = request_or_text.get("consequence_class", consequence_class)
-        if eff_cc not in CONSEQUENCE_CLASSES:
-            raise CognitionError(f"unknown consequence_class {eff_cc!r}")
+        eff_cc = _max_consequence_class(consequence_class, request_or_text.get("consequence_class"))
     else:
         raise CognitionError("classify_geometry requires a typed request dict, geometry dict, or raw_text string")
 
@@ -649,7 +665,7 @@ def classify_geometry(
         )
 
     # 3d. Mandatory handoff check for unambiguous legal/consent/victim-protection requests.
-    if _HUMAN_LEGAL_CUE_RE.search(text) and formalizer is None and backtranslator is None:
+    if _HUMAN_LEGAL_CUE_RE.search(text):
         geom = RichProblemGeometry(
             epistemic_class="normative", consequence_class=eff_cc,
             human_value_content=True, legal_content=True, uncertainty=0.5,

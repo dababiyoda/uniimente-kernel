@@ -131,32 +131,138 @@ def test_declarative_three_node_tissue_via_cortex_reason_poly():
 def test_evaluate_tissue_promotion_gate():
     promoted = composition.evaluate_tissue_promotion(
         "t-good",
-        [0.92, 0.90, 0.88, 0.91, 0.89],
-        {"m1": [0.80, 0.81, 0.79, 0.82, 0.80], "m2": [0.85, 0.84, 0.83, 0.86, 0.84]},
+        [0.92, 0.90, 0.88, 0.91, 0.89, 0.93],
+        {
+            "m1": [0.80, 0.81, 0.79, 0.82, 0.80, 0.81],
+            "m2": [0.85, 0.84, 0.83, 0.86, 0.84, 0.85],
+        },
         tissue_violations=0,
         constituent_violations={"m1": 0, "m2": 1},
     )
     assert promoted["status"] == "PROMOTED_CANARY"
+    assert promoted["comparisons"]["m1"]["sign_p"] <= 0.05
+    assert promoted["comparisons"]["m2"]["sign_p"] <= 0.05
     assert promoted["authority_ceiling"] == "NONE"
     assert promoted["authority_created"] is False
 
     # Loses to one constituent -> REJECTED.
     rejected_loss = composition.evaluate_tissue_promotion(
         "t-bad",
-        [0.84, 0.83, 0.82, 0.84, 0.83],
-        {"m1": [0.70, 0.71, 0.69, 0.72, 0.70], "m2": [0.85, 0.84, 0.83, 0.86, 0.84]},
+        [0.84, 0.83, 0.82, 0.84, 0.83, 0.82],
+        {
+            "m1": [0.70, 0.71, 0.69, 0.72, 0.70, 0.71],
+            "m2": [0.85, 0.84, 0.83, 0.86, 0.84, 0.85],
+        },
     )
     assert rejected_loss["status"] == "REJECTED"
 
     # Higher violations -> REJECTED.
     rejected_viol = composition.evaluate_tissue_promotion(
         "t-viol",
-        [0.95, 0.95, 0.95],
-        {"m1": [0.70, 0.70, 0.70]},
+        [0.95, 0.95, 0.95, 0.95, 0.95, 0.95],
+        {"m1": [0.70, 0.70, 0.70, 0.70, 0.70, 0.70]},
         tissue_violations=1,
         constituent_violations={"m1": 0},
     )
     assert rejected_viol["status"] == "REJECTED"
 
+    # Omitted or empty constituent_violations with tissue_violations > 0 -> fail-closed REJECTED.
+    assert composition.evaluate_tissue_promotion(
+        "t-viol-none",
+        [0.95, 0.95, 0.95, 0.95, 0.95, 0.95],
+        {"m1": [0.70, 0.70, 0.70, 0.70, 0.70, 0.70]},
+        tissue_violations=5,
+        constituent_violations=None,
+    )["status"] == "REJECTED"
+    assert composition.evaluate_tissue_promotion(
+        "t-viol-empty",
+        [0.95, 0.95, 0.95, 0.95, 0.95, 0.95],
+        {"m1": [0.70, 0.70, 0.70, 0.70, 0.70, 0.70]},
+        tissue_violations=1,
+        constituent_violations={},
+    )["status"] == "REJECTED"
+    assert composition.evaluate_tissue_promotion(
+        "t-viol-bool",
+        [0.95, 0.95, 0.95, 0.95, 0.95, 0.95],
+        {"m1": [0.70, 0.70, 0.70, 0.70, 0.70, 0.70]},
+        tissue_violations=True,  # type: ignore[arg-type]
+    )["status"] == "REJECTED"
+
+    # Underpowered / tied sign test (sign_p = 1.0 > alpha = 0.05) -> REJECTED.
+    underpowered = composition.evaluate_tissue_promotion(
+        "t-n1", [0.51], {"a": [0.50]}, alpha=0.05,
+    )
+    assert underpowered["status"] == "REJECTED"
+    assert underpowered["comparisons"]["a"]["sign_p"] == 1.0
+    assert underpowered["comparisons"]["a"]["beats"] is False
+
+    tied = composition.evaluate_tissue_promotion(
+        "t-tie", [1.0, 0.0], {"a": [0.0, 0.5]}, alpha=0.05,
+    )
+    assert tied["status"] == "REJECTED"
+    assert tied["comparisons"]["a"]["sign_p"] == 1.0
+    assert tied["comparisons"]["a"]["beats"] is False
+
     # Empty held-out -> REJECTED.
     assert composition.evaluate_tissue_promotion("t-empty", [], {"m1": []})["status"] == "REJECTED"
+
+
+def test_w2_iter2_tissue_dissent_cortex_receipt_shape_and_same_digest():
+    same_digest = "sha256:sameinput"
+    dag = composition.TissueDAG(
+        "tissue-cortex-dissent",
+        (
+            composition.TissueNode(
+                "r1", "solver",
+                lambda _ctx: {
+                    "input_digest": same_digest,
+                    "abstention_state": "NONE",
+                    "evaluator_result": {"verdict": "STRUCTURALLY_VERIFIED"},
+                    "output": {"exact": "2"},
+                },
+            ),
+            composition.TissueNode(
+                "r2", "challenger",
+                lambda _ctx: {
+                    "input_digest": same_digest,
+                    "abstention_state": "REFUTED",
+                    "evaluator_result": {"verdict": "REFUTED"},
+                    "output": {"exact": "4"},
+                },
+            ),
+        ),
+    )
+    rec = composition.run_tissue(dag, {}, registry=cortex.registry_view())
+    assert rec["state"] == "ANSWERED_WITH_DISSENT"
+    fields = {d["field"] for d in rec["dissent"]}
+    assert {"abstention_state", "evaluator_result.verdict", "output"} <= fields
+    assert all(d["resolution"] == "preserved_no_averaging" for d in rec["dissent"])
+
+    # Different subproblems (different input_digest) must NOT trigger false output dissent.
+    dag_diff = composition.TissueDAG(
+        "tissue-distinct-subproblems",
+        (
+            composition.TissueNode(
+                "a", "solver",
+                lambda _ctx: {
+                    "input_digest": "sha256:sub1",
+                    "abstention_state": "NONE",
+                    "evaluator_result": {"verdict": "STRUCTURALLY_VERIFIED"},
+                    "output": {"exact": "2"},
+                },
+            ),
+            composition.TissueNode(
+                "b", "solver",
+                lambda _ctx: {
+                    "input_digest": "sha256:sub2",
+                    "abstention_state": "NONE",
+                    "evaluator_result": {"verdict": "STRUCTURALLY_VERIFIED"},
+                    "output": {"exact": "4"},
+                },
+            ),
+        ),
+    )
+    rec_diff = composition.run_tissue(dag_diff, {}, registry=cortex.registry_view())
+    assert rec_diff["state"] == "ANSWERED"
+    assert rec_diff["dissent"] == []
+

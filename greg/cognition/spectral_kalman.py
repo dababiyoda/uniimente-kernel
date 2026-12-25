@@ -259,13 +259,22 @@ def verify_spectral_coherence(spec: dict[str, Any], output: dict[str, Any], cert
     phase_re = -math.atan2(pxy.imag, pxy.real)
     lag_samp_re = phase_re * fs_f / (2.0 * math.pi * freq_re)
 
-    # Verify FFT dominant frequency bin independently.
+    # Verify FFT dominant frequency bin independently for all allowed n <= _MAX_LEN.
     mx_all = sum(xv) / n
     xc = [v - mx_all for v in xv]
     fft_freq_re = fft_bin * fs_f / n
     fft_bin_mag = abs(_pure_dft_bin(xc, fft_bin))
     fft_is_peak = True
-    if n <= 256:
+    try:
+        import numpy as np
+        mags = np.abs(np.fft.rfft(np.asarray(xc, dtype=np.float64)))
+        if len(mags) <= 1 or fft_bin >= len(mags):
+            fft_is_peak = False
+        else:
+            ref_mag = float(mags[fft_bin])
+            if not math.isfinite(ref_mag) or float(np.max(mags[1:])) > ref_mag * (1.0 + 1e-6) + 1e-9:
+                fft_is_peak = False
+    except ImportError:
         for k in range(1, n // 2 + 1):
             if abs(_pure_dft_bin(xc, k)) > fft_bin_mag * (1.0 + 1e-6) + 1e-9:
                 fft_is_peak = False

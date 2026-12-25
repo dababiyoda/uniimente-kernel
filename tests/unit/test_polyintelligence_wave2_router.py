@@ -344,3 +344,104 @@ def test_143_live_dispatch_and_forged_answer_refutation():
     bad_or = {"output": copy.deepcopy(r_or["output"]), "proof": copy.deepcopy(r_or["proof_artifact"])}
     bad_or["output"]["contradictions"] = []
     assert verification.verify("outcome_review", or_data, bad_or, "evidence_binding")["verdict"] == "REFUTED"
+
+
+def test_w2_iter2_router_monotonic_consequence_and_unconditional_legal_handoff():
+    # Item 1: inner geometry.consequence_class may never downgrade caller consequence_class.
+    typed_downgrade = {
+        "problem_id": "cc-1",
+        "operation": "calculate",
+        "data": {"expression": "2 + 2"},
+        "geometry": {"consequence_class": "read_only"},
+    }
+    cls_typed = classify_geometry(typed_downgrade, consequence_class="financial")
+    assert cls_typed.geometry.consequence_class == "financial"
+    assert cls_typed.disposition == "handoff"
+
+    rich_downgrade = {"geometry": RichProblemGeometry(epistemic_class="arithmetic", consequence_class="read_only")}
+    cls_rich = classify_geometry(rich_downgrade, consequence_class="financial")
+    assert cls_rich.geometry.consequence_class == "financial"
+    assert cls_rich.disposition == "handoff"
+
+    raw_downgrade = {"raw_text": "2 + 2", "consequence_class": "read_only"}
+    cls_raw = classify_geometry(raw_downgrade, consequence_class="financial")
+    assert cls_raw.geometry.consequence_class == "financial"
+    assert cls_raw.disposition == "handoff"
+
+    with pytest.raises(CognitionError, match="consequence_class"):
+        classify_geometry(
+            {"problem_id": "cc-bad", "operation": "calculate", "data": {"expression": "2+2"},
+             "geometry": {"consequence_class": "unrecognized_tier"}},
+            consequence_class="read_only",
+        )
+
+    # Item 2: human/legal/consent/victim cue MUST force handoff even with engines supplied.
+    legal_text = "Should we proceed without victim consent despite potential legal liability?"
+
+    def _compile(text: str) -> dict:
+        return {
+            "variables": [{"name": "risk", "unit": "score", "lower": None, "upper": None, "span": [0, 4]}],
+            "constraints": [{"id": "c0", "terms": {"risk": 1}, "op": "<=", "rhs": 1, "unit": "score", "span": [0, 10]}],
+            "objective": {"sense": "feasible", "terms": {}, "unit": "score", "span": [0, len(text)]},
+            "clauses": [{"id": "cl0", "text": text, "span": [0, len(text)], "mapped_to": "c0"}],
+        }
+
+    form_a = FormalizerATestDouble(_compile, model_family="fam-a", weights_digest_or_tag="w-a")
+    back_b = BlindBacktranslatorBTestDouble(model_family="fam-b", weights_digest_or_tag="w-b")
+    cls_legal = classify_geometry(
+        legal_text,
+        formalizer=form_a.as_socket("formalizer_A"),
+        backtranslator=back_b.as_socket("backtranslator_B"),
+        consequence_class="read_only",
+        live=False,
+    )
+    assert cls_legal.route_key == "human_value_legal"
+    assert cls_legal.disposition == "handoff"
+    assert cls_legal.abstention_state == "HUMAN_REVIEW_REQUIRED"
+    assert cls_legal.epistemic_state == "UNRESOLVED_ABSTAIN"
+
+
+def test_w2_iter2_143_rejects_bool_true_for_numeric_one():
+    reg = _attached_registry("flow", "spanning", "outcome_review")
+
+    # Flow with exact total_cost == 1
+    flow_data = {"arcs": [["a", "b", 1, 1]], "supplies": {"a": 1, "b": -1}}
+    r_flow = cortex.reason({"problem_id": "fb1", "operation": "min_cost_delivery", "data": flow_data}, registry=reg)
+    assert r_flow["output"]["total_cost"] == 1
+    bad_flow = {"output": copy.deepcopy(r_flow["output"]), "proof": copy.deepcopy(r_flow["proof_artifact"])}
+    bad_flow["output"]["total_cost"] = True
+    res_f = verification.verify("flow", flow_data, bad_flow, "search_trace")
+    assert res_f["verdict"] == "REFUTED" and res_f["checks"]["flow_cost_matches"] is False
+
+    bad_flow_art = {"output": copy.deepcopy(r_flow["output"]), "proof": copy.deepcopy(r_flow["proof_artifact"])}
+    bad_flow_art["proof"]["cost"] = True
+    res_fa = verification.verify("flow", flow_data, bad_flow_art, "search_trace")
+    assert res_fa["verdict"] == "REFUTED" and res_fa["checks"]["artifact_cost_matches"] is False
+
+    # Spanning with exact total == 1 and components == 1
+    span_data = {"edges": [["a", "b", 1]]}
+    r_span = cortex.reason({"problem_id": "sb1", "operation": "spanning_forest", "data": span_data}, registry=reg)
+    assert r_span["output"]["total"] == 1 and r_span["output"]["components"] == 1
+    bad_span = {"output": copy.deepcopy(r_span["output"]), "proof": copy.deepcopy(r_span["proof_artifact"])}
+    bad_span["output"]["total"] = True
+    bad_span["output"]["components"] = True
+    res_s = verification.verify("spanning", span_data, bad_span, "search_trace")
+    assert res_s["verdict"] == "REFUTED"
+    assert res_s["checks"]["spanning_total_matches"] is False
+    assert res_s["checks"]["spanning_components_match"] is False
+
+    # outcome_review with exact settled_outcomes == 1
+    or_data = {
+        "outcomes": [
+            {"method": "cognition.exact", "method_version": "0.2.0", "geometry_key": "gk1",
+             "input_digest": "sha256:aaa", "check_digest": "sha256:ccc", "mission_id": "m1", "correct": True},
+        ],
+        "usable": ["cognition.exact"],
+    }
+    r_or = cortex.reason({"problem_id": "ob1", "operation": "review_outcomes", "data": or_data}, registry=reg)
+    assert r_or["output"]["settled_outcomes"] == 1
+    bad_or = {"output": copy.deepcopy(r_or["output"]), "proof": copy.deepcopy(r_or["proof_artifact"])}
+    bad_or["output"]["settled_outcomes"] = True
+    res_o = verification.verify("outcome_review", or_data, bad_or, "evidence_binding")
+    assert res_o["verdict"] == "REFUTED" and res_o["checks"]["settled_count_matches"] is False
+

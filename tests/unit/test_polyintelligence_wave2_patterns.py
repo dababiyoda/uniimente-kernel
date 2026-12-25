@@ -183,3 +183,38 @@ def test_patterns_genome_executable_dev_seeds_and_forged_refutation():
         "score": 0.01,
     })
     assert not all(exe.verify(data, forged_alc, sol["certificate"]).values())
+
+
+def test_w2_iter2_all_nine_organs_and_tools_invariant_and_section_omission_rejected():
+    base_roles = ["sandbox", "replay", "negative-evidence"]
+    ref = patterns.match_alchemy_isomorphisms({"roles": base_roles}, top_k=10)
+    all_names = (
+        "DALEOBANKS",
+        "WealthMachineIntelligence",
+        "WMI",
+        "RAILSCOUT",
+        "PumpStation",
+        "pump_station",
+        "RESEARCH-IN",
+        "VoiceStudio",
+        "hyperframes",
+        "gods-eye-view-EGGREGORE-TOOL",
+        "REA-Reverse-Engineering-Anything",
+    )
+    for name in all_names:
+        cur = patterns.match_alchemy_isomorphisms({"roles": [name, *base_roles]}, top_k=10)
+        assert cur["query_roles"] == ref["query_roles"], (name, cur["query_roles"], ref["query_roles"])
+        assert cur["matches"] == ref["matches"], (name, cur["matches"])
+
+    # Deleting any expected section from output must fail patterns_genome.verify().
+    exe = patterns_genome.EXECUTABLE
+    for seed in range(4):
+        data, _ = exe.instance(seed)
+        sol = exe.solve(data, {"latency_s": 2.0, "compute": 10000})
+        for section in ("statistical", "graph", "institutional", "alchemy"):
+            forged = copy.deepcopy(sol["output"])
+            forged.pop(section)
+            checks = exe.verify(data, forged, sol["certificate"])
+            assert checks.get(f"{section}_present") is False, (seed, section, checks)
+            assert not all(checks.values()), (seed, section, checks)
+

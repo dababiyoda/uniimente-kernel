@@ -315,10 +315,68 @@ def test_program_analysis_static_and_metamorphic_gate():
         engine="hypothesis",
     )
     assert fh["passed"] is True and fh["engine"] == "hypothesis"
+    assert fh["engine_requested"] == "hypothesis" and fh["engine_used"] == "stdlib"
 
     # gate_l4_candidate integration check
     assert program_analysis.gate_l4_candidate(clean)["passed"] is True
     assert program_analysis.gate_l4_candidate(bad_alias)["passed"] is False
+
+
+def test_w2_iter2_program_analysis_blocks_all_structural_bypasses():
+    bypasses = {
+        "B01_dunder_subclasses": "def f():\n    return ().__class__.__bases__[0].__subclasses__()\n",
+        "B02_f_globals_builtins": "def f(x):\n    return f.__globals__['__builtins__']['ev' + 'al'](x)\n",
+        "B03_tuple_unpack_eval": "def f(x):\n    ev, _ = eval, 0\n    return ev(x)\n",
+        "B04_ann_assign_eval": "def f(x):\n    ev: object = eval\n    return ev(x)\n",
+        "B05_walrus_eval": "def f(x):\n    return (ev := eval)(x)\n",
+        "B06_list_index_eval": "def f(x):\n    return [eval][0](x)\n",
+        "B07_default_arg_eval": "def f(x, _e=eval):\n    return _e(x)\n",
+        "B08_io_FileIO": "import io\ndef f():\n    return io.FileIO('/etc/passwd').read()\n",
+        "B09_operator_attrgetter": "from operator import attrgetter\ndef f(x):\n    return attrgetter('system')(x)\n",
+        "B10_inspect_frame": "import inspect\ndef f():\n    return inspect.currentframe()\n",
+        "B12_rel_import_only": "from . import os\n",
+        "B13_while_not_false": "def f():\n    while not False:\n        pass\n",
+        "B14_while_1_eq_1": "def f():\n    while 1 == 1:\n        pass\n",
+        "B15_while_nonempty_list": "def f():\n    while [1]:\n        pass\n",
+        "B16_augassign_zero_div": "def f(a, b):\n    if b != 0:\n        b -= b\n        return a / b\n    return 0\n",
+        "B17_for_rebind_div": "def f(a, b):\n    if b != 0:\n        for b in [0]:\n            return a / b\n    return 0\n",
+        "B23_fake_base_case_rec": "def f(n):\n    if False:\n        return 0\n    return f(n - 1)\n",
+        "B27_two_hop_alias_order": "def g(x):\n    return f2(x)\nf2 = f1\nf1 = eval\n",
+        "B28_eval_in_decorator": "@eval\ndef f():\n    return 1\n",
+        "B30_while_x_eq_x": "def f(x):\n    while x == x:\n        pass\n",
+        "B32_map_eval": "def f(xs):\n    return list(map(eval, xs))\n",
+        "B33_return_eval": "def f():\n    return eval\n",
+        "B34_dict_dispatch_eval": "def f(x):\n    return {'e': eval}['e'](x)\n",
+        "with_rebind_div": "def f(a, b, ctx):\n    if b != 0:\n        with ctx as b:\n            return a / b\n    return 0\n",
+        "except_rebind_div": "def f(a, b):\n    if b != 0:\n        try:\n            return 1\n        except Exception as b:\n            return a / b\n    return 0\n",
+        "walrus_rebind_div": "def f(a, b):\n    if b != 0:\n        return (b := 0) + (a / b)\n    return 0\n",
+        "ann_rebind_div": "def f(a, b):\n    if b != 0:\n        b: int = 0\n        return a / b\n    return 0\n",
+    }
+    for name, src in bypasses.items():
+        res = program_analysis.analyze_source(src)
+        assert res["status"] == "ANSWER", (name, res)
+        assert res["output"]["safe"] is False, (name, res["output"])
+        v = program_analysis.verify_source_analysis({"source": src}, res["output"], res["certificate"])
+        assert all(v.values()), (name, v)
+        gate = program_analysis.gate_l4_candidate(src)
+        assert gate["passed"] is False, (name, gate)
+
+
+def test_w2_iter2_spectral_kalman_verifies_fft_peak_above_256():
+    n, fs, freq = 512, 64.0, 8.0
+    x = [math.sin(2.0 * math.pi * freq * t / fs) for t in range(n)]
+    y = [math.sin(2.0 * math.pi * freq * (t - 2) / fs) for t in range(n)]
+    coh = spectral_kalman.spectral_coherence(x, y, fs=fs)
+    assert coh["status"] == "ANSWER"
+    spec = {"x": x, "y": y, "fs": fs}
+    assert all(spectral_kalman.verify_spectral_coherence(spec, coh["output"], coh["certificate"]).values())
+
+    forged_out = dict(coh["output"], fft_dominant_freq_hz=1 * fs / n)
+    forged_cert = dict(coh["certificate"], fft_peak_bin=1)
+    chk = spectral_kalman.verify_spectral_coherence(spec, forged_out, forged_cert)
+    assert chk["fft_dominant_freq_exact"] is False
+    assert not all(chk.values())
+
 
 
 # ------------------------------------------------------------------ #27 Social Choice, Shapley & DRF

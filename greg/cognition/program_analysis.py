@@ -23,11 +23,20 @@ FORBIDDEN_IMPORTS = frozenset({
     "shutil", "pathlib", "ctypes", "pickle", "marshal", "importlib",
     "runpy", "multiprocessing", "threading", "sys", "posix", "nt",
     "builtins", "asyncio", "webbrowser", "pty", "ftplib", "smtplib", "telnetlib",
+    "io", "operator", "inspect", "codecs", "gc", "code", "codeop",
+    "tempfile", "sqlite3", "ssl", "mmap", "signal",
 })
 
 FORBIDDEN_SINKS = frozenset({
     "eval", "exec", "compile", "__import__", "open", "getattr", "setattr",
-    "delattr", "globals", "locals", "vars", "breakpoint", "input",
+    "delattr", "globals", "locals", "vars", "breakpoint", "input", "memoryview",
+})
+
+FORBIDDEN_DUNDER_ATTRS = frozenset({
+    "__class__", "__bases__", "__mro__", "__subclasses__", "__globals__",
+    "__builtins__", "__code__", "__closure__", "__dict__", "__getattribute__",
+    "__setattr__", "__delattr__", "__init_subclass__", "__import__",
+    "__reduce__", "__reduce_ex__",
 })
 
 FORBIDDEN_ATTR_SINKS = frozenset({
@@ -192,8 +201,163 @@ def _extract_nonzero_guards(test: ast.AST) -> tuple[set[str], set[str]]:
     return when_true, when_false
 
 
+def _is_pure_expr(node: ast.AST) -> bool:
+    for sub in ast.walk(node):
+        if isinstance(sub, (ast.Call, ast.Yield, ast.YieldFrom, ast.Await, ast.NamedExpr)):
+            return False
+    return True
+
+
+def _try_const_value(node: ast.AST) -> tuple[bool, Any]:
+    """Evaluate strictly pure constant AST expressions without executing code."""
+    if isinstance(node, ast.Constant):
+        return True, node.value
+    if isinstance(node, ast.UnaryOp):
+        ok, val = _try_const_value(node.operand)
+        if not ok:
+            return False, None
+        if isinstance(node.op, ast.Not):
+            return True, not val
+        if type(val) in (int, float, bool):
+            if isinstance(node.op, ast.UAdd):
+                return True, +val
+            if isinstance(node.op, ast.USub):
+                return True, -val
+            if isinstance(node.op, ast.Invert) and isinstance(val, int):
+                return True, ~val
+        return False, None
+    if isinstance(node, ast.BoolOp):
+        if isinstance(node.op, ast.Or):
+            all_const = True
+            last: Any = False
+            for v in node.values:
+                ok, val = _try_const_value(v)
+                if ok and bool(val):
+                    return True, True
+                if not ok:
+                    all_const = False
+                else:
+                    last = val
+            return (True, last) if all_const else (False, None)
+        if isinstance(node.op, ast.And):
+            all_const = True
+            last = True
+            for v in node.values:
+                ok, val = _try_const_value(v)
+                if ok and not bool(val):
+                    return True, False
+                if not ok:
+                    all_const = False
+                else:
+                    last = val
+            return (True, last) if all_const else (False, None)
+    if isinstance(node, ast.BinOp):
+        lok, lv = _try_const_value(node.left)
+        rok, rv = _try_const_value(node.right)
+        if lok and rok and type(lv) in (int, float, bool) and type(rv) in (int, float, bool):
+            try:
+                if isinstance(node.op, ast.Add):
+                    return True, lv + rv
+                if isinstance(node.op, ast.Sub):
+                    return True, lv - rv
+                if isinstance(node.op, ast.Mult):
+                    return True, lv * rv
+                if isinstance(node.op, ast.Div) and rv != 0:
+                    return True, lv / rv
+                if isinstance(node.op, ast.FloorDiv) and rv != 0:
+                    return True, lv // rv
+                if isinstance(node.op, ast.Mod) and rv != 0:
+                    return True, lv % rv
+                if isinstance(node.op, ast.BitOr) and isinstance(lv, int) and isinstance(rv, int):
+                    return True, lv | rv
+                if isinstance(node.op, ast.BitAnd) and isinstance(lv, int) and isinstance(rv, int):
+                    return True, lv & rv
+                if isinstance(node.op, ast.BitXor) and isinstance(lv, int) and isinstance(rv, int):
+                    return True, lv ^ rv
+            except (ZeroDivisionError, OverflowError, ValueError):
+                return False, None
+        return False, None
+    if isinstance(node, ast.Compare):
+        lok, lv = _try_const_value(node.left)
+        if lok:
+            cur = lv
+            all_ok = True
+            for op, comp in zip(node.ops, node.comparators):
+                rok, rv = _try_const_value(comp)
+                if not rok:
+                    all_ok = False
+                    break
+                if isinstance(op, ast.Eq):
+                    step = cur == rv
+                elif isinstance(op, ast.NotEq):
+                    step = cur != rv
+                elif isinstance(op, ast.Lt):
+                    step = cur < rv
+                elif isinstance(op, ast.LtE):
+                    step = cur <= rv
+                elif isinstance(op, ast.Gt):
+                    step = cur > rv
+                elif isinstance(op, ast.GtE):
+                    step = cur >= rv
+                elif isinstance(op, ast.Is):
+                    step = cur is rv
+                elif isinstance(op, ast.IsNot):
+                    step = cur is not rv
+                else:
+                    all_ok = False
+                    break
+                if not step:
+                    return True, False
+                cur = rv
+            if all_ok:
+                return True, True
+        return False, None
+    return False, None
+
+
 def _is_const_truthy(node: ast.AST) -> bool:
-    return isinstance(node, ast.Constant) and bool(node.value) is True
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return len(node.elts) > 0
+    if isinstance(node, ast.Dict):
+        return len(node.keys) > 0
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return _is_const_falsy(node.operand)
+    if isinstance(node, ast.BoolOp):
+        if isinstance(node.op, ast.Or):
+            return any(_is_const_truthy(v) for v in node.values)
+        if isinstance(node.op, ast.And):
+            return all(_is_const_truthy(v) for v in node.values)
+    if isinstance(node, ast.Compare) and len(node.ops) == 1 and len(node.comparators) == 1:
+        op = node.ops[0]
+        if (isinstance(op, (ast.Eq, ast.LtE, ast.GtE, ast.Is))
+                and _is_pure_expr(node.left)
+                and ast.dump(node.left) == ast.dump(node.comparators[0])):
+            return True
+    ok, val = _try_const_value(node)
+    return ok and bool(val) is True
+
+
+def _is_const_falsy(node: ast.AST) -> bool:
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return len(node.elts) == 0
+    if isinstance(node, ast.Dict):
+        return len(node.keys) == 0
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return _is_const_truthy(node.operand)
+    if isinstance(node, ast.BoolOp):
+        if isinstance(node.op, ast.And):
+            return any(_is_const_falsy(v) for v in node.values)
+        if isinstance(node.op, ast.Or):
+            return all(_is_const_falsy(v) for v in node.values)
+    ok, val = _try_const_value(node)
+    return ok and bool(val) is False
+
+
+def _invalidate_guards(guards: set[str], names: list[str] | set[str]) -> set[str]:
+    if not names:
+        return guards
+    needles = tuple(f"id='{nm}'" for nm in names) + tuple(f'id="{nm}"' for nm in names)
+    return {g for g in guards if not any(nd in g for nd in needles)}
 
 
 def _target_names(node: ast.AST) -> list[str]:
@@ -279,6 +443,8 @@ def _is_guarded_direct_recursion(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> 
     has_base_return = False
     for stmt in fn.body:
         if isinstance(stmt, ast.If):
+            if _is_const_falsy(stmt.test):
+                continue
             calls_self = any(
                 isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == fn.name
                 for s in stmt.body
@@ -361,9 +527,15 @@ def analyze_source(
             root = mod.split(".")[0]
             for alias in node.names:
                 full = f"{mod}.{alias.name}" if mod else alias.name
+                alias_root = alias.name.split(".")[0]
                 bound = alias.asname or alias.name
                 aliases[bound] = full
-                if (root in FORBIDDEN_IMPORTS and root not in allowed) or alias.name == "*":
+                is_forbidden_mod = (
+                    (root in FORBIDDEN_IMPORTS and root not in allowed)
+                    if root
+                    else (alias_root in FORBIDDEN_IMPORTS and alias_root not in allowed)
+                )
+                if is_forbidden_mod or alias.name == "*":
                     findings.append({
                         "kind": "forbidden_import",
                         "line": node.lineno,
@@ -371,15 +543,67 @@ def analyze_source(
                         "detail": f"forbidden from-import {full!r}",
                     })
 
-    # Pass 2: Track variable aliases from simple assignments (e.g. fn = ev -> builtins.eval).
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            resolved = _resolve_dotted(node.value, aliases)
+    # Pass 2: Fixed-point alias resolution across assignments, annotated assigns, unpacks, and walrus.
+    def _iter_alias_pairs(tree_node: ast.AST) -> list[tuple[str, ast.AST]]:
+        pairs: list[tuple[str, ast.AST]] = []
+        for n in ast.walk(tree_node):
+            if isinstance(n, ast.Assign):
+                if isinstance(n.value, (ast.Tuple, ast.List)):
+                    for tgt in n.targets:
+                        if isinstance(tgt, (ast.Tuple, ast.List)) and len(tgt.elts) == len(n.value.elts):
+                            for te, ve in zip(tgt.elts, n.value.elts):
+                                if isinstance(te, ast.Name):
+                                    pairs.append((te.id, ve))
+                for tgt in n.targets:
+                    if isinstance(tgt, ast.Name):
+                        pairs.append((tgt.id, n.value))
+            elif isinstance(n, ast.AnnAssign) and n.value is not None and isinstance(n.target, ast.Name):
+                pairs.append((n.target.id, n.value))
+            elif isinstance(n, ast.NamedExpr) and isinstance(n.target, ast.Name):
+                pairs.append((n.target.id, n.value))
+        return pairs
+
+    alias_pairs = _iter_alias_pairs(tree)
+    changed = True
+    while changed:
+        changed = False
+        for target_name, val_node in alias_pairs:
+            resolved = _resolve_dotted(val_node, aliases)
             if resolved:
                 leaf = resolved.split(".")[-1]
                 root = resolved.split(".")[0]
-                if leaf in FORBIDDEN_SINKS or leaf in FORBIDDEN_ATTR_SINKS or root in FORBIDDEN_IMPORTS:
-                    aliases[node.targets[0].id] = resolved
+                if (leaf in FORBIDDEN_SINKS or leaf in FORBIDDEN_ATTR_SINKS
+                        or (root in FORBIDDEN_IMPORTS and root not in allowed)):
+                    if aliases.get(target_name) != resolved:
+                        aliases[target_name] = resolved
+                        changed = True
+
+    # Pass 2b: Structural full-AST check for ANY forbidden sink Name (Load), dunder Attribute, or dunder Subscript.
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in FORBIDDEN_SINKS:
+            findings.append({
+                "kind": "forbidden_sink",
+                "line": node.lineno,
+                "symbol": node.id,
+                "detail": f"forbidden sink reference {node.id!r}",
+            })
+        elif isinstance(node, ast.Attribute) and node.attr in FORBIDDEN_DUNDER_ATTRS:
+            findings.append({
+                "kind": "forbidden_sink",
+                "line": node.lineno,
+                "symbol": node.attr,
+                "detail": f"forbidden reflection attribute {node.attr!r}",
+            })
+        elif (isinstance(node, ast.Subscript)
+              and isinstance(node.slice, ast.Constant)
+              and isinstance(node.slice.value, str)
+              and node.slice.value in FORBIDDEN_DUNDER_ATTRS):
+            findings.append({
+                "kind": "forbidden_sink",
+                "line": node.lineno,
+                "symbol": node.slice.value,
+                "detail": f"forbidden reflection subscript {node.slice.value!r}",
+            })
 
     def _is_forbidden_callable(resolved: str) -> bool:
         if not resolved:
@@ -411,16 +635,20 @@ def analyze_source(
         cur_tainted = set(tainted)
         for stmt in stmts:
             if isinstance(stmt, ast.Assert):
-                t_g, _ = _extract_nonzero_guards(stmt.test)
-                cur_guards |= t_g
                 _scan_expr(stmt.test, cur_guards, cur_tainted)
+                named_t = [nm for sub in ast.walk(stmt.test) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
+                t_g, _ = _extract_nonzero_guards(stmt.test)
+                cur_guards |= _invalidate_guards(t_g, named_t)
                 if stmt.msg is not None:
                     _scan_expr(stmt.msg, cur_guards, cur_tainted)
                 continue
 
             if isinstance(stmt, ast.If):
                 _scan_expr(stmt.test, cur_guards, cur_tainted)
+                named_t = [nm for sub in ast.walk(stmt.test) if isinstance(sub, ast.NamedExpr) for nm in _target_names(sub.target)]
                 t_g, f_g = _extract_nonzero_guards(stmt.test)
+                t_g = _invalidate_guards(t_g, named_t)
+                f_g = _invalidate_guards(f_g, named_t)
                 _, body_t = _scan_block(stmt.body, cur_guards | t_g, cur_tainted)
                 _, else_t = _scan_block(stmt.orelse, cur_guards | f_g, cur_tainted)
                 # Guard fallthrough if `if denom == 0: return/raise`.
@@ -460,11 +688,14 @@ def analyze_source(
 
             if isinstance(stmt, (ast.For, ast.AsyncFor)):
                 _scan_expr(stmt.iter, cur_guards, cur_tainted)
+                loop_targets = _target_names(stmt.target)
+                loop_guards = _invalidate_guards(cur_guards, loop_targets)
                 loop_t = set(cur_tainted)
                 if _expr_tainted(stmt.iter, cur_tainted):
-                    loop_t.update(_target_names(stmt.target))
-                _scan_block(stmt.body, cur_guards, loop_t)
-                _scan_block(stmt.orelse, cur_guards, cur_tainted)
+                    loop_t.update(loop_targets)
+                _scan_block(stmt.body, loop_guards, loop_t)
+                _scan_block(stmt.orelse, loop_guards, cur_tainted)
+                cur_guards = loop_guards
                 continue
 
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -488,39 +719,50 @@ def analyze_source(
                         cur_tainted.update(names)
                     else:
                         cur_tainted.difference_update(names)
-                    # Non-zero constant assignment does not clear unrelated guards; clear reassigned var.
-                    for nm in names:
-                        cur_guards = {g for g in cur_guards if nm not in g}
+                    cur_guards = _invalidate_guards(cur_guards, names)
                 continue
 
-            if isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
-                _scan_expr(stmt.value, cur_guards, cur_tainted)
+            if isinstance(stmt, ast.AnnAssign):
                 names = _target_names(stmt.target)
-                if _expr_tainted(stmt.value, cur_tainted):
-                    cur_tainted.update(names)
-                else:
-                    cur_tainted.difference_update(names)
+                if stmt.value is not None:
+                    _scan_expr(stmt.value, cur_guards, cur_tainted)
+                    if _expr_tainted(stmt.value, cur_tainted):
+                        cur_tainted.update(names)
+                    else:
+                        cur_tainted.difference_update(names)
+                cur_guards = _invalidate_guards(cur_guards, names)
                 continue
 
             if isinstance(stmt, ast.AugAssign):
                 _scan_expr(stmt.value, cur_guards, cur_tainted)
                 if isinstance(stmt.op, (ast.Div, ast.FloorDiv, ast.Mod)):
                     _check_divisor(stmt.value, stmt.lineno, cur_guards)
+                names = _target_names(stmt.target)
                 if _expr_tainted(stmt.value, cur_tainted):
-                    cur_tainted.update(_target_names(stmt.target))
+                    cur_tainted.update(names)
+                cur_guards = _invalidate_guards(cur_guards, names)
                 continue
 
             if isinstance(stmt, ast.Try):
                 _scan_block(stmt.body, cur_guards, cur_tainted)
+                exc_names: list[str] = []
                 for h in stmt.handlers:
-                    _scan_block(h.body, cur_guards, cur_tainted)
+                    h_names = [h.name] if h.name else []
+                    exc_names.extend(h_names)
+                    _scan_block(h.body, _invalidate_guards(cur_guards, h_names), cur_tainted)
+                if exc_names:
+                    cur_guards = _invalidate_guards(cur_guards, exc_names)
                 _scan_block(stmt.orelse, cur_guards, cur_tainted)
                 _scan_block(stmt.finalbody, cur_guards, cur_tainted)
                 continue
 
             if isinstance(stmt, (ast.With, ast.AsyncWith)):
+                opt_names: list[str] = []
                 for item in stmt.items:
                     _scan_expr(item.context_expr, cur_guards, cur_tainted)
+                    if item.optional_vars is not None:
+                        opt_names.extend(_target_names(item.optional_vars))
+                cur_guards = _invalidate_guards(cur_guards, opt_names)
                 _scan_block(stmt.body, cur_guards, cur_tainted)
                 continue
 
@@ -551,6 +793,12 @@ def analyze_source(
         })
 
     def _scan_expr(expr: ast.AST, guards: set[str], tainted: set[str]) -> None:
+        if isinstance(expr, ast.NamedExpr):
+            _scan_expr(expr.value, guards, tainted)
+            cleared = _invalidate_guards(guards, _target_names(expr.target))
+            guards.clear()
+            guards.update(cleared)
+            return
         if isinstance(expr, ast.BinOp):
             _scan_expr(expr.left, guards, tainted)
             _scan_expr(expr.right, guards, tainted)
@@ -703,6 +951,7 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
 
     lines_with_imports: set[int] = set()
     lines_with_calls: set[int] = set()
+    lines_with_sink_refs: set[int] = set()
     lines_with_divs: set[int] = set()
     lines_with_loops: set[int] = set()
     lines_with_defs: set[int] = set()
@@ -711,6 +960,11 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
             lines_with_imports.add(node.lineno)
         elif isinstance(node, ast.Call):
             lines_with_calls.add(node.lineno)
+            lines_with_sink_refs.add(node.lineno)
+        elif isinstance(node, (ast.Attribute, ast.Subscript)):
+            lines_with_sink_refs.add(node.lineno)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            lines_with_sink_refs.add(node.lineno)
         elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod)):
             lines_with_divs.add(node.lineno)
         elif isinstance(node, ast.AugAssign) and isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod)):
@@ -722,7 +976,7 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
 
     line_map = {
         "forbidden_import": lines_with_imports,
-        "forbidden_sink": lines_with_calls,
+        "forbidden_sink": lines_with_sink_refs,
         "taint_flow": lines_with_calls,
         "division_risk": lines_with_divs,
         "unbounded_loop": lines_with_loops,
@@ -747,7 +1001,9 @@ def verify_source_analysis(data: dict[str, Any], output: Any, cert: dict[str, An
             rt = (node.module or "").split(".")[0]
             for a in node.names:
                 imp_aliases[a.asname or a.name] = f"{node.module}.{a.name}" if node.module else a.name
-                if (rt in FORBIDDEN_IMPORTS and rt not in allowed) or a.name == "*":
+                a_rt = a.name.split(".")[0]
+                is_forb = (rt in FORBIDDEN_IMPORTS and rt not in allowed) if rt else (a_rt in FORBIDDEN_IMPORTS and a_rt not in allowed)
+                if is_forb or a.name == "*":
                     if not any(f["kind"] == "forbidden_import" and f["line"] == node.lineno for f in sorted_findings):
                         missed_import = True
 
@@ -1009,6 +1265,8 @@ def metamorphic_fuzz(
                 return {
                     "passed": False,
                     "engine": engine,
+                    "engine_requested": engine,
+                    "engine_used": "stdlib",
                     "trials_run": trials_run,
                     "violations": 1,
                     "relation": str(rel),
@@ -1022,6 +1280,8 @@ def metamorphic_fuzz(
                 return {
                     "passed": False,
                     "engine": engine,
+                    "engine_requested": engine,
+                    "engine_used": "stdlib",
                     "trials_run": trials_run,
                     "violations": 1,
                     "relation": str(rel),
@@ -1034,6 +1294,8 @@ def metamorphic_fuzz(
     return {
         "passed": True,
         "engine": engine,
+        "engine_requested": engine,
+        "engine_used": "stdlib",
         "trials_run": trials_run,
         "violations": 0,
         "relation": None,

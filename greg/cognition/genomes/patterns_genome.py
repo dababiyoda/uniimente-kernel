@@ -83,9 +83,11 @@ def solve(data: dict, budget: dict) -> dict:
 import re as _re
 
 _INDEP_STOPWORDS = frozenset({
-    "daleobanks", "pumpstation", "railscout", "wmi", "wealthmachineintelligence",
-    "wealth", "machine", "research", "researchin", "voicestudio", "voice", "studio",
+    "daleobanks", "pumpstation", "pump", "station", "railscout", "wmi",
+    "wealthmachineintelligence", "wealth", "machine", "intelligence",
+    "research", "researchin", "in", "voicestudio", "voice", "studio",
     "hyperframes", "gods", "eye", "view", "eggregore", "egregore", "rea",
+    "reverse", "engineering", "anything",
     "uniimente", "kernel", "greg", "alfonso", "macos", "launchd", "github",
     "repo", "docs", "file", "code", "tool", "organ", "system", "the", "and",
     "for", "from", "with", "that", "this", "not", "into", "over", "its", "are",
@@ -641,14 +643,22 @@ def verify(data: dict, output: dict, certificate: dict) -> dict[str, bool]:
         "authority_created_false": output.get("authority_created") is False,
         "execution_authority_none": output.get("execution_authority") == "none",
     }
-    if "statistical" in data and "statistical" in output:
-        checks.update(_verify_statistical(data["statistical"], output["statistical"]))
-    if "graph" in data and "graph" in output:
-        checks.update(_verify_graph(data["graph"], output["graph"]))
-    if "institutional" in data and "institutional" in output:
-        checks.update(_verify_institutional(data["institutional"], output["institutional"]))
-    if "alchemy_signature" in data and "alchemy" in output:
-        checks.update(_verify_alchemy(data, output["alchemy"]))
+    if isinstance(data.get("statistical"), dict):
+        checks["statistical_present"] = isinstance(output.get("statistical"), dict)
+        if checks["statistical_present"]:
+            checks.update(_verify_statistical(data["statistical"], output["statistical"]))
+    if isinstance(data.get("graph"), dict):
+        checks["graph_present"] = isinstance(output.get("graph"), dict)
+        if checks["graph_present"]:
+            checks.update(_verify_graph(data["graph"], output["graph"]))
+    if isinstance(data.get("institutional"), dict):
+        checks["institutional_present"] = isinstance(output.get("institutional"), dict)
+        if checks["institutional_present"]:
+            checks.update(_verify_institutional(data["institutional"], output["institutional"]))
+    if "alchemy_signature" in data and data["alchemy_signature"] is not None:
+        checks["alchemy_present"] = isinstance(output.get("alchemy"), dict)
+        if checks["alchemy_present"]:
+            checks.update(_verify_alchemy(data, output["alchemy"]))
     return checks
 
 

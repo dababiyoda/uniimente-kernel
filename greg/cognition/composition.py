@@ -972,7 +972,10 @@ class TissueDAG:
 def _collect_tissue_dissent(per_node_outputs: dict) -> list[dict]:
     """Preserve conflicting truth claims across nodes — NEVER average or vote."""
     dissent = []
-    tracked_fields = ("epistemic_state", "verdict", "claim_value", "answer_value", "status", "conclusion")
+    tracked_fields = (
+        "epistemic_state", "abstention_state", "verdict",
+        "claim_value", "answer_value", "status", "conclusion",
+    )
     for field in tracked_fields:
         by_node = {}
         for nid, out in sorted(per_node_outputs.items()):
@@ -984,6 +987,36 @@ def _collect_tissue_dissent(per_node_outputs: dict) -> list[dict]:
         if len(distinct) > 1:
             dissent.append({
                 "field": field,
+                "nodes": sorted(by_node),
+                "values": by_node,
+                "resolution": "preserved_no_averaging",
+            })
+    # Detect nested evaluator_result.verdict dissent across cortex.reason()-shaped receipts.
+    ev_verdicts: dict[str, Any] = {}
+    for nid, out in sorted(per_node_outputs.items()):
+        ev = out.get("evaluator_result") if isinstance(out, dict) else None
+        if isinstance(ev, dict) and ev.get("verdict") is not None:
+            ev_verdicts[nid] = ev["verdict"]
+    if len(ev_verdicts) >= 2 and len({canonical(v) for v in ev_verdicts.values()}) > 1:
+        dissent.append({
+            "field": "evaluator_result.verdict",
+            "nodes": sorted(ev_verdicts),
+            "values": ev_verdicts,
+            "resolution": "preserved_no_averaging",
+        })
+    # Detect conflicting output ONLY when nodes share the exact same non-empty input_digest.
+    by_digest: dict[str, dict[str, Any]] = {}
+    for nid, out in sorted(per_node_outputs.items()):
+        if not isinstance(out, dict) or "output" not in out or out["output"] is None:
+            continue
+        in_dig = out.get("input_digest")
+        if isinstance(in_dig, str) and in_dig:
+            by_digest.setdefault(in_dig, {})[nid] = out["output"]
+    for in_dig, by_node in sorted(by_digest.items()):
+        if len(by_node) >= 2 and len({canonical(v) for v in by_node.values()}) > 1:
+            dissent.append({
+                "field": "output",
+                "input_digest": in_dig,
                 "nodes": sorted(by_node),
                 "values": by_node,
                 "resolution": "preserved_no_averaging",
@@ -1272,7 +1305,17 @@ def evaluate_tissue_promotion(
                     "authority_ceiling": "NONE", "authority_created": False}
     t_mean = sum(float(x) for x in tissue_scores) / n
 
+    if (isinstance(alpha, bool) or not isinstance(alpha, (int, float))
+            or not _math.isfinite(alpha) or not (0.0 < float(alpha) <= 1.0)):
+        return {"tissue_id": tissue_id, "status": "REJECTED", "reason": "invalid alpha significance level",
+                "authority_ceiling": "NONE", "authority_created": False}
+    if isinstance(tissue_violations, bool) or type(tissue_violations) is not int or tissue_violations < 0:
+        return {"tissue_id": tissue_id, "status": "REJECTED", "reason": "invalid tissue_violations count",
+                "authority_ceiling": "NONE", "authority_created": False}
     if constituent_violations:
+        if any(isinstance(v, bool) or type(v) is not int or v < 0 for v in constituent_violations.values()):
+            return {"tissue_id": tissue_id, "status": "REJECTED", "reason": "invalid constituent_violations count",
+                    "authority_ceiling": "NONE", "authority_created": False}
         min_const_viol = min(constituent_violations.values())
         if tissue_violations > min_const_viol:
             return {
@@ -1280,6 +1323,12 @@ def evaluate_tissue_promotion(
                 "reason": f"tissue violations ({tissue_violations}) exceed best constituent ({min_const_viol})",
                 "authority_ceiling": "NONE", "authority_created": False,
             }
+    elif tissue_violations > 0:
+        return {
+            "tissue_id": tissue_id, "status": "REJECTED",
+            "reason": f"tissue violations ({tissue_violations}) > 0 with no constituent_violations baseline",
+            "authority_ceiling": "NONE", "authority_created": False,
+        }
 
     comparisons = {}
     failed_against = []
@@ -1304,7 +1353,7 @@ def evaluate_tissue_promotion(
             sign_p = min(1.0, 2.0 * tail)
         else:
             sign_p = 1.0
-        beats = mean_lift > 0.0 and wins >= losses
+        beats = mean_lift > 0.0 and wins > losses and sign_p <= float(alpha)
         comparisons[mid] = {
             "constituent_mean": round(c_mean, 6),
             "mean_lift": round(mean_lift, 6),

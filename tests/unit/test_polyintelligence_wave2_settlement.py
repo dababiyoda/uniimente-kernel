@@ -200,3 +200,60 @@ def test_attribute_tissue_credit_with_live_social_choice_shapley():
     assert res["credit"]["c"] == pytest.approx(0.0)
     assert res["authority_created"] is False
 
+
+def test_w2_iter2_version_mismatch_never_inherits_credit():
+    gk = "gk-ver"
+    cands = [
+        {"method": "m_v2", "version": "2.0", "eligible": True},
+        {"method": "m_other", "version": "1.0", "eligible": True},
+    ]
+    led = {
+        "by_geometry": {
+            gk: [
+                {"method": "m_v2", "method_version": "1.0", "geometry_key": gk, "verified_count": 5, "composite_score": 0.98, "credit": 0.98},
+                {"method": "m_other", "method_version": "1.0", "geometry_key": gk, "verified_count": 5, "composite_score": 0.80, "credit": 0.80},
+            ]
+        }
+    }
+    res = learned_routing.rank_by_superiority(cands, led, gk, mode="learned")
+    assert res["executed_order"] == ["m_other", "m_v2"]
+
+    # Candidate omitting version (None) still uses fallback match.
+    cands_unver = [
+        {"method": "m_other", "version": "1.0", "eligible": True},
+        {"method": "m_v2", "eligible": True},
+    ]
+    res_unver = learned_routing.rank_by_superiority(cands_unver, led, gk, mode="learned")
+    assert res_unver["executed_order"] == ["m_v2", "m_other"]
+
+
+def test_w2_iter2_attribute_tissue_credit_handles_shapley_abstain():
+    r_overflow = settlement.attribute_tissue_credit(
+        {"receipt_id": "sha256:ov"},
+        lambda s: 1e15 if "a" in s else 0.0,
+        method_ids=["a", "b"],
+    )
+    assert r_overflow["status"] == "ABSTAIN"
+    assert r_overflow["credit"] == {}
+    assert r_overflow["authority_created"] is False
+
+    r_nan = settlement.attribute_tissue_credit(
+        {"receipt_id": "sha256:nan"},
+        lambda s: float("nan") if "a" in s else 0.0,
+        method_ids=["a", "b"],
+    )
+    assert r_nan["status"] == "ABSTAIN"
+    assert r_nan["credit"] == {}
+    assert r_nan["authority_created"] is False
+
+    r_perm = settlement.attribute_tissue_credit(
+        {"receipt_id": "sha256:p1"},
+        lambda s: float(len(s)),
+        method_ids=["a", "b"],
+        n_permutations=1,
+    )
+    assert r_perm["status"] == "ABSTAIN"
+    assert r_perm["credit"] == {}
+    assert r_perm["authority_created"] is False
+
+

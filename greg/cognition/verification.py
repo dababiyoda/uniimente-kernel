@@ -784,9 +784,11 @@ def verify(family, data, answer, proof_class, *, deadline=None):
             checks["flow_certified"] = True
             checks["flow_status_matches"] = output.get("status") == cert["status"]
             if cert["status"] == "optimal":
-                checks["flow_cost_matches"] = output.get("total_cost") == cert["total_cost"]
+                tc = output.get("total_cost")
+                ac = artifact.get("cost")
+                checks["flow_cost_matches"] = not isinstance(tc, bool) and tc == cert["total_cost"]
                 checks["flow_shipments_match"] = output.get("shipments") == cert["shipments"]
-                checks["artifact_cost_matches"] = artifact.get("cost") == cert["total_cost"]
+                checks["artifact_cost_matches"] = not isinstance(ac, bool) and ac == cert["total_cost"]
                 checks["artifact_flows_match"] = artifact.get("flows") == output.get("flows")
             else:
                 expected_cut = {"sites": cert["sites"], "net_supply": cert["net_supply"],
@@ -807,10 +809,13 @@ def verify(family, data, answer, proof_class, *, deadline=None):
             checks["spanning_certified"] = True
             reported_edges = sorted(output.get("edges") or [])
             checks["spanning_edges_match"] = reported_edges == cert["edges"]
-            checks["spanning_total_matches"] = output.get("total") == cert["total"]
-            checks["spanning_components_match"] = output.get("components") == cert["components"]
-            checks["spanning_connected_matches"] = output.get("connected") == cert["connected"]
-            checks["artifact_cost_matches"] = artifact.get("cost") == cert["total"]
+            st = output.get("total")
+            sc = output.get("components")
+            ac = artifact.get("cost")
+            checks["spanning_total_matches"] = not isinstance(st, bool) and st == cert["total"]
+            checks["spanning_components_match"] = not isinstance(sc, bool) and sc == cert["components"]
+            checks["spanning_connected_matches"] = output.get("connected") is cert["connected"]
+            checks["artifact_cost_matches"] = not isinstance(ac, bool) and ac == cert["total"]
             checks["artifact_path_matches"] = sorted(artifact.get("path") or []) == cert["edges"]
         except (CertificateError, CognitionError, ValueError, TypeError, KeyError) as exc:
             checks["spanning_certified"] = False
@@ -889,7 +894,8 @@ def verify(family, data, answer, proof_class, *, deadline=None):
                                 "the missions checked different things about one input; compare their checks first"),
                 })
             expected_unexercised = sorted(set(usable) - {o["method"] for o in outcomes})
-            checks["settled_count_matches"] = output.get("settled_outcomes") == len(outcomes)
+            so = output.get("settled_outcomes")
+            checks["settled_count_matches"] = not isinstance(so, bool) and so == len(outcomes)
             checks["cells_match_recompute"] = output.get("cells") == expected_cells
             checks["contradictions_match_recompute"] = (
                 output.get("contradictions") == expected_contra

@@ -292,8 +292,9 @@ def rank_by_superiority(
             by_method[(entry.get("method"), None)] = entry
 
     def _entry_for(cand):
-        return (by_method.get((cand.get("method"), cand.get("version")))
-                or by_method.get((cand.get("method"), None)))
+        if cand.get("version") is None:
+            return by_method.get((cand.get("method"), None))
+        return by_method.get((cand.get("method"), cand.get("version")))
 
     any_verified = any(_entry_for(c) is not None for c in eligible)
     if not any_verified:

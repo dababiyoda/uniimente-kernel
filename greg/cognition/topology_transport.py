@@ -583,9 +583,14 @@ def _verify_homology(spec: dict[str, Any], out: dict[str, Any], cert: dict[str, 
         return {"homology_well_formed": False}
     if type(out["max_h1_lifetime"]) not in (int, float) or not math.isfinite(out["max_h1_lifetime"]):
         return {"homology_well_formed": False}
-    r_eval = float(cert.get("eval_radius", 0.0))
-    cap_r = float(cert.get("max_edge_len", 0.0))
-    p_thresh = float(cert.get("persistence_threshold", 0.0))
+    raw_r_eval = cert.get("eval_radius")
+    raw_cap_r = cert.get("max_edge_len")
+    raw_p_thresh = cert.get("persistence_threshold")
+    if any(type(v) not in (int, float) or not math.isfinite(float(v)) for v in (raw_r_eval, raw_cap_r, raw_p_thresh)):
+        return {"homology_params_well_formed": False}
+    r_eval = float(raw_r_eval)
+    cap_r = float(raw_cap_r)
+    p_thresh = float(raw_p_thresh)
     n = len(pts)
     D = _euclid_dist_matrix([[float(v) for v in row] for row in pts])
 
@@ -631,9 +636,27 @@ def _verify_homology(spec: dict[str, Any], out: dict[str, Any], cert: dict[str, 
     simplices, exp_cap, exp_max_d = built
     exp_pth = float(spec["persistence_threshold"]) if spec.get("persistence_threshold") is not None else 0.15 * max(exp_max_d, 1e-9)
     _, exp_h1_pairs, exp_sig, exp_life = _reduce_persistence_z2(simplices, exp_cap, exp_pth)
+    if spec.get("eval_radius") is not None:
+        exp_r_eval = float(spec["eval_radius"])
+    elif spec.get("max_edge_len") is not None:
+        exp_r_eval = float(spec["max_edge_len"])
+    elif exp_sig > 0:
+        best_pair = max(
+            exp_h1_pairs,
+            key=lambda pair: ((exp_cap - float(pair[0])) if pair[1] is None else (float(pair[1]) - float(pair[0]))),
+        )
+        b_best = float(best_pair[0])
+        d_best = exp_cap if best_pair[1] is None else float(best_pair[1])
+        exp_r_eval = 0.5 * (b_best + d_best)
+    else:
+        exp_r_eval = exp_cap
 
-    # Ensure cap/threshold used in cert match spec (prevents forged persistence_threshold).
-    params_ok = abs(cap_r - exp_cap) <= 1e-7 and abs(p_thresh - exp_pth) <= 1e-7
+    # Ensure cap, threshold, and eval_radius used in cert strictly match spec/canonical default.
+    params_ok = (
+        abs(cap_r - exp_cap) <= 1e-7
+        and abs(p_thresh - exp_pth) <= 1e-7
+        and abs(r_eval - exp_r_eval) <= 1e-7
+    )
     return {
         "chain_complex_d1_d2_zero": bool(chain_ok),
         "betti_0_union_find": bool(out["betti_0"] == uf_b0),
@@ -680,9 +703,42 @@ def _verify_ot(spec: dict[str, Any], out: dict[str, Any], cert: dict[str, Any]) 
         wq = cert.get("weights_q")
         if not (isinstance(P, list) and isinstance(C, list) and isinstance(wp, list) and isinstance(wq, list)):
             return {"ot_certificate_present": False}
-        n_p, n_q = len(wp), len(wq)
-        if len(P) != n_p or len(C) != n_p:
+        ps = spec.get("p_samples")
+        qs = spec.get("q_samples")
+        if not isinstance(ps, (list, tuple)) or not isinstance(qs, (list, tuple)) or not ps or not qs:
+            return {"ot_spec_samples_valid": False}
+        n_p, n_q = len(ps), len(qs)
+        if len(wp) != n_p or len(wq) != n_q or len(P) != n_p or len(C) != n_p:
             return {"ot_plan_shape": False}
+        if any(not isinstance(P[i], list) or len(P[i]) != n_q for i in range(n_p)):
+            return {"ot_plan_shape": False}
+        if any(not isinstance(C[i], list) or len(C[i]) != n_q for i in range(n_p)):
+            return {"ot_plan_shape": False}
+
+        def _spec_norm_weights(raw_w: Any, expected_len: int) -> list[float] | None:
+            if raw_w is None:
+                return [1.0 / expected_len] * expected_len
+            if not isinstance(raw_w, (list, tuple)) or len(raw_w) != expected_len:
+                return None
+            vals: list[float] = []
+            for item in raw_w:
+                if type(item) not in (int, float) or not math.isfinite(float(item)) or float(item) < 0.0:
+                    return None
+                vals.append(float(item))
+            total = sum(vals)
+            if total <= 0.0:
+                return None
+            return [v / total for v in vals]
+
+        exp_wp = _spec_norm_weights(spec.get("weights_p"), n_p)
+        exp_wq = _spec_norm_weights(spec.get("weights_q"), n_q)
+        if exp_wp is None or exp_wq is None:
+            return {"ot_spec_weights_valid": False}
+        weights_src_ok = (
+            all(type(wp[i]) in (int, float) and abs(float(wp[i]) - exp_wp[i]) <= 1e-7 for i in range(n_p))
+            and all(type(wq[j]) in (int, float) and abs(float(wq[j]) - exp_wq[j]) <= 1e-7 for j in range(n_q))
+        )
+
         nonneg = True
         cost_acc = 0.0
         max_err = 0.0
@@ -690,29 +746,52 @@ def _verify_ot(spec: dict[str, Any], out: dict[str, Any], cert: dict[str, Any]) 
         for i in range(n_p):
             row_sum = 0.0
             for j in range(n_q):
+                if type(P[i][j]) not in (int, float) or type(C[i][j]) not in (int, float):
+                    nonneg = False
+                    continue
                 pij = float(P[i][j])
                 cij = float(C[i][j])
-                if pij < -1e-12 or not math.isfinite(pij):
+                if pij < -1e-12 or not math.isfinite(pij) or not math.isfinite(cij) or cij < -1e-12:
                     nonneg = False
                 row_sum += pij
                 col_sums[j] += pij
                 cost_acc += pij * cij
-            max_err = max(max_err, abs(row_sum - float(wp[i])))
+            max_err = max(max_err, abs(row_sum - exp_wp[i]))
         for j in range(n_q):
-            max_err = max(max_err, abs(col_sums[j] - float(wq[j])))
-        # Also verify cost matrix matches spec samples if no explicit cost_matrix given.
+            max_err = max(max_err, abs(col_sums[j] - exp_wq[j]))
+
+        # Strictly bind cost_matrix to spec (either explicit spec["cost_matrix"] or recomputed distances).
         cost_src_ok = True
-        if spec.get("cost_matrix") is None:
-            ps = spec["p_samples"]
-            qs = spec["q_samples"]
+        spec_c = spec.get("cost_matrix")
+        if spec_c is not None:
+            if not isinstance(spec_c, (list, tuple)) or len(spec_c) != n_p:
+                cost_src_ok = False
+            else:
+                for i in range(n_p):
+                    if not isinstance(spec_c[i], (list, tuple)) or len(spec_c[i]) != n_q:
+                        cost_src_ok = False
+                        break
+                    for j in range(n_q):
+                        scij = spec_c[i][j]
+                        if (type(scij) not in (int, float) or not math.isfinite(float(scij))
+                                or type(C[i][j]) not in (int, float) or abs(float(scij) - float(C[i][j])) > 1e-7):
+                            cost_src_ok = False
+                            break
+                    if not cost_src_ok:
+                        break
+        else:
             for i in range(n_p):
                 for j in range(n_q):
                     d = math.sqrt(sum((float(ps[i][k]) - float(qs[j][k])) ** 2 for k in range(len(ps[i]))))
-                    if abs(d - float(C[i][j])) > 1e-7:
+                    if type(C[i][j]) not in (int, float) or abs(d - float(C[i][j])) > 1e-7:
                         cost_src_ok = False
         return {
-            "ot_plan_nonneg_and_marginals": bool(nonneg and max_err <= 1e-4 and abs(max_err - float(out["marginal_error"])) <= 1e-7),
-            "ot_cost_recomputed": bool(cost_src_ok and abs(cost_acc - float(out["transport_cost"])) <= 1e-7 * max(1.0, abs(cost_acc))),
+            "ot_plan_nonneg_and_marginals": bool(
+                weights_src_ok and nonneg and max_err <= 1e-4 and abs(max_err - float(out["marginal_error"])) <= 1e-7
+            ),
+            "ot_cost_recomputed": bool(
+                cost_src_ok and abs(cost_acc - float(out["transport_cost"])) <= 1e-7 * max(1.0, abs(cost_acc))
+            ),
             "ot_shift_flag": bool(shift_ok),
         }
     return {"ot_method_valid": False}

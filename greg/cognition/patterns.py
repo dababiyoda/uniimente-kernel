@@ -48,9 +48,11 @@ _DEFAULT_VERIFY_KINDS = frozenset({"verify", "verified", "verifier", "witness", 
 
 # Domain-specific organ, tool, repo, and administrative identifiers stripped before isomorphism matching.
 _DOMAIN_STOPWORDS = frozenset({
-    "daleobanks", "pumpstation", "railscout", "wmi", "wealthmachineintelligence",
-    "wealth", "machine", "research", "researchin", "voicestudio", "voice", "studio",
+    "daleobanks", "pumpstation", "pump", "station", "railscout", "wmi",
+    "wealthmachineintelligence", "wealth", "machine", "intelligence",
+    "research", "researchin", "in", "voicestudio", "voice", "studio",
     "hyperframes", "gods", "eye", "view", "eggregore", "egregore", "rea",
+    "reverse", "engineering", "anything",
     "uniimente", "kernel", "greg", "alfonso", "macos", "launchd", "github",
     "repo", "docs", "file", "code", "tool", "organ", "system", "the", "and",
     "for", "from", "with", "that", "this", "not", "into", "over", "its", "are",

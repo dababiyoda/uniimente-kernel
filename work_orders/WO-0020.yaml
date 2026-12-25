@@ -1,0 +1,44 @@
+id: WO-0020
+title: Governed evolutionary TissueDAG coupling proposal, lineage, and rollback (W5-5)
+milestone: Wave-5-Adaptive-Intelligence
+lane: mind
+station: S2
+repo: dababiyoda/uniimente-kernel
+base_ref: feat/w5-4-adversarial-debate
+branch: feat/w5-5-coupling-evolution
+owned_paths:
+- foundry/owned-source.json
+- greg/cognition/coupling_evolution.py
+- tests/unit/test_w5_coupling_evolution.py
+- work_orders/WO-0020.yaml
+alchemy_checked:
+- none-found:governed-tissuedag-coupling-evolution
+- ALC-kernel-polyintel-w1-pr570-earlier-builds
+authority_tier: Standard
+author_session: w5-5-worker
+red_team_session: ''
+verifier_session: ''
+product_delta: 'Adds greg/cognition/coupling_evolution.py implementing Law 4 governed
+  evolutionary TissueDAG coupling proposal over library.executables(), symbiogenetic
+  multi-parent DAG fusion, judge/safeguard SHA-256 anti-tamper verification, explicit
+  landlock_confined=False disclosure with fail-closed CONFINEMENT_UNAVAILABLE when
+  require_confinement=True, genesis/program_analysis static AST + sandbox gating with
+  #570 earlier_builds reuse, W5-1 bottleneck metric retention checks (blocking live
+  promotion under LIVE_MODEL_UNAVAILABLE with zero test-double superiority claims),
+  separate LOCAL_TESTED deterministic replacement verification requiring independent
+  authorization, Shapley attribution via settlement.attribute_tissue_credit(),
+  read-only MECHANISM_ALCHEMY_CATALOG-compatible lineage/NEGATIVE_EVIDENCE export,
+  Journal coupling_evolution.* events, and rollback. Updates foundry/owned-source.json
+  with greg/cognition/coupling_evolution.py only. Zero edits to composition.py,
+  catalog.py, cortex/routing.py, docs/alchemy/MECHANISM_ALCHEMY_CATALOG.json,
+  pr158 byte-locked files, or FOUNDER_ONLY_PATHS; LIVE=false, VEPMC=0,
+  authority_created=False.'
+acceptance_commands:
+- python -m pytest -q -p no:cacheprovider tests/unit/test_w5_coupling_evolution.py tests/unit/test_greg_packaging.py tests/unit/test_factory_os.py tests/unit/test_polyintelligence_wave3_l3_l5.py tests/unit/test_cortex_crossgeo.py tests/unit/test_seed_compatibility_seal.py
+- python -c "import json, subprocess; from foundry.systems import build; tracked=set(subprocess.check_output(['git','ls-files','--cached'],cwd=build.ROOT,text=True).splitlines()); expected=sorted(p.relative_to(build.ROOT).as_posix() for p in build._files(build.ROOT) if p.relative_to(build.ROOT).as_posix() in tracked); actual=json.loads((build.ROOT/'foundry/owned-source.json').read_text())['files']; assert actual==expected, (set(expected)-set(actual), set(actual)-set(expected))"
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_private_leaks.py --base-ref d753855f63517d613c6c774af50442c85c8f6c5b
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_authority_singleton.py
+- python -m governance.integrity --check
+- python scripts/data_exposure_ledger.py --check
+updated_utc: '2026-12-25T23:38:30Z'
+expires_utc: '2026-12-26T23:38:30Z'

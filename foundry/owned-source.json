@@ -522,6 +522,7 @@
     "greg/cognition/conditional_competence.py",
     "greg/cognition/contracts.py",
     "greg/cognition/cortex.py",
+    "greg/cognition/coupling_evolution.py",
     "greg/cognition/difflogic.py",
     "greg/cognition/disclosure.py",
     "greg/cognition/dynamical_queueing.py",

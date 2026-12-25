@@ -167,7 +167,7 @@ def mark_reviewed(journal: Journal, report: dict) -> None:
                                          "at": iso(utcnow())}, key=report["report_digest"])
 
 
-def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
+def critique(journal: Journal, engine, body: dict, command_digest: str, *, signer: str = "founder") -> dict:
     """Apply a founder-signed critique without rewriting the criticized history."""
     required = {"target_event_id", "verdict", "evidence_type", "text"}
     if not required <= set(body) or set(body) - required - {"exclude_strategy", "regression", "attention", "failure_claim"}:
@@ -182,6 +182,8 @@ def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
               "target_event_hash": journal.event_hash(target.event_id), "target_type": target.type,
               "verdict": body["verdict"], "evidence_type": body["evidence_type"], "text": body["text"][:4000],
               "command_digest": command_digest, "history_rewritten": False}
+    if target.type == "greg.grading.item":
+        record["signer"] = signer     # greg/grading.py settle finishes this grade after a crash and names who signed
     # Typed evidence for greg.improvement: a preference label is what Alfonso wants; a failure claim is a
     # statement about the world to verify independently. Neither is recorded as truth.
     from greg import improvement
@@ -212,15 +214,19 @@ def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
         record["regression"] = {"regression_id": "reg-" + command_digest[7:23],
                                 "description": str(body["regression"])[:1000], "state": "OPEN",
                                 "close_condition": condition}
-    journal.record("critique.recorded", record, key=critique_id)
-    reverted = improvement.founder_revert(journal, record, target, utcnow())
-    if reverted:
-        record["reverted"] = reverted
+    exclude_pair = None
     if body.get("exclude_strategy"):
         mission_id = target.payload.get("mission_id")
         action_id = target.payload.get("action_id") or body["exclude_strategy"]
         if not mission_id:
             raise CritiqueError("strategy exclusion needs a mission-bound target event")
+        exclude_pair = (mission_id, action_id)
+    journal.record("critique.recorded", record, key=critique_id)
+    reverted = improvement.founder_revert(journal, record, target, utcnow())
+    if reverted:
+        record["reverted"] = reverted
+    if exclude_pair is not None:
+        mission_id, action_id = exclude_pair
         engine.exclude_strategy(mission_id, action_id, f"founder critique ({body['evidence_type']}): "
                                 + body["text"][:200], critique_id)
     return record

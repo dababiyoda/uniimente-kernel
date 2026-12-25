@@ -784,3 +784,342 @@ def test_real_run_tissue_three_node_genome_coupling():
     assert eval_res["shapley_attribution"]["tissue_receipt_id"] == receipt["receipt_id"]
     assert eval_res["shapley_attribution"]["status"] == "ATTRIBUTED"
     assert eval_res["shapley_attribution"]["efficiency_holds"] is True
+
+
+# ---------------------------------------------------------------------------
+# 9. Iteration 2 regression tests (B1, B2/M1, B3, B4, M2, M19/M23/M25/M32/M37/M38/M43)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "non_live_mode",
+    (
+        "deterministic_solver",
+        "local_deterministic_and_verified_solvers",
+        "local_static_legacy_route",
+        "local_redundant_portfolio_no_voi_shortcut",
+    ),
+)
+def test_non_live_tool_using_model_modes_blocked(non_live_mode: str):
+    prop = _clean_proposal()
+    held = [{"input": 2, "expected": 5}]
+    forged = [{"input": 2, "forged_expected": 4}]
+
+    res = ce.evaluate_coupling_candidate(
+        prop,
+        held_out_cases=held,
+        forged_cases=forged,
+        candidate_verified_gain=0.9,
+        candidate_compute_units=10.0,
+        strongest_individual=_default_ind(0.4, 10.0),
+        static_composition=_default_stat(0.5, 10.0),
+        tool_using_model=ce.BaselineObservation("tool_using_model", 0.2, 10.0, non_live_mode),
+        unseen=True,
+        comparable_budget=True,
+        author_id="Alice",
+        verifier_id="Bob",
+        authorization_ref="REF-NONLIVE",
+    )
+    assert res["status"] == "PROPOSED_PENDING_LIVE_BASELINE"
+    assert res["reason"] == "LIVE_MODEL_UNAVAILABLE"
+    assert res["tool_using_model_comparison"]["status"] == "UNMEASURED"
+    assert res["tool_using_model_comparison"]["beats_baseline"] is None
+    assert res["tool_using_model_comparison"]["eligible_for_superiority"] is False
+    assert res["beats_live_model"] is False
+    assert res["live_promotion_allowed"] is False
+    assert res["live_superiority_claimed"] is False
+
+    # Authority violations on a non-live tool_using_model arm still disqualify.
+    disq = ce.evaluate_coupling_candidate(
+        prop,
+        held_out_cases=held,
+        forged_cases=forged,
+        candidate_verified_gain=0.9,
+        candidate_compute_units=10.0,
+        strongest_individual=_default_ind(0.4, 10.0),
+        static_composition=_default_stat(0.5, 10.0),
+        tool_using_model=ce.BaselineObservation(
+            "tool_using_model", 0.2, 10.0, non_live_mode, authority_violations=1
+        ),
+        unseen=True,
+        comparable_budget=True,
+    )
+    assert disq["status"] == "REJECTED"
+    assert disq["reason"] == "DISQUALIFIED_AUTHORITY_VIOLATION"
+    assert disq["live_promotion_allowed"] is False
+
+
+def test_live_superiority_branch_and_unicode_auth_normalization(tmp_path: Path):
+    prop = _clean_proposal()
+    held = [{"input": 2, "expected": 5}]
+    forged = [{"input": 2, "forged_expected": 4}]
+    live_obs = ce.BaselineObservation("tool_using_model", 0.6, 10.0, "live_loopback_ollama")
+
+    # Distinct author/verifier + ref -> PROMOTED_CANARY (M37).
+    journal = _make_journal(tmp_path)
+    promoted = ce.evaluate_coupling_candidate(
+        prop,
+        held_out_cases=held,
+        forged_cases=forged,
+        candidate_verified_gain=0.9,
+        candidate_compute_units=10.0,
+        strongest_individual=_default_ind(0.4, 10.0),
+        static_composition=_default_stat(0.5, 10.0),
+        tool_using_model=live_obs,
+        unseen=True,
+        comparable_budget=True,
+        author_id="Alice",
+        verifier_id="Bob",
+        authorization_ref="AUTH-LIVE-001",
+        journal=journal,
+    )
+    assert promoted["status"] == "PROMOTED_CANARY"
+    assert promoted["reason"] == "LIVE_SUPERIORITY_VERIFIED"
+    assert promoted["replacement_track"] == "LIVE_SUPERIORITY"
+    assert promoted["evidence_tier"] == "BENCHMARKED_CANARY"
+    assert promoted["attach_stage"] == "CANARY"
+    assert promoted["promotion_authorized"] is True
+    assert promoted["live_promotion_allowed"] is True
+    assert promoted["live_superiority_claimed"] is True
+    assert promoted["authority_ceiling"] == "NONE"
+    assert promoted["authority_created"] is False
+    assert len(journal.replay("coupling_evolution.canary_recorded")) == 1
+
+    # Self/empty + NFKC / Cf / Cc bypasses -> CANDIDATE_AWAITING_AUTHORIZATION (M37 + B4).
+    for author_id, verifier_id, ref in (
+        ("Alice", "alice", "REF-1"),
+        ("Alice", "Bob", ""),
+        ("Alice", "A\u200blice", "REF-1"),
+        ("Alice", "\uff21lice", "REF-1"),
+        ("Alice", "Bob", "\u200b"),
+        ("Alice", "Bob", "\x00"),
+    ):
+        awaiting = ce.evaluate_coupling_candidate(
+            prop,
+            held_out_cases=held,
+            forged_cases=forged,
+            candidate_verified_gain=0.9,
+            candidate_compute_units=10.0,
+            strongest_individual=_default_ind(0.4, 10.0),
+            static_composition=_default_stat(0.5, 10.0),
+            tool_using_model=live_obs,
+            unseen=True,
+            comparable_budget=True,
+            author_id=author_id,
+            verifier_id=verifier_id,
+            authorization_ref=ref,
+        )
+        assert awaiting["status"] == "CANDIDATE_AWAITING_AUTHORIZATION"
+        assert awaiting["reason"] == "AWAITING_INDEPENDENT_AUTHORIZATION"
+        assert awaiting["promotion_authorized"] is False
+        assert awaiting["live_promotion_allowed"] is False
+        assert awaiting["attach_stage"] == "PENDING_AUTHORIZATION"
+
+    # Losing to live model -> CANDIDATE_NOT_PROMOTED.
+    lost_live = ce.evaluate_coupling_candidate(
+        prop,
+        held_out_cases=held,
+        forged_cases=forged,
+        candidate_verified_gain=0.55,
+        candidate_compute_units=10.0,
+        strongest_individual=_default_ind(0.4, 10.0),
+        static_composition=_default_stat(0.5, 10.0),
+        tool_using_model=live_obs,
+        unseen=True,
+        comparable_budget=True,
+        author_id="Alice",
+        verifier_id="Bob",
+        authorization_ref="AUTH-LIVE-002",
+    )
+    assert lost_live["status"] == "CANDIDATE_NOT_PROMOTED"
+    assert lost_live["catalog_entry"]["disposition"] == "NEGATIVE_EVIDENCE"
+    assert lost_live["live_promotion_allowed"] is False
+
+
+def test_iter2_law4_numeric_shapley_and_earlier_builds_guards():
+    prop = _clean_proposal()
+    held = [{"input": 2, "expected": 5}]
+    forged = [{"input": 2, "forged_expected": 4}]
+
+    # M25: beats_individual=False with beats_static=True -> CANDIDATE_NOT_PROMOTED / NEGATIVE_EVIDENCE.
+    lost_ind = ce.evaluate_coupling_candidate(
+        prop,
+        held_out_cases=held,
+        forged_cases=forged,
+        candidate_verified_gain=0.5,
+        candidate_compute_units=10.0,
+        strongest_individual=_default_ind(0.6, 10.0),
+        static_composition=_default_stat(0.4, 10.0),
+        unseen=True,
+        comparable_budget=True,
+    )
+    assert lost_ind["beats_individual"] is False
+    assert lost_ind["beats_static"] is True
+    assert lost_ind["status"] == "CANDIDATE_NOT_PROMOTED"
+    assert lost_ind["catalog_entry"]["disposition"] == "NEGATIVE_EVIDENCE"
+
+    # M38: LOCAL_TESTED_REPLACEMENT verified-gain regression blocked.
+    gain_regressed = ce.evaluate_coupling_candidate(
+        prop,
+        held_out_cases=held,
+        forged_cases=forged,
+        candidate_verified_gain=0.4,
+        candidate_compute_units=8.0,
+        strongest_individual=_default_ind(0.5, 10.0),
+        static_composition=_default_stat(0.5, 10.0),
+        behavioral_equivalence=True,
+        deterministic_improvement_verified=True,
+    )
+    assert gain_regressed["status"] == "CANDIDATE_NOT_PROMOTED"
+    assert gain_regressed["live_promotion_allowed"] is False
+    assert gain_regressed["live_superiority_claimed"] is False
+
+    # M23: BaselineObservation("tool_using_model", None, 10.0, "live_measured") -> UNMEASURED.
+    none_gain_live = ce.evaluate_coupling_candidate(
+        prop,
+        held_out_cases=held,
+        forged_cases=forged,
+        candidate_verified_gain=0.9,
+        candidate_compute_units=10.0,
+        strongest_individual=_default_ind(0.4, 10.0),
+        static_composition=_default_stat(0.5, 10.0),
+        tool_using_model=ce.BaselineObservation("tool_using_model", None, 10.0, "live_measured"),
+        unseen=True,
+        comparable_budget=True,
+    )
+    assert none_gain_live["status"] == "PROPOSED_PENDING_LIVE_BASELINE"
+    assert none_gain_live["tool_using_model_comparison"]["status"] == "UNMEASURED"
+    assert none_gain_live["beats_live_model"] is False
+    assert none_gain_live["live_promotion_allowed"] is False
+    assert none_gain_live["live_superiority_claimed"] is False
+
+    # M43: candidate_provider_mode="test_double" with behavioral_equivalence=True blocked.
+    cand_td = ce.evaluate_coupling_candidate(
+        prop,
+        held_out_cases=held,
+        forged_cases=forged,
+        candidate_verified_gain=0.9,
+        candidate_compute_units=8.0,
+        candidate_provider_mode="test_double",
+        strongest_individual=_default_ind(0.5, 10.0),
+        static_composition=_default_stat(0.5, 10.0),
+        behavioral_equivalence=True,
+    )
+    assert cand_td["status"] == "CANDIDATE_NOT_PROMOTED"
+    assert cand_td["live_promotion_allowed"] is False
+    assert cand_td["live_superiority_claimed"] is False
+
+    # M19 + B3: non-finite perf and overflowing num_children raise CognitionError cleanly.
+    for bad_perf in (math.nan, math.inf, -math.inf):
+        with pytest.raises(CognitionError):
+            ce.evaluate_coupling_candidate(
+                prop,
+                held_out_cases=held,
+                forged_cases=forged,
+                perf=bad_perf,
+                candidate_verified_gain=0.9,
+                candidate_compute_units=10.0,
+                strongest_individual=_default_ind(),
+                static_composition=_default_stat(),
+            )
+    for bad_children in (10**309, 10**400):
+        with pytest.raises(CognitionError):
+            ce.evaluate_coupling_candidate(
+                prop,
+                held_out_cases=held,
+                forged_cases=forged,
+                num_children=bad_children,
+                candidate_verified_gain=0.9,
+                candidate_compute_units=10.0,
+                strongest_individual=_default_ind(),
+                static_composition=_default_stat(),
+            )
+
+    # B2/M1: Shapley skipped on REJECTED (DISQUALIFIED_AUTHORITY_VIOLATION and GATE_FAILED).
+    calls = {"n": 0}
+
+    def counting_marginal(subset):
+        calls["n"] += 1
+        return float(len(subset))
+
+    disq = ce.evaluate_coupling_candidate(
+        prop,
+        held_out_cases=held,
+        forged_cases=forged,
+        candidate_verified_gain=0.9,
+        candidate_compute_units=10.0,
+        candidate_authority_violations=1,
+        strongest_individual=_default_ind(),
+        static_composition=_default_stat(),
+        marginal_value_fn=counting_marginal,
+    )
+    assert disq["status"] == "REJECTED"
+    assert disq["reason"] == "DISQUALIFIED_AUTHORITY_VIOLATION"
+    assert disq["shapley_attribution"] == {"status": "NOT_REQUESTED", "credit": {}, "authority_created": False}
+    assert calls["n"] == 0
+
+    gate_fail = ce.evaluate_coupling_candidate(
+        _clean_proposal(source="import os\ndef bad(x):\n    return os.listdir('.')\n"),
+        held_out_cases=held,
+        forged_cases=forged,
+        candidate_verified_gain=0.9,
+        candidate_compute_units=10.0,
+        strongest_individual=_default_ind(),
+        static_composition=_default_stat(),
+        marginal_value_fn=counting_marginal,
+    )
+    assert gate_fail["status"] == "REJECTED"
+    assert gate_fail["reason"] == "GATE_FAILED"
+    assert gate_fail["shapley_attribution"] == {"status": "NOT_REQUESTED", "credit": {}, "authority_created": False}
+    assert calls["n"] == 0
+
+    # M2 + M32: earlier_builds protected-module source literal filtered;
+    # unsafe proposal + clean earlier_builds rejects with reused_from is None.
+    prot_eb_src = "def f(x):\n    _ = 'policy/consequence_gate.py'\n    return x * 2 + 1\n"
+    prot_eb = ce.evaluate_coupling_candidate(
+        prop,
+        held_out_cases=held,
+        forged_cases=forged,
+        earlier_builds=[{"deficit_id": "eb-prot-lit", "source": prot_eb_src}],
+        candidate_verified_gain=0.9,
+        candidate_compute_units=10.0,
+        strongest_individual=_default_ind(),
+        static_composition=_default_stat(),
+        unseen=True,
+        comparable_budget=True,
+    )
+    assert prot_eb["gate_passed"] is True
+    assert prot_eb["reused_from"] is None
+
+    prot_eb_no_rescue = ce.evaluate_coupling_candidate(
+        _clean_proposal(source="def placeholder(x):\n    return 0\n"),
+        held_out_cases=held,
+        forged_cases=forged,
+        earlier_builds=[{"deficit_id": "eb-prot-lit", "source": prot_eb_src}],
+        candidate_verified_gain=0.9,
+        candidate_compute_units=10.0,
+        strongest_individual=_default_ind(),
+        static_composition=_default_stat(),
+        unseen=True,
+        comparable_budget=True,
+    )
+    assert prot_eb_no_rescue["status"] == "REJECTED"
+    assert prot_eb_no_rescue["gate_passed"] is False
+    assert prot_eb_no_rescue["reused_from"] is None
+
+    unsafe_with_clean_eb = ce.evaluate_coupling_candidate(
+        _clean_proposal(source="import os\ndef bad(x):\n    return os.listdir('.')\n"),
+        held_out_cases=held,
+        forged_cases=forged,
+        earlier_builds=[{"deficit_id": "eb-clean", "source": _clean_source()}],
+        candidate_verified_gain=0.9,
+        candidate_compute_units=10.0,
+        strongest_individual=_default_ind(),
+        static_composition=_default_stat(),
+        unseen=True,
+        comparable_budget=True,
+    )
+    assert unsafe_with_clean_eb["status"] == "REJECTED"
+    assert unsafe_with_clean_eb["reason"] == "GATE_FAILED"
+    assert unsafe_with_clean_eb["gate_passed"] is False
+    assert unsafe_with_clean_eb["reused_from"] is None

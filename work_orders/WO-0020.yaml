@@ -7,6 +7,7 @@ repo: dababiyoda/uniimente-kernel
 base_ref: feat/w5-4-adversarial-debate
 branch: feat/w5-5-coupling-evolution
 owned_paths:
+- docs/evidence/greg-data-exposure-ledger.json
 - foundry/owned-source.json
 - greg/cognition/coupling_evolution.py
 - tests/unit/test_w5_coupling_evolution.py

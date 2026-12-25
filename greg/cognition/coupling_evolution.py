@@ -37,6 +37,7 @@ import math
 from pathlib import Path
 import shutil
 import sys
+import unicodedata
 from typing import Any
 
 from .contracts import CognitionError, canonical, digest, strict_data
@@ -46,6 +47,12 @@ CATALOG_HELPER_SCHEMA = "mechanism-alchemy-entry/1.0"
 MAX_PROPOSED_NODES = 12
 CONFINEMENT_ERROR_CODE = "CONFINEMENT_UNAVAILABLE"
 LIVE_MODEL_UNAVAILABLE_MODE = "live_model_unavailable"
+LIVE_MODEL_PROVIDER_MODES: frozenset[str] = frozenset({
+    "live_loopback_ollama",
+    "live_loopback_llama_cpp",
+    "live_authorized_provider",
+    "live_measured",
+})
 
 JUDGE_FILES: tuple[str, ...] = (
     "greg/genesis.py",
@@ -109,6 +116,25 @@ def _require_nonneg_int(name: str, value: Any) -> int:
     if type(value) is not int or value < 0:
         raise CognitionError(f"{name} must be a non-negative int (got {value!r})")
     return value
+
+
+def _require_novelty_num_children(value: Any) -> int:
+    n = _require_nonneg_int("num_children", value)
+    try:
+        denom = float(1 + n)
+    except OverflowError as exc:
+        raise CognitionError("num_children overflowed float range") from exc
+    if not math.isfinite(denom):
+        raise CognitionError(f"num_children must yield a finite float denominator (got {value!r})")
+    return n
+
+
+def _normalize_auth_token(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    norm = unicodedata.normalize("NFKC", value)
+    cleaned = "".join(ch for ch in norm if unicodedata.category(ch) not in ("Cc", "Cf", "Mn"))
+    return cleaned.strip().casefold()
 
 
 def _normalize_ref(value: str) -> str:
@@ -1059,12 +1085,19 @@ def _evaluate_arm(
     comparable_budget: bool,
     budget_tolerance_ratio: float,
     candidate_provider_mode: str,
+    require_live_provider: bool = False,
 ) -> dict[str, Any]:
     effective_mode = obs.provider_mode
     base_gain = obs.verified_gain
     base_comp = obs.compute_units
     if base_gain is None:
         base_gain = 0.0
+        effective_mode = LIVE_MODEL_UNAVAILABLE_MODE
+    elif require_live_provider and not (
+        type(obs.provider_mode) is str
+        and obs.provider_mode in LIVE_MODEL_PROVIDER_MODES
+        and settlement_mod._is_measured_provider(obs.provider_mode)
+    ):
         effective_mode = LIVE_MODEL_UNAVAILABLE_MODE
     elif obs.provider_mode in settlement_mod.MEASURED_PROVIDER_MODES and base_comp is None and comparable_budget:
         # Missing baseline_compute_units stays None so settlement returns NOT_COMPARABLE_BUDGET.
@@ -1109,6 +1142,7 @@ def _build_catalog_entry(
 
     ts = archived_utc or _utc_now_iso()
     parent_list = list(parents)
+    _require_novelty_num_children(num_children)
     novelty = genesis.dgm_novelty_score(perf, num_children)
     return {
         "schema": CATALOG_HELPER_SCHEMA,
@@ -1185,7 +1219,7 @@ def evaluate_coupling_candidate(
     if tol < 0.0 or tol >= 1.0:
         raise CognitionError(f"budget_tolerance_ratio must be in [0.0, 1.0) (got {budget_tolerance_ratio!r})")
     perf_f = _require_finite_real("perf", perf)
-    _require_nonneg_int("num_children", num_children)
+    _require_novelty_num_children(num_children)
     cand_auth_v = _require_nonneg_int("candidate_authority_violations", candidate_authority_violations)
     for flag_name, flag_val in (
         ("unseen", unseen),
@@ -1256,13 +1290,27 @@ def evaluate_coupling_candidate(
         fn=None,
         seed=shapley_seed,
     )
+    pa_passed = bool(pa_result.get("passed"))
+    safe_earlier_builds: list[Mapping[str, Any]] = []
+    if pa_passed:
+        for prior in earlier_builds:
+            if not isinstance(prior, Mapping):
+                continue
+            prior_src = prior.get("source")
+            if not isinstance(prior_src, str) or not prior_src.strip():
+                continue
+            try:
+                _check_protected_source(prior_src)
+            except CognitionError:
+                continue
+            safe_earlier_builds.append(prior)
     genesis_result = genesis.evaluate_l4_synthesis_gate(
         source=proposal.adapter_source,
         candidate_fn=None,
         held_out_cases=list(held_out_cases),
         forged_cases=list(forged_cases),
         verify_fn=verify_fn,
-        earlier_builds=list(earlier_builds),
+        earlier_builds=safe_earlier_builds,
         input_spec=input_spec,
         relations=list(relations),
         perf=perf_f,
@@ -1273,7 +1321,8 @@ def evaluate_coupling_candidate(
         seed=shapley_seed,
         recombination_tags=("wave5", "coupling-evolution", "tissue-dag"),
     )
-    gate_passed = bool(pa_result.get("passed")) and bool(genesis_result.get("passed"))
+    gate_passed = pa_passed and bool(genesis_result.get("passed"))
+    reused_from = genesis_result.get("reused_from") if pa_passed else None
     active_sha = str(genesis_result.get("source_sha256") or source_sha256)
 
     # Step 5: Judge snapshot (post).
@@ -1337,7 +1386,7 @@ def evaluate_coupling_candidate(
             "gate_passed": False,
             "program_analysis": pa_result,
             "genesis_gate": genesis_result,
-            "reused_from": genesis_result.get("reused_from"),
+            "reused_from": reused_from,
             "cost_usd": genesis_result.get("cost_usd"),
             "confinement": confinement.to_dict(),
             "landlock_confined": confinement.landlock_confined,
@@ -1403,6 +1452,7 @@ def evaluate_coupling_candidate(
         comparable_budget=comparable_budget,
         budget_tolerance_ratio=tol,
         candidate_provider_mode=candidate_provider_mode,
+        require_live_provider=True,
     )
 
     any_auth_violation = (
@@ -1414,7 +1464,12 @@ def evaluate_coupling_candidate(
     )
     beats_individual = ind_cmp["status"] == "MEASURED" and ind_cmp["beats_baseline"] is True
     beats_static = stat_cmp["status"] == "MEASURED" and stat_cmp["beats_baseline"] is True
-    beats_live_model = live_cmp["status"] == "MEASURED" and live_cmp["beats_baseline"] is True
+    live_mode_is_live = (
+        type(live_obs.provider_mode) is str
+        and live_obs.provider_mode in LIVE_MODEL_PROVIDER_MODES
+        and settlement._is_measured_provider(live_obs.provider_mode)
+    )
+    beats_live_model = live_mode_is_live and live_cmp["status"] == "MEASURED" and live_cmp["beats_baseline"] is True
     live_unmeasured = live_cmp["status"] == "UNMEASURED"
 
     cand_mode_measured = settlement._is_measured_provider(candidate_provider_mode)
@@ -1435,15 +1490,18 @@ def evaluate_coupling_candidate(
     ind_non_regressing = _non_regressing(strongest_individual, ind_cmp)
     stat_non_regressing = _non_regressing(static_composition, stat_cmp)
 
-    # Independent authorization (never self-authorized; case-insensitive per work_orders/SCHEMA.yaml).
+    # Independent authorization (never self-authorized; NFKC + Cc/Cf/Mn stripped + casefold).
     author_clean = author_id.strip() if isinstance(author_id, str) else ""
     verifier_clean = verifier_id.strip() if isinstance(verifier_id, str) else ""
     auth_ref_clean = authorization_ref.strip() if isinstance(authorization_ref, str) else ""
+    author_norm = _normalize_auth_token(author_id)
+    verifier_norm = _normalize_auth_token(verifier_id)
+    auth_ref_norm = _normalize_auth_token(authorization_ref)
     promotion_authorized = bool(
-        author_clean
-        and verifier_clean
-        and author_clean.casefold() != verifier_clean.casefold()
-        and auth_ref_clean
+        author_norm
+        and verifier_norm
+        and author_norm != verifier_norm
+        and auth_ref_norm
     )
 
     if any_auth_violation:
@@ -1507,8 +1565,8 @@ def evaluate_coupling_candidate(
         live_superiority_claimed = False
         replacement_track = None
 
-    # Step 7: Shapley attribution (never silently uniform-splits on failure).
-    if marginal_value_fn is not None:
+    # Step 7: Shapley attribution (skip on REJECTED; never silently uniform-split on failure).
+    if marginal_value_fn is not None and status != "REJECTED":
         shapley_res = settlement.attribute_tissue_credit(
             tissue_receipt or {"receipt_id": proposal.proposal_id},
             marginal_value_fn,
@@ -1557,7 +1615,7 @@ def evaluate_coupling_candidate(
             "replacement_track": replacement_track,
             "disposition": disposition,
             "shapley_status": shapley_res.get("status"),
-            "reused_from": genesis_result.get("reused_from"),
+            "reused_from": reused_from,
             "rollback_ref": rb_ref,
             "live": False,
             "vepmc": 0,
@@ -1613,7 +1671,7 @@ def evaluate_coupling_candidate(
         "gate_passed": gate_passed,
         "program_analysis": pa_result,
         "genesis_gate": genesis_result,
-        "reused_from": genesis_result.get("reused_from"),
+        "reused_from": reused_from,
         "cost_usd": genesis_result.get("cost_usd"),
         "bound_to_source": genesis_result.get("bound_to_source"),
         "confinement": confinement.to_dict(),

@@ -73,7 +73,7 @@ Default bind: `http://127.0.0.1:8765` (`LIVE=false`, read-only over real Body di
 
 ## 3. `RESEARCH-IN` Read-Only API v1 Client Contract
 
-Matches Draft PR `dababiyoda/RESEARCH-IN#26` (`dcb1d1a90fb61b8d6f5c42f5c0fb6ec6a3dcad6d`) and Kernel adapter `greg/tools/research_in.py` (`DEFAULT_BASE_URL = "http://127.0.0.1:8080"`):
+Matches Draft PR `dababiyoda/RESEARCH-IN#26` (`f9d92eba55ace85bf433773d87d985a01e777211`) and Kernel adapter `greg/tools/research_in.py` (`DEFAULT_BASE_URL = "http://127.0.0.1:8080"`):
 
 - **Posture env vars:** `LIVE=false` (exits `2` if truthy), `READ_ONLY_EXTERNAL=true` (zero outbound HTTP fetches), `RESEARCH_API_READ_ONLY=false` (`true` disables `POST /ingest` with `403 READ_ONLY_MODE`), `RESEARCH_IN_DB_PATH=/data/research.sqlite3`.
 - **Security response headers:** `Content-Type: application/json; charset=utf-8`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`.

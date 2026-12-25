@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "license_boundary": "MIT",
   "source_repo": "dababiyoda/RESEARCH-IN",
-  "source_commit": "dcb1d1a90fb61b8d6f5c42f5c0fb6ec6a3dcad6d",
+  "source_commit": "f9d92eba55ace85bf433773d87d985a01e777211",
   "consequence_class": "read_only",
   "allowed_hosts": ["127.0.0.1", "localhost", "::1"],
   "read_roots": [],
@@ -13,7 +13,7 @@
   "timeout_s": 15,
   "required_host_runtime": "python >=3.11 (loopback RESEARCH-IN service at 127.0.0.1:8080)",
   "runtime_note": "wasmtime 49.0.0 runs core WebAssembly modules only (foundry/systems/wasm.py lacks Wasm Component Model / WIT compilation); these are declarative WIT-shaped JSON interface manifests enforced at the Python Gate/adapter boundary, NOT native Wasm Component Model artifacts.",
-  "security_notice": "Loopback-only client adapter for RESEARCH-IN API contract v1 (PR #26@dcb1d1a9). Refuses non-loopback bases, redirects, SSRF URLs on ingest, LIVE=true, and marks every response trust='untrusted-external-data'.",
+  "security_notice": "Loopback-only client adapter for RESEARCH-IN API contract v1 (PR #26@f9d92eba). Refuses non-loopback bases, redirects, SSRF URLs on ingest, LIVE=true, and marks every response trust='untrusted-external-data'.",
   "metadata": {
     "default_base_url": "http://127.0.0.1:8080",
     "api_contract": "research-in-readonly-api/v1",

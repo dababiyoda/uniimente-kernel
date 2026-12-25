@@ -576,7 +576,7 @@ class GregAppState:
                 continue
             superseded_dir.mkdir(parents=True, exist_ok=True)
             target = superseded_dir / path.name
-            if target.exists():
+            if target.exists() or target.is_symlink():
                 target = superseded_dir / f"{path.stem}.{secrets.token_hex(4)}{path.suffix}"
             shutil.move(str(path), str(target))
             audit_path = target.with_name(f"{target.name}.audit.json")

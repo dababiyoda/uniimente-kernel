@@ -1,6 +1,6 @@
 """Loopback-only governed client adapter for ``RESEARCH-IN`` API contract v1.
 
-Binds strictly to ``dababiyoda/RESEARCH-IN`` PR ``#26@dcb1d1a9``:
+Binds strictly to ``dababiyoda/RESEARCH-IN`` PR ``#26@f9d92eba``:
 - ``GET /health``
 - ``GET /search?q=<term>&limit=<1..100>``
 - ``GET /items/<24-hex|64-hex>``

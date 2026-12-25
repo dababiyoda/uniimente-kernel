@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "internal.uniimente.greg.desktop",
   "build": {
-    "frontendDist": "../../greg/app/ui"
+    "frontendDist": "../../../greg/app/ui"
   },
   "app": {
     "withGlobalTauri": false,

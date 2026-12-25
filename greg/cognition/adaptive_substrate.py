@@ -51,11 +51,26 @@ DEFAULT_ALGEDONIC_SEVERITY_THRESHOLD = 0.85
 
 _ALLOWED_ROLES = frozenset({"explore", "solve", "verify"})
 _VERIFY_STAGE_KINDS = frozenset({"verify", "verification", "check", "audit", "refute", "challenge"})
+_VERIFY_OPERATIONS = frozenset({
+    "constraints",
+    "bind_evidence",
+    "model_check_safety",
+    "model_check_liveness",
+    "model_check_temporal",
+    "prove_clausal_entailment",
+    "find_property_counterexample",
+    "infer_principal_type",
+    "analyze_program_safety",
+    "mechanism_ic_ir_check",
+    "protection_review",
+    "review_outcomes",
+})
 _COST_KEYS = frozenset({"cpu_seconds", "latency_ms", "monetary_cost_usd"})
-_CONTESTED_WM_STATUSES = frozenset({"CONTRADICTED", "CONTESTED"})
+_CONTESTED_WM_STATUSES = frozenset({"CONTESTED", "MISSING_DATA", "UNRESOLVED_ABSTAIN"})
 _RESOLVED_CONTRADICTION_STATUSES = frozenset({"RESOLVED_BY_EVIDENCE", "SUPERSEDED"})
 _FAILED_NODE_STATUSES = frozenset({"ERROR", "BINDING_FAILED", "FAILED"})
 _REFUTED_VERDICTS = frozenset({"REFUTED", "CONTRADICTED", "FAIL", "FAILED"})
+_NON_VERIFIED_VERDICTS = frozenset({"NOT_RUN", "UNVERIFIED", "ABSTAIN", "INCONCLUSIVE", "UNKNOWN"})
 _ABSTAIN_OUTCOME_STATES = frozenset({"ABSTAIN", "ABSTAINED", "ERROR", "FAILED", "REFUTED", "CONTRADICTED"})
 _DISPOSITION_RANK = {"abstain": 0, "handoff": 1, "bounded_test": 2, "recommend": 3}
 _OUTCOME_METRICS_KEYS = frozenset({
@@ -286,9 +301,10 @@ def _analyze_world_model_signals(wm: Mapping[str, Any] | None) -> dict[str, Any]
         if "CONTRADICTED" in seen_statuses:
             expand_reasons.append("world_model_status:CONTRADICTED")
             contradicted = True
-        if "CONTESTED" in seen_statuses:
-            expand_reasons.append("world_model_status:CONTESTED")
-            contested_or_defeated = True
+        for st in seen_statuses:
+            if st in _CONTESTED_WM_STATUSES:
+                expand_reasons.append(f"world_model_status:{st}")
+                contested_or_defeated = True
 
         contradictions = wm.get("contradictions")
         if contradictions is not None:
@@ -334,6 +350,16 @@ def _analyze_world_model_signals(wm: Mapping[str, Any] | None) -> dict[str, Any]
         if "has_unresolved_missing" in wm and wm["has_unresolved_missing"] is not None:
             if _require_bool(wm["has_unresolved_missing"], "world_model_signals.has_unresolved_missing"):
                 expand_reasons.append("world_model_unresolved_missing")
+                contested_or_defeated = True
+
+        if "internal_consistency" in wm and wm["internal_consistency"] is not None:
+            if not _require_bool(wm["internal_consistency"], "world_model_signals.internal_consistency"):
+                expand_reasons.append("world_model_inconsistent")
+                contested_or_defeated = True
+
+        if "evidence_grounded" in wm and wm["evidence_grounded"] is not None:
+            if not _require_bool(wm["evidence_grounded"], "world_model_signals.evidence_grounded"):
+                expand_reasons.append("world_model_not_evidence_grounded")
                 contested_or_defeated = True
 
     return {
@@ -501,11 +527,19 @@ def _candidate_from_dict(raw: Any) -> OrganelleCandidate:
         raise CognitionError("declarative candidate_nodes entry requires 'node_id'")
     stage_kind = _require_str(raw.get("stage_kind", "solver"), "stage_kind")
     role = _require_str(raw.get("role", "explore"), "role")
+    if role not in _ALLOWED_ROLES:
+        raise CognitionError(f"role must be one of {sorted(_ALLOWED_ROLES)} (got {role!r})")
     req_ver = _require_bool(raw.get("required_verification", False), "required_verification")
-    if req_ver and role != "verify" and stage_kind.strip().lower() not in _VERIFY_STAGE_KINDS:
+    stage_norm = stage_kind.strip().lower()
+    if (req_ver or role == "verify") and stage_norm not in _VERIFY_STAGE_KINDS:
         raise CognitionError(
-            f"declarative candidate {raw['node_id']!r} cannot set required_verification=True "
-            f"when role={role!r} and stage_kind={stage_kind!r} is not a verification stage"
+            f"declarative candidate {raw['node_id']!r} cannot set required_verification=True or role='verify' "
+            f"when stage_kind={stage_kind!r} is not a verification stage"
+        )
+    if (req_ver or role == "verify" or stage_norm in _VERIFY_STAGE_KINDS) and op not in _VERIFY_OPERATIONS:
+        raise CognitionError(
+            f"declarative verification candidate {raw['node_id']!r} must use a canonical verification "
+            f"operation (got {op!r})"
         )
     return OrganelleCandidate(
         node_id=raw["node_id"],
@@ -973,6 +1007,7 @@ class AdaptiveEconomyController:
         *,
         registry: Any = None,
         edges: tuple[tuple[str, str], ...] | list[tuple[str, str]] = (),
+        declarative_ids: frozenset[str] = frozenset(),
     ) -> tuple[list[OrganelleCandidate], list[dict[str, Any]], list[tuple[str, str]], bool]:
         """Select eligible, non-dominated, VOI-positive organelles within reserve-safe caps."""
         if not isinstance(candidates, (list, tuple)):
@@ -993,8 +1028,15 @@ class AdaptiveEconomyController:
         verification_unavailable = False
 
         # 1. Required verification nodes first: NEVER pruned for VOI, dominance, or halt,
-        #    but still bounded against remaining total compute so overruns fail closed.
+        #    but still bounded against remaining total compute and seconds (and declarative
+        #    verification reserves under halt/latch) so overruns fail closed.
         planned_ver_compute = 0.0
+        planned_ver_seconds = 0.0
+        rem_total_c = self.remaining_total_compute()
+        rem_total_s = self.remaining_total_seconds()
+        halted_for_declarative = (
+            self.algedonic_halted or self.stopped_early_reason == "EFFERENCE_UNREADABLE_LATCH"
+        )
         for c in sorted((x for x in candidates if x.required_verification), key=lambda x: x.node_id):
             cap_id = _resolve_candidate_capability(c, registry)
             if cap_id is not None:
@@ -1011,8 +1053,9 @@ class AdaptiveEconomyController:
                 self._record_skip(skipped_this_call, c.node_id, "verification_unusable:unknown_operation")
                 verification_unavailable = True
                 continue
+            cost_obj = _coerce_cost(c.estimated_cost)
             est_ver_compute = float(c.estimated_compute_units)
-            rem_total_c = self.remaining_total_compute()
+            est_ver_seconds = float(cost_obj.latency_ms) / 1000.0
             if (planned_ver_compute + est_ver_compute) > rem_total_c:
                 self.reserve_protected = False
                 self.total_budget_exceeded = True
@@ -1029,22 +1072,72 @@ class AdaptiveEconomyController:
                 )
                 verification_unavailable = True
                 continue
-            cost_obj = _coerce_cost(c.estimated_cost)
+            if (planned_ver_seconds + est_ver_seconds) > rem_total_s:
+                self.reserve_protected = False
+                self.total_budget_exceeded = True
+                self.reserve_breach_reason = (
+                    f"verification_reserve_exceeded: required verification node {c.node_id!r} "
+                    f"({planned_ver_seconds + est_ver_seconds:.6f}s) exceeds remaining total seconds ({rem_total_s:.6f}s)"
+                )
+                self._record_skip(
+                    skipped_this_call,
+                    c.node_id,
+                    "verification_reserve_exceeded",
+                    estimated_seconds=round(est_ver_seconds, 9),
+                    remaining_total_seconds=round(rem_total_s, 9),
+                )
+                verification_unavailable = True
+                continue
+            if c.node_id in declarative_ids and halted_for_declarative:
+                if (planned_ver_compute + est_ver_compute) > self.config.verification_reserve_compute:
+                    self.reserve_protected = False
+                    self.reserve_breach_reason = (
+                        f"verification_reserve_exceeded: declarative verification node {c.node_id!r} "
+                        f"({planned_ver_compute + est_ver_compute:.6f}) exceeds verification reserve compute "
+                        f"({self.config.verification_reserve_compute:.6f}) under {self.stopped_early_reason or 'ALGEDONIC_BYPASS'}"
+                    )
+                    self._record_skip(
+                        skipped_this_call,
+                        c.node_id,
+                        "verification_reserve_exceeded",
+                        estimated_compute_units=est_ver_compute,
+                        verification_reserve_compute=round(self.config.verification_reserve_compute, 9),
+                    )
+                    verification_unavailable = True
+                    continue
+                if (planned_ver_seconds + est_ver_seconds) > self.config.verification_reserve_seconds:
+                    self.reserve_protected = False
+                    self.reserve_breach_reason = (
+                        f"verification_reserve_exceeded: declarative verification node {c.node_id!r} "
+                        f"({planned_ver_seconds + est_ver_seconds:.6f}s) exceeds verification reserve seconds "
+                        f"({self.config.verification_reserve_seconds:.6f}s) under {self.stopped_early_reason or 'ALGEDONIC_BYPASS'}"
+                    )
+                    self._record_skip(
+                        skipped_this_call,
+                        c.node_id,
+                        "verification_reserve_exceeded",
+                        estimated_seconds=round(est_ver_seconds, 9),
+                        verification_reserve_seconds=round(self.config.verification_reserve_seconds, 9),
+                    )
+                    verification_unavailable = True
+                    continue
             evaluate_voi(
                 c.expected_evsi,
                 cost_obj,
                 weights=weights,
-                remaining_seconds=self.remaining_total_seconds(),
+                remaining_seconds=rem_total_s,
                 verification_reserve_seconds=self.config.verification_reserve_seconds,
                 required=True,
             )
             planned_ver_compute += est_ver_compute
+            planned_ver_seconds += est_ver_seconds
             selected_verify.append(c)
 
         # 2. Optional nodes: halt/latch, registry eligibility, and individual VOI/reserve feasibility
         #    BEFORE dominance_group pruning so an infeasible node can never prune a feasible sibling.
         halted_reason = "ALGEDONIC_BYPASS" if self.algedonic_halted else self.stopped_early_reason
         required_compute_floor = max(self.config.verification_reserve_compute, planned_ver_compute)
+        required_seconds_floor = max(self.config.verification_reserve_seconds, planned_ver_seconds)
         caps_exhausted = (
             self.exploration_fraction <= 0.0
             or self.exploration_cap_seconds <= 0.0
@@ -1098,6 +1191,15 @@ class AdaptiveEconomyController:
                     else "non_positive_voi"
                 )
                 self._record_skip(skipped_this_call, c.node_id, reason, voi_reason=voi_single["reason"])
+                continue
+            if (self.remaining_total_seconds() - est_seconds) < required_seconds_floor:
+                self._record_skip(
+                    skipped_this_call,
+                    c.node_id,
+                    "verification_reserve_protected",
+                    estimated_seconds=round(est_seconds, 9),
+                    required_seconds_floor=round(required_seconds_floor, 9),
+                )
                 continue
             if (
                 (self.compute_used_exploration + est_compute) > self.exploration_cap_compute
@@ -1175,6 +1277,15 @@ class AdaptiveEconomyController:
                     else "non_positive_voi"
                 )
                 self._record_skip(skipped_this_call, c.node_id, reason, voi_reason=voi["reason"])
+                continue
+            if (self.remaining_total_seconds() - planned_exp_seconds - est_seconds) < required_seconds_floor:
+                self._record_skip(
+                    skipped_this_call,
+                    c.node_id,
+                    "verification_reserve_protected",
+                    estimated_seconds=round(est_seconds, 9),
+                    required_seconds_floor=round(required_seconds_floor, 9),
+                )
                 continue
             if (
                 (self.compute_used_exploration + planned_exp_compute + est_compute) > self.exploration_cap_compute
@@ -1456,6 +1567,7 @@ def run_adaptive_substrate(
     pid = str(request.get("problem_id") or "adaptive-request")
 
     # Parse candidate pools strictly up front so invalid declarative callables fail closed immediately.
+    declarative_node_ids: set[str] = set()
     if candidates is not None:
         if not isinstance(candidates, (list, tuple)) or any(not isinstance(c, OrganelleCandidate) for c in candidates):
             raise CognitionError("candidates must be a list or tuple of OrganelleCandidate instances")
@@ -1465,10 +1577,17 @@ def run_adaptive_substrate(
         if not isinstance(raw_nodes, (list, tuple)):
             raise CognitionError("candidate_nodes must be a list or tuple of mappings")
         initial_pool = [_candidate_from_dict(item) for item in raw_nodes]
+        declarative_node_ids.update(c.node_id for c in initial_pool)
     else:
         initial_pool = _default_candidates_from_classification(classification)
 
-    expansion_pool = _parse_candidate_list(request.get("expansion_candidates"), "expansion_candidates")
+    initial_ids = {c.node_id for c in initial_pool}
+    raw_exp = request.get("expansion_candidates")
+    expansion_pool = _parse_candidate_list(raw_exp, "expansion_candidates")
+    if isinstance(raw_exp, (list, tuple)):
+        for raw_item, parsed_item in zip(raw_exp, expansion_pool):
+            if not isinstance(raw_item, OrganelleCandidate) and parsed_item.node_id not in initial_ids:
+                declarative_node_ids.add(parsed_item.node_id)
     all_edges = _validate_edges(edges if edges else request.get("edges"))
 
     wm_raw_map = _to_mapping(request.get("world_model_signals"), "world_model_signals")
@@ -1535,7 +1654,10 @@ def run_adaptive_substrate(
                 break
 
         selected, _skipped, round_edges, ver_unavail = controller.select_organelles(
-            round_candidates, registry=registry, edges=all_edges
+            round_candidates,
+            registry=registry,
+            edges=all_edges,
+            declarative_ids=frozenset(declarative_node_ids),
         )
         if ver_unavail:
             verification_unavailable = True
@@ -1638,6 +1760,9 @@ def run_adaptive_substrate(
             type(stage_kind) is str and stage_kind.strip().lower() in _VERIFY_STAGE_KINDS
         )
 
+    def _norm_upper_str(value: Any) -> str | None:
+        return value.strip().upper() if type(value) is str else None
+
     def _node_is_refuted(out: Mapping[str, Any]) -> bool:
         if out.get("epistemic_state") == "CONTRADICTED":
             return True
@@ -1647,8 +1772,10 @@ def run_adaptive_substrate(
             return True
         if out.get("status") in ("REFUTED", "CONTRADICTED"):
             return True
+        if _norm_upper_str(out.get("verdict")) in _REFUTED_VERDICTS:
+            return True
         ev = out.get("evaluator_result")
-        if isinstance(ev, Mapping) and ev.get("verdict") in _REFUTED_VERDICTS:
+        if isinstance(ev, Mapping) and _norm_upper_str(ev.get("verdict")) in _REFUTED_VERDICTS:
             return True
         return False
 
@@ -1670,6 +1797,14 @@ def run_adaptive_substrate(
             return str(st_val), missing_vals
         if out.get("epistemic_state") == "UNRESOLVED_ABSTAIN":
             return "UNRESOLVED_ABSTAIN", missing_vals
+        top_verdict = _norm_upper_str(out.get("verdict"))
+        if top_verdict in _NON_VERIFIED_VERDICTS:
+            return top_verdict, missing_vals
+        ev = out.get("evaluator_result")
+        if isinstance(ev, Mapping):
+            ev_verdict = _norm_upper_str(ev.get("verdict"))
+            if ev_verdict in _NON_VERIFIED_VERDICTS:
+                return ev_verdict, missing_vals
         if "output" in out and out["output"] is None:
             return "ABSTAIN", missing_vals
         return None, missing_vals
@@ -1680,6 +1815,7 @@ def run_adaptive_substrate(
     executed_non_verify_count = 0
     verify_refuted = False
     any_refuted = False
+    verify_abstentions: list[str] = []
     non_verify_abstentions: list[str] = []
     collected_missing: list[Any] = []
     for r in round_receipts:
@@ -1703,11 +1839,13 @@ def run_adaptive_substrate(
                         any_refuted = True
                         if is_ver:
                             verify_refuted = True
-                    if not is_ver:
-                        abst_reason, miss_items = _node_abstention_detail(node_out)
-                        if abst_reason is not None:
+                    abst_reason, miss_items = _node_abstention_detail(node_out)
+                    if abst_reason is not None:
+                        if is_ver:
+                            verify_abstentions.append(abst_reason)
+                        else:
                             non_verify_abstentions.append(abst_reason)
-                        collected_missing.extend(miss_items)
+                    collected_missing.extend(miss_items)
 
     def _cap_deficit_disp() -> str:
         if classification.get("route_key") == "capability_deficit" and classification.get("origin") != "abstain":
@@ -1765,6 +1903,15 @@ def run_adaptive_substrate(
         abstention_state = "WORLD_MODEL_CONTRADICTED"
         epistemic_state = "CONTRADICTED"
         disposition = "abstain"
+    elif verify_abstentions:
+        status = "ABSTAIN"
+        if "HUMAN_REVIEW_REQUIRED" in verify_abstentions:
+            abstention_state = "HUMAN_REVIEW_REQUIRED"
+            disposition = "handoff"
+        else:
+            abstention_state = verify_abstentions[0]
+            disposition = "abstain"
+        epistemic_state = "UNRESOLVED_ABSTAIN"
     elif all_dissent or last_state == "ANSWERED_WITH_DISSENT":
         status = "ANSWERED_WITH_DISSENT"
         abstention_state = "NONE"
@@ -1786,12 +1933,7 @@ def run_adaptive_substrate(
         epistemic_state = "UNRESOLVED_ABSTAIN"
         disposition = "abstain"
     elif last_state == "ANSWERED":
-        if wm_contradicted:
-            status = "CONTRADICTED"
-            abstention_state = "WORLD_MODEL_CONTRADICTED"
-            epistemic_state = "CONTRADICTED"
-            disposition = "abstain"
-        elif wm_unresolved:
+        if wm_unresolved:
             status = "ANSWERED"
             abstention_state = "UNRESOLVED_ABSTAIN"
             epistemic_state = "UNRESOLVED_ABSTAIN"

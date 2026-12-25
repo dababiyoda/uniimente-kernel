@@ -1,0 +1,31 @@
+name: Factory Retro (Recursive Self-Improvement)
+
+on:
+  schedule:
+    - cron: "0 14 * * 1"  # Weekly Mondays 14:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retro:
+    name: "Weekly factory bottleneck report"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Analyze throughput log and emit S1 improvement proposals
+        run: |
+          python scripts/factory_retro.py --json > factory-retro-report.json
+          python scripts/factory_retro.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factory-retro-report
+          path: factory-retro-report.json
+          retention-days: 90

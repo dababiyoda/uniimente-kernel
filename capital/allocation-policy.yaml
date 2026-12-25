@@ -43,3 +43,95 @@ portfolio_governor_formula:
   note: Output is a ranking, never an authorization. Human approval moves money.
 
 maintains: [exploitation_of_proven_opportunities, bounded_exploration, liquidity, option_value, redundancy]
+
+# Shared regenerative treasury waterfall v2 (WO-0010).
+# Preserves priority_waterfall (1..11) above unchanged for existing legal/accounting callers.
+# Maps cleanly as a disjoint partition of legal tiers 1..11 across all 5 REGENERATIVE_ACCOUNTS.
+regenerative_waterfall_v2_version: "2.0.0"
+
+regenerative_waterfall_v2:
+  1:
+    name: hard_survival_bills
+    maps_to_legal_tiers: [5]
+    fund_bucket: operating_cash
+    regenerative_account: institutional_resilience
+    protected: true
+    blocked_by_debt: false
+    requires_clean_trust_floor: false
+    requires_payment_proof: false
+    halted_below_reserve_floor: false
+  2:
+    name: legal_tax_and_participant_obligations
+    maps_to_legal_tiers: [1, 2]
+    fund_bucket: restricted_funds
+    regenerative_account: participant_capability
+    protected: true
+    blocked_by_debt: false
+    requires_clean_trust_floor: false
+    requires_payment_proof: false
+    halted_below_reserve_floor: false
+  3:
+    name: resilience_reserves
+    maps_to_legal_tiers: [3, 4]
+    fund_bucket: regulatory_reserves
+    regenerative_account: institutional_resilience
+    protected: true
+    blocked_by_debt: false
+    requires_clean_trust_floor: false
+    requires_payment_proof: false
+    halted_below_reserve_floor: false
+  4:
+    name: long_horizon_rd_and_shared_organs
+    maps_to_legal_tiers: [6]
+    fund_bucket: reinvestment_capital
+    regenerative_account: productive_capital
+    protected: false
+    blocked_by_debt: false
+    requires_clean_trust_floor: true
+    requires_payment_proof: false
+    halted_below_reserve_floor: true
+    shared_organs: [RESEARCH-IN, RAILSCOUT, SymbioSoup]
+  5:
+    name: proven_expansion_and_new_ventures
+    maps_to_legal_tiers: [7, 8, 9]
+    fund_bucket: acquisition_capital
+    regenerative_account: productive_capital
+    protected: false
+    blocked_by_debt: true
+    requires_clean_trust_floor: true
+    requires_payment_proof: true
+    halted_below_reserve_floor: true
+    debt_reduction_legal_tier: 7
+    note: Open regenerative debt blocks expansion; legal-tier-7 debt repayment uses RegenerativeTreasury.allocate().
+  6:
+    name: regenerative_public_good
+    maps_to_legal_tiers: [10]
+    fund_bucket: public_benefit_capital
+    regenerative_account: wider_system_health
+    protected: false
+    blocked_by_debt: true
+    requires_clean_trust_floor: true
+    requires_payment_proof: false
+    halted_below_reserve_floor: true
+  7:
+    name: founder_distributions
+    maps_to_legal_tiers: [11]
+    fund_bucket: owner_distributions
+    regenerative_account: alfonso_sovereignty
+    protected: false
+    blocked_by_debt: true
+    requires_clean_trust_floor: true
+    requires_payment_proof: false
+    halted_below_reserve_floor: true
+
+metabolic_homeostasis:
+  thriving_margin_ratio: "1.25"
+  conserving_burn_ratio: "0.85"
+  recovery_hysteresis_cycles: 2
+  hibernation_kill_window_cycles: 3
+  apoptosis_redesign_window_cycles: 2
+  reserve_floor_months: "3.0"
+  reserve_target_months: "6.0"
+  shared_rd_organs: [RESEARCH-IN, RAILSCOUT, SymbioSoup]
+  local_model_fallback: [ollama, bitnet]
+  sovereign_invariant: "metabolic pressure never bypasses Consequence Gate, Founder STOP, or moral refusal laws"

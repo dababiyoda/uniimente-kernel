@@ -1,0 +1,26 @@
+id: WO-0009
+title: Build Graduated 8w-8m Autonomy (AUTONOMY_GRADUATE) and Founder Grading Desk
+milestone: Wave-3-Autonomy-Metabolism
+lane: app
+station: S1
+repo: dababiyoda/uniimente-kernel
+base_ref: main
+branch: ''
+owned_paths:
+- greg/grading.py
+- greg/autonomy.py
+- greg/founder.py
+- greg/console.py
+alchemy_checked:
+- none-found:grading-desk
+authority_tier: Standard
+author_session: ''
+red_team_session: ''
+verifier_session: ''
+product_delta: Turns founder dry-run grades into a calibrated Founder Quality Floor
+  that unlocks progressive autonomous digital enterprise operation with instant drift
+  demotion.
+acceptance_commands:
+- python -m pytest -q tests/unit/test_greg_autonomy.py tests/unit/test_greg_grading.py
+updated_utc: '2026-12-24T15:56:00Z'
+expires_utc: ''

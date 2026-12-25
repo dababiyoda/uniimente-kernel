@@ -1,0 +1,94 @@
+name: PR Gate · judged by base code
+
+# The one gate a PR cannot rewrite. GitHub takes this workflow from the default branch, the
+# scripts below come from the PR's base branch, and the PR is only files on disk: nothing from
+# it is imported, installed or executed here. Tests, which do run PR code, stay in Tier 1.
+# It has a read-only token and no secrets. Never add a step that runs anything in $PR_TREE.
+on:
+  pull_request_target:
+    # `edited` covers a changed base branch; labels move the station floor. There is no job-level
+    # `if`, because a skipped job counts as passed.
+    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  base_gate:
+    name: "PR Gate · Locks, Station, Leaks & Authority (base code)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      # A fork may reuse the branch name of a lock holder, so its branch is named owner:branch,
+      # which no Work Order of this repository can match.
+      HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref || github.event.pull_request.head.label }}
+      REPO_NAME: ${{ github.repository }}
+      MIN_STATION: ${{ contains(github.event.pull_request.labels.*.name, 'station:s5-merge-ready') && 'S5' || 'S2' }}
+      PR_TREE: ${{ github.workspace }}/../pr-tree
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Rollout note: uses PR base.ref while #577 has not yet merged to main so PRs targeting
+          # an integration branch can find the gate scripts. Once #577 (gate scripts +
+          # governance/integrity) lands on main, switch this to
+          # `${{ github.event.repository.default_branch }}` AND activate a GitHub ruleset
+          # requiring this check on founder-protected integration branches so PRs targeting
+          # an arbitrary branch cannot pick a weakened judge.
+          ref: ${{ github.event.pull_request.base.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Enforce allowed PR base branch
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          case "$BASE_REF" in
+            main|claude/greg-full-machine-completion-whgiee)
+              echo "OK: PR base branch '$BASE_REF' is allowlisted"
+              ;;
+            *)
+              echo "ERROR: PR base branch '$BASE_REF' is not an allowlisted integration base (main, claude/greg-full-machine-completion-whgiee)." >&2
+              echo "Founder action required: GitHub rulesets must also restrict PR base targets to protected integration branches." >&2
+              exit 1
+              ;;
+          esac
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install "pyyaml>=6.0" "cryptography>=41"
+      - name: Merge the PR head onto the base as data
+        env:
+          GIT_LFS_SKIP_SMUDGE: "1"
+        run: |
+          git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
+          git worktree add --quiet --detach "$PR_TREE" HEAD
+          git -C "$PR_TREE" -c user.name=gate -c user.email=gate@invalid -c core.hooksPath=/dev/null \
+            merge --quiet --no-ff --no-edit -m "PR ${PR_NUMBER} on its base" "$HEAD_SHA"
+      - name: Work Order locks and founder-only paths
+        env:
+          PYTHONSAFEPATH: "1"
+          FOUNDER_GENESIS_KEY_ID: ${{ vars.FOUNDER_GENESIS_KEY_ID }}
+        run: |
+          BASE_SHA="$(git rev-parse HEAD)"
+          python -P scripts/ci/check_work_order_locks.py --repo-root "$PR_TREE" --dir "$PR_TREE/work_orders" \
+            --verify-all --base-ref "$BASE_SHA" --branch "$HEAD_REF" --repo "$REPO_NAME"
+      - name: Station independence and floor
+        env:
+          PYTHONSAFEPATH: "1"
+          FOUNDER_GENESIS_KEY_ID: ${{ vars.FOUNDER_GENESIS_KEY_ID }}
+        run: |
+          BASE_SHA="$(git rev-parse HEAD)"
+          python -P scripts/ci/check_station_gate.py --repo-root "$PR_TREE" --dir "$PR_TREE/work_orders" \
+            --verify-all --base-ref "$BASE_SHA" --branch "$HEAD_REF" --repo "$REPO_NAME" --min-station "$MIN_STATION"
+      - name: Secret and private-context leaks
+        env:
+          PYTHONSAFEPATH: "1"
+        run: python -P scripts/ci/check_private_leaks.py --root "$PR_TREE" --base-ref "$(git rev-parse HEAD)"
+      - name: One Consequence Gate, with the authorized bytes
+        env:
+          PYTHONSAFEPATH: "1"
+        run: |
+          python -P scripts/ci/check_authority_singleton.py --root "$PR_TREE"
+          PYTHONPATH="$PWD" python -P -m governance.integrity --check --root "$PR_TREE"

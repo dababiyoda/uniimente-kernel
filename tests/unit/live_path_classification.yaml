@@ -232,7 +232,7 @@ rows:
 
   - id: capital
     class: CANONICAL
-    modules: [capital, capital.treasury]
+    modules: [capital, capital.treasury, capital.metabolism]
     record: foundry/completion.yaml
     quote: "- capital/treasury.py"
     overrides: >-
@@ -273,3 +273,14 @@ rows:
     why: >-
       loads with every body. egregore/gps.py uses MetricTarget, Direction and MorphogeneticEngine._error for the
       distance between a goal's metric and its target, and nothing else
+
+  - id: autonomy
+    class: CANDIDATE
+    modules: [autonomy, autonomy.levels]
+    importers: [greg.autonomy]
+    record: docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml
+    quote: "module: autonomy.levels"
+    why: >-
+      side A of OWN-FN-AUTONOMY-LEVELS (A0-A9 ladder, ten promotion criteria, authorizer checks); bridged by
+      greg.autonomy for signed AUTONOMY_GRADUATE validation without modifying autonomy/levels.py
+

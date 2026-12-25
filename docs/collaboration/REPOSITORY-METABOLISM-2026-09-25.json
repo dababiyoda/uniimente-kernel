@@ -1553,6 +1553,55 @@
     "reason": "executable evidence of the code each test imports: successful, negative and adversarial"
    },
    {
+    "repo": "uniimente-kernel",
+    "path": "BOARD.md",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "generated Git-native Factory OS status board; activates no runtime authority"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "work_orders/",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "Git-native Factory OS work-order records and schema checked by CI gates; activates no runtime authority"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "apps/",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "desktop wrapper scaffolds fronting the loopback greg.app control plane (LIVE=false); owns no policy or authority"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "SECURITY.md",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "enterprise vulnerability reporting policy and cryptographic sovereignty documentation; activates no runtime authority"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "CHANGELOG.md",
+    "disposition": "EVIDENCE",
+    "source": "index",
+    "reason": "Keep-a-Changelog release history and truthful RC1 open-item record; activates no runtime authority"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": "requirements.lock",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "pinned Python runtime/dev dependency lockfile feeding offline deterministic SBOM generation (optional solver extras remain separate)"
+   },
+   {
+    "repo": "uniimente-kernel",
+    "path": ".dockerignore",
+    "disposition": "PRODUCTIZE",
+    "source": "index",
+    "reason": "Docker build context exclusions keeping .git, .github, caches, virtualenvs, node_modules, evidence dirs, tmp, and Rust target artifacts out of the Turnkey App container image"
+   },
+   {
     "repo": "DALEOBANKS",
     "path": ".",
     "disposition": "ADAPT",

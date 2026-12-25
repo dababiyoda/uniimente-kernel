@@ -21,6 +21,7 @@ and whether its work is finished, use the newest
 |---|---|
 | `FOUNDER_EFFECT_COMPILER.md` | Controlling interpretation rule (INTENT-0030): preserve the effect, do not literalize the metaphor |
 | `FOUNDER_INTENT_LEDGER.md` | Every founder intent, newest first, with lifecycle state |
+| `FOUNDER_CANONICAL_ALIGNMENT.md` | Public Dec 24, 2026 canonical founder alignment summary (supersedes conflicting legacy fragments without deleting history) |
 | `intent/` | Individual intent records (`INTENT-*.json`/`.md`) and verbatim sources (`intent/sources/`) |
 | `RECURSIVE_COLLABORATION_PROTOCOL.md` | Five review roles, alternatives, exactly two strengthening passes |
 | `UNIIMENTE_FINAL_BUILD_ORDER.md` | Preservation and integration order (with its 2026-09-11 and 2026-09-30 corrections at the top) |
@@ -45,6 +46,7 @@ and whether its work is finished, use the newest
 | Document | Role |
 |---|---|
 | `ARCHITECTURE.md` | Kernel pipeline, layer responsibilities and the **current module map** (GREG, cortex, governance, acceptance, foundry, egregore) |
+| `API_AND_SCHEMAS.md` | Reference for all 28 `contracts/*.schema.json` schemas, `greg/app/server.py` HTTP control plane, `RESEARCH-IN` API v1 contract, and CLI entrypoints |
 | `UCL.md` | The constitutional language |
 | `GOAL_GRAVITY.md` | Goal Gravity: authorized goals as attractors for perception and preparation |
 | `ADE1_GOVERNED_TRANSLATION.md`, `ADE1_GOVERNED_RUNTIME.md` | ADE-1 standing cognition: the decision and its implementation (`egregore/`) |

@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f14" />
+  <meta name="greg-csrf" content="__GREG_CSRF_TOKEN__" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>UNIIMENTE / GREG — Turnkey App (DRY-RUN)</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #131a22;
+      --border: #243040;
+      --text: #e6edf3;
+      --muted: #93a4b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    html, body { max-width: 100%; overflow-x: hidden; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+    .banner { background: #1e293b; border-bottom: 1px solid var(--warn); color: #fde68a; padding: 10px 16px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .error-banner { display: none; background: #450a0a; border-bottom: 2px solid var(--danger); color: #fecaca; padding: 12px 16px; font-size: 14px; font-weight: 700; justify-content: space-between; align-items: center; gap: 10px; }
+    .error-banner.visible { display: flex; }
+    .sample-banner { background: #422006; border: 2px solid var(--warn); color: #fde68a; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 700; margin-bottom: 14px; }
+    header { padding: 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    header h1 { margin: 0; font-size: 19px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    nav { display: flex; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: #0f151d; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    nav button { flex: 0 0 auto; background: transparent; color: var(--muted); border: 1px solid var(--border); padding: 9px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; min-height: 40px; }
+    nav button.active { color: var(--text); border-color: var(--accent); background: #162434; }
+    main { max-width: 1120px; margin: 0 auto; padding: 16px 16px 60px; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+    .stat-val { font-size: 24px; font-weight: 700; margin-top: 6px; }
+    .btn { padding: 10px 16px; border-radius: 6px; border: 1px solid transparent; font-weight: 600; cursor: pointer; min-height: 44px; font-size: 14px; }
+    .btn-primary { background: var(--ok); color: #052e16; }
+    .btn-accent { background: var(--accent); color: #082f49; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-warn { background: var(--warn); color: #1c1917; }
+    .btn-ghost { background: transparent; border-color: var(--border); color: var(--text); }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; word-break: break-word; }
+    input, select, textarea { background: #0b1118; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 9px 10px; max-width: 100%; font-size: 14px; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--border); }
+    .pill-ok { color: #86efac; border-color: #166534; background: #052e16; }
+    .pill-warn { color: #fde68a; border-color: #854d0e; background: #422006; }
+    .pill-danger { color: #fecaca; border-color: #991b1b; background: #450a0a; }
+    pre { background: #090d12; border: 1px solid var(--border); padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; max-height: 360px; white-space: pre-wrap; word-break: break-word; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .wizard-steps { display: grid; gap: 10px; }
+    .wizard-step { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: #0f161f; }
+    .wizard-step h4 { margin: 0 0 6px; font-size: 14px; color: var(--accent); }
+    .organ-checks { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0; font-size: 13px; }
+    .organ-checks label { display: flex; align-items: center; gap: 6px; }
+    @media (max-width: 600px) {
+      header { padding: 12px; }
+      header .controls { width: 100%; }
+      header .controls .btn { flex: 1 1 46%; text-align: center; }
+      main { padding: 12px 10px 60px; }
+      .grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+      table, thead, tbody, th, td, tr { display: block; width: 100%; }
+      thead { display: none; }
+      tbody tr { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px; padding: 10px; background: #0f161f; }
+      tbody td { border-bottom: none; padding: 4px 0; }
+      tbody td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; margin-bottom: 2px; }
+      tbody td.actions-cell { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+      tbody td.actions-cell .btn { flex: 1 1 45%; }
+      input, select, textarea { width: 100%; min-width: 0 !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="error-banner" class="error-banner" role="alert">
+    <span id="error-banner-text"></span>
+    <button class="btn btn-ghost" onclick="clearError()">Dismiss</button>
+  </div>
+  <div class="banner">
+    <span id="safety-lock-banner"><strong>SAFETY LOCK: DRY-RUN (GREG_LIVE=false enforced by App; Body lock checking...)</strong> — Zero external publishing, zero real spend, zero constitutional mutations.</span>
+    <span id="status-badge" class="pill pill-warn">Loading...</span>
+  </div>
+  <header>
+    <div>
+      <h1>UNIIMENTE / GREG Turnkey App</h1>
+      <div class="muted" id="header-sub">Download → Onboard → Press Turn On (5 Enterprise Organs Only)</div>
+    </div>
+    <div class="controls">
+      <button id="btn-turn-on" class="btn btn-primary" onclick="turnOn()">Turn On (Dry-Run)</button>
+      <button id="btn-master-stop" class="btn btn-danger" onclick="masterStop()">Master STOP</button>
+    </div>
+  </header>
+  <nav>
+    <button class="active" data-tab="onboard" onclick="switchTab('onboard', this)">Onboarding &amp; Turn On</button>
+    <button data-tab="grading" onclick="switchTab('grading', this)">Grading Desk</button>
+    <button data-tab="metabolism" onclick="switchTab('metabolism', this)">Metabolic Treasury</button>
+    <button data-tab="tools" onclick="switchTab('tools', this)">Tools &amp; Morphogenesis</button>
+  </nav>
+  <main>
+    <section id="tab-onboard" class="tab active">
+      <div class="grid">
+        <div class="card"><div class="muted">Body State</div><div class="stat-val" id="stat-state">—</div></div>
+        <div class="card"><div class="muted">Founder Quality Floor</div><div class="stat-val" id="stat-floor">—</div></div>
+        <div class="card"><div class="muted">Pending Body Grades</div><div class="stat-val" id="stat-pending">—</div></div>
+        <div class="card"><div class="muted">Signing Posture</div><div class="stat-val" id="stat-signing">—</div></div>
+      </div>
+
+      <div class="card">
+        <h3>5-Step Guided Onboarding Wizard</h3>
+        <div class="wizard-steps">
+          <div class="wizard-step">
+            <h4>Step 1 — Sovereign Ed25519 Key Setup &amp; Master STOP Arming</h4>
+            <p class="muted" id="wizard-step1-status">Checking founder key status...</p>
+            <div class="controls" style="margin-bottom:8px">
+              <button id="btn-setup-init" class="btn btn-accent" style="display:none" onclick="setupInit()">Initialize Body &amp; Enroll Loaded Founder Key</button>
+            </div>
+            <div class="controls">
+              <label class="muted"><input type="checkbox" id="wiz-stop-armed" /> I verified Master STOP stops the real Body and persists across restarts.</label>
+            </div>
+          </div>
+          <div class="wizard-step">
+            <h4>Step 2 — Hardware &amp; Confinement Probe</h4>
+            <p class="muted">Checks AC power/always-on readiness, <code>bwrap</code>, Landlock, Wasmtime, Docker, CPU, and GPU.</p>
+            <button class="btn btn-ghost" onclick="runProbe()">Run Hardware Probe</button>
+            <pre id="probe-json">Click "Run Hardware Probe" to inspect host confinement facts.</pre>
+          </div>
+          <div class="wizard-step">
+            <h4>Step 3 — Dedicated Egregore Accounts &amp; Model Routing (SecretBroker)</h4>
+            <p class="muted">Use dedicated GREG accounts only (never personal logins). Store credentials inside GREG's zero-env <code>SecretBroker</code>; never paste secrets into URLs or env vars.</p>
+            <div class="controls">
+              <select id="wiz-model-route">
+                <option value="ollama-local">Local Loopback Model (Ollama)</option>
+                <option value="secret-broker-anthropic">Anthropic via SecretBroker Handle</option>
+                <option value="secret-broker-openai">OpenAI via SecretBroker Handle</option>
+                <option value="none-dry-run">Dry-Run Only (No External Model)</option>
+              </select>
+              <label class="muted"><input type="checkbox" id="wiz-dedicated-accounts" /> Dedicated non-personal accounts confirmed</label>
+            </div>
+          </div>
+          <div class="wizard-step">
+            <h4>Step 4 — Metabolic Seed, Constitutional Red Lines &amp; Organ Selector</h4>
+            <p class="muted">Hard scope: 5 Enterprise Organs + autonomous digital businesses only. Quality floor cannot drop below <code>0.50</code> and requires founder key.</p>
+            <div class="organ-checks">
+              <label><input type="checkbox" checked disabled /> DALEOBANKS</label>
+              <label><input type="checkbox" checked disabled /> WealthMachineIntelligence</label>
+              <label><input type="checkbox" checked disabled /> RAILSCOUT</label>
+              <label><input type="checkbox" checked disabled /> PumpStation</label>
+              <label><input type="checkbox" checked disabled /> RESEARCH-IN</label>
+            </div>
+            <div class="controls">
+              <label class="muted">Quality Floor (0.50–1.00): <input id="floor-input" type="number" step="0.01" min="0.50" max="1.00" value="0.85" /></label>
+              <button class="btn btn-ghost" onclick="saveFloor()">Update Floor (Ed25519-Signed Local Config)</button>
+            </div>
+          </div>
+          <div class="wizard-step">
+            <h4>Step 5 — Press TURN ON (Real Supervised <code>greg run</code>)</h4>
+            <p class="muted">Launches and supervises <code>python -m greg --home &lt;body&gt; run</code> and waits for a matching <code>RUNNING</code> heartbeat PID.</p>
+            <div class="controls">
+              <button class="btn btn-primary" onclick="turnOn()">TURN ON (Dry-Run)</button>
+              <button class="btn btn-warn" onclick="turnOn(true)">Authorized Resume</button>
+              <button class="btn btn-accent" onclick="runDryRun()">Run Whole-Organism Dry-Run</button>
+            </div>
+          </div>
+        </div>
+        <p class="muted" id="onboard-msg">Waiting for action...</p>
+      </div>
+
+      <div class="card">
+        <h3>Latest Receipt / Enforcement Record</h3>
+        <pre id="onboard-json">Press "Run Whole-Organism Dry-Run" or "Master STOP" to inspect verifiable receipts.</pre>
+      </div>
+    </section>
+
+    <section id="tab-grading" class="tab">
+      <div class="card">
+        <div class="controls" style="justify-content:space-between">
+          <h3>Founder Grading Desk</h3>
+          <div class="controls">
+            <button class="btn btn-accent" onclick="seedDesk()">Seed Dry-Run Items</button>
+            <button class="btn btn-ghost" onclick="loadGrading()">Refresh</button>
+          </div>
+        </div>
+        <p class="muted" id="grading-key-note">Checking signing posture...</p>
+        <table>
+          <thead><tr><th>Item</th><th>Organ &amp; Tuple</th><th>Summary</th><th>Verdict</th></tr></thead>
+          <tbody id="grading-rows"><tr><td colspan="4" class="muted">Loading...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>App Dry-Run Staging Queue (Non-Signable Preview)</h3>
+        <p class="muted">Deduplicated sleep-time briefs (cap 5, <code>held_out=false</code>) and staging morphogenesis proposals.</p>
+        <pre id="staging-json">[]</pre>
+      </div>
+      <div class="card">
+        <h3>Effective Organ Autonomy Stages</h3>
+        <pre id="stages-json">[]</pre>
+      </div>
+    </section>
+
+    <section id="tab-metabolism" class="tab">
+      <div id="synthetic-banner" class="sample-banner" style="display:none">
+        SYNTHETIC DRY-RUN SEED — NOT SETTLED REVENUE
+      </div>
+      <div class="card">
+        <div class="controls" style="justify-content:space-between">
+          <h3>Per-Organ Metabolic Homeostasis</h3>
+          <button class="btn btn-ghost" onclick="loadMetabolism()">Refresh</button>
+        </div>
+        <p class="muted" id="metabolism-source-note">Source: loading...</p>
+        <table>
+          <thead><tr><th>Organ</th><th>Next State</th><th>Healthy</th><th>External Spend</th><th>Reason</th></tr></thead>
+          <tbody id="metabolism-rows"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Shared Regenerative Waterfall (SYNTHETIC / payment_proven=false)</h3>
+        <pre id="waterfall-json">{}</pre>
+      </div>
+    </section>
+
+    <section id="tab-tools" class="tab">
+      <div class="card">
+        <div class="controls" style="justify-content:space-between">
+          <h3>Governed Capability Tool Adapters</h3>
+          <button class="btn btn-ghost" onclick="loadTools()">Refresh</button>
+        </div>
+        <table>
+          <thead><tr><th>Tool ID</th><th>Health</th><th>Mode</th><th>License Boundary</th></tr></thead>
+          <tbody id="tools-rows"><tr><td colspan="4" class="muted">Loading...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Sleep-Time Compute &amp; Functional Morphogenesis</h3>
+        <div class="controls" style="margin-bottom:10px">
+          <input id="sleep-query" value="autonomy metabolism bridge stop" style="min-width:260px" />
+          <button class="btn btn-accent" onclick="runSleep()">Run Sleep-Time Compute</button>
+        </div>
+        <div class="controls">
+          <input id="cell-title" placeholder="Digital funnel title" value="Audience digest funnel cell" style="min-width:240px" />
+          <select id="cell-organ">
+            <option value="DALEOBANKS">DALEOBANKS</option>
+            <option value="WealthMachineIntelligence">WealthMachineIntelligence</option>
+            <option value="RAILSCOUT">RAILSCOUT</option>
+            <option value="PumpStation">PumpStation</option>
+            <option value="RESEARCH-IN">RESEARCH-IN</option>
+          </select>
+          <button class="btn btn-primary" onclick="proposeCell()">Propose Venture Cell (Dry-Run)</button>
+        </div>
+        <pre id="tools-json">Trigger Sleep-Time Compute or propose a bounded digital venture cell to inspect output.</pre>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const CSRF = (document.querySelector('meta[name="greg-csrf"]') || {}).content || "";
+    const API_BASE = window.location.pathname.replace(/\/+$/, "");
+
+    function apiUrl(path) {
+      return API_BASE + path;
+    }
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+    function showError(msg) {
+      const el = document.getElementById("error-banner");
+      document.getElementById("error-banner-text").textContent = msg;
+      el.classList.add("visible");
+    }
+    function clearError() {
+      document.getElementById("error-banner").classList.remove("visible");
+      document.getElementById("error-banner-text").textContent = "";
+    }
+    async function apiGet(path) {
+      const r = await fetch(apiUrl(path), { cache: "no-store", credentials: "same-origin" });
+      const data = await r.json().catch(() => ({ error: r.statusText || "invalid response" }));
+      if (!r.ok) throw new Error("HTTP " + r.status + ": " + (data.error || r.statusText));
+      return data;
+    }
+    async function apiPost(path, body = {}) {
+      const r = await fetch(apiUrl(path), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-GREG-CSRF": CSRF },
+        body: JSON.stringify(body),
+      });
+      const data = await r.json().catch(() => ({ error: r.statusText || "invalid response" }));
+      if (!r.ok) throw new Error("HTTP " + r.status + ": " + (data.error || r.statusText));
+      return data;
+    }
+    function switchTab(id, btn) {
+      document.querySelectorAll(".tab").forEach(el => el.classList.remove("active"));
+      document.querySelectorAll("nav button").forEach(el => el.classList.remove("active"));
+      document.getElementById("tab-" + id).classList.add("active");
+      btn.classList.add("active");
+      if (id === "grading") loadGrading();
+      if (id === "metabolism") loadMetabolism();
+      if (id === "tools") loadTools();
+    }
+    async function refreshStatus() {
+      try {
+        const s = await apiGet("/api/status");
+        const badge = document.getElementById("status-badge");
+        badge.textContent = s.stopped ? "STOPPED" : (s.running ? "RUNNING (PID " + s.heartbeat_pid + ")" : s.body_state);
+        badge.className = "pill " + (s.stopped ? "pill-danger" : (s.running ? "pill-ok" : "pill-warn"));
+        document.getElementById("stat-state").textContent = s.stopped ? "STOPPED" : (s.running ? "ON" : (s.body_state || "STANDBY"));
+        document.getElementById("stat-floor").textContent = Number(s.quality_floor).toFixed(2);
+        document.getElementById("stat-pending").textContent = String(s.grading_summary.pending);
+        const sigLabel = s.signing_status === "SIGNED"
+          ? "SIGNED"
+          : (s.signing_status === "UNENROLLED_KEY" ? "UNENROLLED KEY" : "READ-ONLY");
+        document.getElementById("stat-signing").textContent = sigLabel;
+        document.getElementById("safety-lock-banner").innerHTML =
+          "<strong>SAFETY LOCK: DRY-RUN (GREG_LIVE=false enforced by App" +
+          (s.body_dry_run_lock ? " &amp; Body dry_run_lock" : "; Body not started/unlocked") +
+          ")</strong> — Zero external publishing, zero real spend, zero constitutional mutations.";
+        const setupBtn = document.getElementById("btn-setup-init");
+        setupBtn.style.display = (s.key_loaded && !s.key_enrolled && s.enrolled_founder_count === 0) ? "inline-block" : "none";
+        document.getElementById("wizard-step1-status").textContent = s.signing_status === "SIGNED"
+          ? "Enrolled founder Ed25519 key loaded (" + (s.founder_key_id || "verified") + "). Signed CRITIQUE, AUTONOMY_GRADUATE, BODY_STOP, and local floor updates are armed."
+          : (s.signing_status === "UNENROLLED_KEY"
+            ? ("UNENROLLED KEY: " + (s.signing_error || "loaded --key is not enrolled for this Body; signing refused."))
+            : "Read-only mode: restart with --key <founder-ed25519.pem> to sign grades, graduations, or floor updates.");
+        document.getElementById("header-sub").textContent = "Body " + (s.body_id || "uninitialized") + " · Home: " + s.body_dir;
+      } catch (err) {
+        const badge = document.getElementById("status-badge");
+        badge.textContent = "SESSION / SYNC ERROR";
+        badge.className = "pill pill-danger";
+        document.getElementById("stat-state").textContent = "UNKNOWN";
+        showError("Status sync failed (did the app restart?): " + err.message);
+      }
+    }
+    async function runProbe() {
+      try {
+        const res = await apiGet("/api/confinement-probe");
+        document.getElementById("probe-json").textContent = JSON.stringify(res, null, 2);
+      } catch (err) {
+        showError("Hardware probe failed: " + err.message);
+      }
+    }
+    async function setupInit() {
+      clearError();
+      try {
+        const res = await apiPost("/api/setup/init", { confirm_first_founder: true });
+        document.getElementById("onboard-msg").textContent =
+          "First-time setup complete: enrolled founder key " + res.founder_key_id + (res.stopped ? " (STOP still active — click Authorized Resume)." : ".");
+        document.getElementById("onboard-json").textContent = JSON.stringify(res, null, 2);
+      } catch (err) {
+        showError("Setup refused/failed: " + err.message);
+      } finally {
+        await refreshStatus();
+      }
+    }
+    async function seedDesk() {
+      clearError();
+      try {
+        const res = await apiPost("/api/setup/seed-desk", {});
+        document.getElementById("onboard-msg").textContent = "Seeded " + res.seeded + " dry-run item(s) onto Grading Desk.";
+        await loadGrading();
+      } catch (err) {
+        showError("Seed desk refused/failed: " + err.message);
+      } finally {
+        await refreshStatus();
+      }
+    }
+    async function saveFloor() {
+      clearError();
+      try {
+        const floor = Number(document.getElementById("floor-input").value);
+        const res = await apiPost("/api/quality-floor", { quality_floor: floor });
+        document.getElementById("onboard-msg").textContent =
+          "Quality floor updated (Ed25519-signed local config): " + res.quality_floor +
+          " [key=" + (res.founder_key_id || "?") + ", sig=" + String(res.signature_ed25519_hex || "").slice(0, 12) + "...]";
+        await refreshStatus();
+      } catch (err) {
+        showError("Quality floor update refused: " + err.message);
+        await refreshStatus();
+      }
+    }
+    async function turnOn(resume = false) {
+      clearError();
+      try {
+        const res = await apiPost("/api/turn-on", { resume });
+        document.getElementById("onboard-msg").textContent = "Real greg run supervised: state=" + res.body_state + ", pid=" + res.heartbeat_pid;
+        document.getElementById("onboard-json").textContent = JSON.stringify(res, null, 2);
+      } catch (err) {
+        showError("Turn On failed: " + err.message);
+      } finally {
+        await refreshStatus();
+      }
+    }
+    async function masterStop() {
+      clearError();
+      try {
+        const res = await apiPost("/api/stop", {});
+        document.getElementById("onboard-msg").textContent = "Master STOP confirmed=" + res.confirmed + " (body_state=" + res.body_state + ")";
+        document.getElementById("onboard-json").textContent = JSON.stringify(res, null, 2);
+      } catch (err) {
+        document.getElementById("onboard-msg").textContent = "MASTER STOP FAILED — VERIFY PROCESS STATE IMMEDIATELY";
+        showError("MASTER STOP FAILED (re-syncing status — reload via bootstrap URL if app restarted): " + err.message);
+      } finally {
+        await refreshStatus();
+      }
+    }
+    async function runDryRun() {
+      clearError();
+      try {
+        document.getElementById("onboard-msg").textContent = "Running whole-organism dry-run in isolated temp Body...";
+        const res = await apiPost("/api/dry-run", {});
+        document.getElementById("onboard-msg").textContent = "Dry-Run " + (res.ok ? "PASS" : "FAIL") + " (" + res.steps.length + " steps)";
+        document.getElementById("onboard-json").textContent = JSON.stringify(res, null, 2);
+      } catch (err) {
+        showError("Dry-Run refused/failed: " + err.message);
+      } finally {
+        await refreshStatus();
+      }
+    }
+    async function loadGrading() {
+      try {
+        const snap = await apiGet("/api/grading/queue");
+        document.getElementById("grading-key-note").textContent = snap.signing_enabled
+          ? "Approve, request edits, or reject Body ledger items via signed CRITIQUE envelopes. Stages stay SHADOW until signed AUTONOMY_GRADUATE envelopes exist."
+          : (snap.signing_status === "UNENROLLED_KEY"
+            ? ("UNENROLLED KEY: " + (snap.signing_error || "loaded key is not enrolled; grading refused."))
+            : "READ-ONLY MODE: restart with --key <founder-ed25519.pem> to sign verdicts. Unsigned grades are never accepted.");
+        const tbody = document.getElementById("grading-rows");
+        if (!snap.pending.length) {
+          tbody.innerHTML = "<tr><td colspan='4' class='muted'>No pending signable Body items.</td></tr>";
+        } else {
+          tbody.innerHTML = snap.pending.map(it => (
+            "<tr><td data-label='Item'><code>" + esc(it.item_id) + "</code></td>" +
+            "<td data-label='Organ & Tuple'><strong>" + esc(it.organ) + "</strong><br><span class='muted'>" + esc(JSON.stringify(it.tuple)) + "</span></td>" +
+            "<td data-label='Summary'>" + esc(it.summary) + (it.cognitive_forcing ? (
+              "<div class='muted' style='margin-top:6px;font-size:12px'>" +
+              "<strong>Counter-hypothesis:</strong> " + esc(it.cognitive_forcing.counter_hypothesis) + "<br>" +
+              "<strong>Falsification test:</strong> " + esc(it.cognitive_forcing.falsification_test) + "<br>" +
+              "<strong>What would change mind:</strong> " + esc(it.cognitive_forcing.what_would_change_mind) +
+              "</div>"
+            ) : "") + "</td>" +
+            "<td data-label='Verdict' class='actions-cell'>" +
+            "<button class='btn btn-primary' data-item-id='" + esc(it.item_id) + "' data-verdict='approve' data-reason='Approved in Turnkey App'>Approve</button>" +
+            "<button class='btn btn-danger' data-item-id='" + esc(it.item_id) + "' data-verdict='reject' data-reason='Rejected in Turnkey App'>Reject</button>" +
+            "</td></tr>"
+          )).join("");
+        }
+        document.getElementById("staging-json").textContent = JSON.stringify(snap.staging_items || [], null, 2);
+        document.getElementById("stages-json").textContent = JSON.stringify(snap.graduations || [], null, 2);
+      } catch (err) {
+        showError("Failed to load Grading Desk: " + err.message);
+      }
+    }
+    async function grade(item_id, verdict, reason) {
+      clearError();
+      try {
+        await apiPost("/api/grading/verdict", { item_id, verdict, reason });
+        await loadGrading();
+      } catch (err) {
+        showError("Signed grade failed: " + err.message);
+      } finally {
+        await refreshStatus();
+      }
+    }
+    async function loadMetabolism() {
+      try {
+        const m = await apiGet("/api/metabolism");
+        const banner = document.getElementById("synthetic-banner");
+        if (m.is_sample || !m.payment_proven || m.data_source === "DRY_RUN_SYNTHETIC_SEED" || (m.waterfall && m.waterfall.is_sample)) {
+          banner.style.display = "block";
+        } else {
+          banner.style.display = "none";
+        }
+        document.getElementById("metabolism-source-note").textContent =
+          "Data source: " + m.data_source + " | is_sample=" + m.is_sample + " | payment_proven=" + m.payment_proven;
+        document.getElementById("metabolism-rows").innerHTML = m.organs.map(o => (
+          "<tr><td data-label='Organ'><strong>" + esc(o.organ_id) + "</strong></td>" +
+          "<td data-label='Next State'><span class='pill " + (o.next_state === "THRIVING" ? "pill-ok" : "pill-warn") + "'>" + esc(o.next_state) + "</span></td>" +
+          "<td data-label='Healthy'>" + esc(o.healthy) + "</td>" +
+          "<td data-label='External Spend'>" + esc(o.external_spend_allowed ? "ALLOWED" : "HELD") + "</td>" +
+          "<td data-label='Reason' class='muted'>" + esc(o.reason) + "</td></tr>"
+        )).join("");
+        document.getElementById("waterfall-json").textContent = JSON.stringify(m.waterfall, null, 2);
+      } catch (err) {
+        showError("Failed to load Metabolism view: " + err.message);
+      }
+    }
+    async function loadTools() {
+      try {
+        const t = await apiGet("/api/tools");
+        document.getElementById("tools-rows").innerHTML = t.adapters.map(a => (
+          "<tr><td data-label='Tool ID'><code>" + esc(a.tool_id) + "</code></td>" +
+          "<td data-label='Health'>" + esc(a.ok ? "OK" : (a.status || "UNAVAILABLE")) + "</td>" +
+          "<td data-label='Mode'>" + esc(a.mode) + "</td>" +
+          "<td data-label='License Boundary' class='muted'>" + esc(a.license_boundary || a.license || "—") + "</td></tr>"
+        )).join("");
+      } catch (err) {
+        showError("Failed to load Tool Adapters: " + err.message);
+      }
+    }
+    async function runSleep() {
+      clearError();
+      try {
+        const q = document.getElementById("sleep-query").value;
+        const res = await apiPost("/api/sleep-cycle", { query: q });
+        document.getElementById("tools-json").textContent = JSON.stringify(res, null, 2);
+      } catch (err) {
+        showError("Sleep-Time Compute refused/failed: " + err.message);
+      } finally {
+        await refreshStatus();
+      }
+    }
+    async function proposeCell() {
+      clearError();
+      try {
+        const title = document.getElementById("cell-title").value;
+        const organ = document.getElementById("cell-organ").value;
+        const res = await apiPost("/api/morphogenesis/propose", {
+          signal_id: "sig-" + Date.now(),
+          organ_id: organ,
+          title,
+          digital_channel: "newsletter_funnel",
+          audience_size: 1000,
+          conversion_estimate: 0.03,
+          estimated_monthly_revenue_usd: "250.00",
+          estimated_monthly_cost_usd: "40.00",
+          evidence_summary: "Dry-run proposal created from Turnkey App UI.",
+        });
+        document.getElementById("tools-json").textContent = JSON.stringify(res, null, 2);
+      } catch (err) {
+        showError("Proposal refused/failed: " + err.message);
+      } finally {
+        await refreshStatus();
+      }
+    }
+    document.getElementById("grading-rows").addEventListener("click", (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("button[data-item-id][data-verdict]") : null;
+      if (!btn) return;
+      grade(btn.dataset.itemId, btn.dataset.verdict, btn.dataset.reason || "");
+    });
+    refreshStatus();
+  </script>
+</body>
+</html>

@@ -106,7 +106,7 @@
     ]
    }
   ],
-  "equality_digest": "sha256:d4c53bf67a94022fcf8b9bbac572ac0df615ce9f0d0cb514146c3fc454af79c3",
+  "equality_digest": "sha256:e6957c0ccd0f0d5153929109aa794226b0fc1c4eed591a7d11f2dfb6bff886c0",
   "equivalences": [
    {
     "a": "greg.cognition.genomes.collective:flock_dropout_instance",
@@ -199,7 +199,7 @@
     ]
    }
   ],
-  "generators_sampled": 103,
+  "generators_sampled": 104,
   "sample_seeds": [
    0,
    1,
@@ -300,14 +300,14 @@
  "counts": {
   "by_lineage": {
    "#158": 406,
-   "#179": 149,
+   "#179": 159,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
    "admission held-out": 158,
    "canary": 1,
-   "dev": 333,
+   "dev": 343,
    "held-out": 75,
    "review-pilot": 14,
    "train": 9
@@ -319,7 +319,7 @@
    "admission held-out / #179": 52,
    "canary / #158": 1,
    "dev / #158": 260,
-   "dev / #179": 50,
+   "dev / #179": 60,
    "dev / both": 23,
    "held-out / #158": 13,
    "held-out / #179": 43,
@@ -328,7 +328,7 @@
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 597,
+  "exposures": 607,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -29178,6 +29178,455 @@
     [
      0,
      3
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     101
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "key": "item.instance",
+    "kind": "code",
+    "resolved": false,
+    "why": "receiver not resolved statically"
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|?:item.instance:101",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "?:item.instance:101",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     231
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:d1afb4b2312ad493d7b120674ea46cf63967dd514fa53a082ddb8047ad1b0493",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.difflogic:instance",
+    "kind": "code",
+    "module": "greg.cognition.difflogic",
+    "module_file_sha256": "sha256:baaf86e94db0e68c6366052e0fa7c4cad8c3496dadc84e72abaa31e076dce828",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.difflogic:instance:231",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 6,
+   "part": "greg.cognition.difflogic:instance:231",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     5
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     256
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:d1afb4b2312ad493d7b120674ea46cf63967dd514fa53a082ddb8047ad1b0493",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.difflogic:instance",
+    "kind": "code",
+    "module": "greg.cognition.difflogic",
+    "module_file_sha256": "sha256:baaf86e94db0e68c6366052e0fa7c4cad8c3496dadc84e72abaa31e076dce828",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.difflogic:instance:256",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.difflogic:instance:256",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     178
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:5797f16f9cbf5940f3cc47ce371b19b7a0a648cdbd51287994e551445e1d4839",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.fast_weights:instance",
+    "kind": "code",
+    "module": "greg.cognition.fast_weights",
+    "module_file_sha256": "sha256:d56c3f894391464875ccb21534725bb8d40daa2c6e07e3b90b00088bb61f7a9a",
+    "prng": [
+     "Random(30000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.fast_weights:instance:178",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 6,
+   "part": "greg.cognition.fast_weights:instance:178",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     5
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     199
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:5797f16f9cbf5940f3cc47ce371b19b7a0a648cdbd51287994e551445e1d4839",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.fast_weights:instance",
+    "kind": "code",
+    "module": "greg.cognition.fast_weights",
+    "module_file_sha256": "sha256:d56c3f894391464875ccb21534725bb8d40daa2c6e07e3b90b00088bb61f7a9a",
+    "prng": [
+     "Random(30000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.fast_weights:instance:199",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.fast_weights:instance:199",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     1,
+     1
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     309
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:5b23c1d7e232329a0f32dc2f9495c36c75e1adc68ea99e748c7bf1a1ce81ea6c",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.active_inference:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.active_inference",
+    "module_file_sha256": "sha256:17410c9d1deb16a7779b122ae9f591b5cf28e9d99f8226c97b5afd84d8fe52d0",
+    "prng": [
+     "Random(f'genome:{FAMILY}:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.genomes.active_inference:instance:309",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.active_inference:instance:309",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     279
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:de9a063ddceec9696477a1308c121cd0fc9d7b98998817701ca7a3e055fa3ae7",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.active_inference_v2:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.active_inference_v2",
+    "module_file_sha256": "sha256:ef574069e2408a9917b3555f9e0fe7fe11b4902d0b8dcab847ca85c6db17bd6f",
+    "prng": [
+     "Random(32000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.genomes.active_inference_v2:instance:279",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "greg.cognition.genomes.active_inference_v2:instance:279",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     316
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:de9a063ddceec9696477a1308c121cd0fc9d7b98998817701ca7a3e055fa3ae7",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.active_inference_v2:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.active_inference_v2",
+    "module_file_sha256": "sha256:ef574069e2408a9917b3555f9e0fe7fe11b4902d0b8dcab847ca85c6db17bd6f",
+    "prng": [
+     "Random(32000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.genomes.active_inference_v2:instance:316",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.active_inference_v2:instance:316",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     155
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:4acf3616fc6483fb4335ca9aeea8de996438220dfc8d6b9eede9e5956ada6570",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.hyperdimensional:instance",
+    "kind": "code",
+    "module": "greg.cognition.hyperdimensional",
+    "module_file_sha256": "sha256:35dcb891fce19e77a03882e66f2d47457e14052d2ea74561d71800d1a40fdfd4",
+    "prng": [
+     "Random(29000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.hyperdimensional:instance:155",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "greg.cognition.hyperdimensional:instance:155",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "line_commits": [
+     "ed15030d263ac7bb1ebab638c0b09cddb835e85e"
+    ],
+    "lines": [
+     168
+    ],
+    "path": "tests/unit/test_polyintelligence_wave3_alien.py",
+    "sha256": "sha256:dea1501ed3f0de1c1034835ae5d1efdba88214785fc7fb3c609028876c718a4d"
+   },
+   "exposure_commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:4acf3616fc6483fb4335ca9aeea8de996438220dfc8d6b9eede9e5956ada6570",
+    "commit": "ed15030d263ac7bb1ebab638c0b09cddb835e85e",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.hyperdimensional:instance",
+    "kind": "code",
+    "module": "greg.cognition.hyperdimensional",
+    "module_file_sha256": "sha256:35dcb891fce19e77a03882e66f2d47457e14052d2ea74561d71800d1a40fdfd4",
+    "prng": [
+     "Random(29000 + int(seed))"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_polyintelligence_wave3_alien.py|dev|-|greg.cognition.hyperdimensional:instance:168",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.hyperdimensional:instance:168",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     0
     ]
    ]
   }

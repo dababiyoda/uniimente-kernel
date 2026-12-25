@@ -489,38 +489,20 @@ class GregAppState:
             self._save_config()
         return {"quality_floor": self.quality_floor, "min_quality_floor": _MIN_QUALITY_FLOOR, "live": False}
 
-    def _supersede_older_body_stops(
-        self,
-        *,
-        resume_path: Path,
-        resume_env: dict[str, Any],
-        body_id: str,
-        enrolled: dict[str, str],
-        devices: dict[str, dict[str, Any]],
-        spent: set[str],
-    ) -> list[str]:
-        """Archive verified unconsumed ``BODY_STOP`` envelopes older than ``resume_env`` without deleting them."""
-        from greg.founder import FounderAuthError, FounderVerifier, instant
-
+    def _validate_inbox_archive_paths(self) -> Path:
+        """Reject symlinked or non-directory inbox and superseded-by-resume archive leaf paths."""
         if self.layout.inbox.is_symlink():
             raise GregAppError(
                 HTTPStatus.CONFLICT,
                 "Refusing to archive BODY_STOP from symlinked inbox directory",
                 payload={"stopped": True, "resumed": False},
             )
-        if not self.layout.inbox.is_dir():
-            return []
-        resume_issued = instant(resume_env["issued_at"])
-        resume_digest = sha256_json(resume_env)
-        resume_key_id = resume_env.get("founder_key_id")
-        now_dt = self._now()
-        now_iso = now_dt.isoformat().replace("+00:00", "Z")
-        verifier = FounderVerifier(
-            body_id=body_id,
-            enrolled=enrolled,
-            seen_nonce=lambda nonce: nonce in spent,
-            devices=devices,
-        )
+        if self.layout.inbox.exists() and not self.layout.inbox.is_dir():
+            raise GregAppError(
+                HTTPStatus.CONFLICT,
+                "Refusing to archive BODY_STOP: inbox exists and is not a directory",
+                payload={"stopped": True, "resumed": False},
+            )
         superseded_dir = self.layout.inbox / "superseded-by-resume"
         if superseded_dir.is_symlink():
             raise GregAppError(
@@ -534,6 +516,35 @@ class GregAppState:
                 "Refusing to archive BODY_STOP: inbox/superseded-by-resume exists and is not a directory",
                 payload={"stopped": True, "resumed": False},
             )
+        return superseded_dir
+
+    def _supersede_older_body_stops(
+        self,
+        *,
+        resume_path: Path,
+        resume_env: dict[str, Any],
+        body_id: str,
+        enrolled: dict[str, str],
+        devices: dict[str, dict[str, Any]],
+        spent: set[str],
+    ) -> list[str]:
+        """Archive verified unconsumed ``BODY_STOP`` envelopes older than ``resume_env`` without deleting them."""
+        from greg.founder import FounderAuthError, FounderVerifier, instant
+
+        superseded_dir = self._validate_inbox_archive_paths()
+        if not self.layout.inbox.is_dir():
+            return []
+        resume_issued = instant(resume_env["issued_at"])
+        resume_digest = sha256_json(resume_env)
+        resume_key_id = resume_env.get("founder_key_id")
+        now_dt = self._now()
+        now_iso = now_dt.isoformat().replace("+00:00", "Z")
+        verifier = FounderVerifier(
+            body_id=body_id,
+            enrolled=enrolled,
+            seen_nonce=lambda nonce: nonce in spent,
+            devices=devices,
+        )
         resume_resolved = resume_path.resolve()
         moved: list[str] = []
         for path in sorted(self.layout.inbox.glob("*.json")):
@@ -608,71 +619,89 @@ class GregAppState:
         with self._stop_lock:
             if not self.is_stopped():
                 return []
-            superseded: list[str] = []
-            if self.layout.config.exists():
-                if self.layout.ledger.is_symlink():
-                    raise GregAppError(
-                        HTTPStatus.FORBIDDEN,
-                        "Body ledger is a symlink; refusing to verify founder enrollment for resume",
-                        payload={"stopped": True, "resumed": False},
-                    )
-                if not self.layout.ledger.exists():
-                    raise GregAppError(
-                        HTTPStatus.FORBIDDEN,
-                        "Body ledger is missing; cannot verify founder enrollment for resume (enroll a founder key or clear locally with `greg run --clear-stop`)",
-                        payload={"stopped": True, "resumed": False},
-                    )
-                try:
-                    config = self.layout.read_config()
-                    body_id = str(config["body_id"])
-                    with observe(self.body_dir, actor="spiffe://uniimente.internal/greg/app-resume") as journal:
-                        enrolled = founder_keys(journal)
-                        devices = device_delegations(journal)
-                        spent = consumed_nonces(journal)
-                except Exception as exc:
-                    raise GregAppError(
-                        HTTPStatus.INTERNAL_SERVER_ERROR,
-                        f"failed to inspect enrolled founder keys before resume: {type(exc).__name__}: {exc}",
-                        payload={"stopped": True, "resumed": False},
-                    ) from exc
-                if not enrolled:
-                    raise GregAppError(
-                        HTTPStatus.FORBIDDEN,
-                        "no founder key is enrolled for this Body; enroll a founder key before resuming (or clear locally with `greg run --clear-stop`)",
-                        payload={"stopped": True, "resumed": False},
-                    )
-                if key_pub_hex not in enrolled.values():
-                    raise GregAppError(
-                        HTTPStatus.FORBIDDEN,
-                        "configured --key is not enrolled as an active founder key for this Body",
-                        payload={"stopped": True, "resumed": False},
-                    )
-                try:
-                    resume_path = send_signed(self.body_dir, key, "BODY_RESUME", {})
-                except Exception as exc:
-                    raise GregAppError(
-                        HTTPStatus.INTERNAL_SERVER_ERROR,
-                        f"failed to submit signed BODY_RESUME: {type(exc).__name__}: {exc}",
-                        payload={"stopped": True, "resumed": False},
-                    ) from exc
-                try:
-                    resume_env = json.loads(resume_path.read_text(encoding="utf-8"))
-                    superseded = self._supersede_older_body_stops(
-                        resume_path=resume_path,
-                        resume_env=resume_env,
-                        body_id=body_id,
-                        enrolled=enrolled,
-                        devices=devices,
-                        spent=spent,
-                    )
-                except GregAppError:
-                    raise
-                except Exception as exc:
-                    raise GregAppError(
-                        HTTPStatus.INTERNAL_SERVER_ERROR,
-                        f"failed to archive superseded BODY_STOP envelope before resume: {type(exc).__name__}: {exc}",
-                        payload={"stopped": True, "resumed": False},
-                    ) from exc
+            if self.layout.config.is_symlink():
+                raise GregAppError(
+                    HTTPStatus.FORBIDDEN,
+                    "Body config is a symlink; refusing to verify founder enrollment for resume",
+                    payload={"stopped": True, "resumed": False},
+                )
+            if self.layout.ledger.is_symlink():
+                raise GregAppError(
+                    HTTPStatus.FORBIDDEN,
+                    "Body ledger is a symlink; refusing to verify founder enrollment for resume",
+                    payload={"stopped": True, "resumed": False},
+                )
+            if not self.layout.config.exists() and not self.layout.ledger.exists():
+                raise GregAppError(
+                    HTTPStatus.FORBIDDEN,
+                    "Body is not initialized; cannot verify founder enrollment for resume (initialize a Body and enroll a founder key, or clear locally with `greg run --clear-stop`)",
+                    payload={"stopped": True, "resumed": False},
+                )
+            if not self.layout.config.is_file():
+                raise GregAppError(
+                    HTTPStatus.FORBIDDEN,
+                    "Body config is missing or invalid; cannot verify founder enrollment for resume",
+                    payload={"stopped": True, "resumed": False},
+                )
+            if not self.layout.ledger.is_file():
+                raise GregAppError(
+                    HTTPStatus.FORBIDDEN,
+                    "Body ledger is missing or invalid; cannot verify founder enrollment for resume (enroll a founder key or clear locally with `greg run --clear-stop`)",
+                    payload={"stopped": True, "resumed": False},
+                )
+            try:
+                config = self.layout.read_config()
+                body_id = str(config["body_id"])
+                with observe(self.body_dir, actor="spiffe://uniimente.internal/greg/app-resume") as journal:
+                    enrolled = founder_keys(journal)
+                    devices = device_delegations(journal)
+                    spent = consumed_nonces(journal)
+            except Exception as exc:
+                raise GregAppError(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    f"failed to inspect enrolled founder keys before resume: {type(exc).__name__}: {exc}",
+                    payload={"stopped": True, "resumed": False},
+                ) from exc
+            if not enrolled:
+                raise GregAppError(
+                    HTTPStatus.FORBIDDEN,
+                    "no founder key is enrolled for this Body; enroll a founder key before resuming (or clear locally with `greg run --clear-stop`)",
+                    payload={"stopped": True, "resumed": False},
+                )
+            if key_pub_hex not in enrolled.values():
+                raise GregAppError(
+                    HTTPStatus.FORBIDDEN,
+                    "configured --key is not enrolled as an active founder key for this Body",
+                    payload={"stopped": True, "resumed": False},
+                )
+            # Pre-validate inbox and archive leaf paths BEFORE writing any signed BODY_RESUME envelope.
+            self._validate_inbox_archive_paths()
+            try:
+                resume_path = send_signed(self.body_dir, key, "BODY_RESUME", {})
+            except Exception as exc:
+                raise GregAppError(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    f"failed to submit signed BODY_RESUME: {type(exc).__name__}: {exc}",
+                    payload={"stopped": True, "resumed": False},
+                ) from exc
+            try:
+                resume_env = json.loads(resume_path.read_text(encoding="utf-8"))
+                superseded = self._supersede_older_body_stops(
+                    resume_path=resume_path,
+                    resume_env=resume_env,
+                    body_id=body_id,
+                    enrolled=enrolled,
+                    devices=devices,
+                    spent=spent,
+                )
+            except GregAppError:
+                raise
+            except Exception as exc:
+                raise GregAppError(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    f"failed to archive superseded BODY_STOP envelope before resume: {type(exc).__name__}: {exc}",
+                    payload={"stopped": True, "resumed": False},
+                ) from exc
             # Only clear STOP state once authorization, BODY_RESUME, and archive succeed.
             self.layout.stop_file.unlink(missing_ok=True)
             self._stop_state_path.unlink(missing_ok=True)

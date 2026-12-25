@@ -1102,6 +1102,7 @@ def test_resume_refuses_missing_or_symlinked_ledger_and_symlinked_archive_dir(tm
     try:
         code_d, rec_d = st_d.master_stop()
         assert code_d == 200 and rec_d["confirmed"] is True
+        inbox_before_d11 = sorted(p.name for p in (d11_dir / "inbox").iterdir())
         port_d = srv_d.server_address[1]
         owner_d, cookie_d, csrf_d, _ = _bootstrap_client(port_d, st_d.owner_url(port_d))
         hdrs_d = {"Cookie": cookie_d, "Content-Type": "application/json", "X-GREG-CSRF": csrf_d}
@@ -1109,6 +1110,8 @@ def test_resume_refuses_missing_or_symlinked_ledger_and_symlinked_archive_dir(tm
         assert c_d == 409, (c_d, raw_d)
         assert "symlink" in json.loads(raw_d)["error"].lower()
         assert list(outside_dir.iterdir()) == []
+        assert sorted(p.name for p in (d11_dir / "inbox").iterdir()) == inbox_before_d11
+        assert list((d11_dir / "inbox").glob("*-body_resume-*.json")) == []
         assert (d11_dir / "STOP").is_file()
         assert st_d._stop_state_path.is_file()
         assert older_stop_path.is_file()
@@ -1118,3 +1121,132 @@ def test_resume_refuses_missing_or_symlinked_ledger_and_symlinked_archive_dir(tm
         srv_d.server_close()
         st_d.close()
 
+
+def test_resume_refuses_invalid_config_preinit_ledger_dir_and_prevalidates_inbox(tmp_path: Path):
+    """R4-NEW-1 & R4-NEW-2: fail closed on C6d1-C6d5 and pre-validate inbox/archive leaf paths before BODY_RESUME (D11b, D11c)."""
+    arb_key_path = tmp_path / "r5_arb.pem"
+    generate_founder_key(arb_key_path, passphrase=None)
+    arb_key = load_founder_key(arb_key_path, passphrase=None)
+
+    def _attempt_resume(body_dir: Path, key_obj) -> tuple[int, dict, bool, bool, bool]:
+        srv, st = create_app_server(body_dir=body_dir, host="127.0.0.1", port=0, key=key_obj)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            port = srv.server_address[1]
+            owner, cookie, csrf, _ = _bootstrap_client(port, st.owner_url(port))
+            hdrs = {"Cookie": cookie, "Content-Type": "application/json", "X-GREG-CSRF": csrf}
+            code, raw, _ = _http_req(port, "POST", f"{owner}api/turn-on", body=b'{"resume": true}', headers=hdrs)
+            return (
+                code,
+                json.loads(raw),
+                (body_dir / "STOP").is_file(),
+                st._stop_state_path.is_file(),
+                st._proc is None,
+            )
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            st.close()
+
+    def _stop_body(body_dir: Path, key_obj) -> None:
+        _, st = create_app_server(body_dir=body_dir, host="127.0.0.1", port=0, key=key_obj)
+        try:
+            code, rec = st.master_stop()
+            assert code == 200 and rec["confirmed"] is True
+        finally:
+            st.close()
+
+    # --- C6d1: body.json renamed aside while ledger.jsonl exists -> 403, STOP & stop_state.json intact ---
+    c6d1_dir = tmp_path / "c6d1_body"
+    fk1, _ = _open_body_with_key(c6d1_dir)
+    _stop_body(c6d1_dir, fk1)
+    (c6d1_dir / "body.json").rename(tmp_path / "c6d1_body_backup.json")
+    assert not (c6d1_dir / "body.json").exists() and (c6d1_dir / "ledger.jsonl").is_file()
+    code, data, stop_ok, state_ok, proc_none = _attempt_resume(c6d1_dir, arb_key)
+    assert code == 403 and "config is missing or invalid" in data["error"].lower()
+    assert stop_ok and state_ok and proc_none
+    assert not (c6d1_dir / "body.json").exists()
+
+    # --- C6d2: body.json dangling symlink while ledger.jsonl exists -> 403, STOP & stop_state.json intact ---
+    c6d2_dir = tmp_path / "c6d2_body"
+    fk2, _ = _open_body_with_key(c6d2_dir)
+    _stop_body(c6d2_dir, fk2)
+    (c6d2_dir / "body.json").rename(tmp_path / "c6d2_body_backup.json")
+    (c6d2_dir / "body.json").symlink_to(tmp_path / "c6d2_dangling_target.json")
+    assert (c6d2_dir / "body.json").is_symlink() and not (c6d2_dir / "body.json").exists()
+    code, data, stop_ok, state_ok, proc_none = _attempt_resume(c6d2_dir, arb_key)
+    assert code == 403 and "symlink" in data["error"].lower()
+    assert stop_ok and state_ok and proc_none
+
+    # --- C6d3: body.json symlinked to another valid Body's body.json -> 403 even with that Body's enrolled key ---
+    other_dir = tmp_path / "c6d3_other_body"
+    other_fk, _ = _open_body_with_key(other_dir)
+    c6d3_dir = tmp_path / "c6d3_body"
+    fk3, _ = _open_body_with_key(c6d3_dir)
+    _stop_body(c6d3_dir, fk3)
+    (c6d3_dir / "body.json").rename(tmp_path / "c6d3_body_backup.json")
+    (c6d3_dir / "body.json").symlink_to(other_dir / "body.json")
+    code, data, stop_ok, state_ok, proc_none = _attempt_resume(c6d3_dir, other_fk)
+    assert code == 403 and "symlink" in data["error"].lower()
+    assert stop_ok and state_ok and proc_none
+
+    # --- C6d4: totally uninitialized dir (neither body.json nor ledger.jsonl) with STOP -> 403, STOP intact ---
+    c6d4_dir = tmp_path / "c6d4_uninit"
+    c6d4_dir.mkdir()
+    _stop_body(c6d4_dir, arb_key)
+    assert not (c6d4_dir / "body.json").exists() and not (c6d4_dir / "ledger.jsonl").exists()
+    code, data, stop_ok, state_ok, proc_none = _attempt_resume(c6d4_dir, arb_key)
+    assert code == 403 and "not initialized" in data["error"].lower()
+    assert stop_ok and state_ok and proc_none
+    assert not (c6d4_dir / "body.json").exists() and not (c6d4_dir / "ledger.jsonl").exists()
+
+    # --- C6d5: ledger.jsonl replaced by directory -> 403, STOP & stop_state.json intact ---
+    c6d5_dir = tmp_path / "c6d5_body"
+    fk5, _ = _open_body_with_key(c6d5_dir)
+    _stop_body(c6d5_dir, fk5)
+    (c6d5_dir / "ledger.jsonl").rename(tmp_path / "c6d5_ledger_backup.jsonl")
+    (c6d5_dir / "ledger.jsonl").mkdir()
+    code, data, stop_ok, state_ok, proc_none = _attempt_resume(c6d5_dir, fk5)
+    assert code == 403 and "ledger is missing or invalid" in data["error"].lower()
+    assert stop_ok and state_ok and proc_none
+
+    # --- D11b: regular file at inbox/superseded-by-resume -> 409, file untouched, zero BODY_RESUME written ---
+    d11b_dir = tmp_path / "d11b_body"
+    fk_b, _ = _open_body_with_key(d11b_dir)
+    _stop_body(d11b_dir, fk_b)
+    sup_file = d11b_dir / "inbox" / "superseded-by-resume"
+    sentinel_bytes = b"not-a-directory-preserve-me"
+    sup_file.write_bytes(sentinel_bytes)
+    inbox_before_b = sorted(p.name for p in (d11b_dir / "inbox").iterdir())
+    code, data, stop_ok, state_ok, proc_none = _attempt_resume(d11b_dir, fk_b)
+    assert code == 409 and "not a directory" in data["error"].lower()
+    assert sup_file.read_bytes() == sentinel_bytes
+    assert sorted(p.name for p in (d11b_dir / "inbox").iterdir()) == inbox_before_b
+    assert list((d11b_dir / "inbox").glob("*-body_resume-*.json")) == []
+    assert stop_ok and state_ok and proc_none
+
+    # --- D11c: symlinked inbox -> 409, outside dir completely empty (zero BODY_RESUME written), STOP intact ---
+    d11c_dir = tmp_path / "d11c_body"
+    fk_c, _ = _open_body_with_key(d11c_dir)
+    _stop_body(d11c_dir, fk_c)
+    (d11c_dir / "inbox").rename(tmp_path / "d11c_inbox_backup")
+    outside_c = tmp_path / "d11c_outside_inbox"
+    outside_c.mkdir()
+    (d11c_dir / "inbox").symlink_to(outside_c)
+    code, data, stop_ok, state_ok, proc_none = _attempt_resume(d11c_dir, fk_c)
+    assert code == 409 and "symlink" in data["error"].lower()
+    assert list(outside_c.iterdir()) == []
+    assert stop_ok and state_ok and proc_none
+
+    # --- Regular file at inbox -> 409, file untouched, STOP intact ---
+    d11d_dir = tmp_path / "d11d_body"
+    fk_d, _ = _open_body_with_key(d11d_dir)
+    _stop_body(d11d_dir, fk_d)
+    (d11d_dir / "inbox").rename(tmp_path / "d11d_inbox_backup")
+    inbox_sentinel = b"inbox-regular-file"
+    (d11d_dir / "inbox").write_bytes(inbox_sentinel)
+    code, data, stop_ok, state_ok, proc_none = _attempt_resume(d11d_dir, fk_d)
+    assert code == 409 and "not a directory" in data["error"].lower()
+    assert (d11d_dir / "inbox").read_bytes() == inbox_sentinel
+    assert stop_ok and state_ok and proc_none

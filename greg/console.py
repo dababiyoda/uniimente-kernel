@@ -1053,6 +1053,29 @@ def render_grading_desk(console: Console) -> bytes:
                    + "".join(rows) + "</table></section>")
     else:
         out.append("<section><h2>Pending dry-run items</h2><p class=muted>No items awaiting review.</p></section>")
+    if snap["graded"]:
+        g_item_rows = []
+        for g in snap["graded"]:
+            iid = g["item_id"]
+            reject_form = (
+                f"<form method=post action=/grading/grade>"
+                f"<input type=hidden name=csrf value='{_e(console.csrf)}'>"
+                f"<input type=hidden name=item_id value='{_e(iid)}'>"
+                f"<input type=hidden name=verdict value=reject>"
+                f"<input name=reason placeholder='Required reject reason'>"
+                f"<button class=danger type=submit{' disabled' if not can else ''}>Reject</button>"
+                f"</form>"
+            )
+            g_item_rows.append(
+                f"<tr><td><code>{_e(iid)}</code><br><span class=muted>{_e(g.get('organ'))}</span></td>"
+                f"<td>{_e(g.get('verdict'))} <span class=muted>({_e(g.get('actor'))} · "
+                f"verified: {_e(bool(g.get('verified')))})</span></td>"
+                f"<td>{_e(g.get('reason') or '—')}</td>"
+                f"<td>{reject_form}</td></tr>"
+            )
+        out.append("<section><h2>Graded items</h2><table>"
+                   "<tr><th>Item</th><th>Verdict</th><th>Reason</th><th>Override</th></tr>"
+                   + "".join(g_item_rows) + "</table></section>")
     if snap["drift_alerts"]:
         alerts = "".join(
             f"<li><b>{_e(a.get('organ'))}</b>: {_e(a.get('reason'))} "

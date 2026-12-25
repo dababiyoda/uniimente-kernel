@@ -1198,3 +1198,429 @@ def test_unverified_or_forged_grade_does_not_block_founder_signed_accept(tmp_pat
         # Once a REAL founder-signed grade exists, a second signed accept MUST be refused.
         with pytest.raises(ValueError, match="already been graded"):
             _signed_grade(body, key, body_id, clock, it1["item_id"], "approve", reason="duplicate")
+
+
+def _enroll_device(body, founder_key, device_key, body_id, clock, *, label="test-phone", kinds=("DECISION", "CRITIQUE"), days=30):
+    from datetime import timedelta
+    from cryptography.hazmat.primitives import serialization
+    from greg.founder import stamp
+
+    pub = device_key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    ).hex()
+    return body.apply(sign_command(founder_key, "DEVICE_ENROLL", {
+        "public_key": pub,
+        "label": label,
+        "kinds": list(kinds),
+        "expires_at": stamp(clock() + timedelta(days=days)),
+    }, body_id=body_id, now=clock()))
+
+
+def _item_eid(journal, item_id: str) -> str:
+    return next(e.event_id for e in journal.replay(grading.ITEM_EVENT) if e.payload["item_id"] == item_id)
+
+
+def _setup_standing_approval(home, key, body_id, clock, body, mid="m:phone-std"):
+    from tests.greg_fixtures import mission, note_check, signed, workspace, write_strategy
+
+    ws = workspace(home, mid)
+    body.apply(signed(key, body_id, "MISSION", mission(
+        mid, checks=[note_check("c", ws / "c.txt", "ok")],
+        strategies=[write_strategy("w1", "c.txt", "ok", ["c"])],
+        capabilities=["fs.read"], closure={"kind": "infinite", "cadence_seconds": 60},
+    ), now=clock()))
+    for _ in range(3):
+        body.tick()
+        clock.advance(1)
+    [ask] = [r for r in body.engine.book.open_requests() if r["kind"] == "APPROVAL"]
+    body.apply(sign_command(key, "DECISION", {
+        "request_id": ask["request_id"], "answer": "approve", "reason": "ok",
+    }, body_id=body_id, now=clock()))
+    body.engine.book.rebuild()
+    assert body.engine.book.missions[mid].approved_scopes
+    return mid
+
+
+def test_enrolled_phone_key_reject_lowers_stage_revokes_approval_and_cannot_raise(tmp_path):
+    """Must-fix #1: active enrolled device:* CRITIQUE reject lowers stage & revokes approvals; never raises."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from greg.founder import FounderAuthError, key_id
+    from cryptography.hazmat.primitives import serialization
+
+    home, key, body_id, _ = make_body(tmp_path)
+    phone = Ed25519PrivateKey.generate()
+    phone_no_crit = Ed25519PrivateKey.generate()
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+
+    with Body(home, clock=clock) as body:
+        mid = _setup_standing_approval(home, key, body_id, clock, body)
+        assert _enroll_device(body, key, phone, body_id, clock)["status"] == "APPLIED"
+        assert _enroll_device(body, key, phone_no_crit, body_id, clock, label="dec-only", kinds=("DECISION",))["status"] == "APPLIED"
+        assert body.apply(sign_command(key, "AUTONOMY_GRADUATE", _grad_payload(), body_id=body_id, now=clock()))["status"] == "APPLIED"
+        assert autonomy.organ_stages(body.journal)[("daleobanks", tk)]["stage"] == "BOUNDED_AUTONOMY"
+
+        # 5 phone-signed approvals NEVER count toward positive metrics, calibration, or evidence count.
+        for i in range(5):
+            clock.advance(1.0)
+            it = grading.submit_item(
+                body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"phone ok {i}", artifact_sha256=f"sha256:po{i}" + "0" * 61,
+                producer_actor="organ:daleobanks", held_out=True,
+                critic_score=0.95, critic_verdict="approve", critic_actor="Quality Critic", now=clock(),
+            )
+            res = body.apply(sign_command(phone, "CRITIQUE", {
+                "target_event_id": _item_eid(body.journal, it["item_id"]),
+                "verdict": "accept", "evidence_type": "founder_judgment", "text": "phone ok",
+            }, body_id=body_id, now=clock()))
+            assert res["status"] == "APPLIED"
+        assert grading.critic_agreement(body.journal, organ="DALEOBANKS")["paired"] == 0
+        assert grading.calibrate_floor(body.journal, "DALEOBANKS")["held_out_samples"] == 0
+        assert autonomy._journal_evidence(body.journal, _grad_payload())["held_out_items"] == 0
+
+        # Unsigned device reject is still ignored.
+        unsigned_it = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="unsigned phone", artifact_sha256="sha256:up" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        grading.record_grade(body.journal, unsigned_it["item_id"], "reject", reason="spoofed", actor="device:test-phone", now=clock())
+        assert autonomy.organ_stages(body.journal)[("daleobanks", tk)]["stage"] == "BOUNDED_AUTONOMY"
+
+        # Device without CRITIQUE delegation cannot sign CRITIQUE reject.
+        with pytest.raises(FounderAuthError, match="may not sign CRITIQUE"):
+            body.apply(sign_command(phone_no_crit, "CRITIQUE", {
+                "target_event_id": _item_eid(body.journal, unsigned_it["item_id"]),
+                "verdict": "reject", "evidence_type": "founder_judgment", "text": "no crit grant",
+            }, body_id=body_id, now=clock()))
+
+        # Enrolled phone-key signed reject (even with producer_actor matching device label!) lowers stage & revokes approval.
+        rej_it = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="bad phone item", artifact_sha256="sha256:bp" + "0" * 62,
+            producer_actor="device:test-phone", held_out=True, now=clock(),
+        )
+        r_ph = body.apply(sign_command(phone, "CRITIQUE", {
+            "target_event_id": _item_eid(body.journal, rej_it["item_id"]),
+            "verdict": "reject", "evidence_type": "founder_judgment", "text": "unsafe output",
+        }, body_id=body_id, now=clock()))
+        assert r_ph["status"] == "APPLIED"
+        assert autonomy.organ_stages(body.journal)[("daleobanks", tk)]["stage"] == "SHADOW"
+        body.engine.book.rebuild()
+        assert not body.engine.book.missions[mid].approved_scopes
+        assert len(body.journal.replay(grading.DRIFT_EVENT)) == 1
+
+        # 5 phone-signed approvals cannot remediate the drift.
+        for i in range(5):
+            clock.advance(1.0)
+            it = grading.submit_item(
+                body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"phone rem {i}", artifact_sha256=f"sha256:pr{i}" + "0" * 61,
+                producer_actor="organ:daleobanks", held_out=True, now=clock(),
+            )
+            body.apply(sign_command(phone, "CRITIQUE", {
+                "target_event_id": _item_eid(body.journal, it["item_id"]),
+                "verdict": "accept", "evidence_type": "founder_judgment", "text": "ok",
+            }, body_id=body_id, now=clock()))
+        with pytest.raises(ValueError, match="has 0"):
+            autonomy.validate_graduation(_grad_payload(), journal=body.journal)
+
+        # Phone reject on an already founder-approved item also succeeds & lowers stage after founder remediation.
+        for i in range(5):
+            clock.advance(1.0)
+            it = grading.submit_item(
+                body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+                summary=f"fnd rem {i}", artifact_sha256=f"sha256:fr{i}" + "0" * 61,
+                producer_actor="organ:daleobanks", held_out=True, now=clock(),
+            )
+            _signed_grade(body, key, body_id, clock, it["item_id"], "approve", reason="verified")
+        last_item_id = body.journal.replay(grading.ITEM_EVENT)[-1].payload["item_id"]
+        clock.advance(1.0)
+        assert body.apply(sign_command(key, "AUTONOMY_GRADUATE", _grad_payload(), body_id=body_id, now=clock()))["status"] == "APPLIED"
+        assert autonomy.organ_stages(body.journal)[("daleobanks", tk)]["stage"] == "BOUNDED_AUTONOMY"
+        clock.advance(1.0)
+        body.apply(sign_command(phone, "CRITIQUE", {
+            "target_event_id": _item_eid(body.journal, last_item_id),
+            "verdict": "reject", "evidence_type": "founder_judgment", "text": "phone veto on approved item",
+        }, body_id=body_id, now=clock()))
+        assert autonomy.organ_stages(body.journal)[("daleobanks", tk)]["stage"] == "SHADOW"
+
+        # Revoking device and re-enrolling it blocks tokens signed before re-delegation (signed_not_before).
+        clock.advance(1.0)
+        stale_phone_reject = sign_command(phone, "CRITIQUE", {
+            "target_event_id": _item_eid(body.journal, last_item_id),
+            "verdict": "reject", "evidence_type": "founder_judgment", "text": "stale before revoke",
+        }, body_id=body_id, now=clock())
+        phone_kid = key_id(phone.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex())
+        clock.advance(5.0)
+        body.apply(sign_command(key, "DEVICE_REVOKE", {"device_key_id": phone_kid}, body_id=body_id, now=clock()))
+        with pytest.raises(FounderAuthError):
+            body.apply(stale_phone_reject)
+        clock.advance(5.0)
+        assert _enroll_device(body, key, phone, body_id, clock)["status"] == "APPLIED"
+        with pytest.raises(FounderAuthError, match="signed before this device key's current delegation"):
+            body.apply(stale_phone_reject)
+        # Fresh phone reject after re-enrollment works; also cache reflects revoke/re-enroll.
+        clock.advance(1.0)
+        fresh_rej = body.apply(sign_command(phone, "CRITIQUE", {
+            "target_event_id": _item_eid(body.journal, last_item_id),
+            "verdict": "reject", "evidence_type": "founder_judgment", "text": "fresh after re-enroll",
+        }, body_id=body_id, now=clock()))
+        assert fresh_rej["status"] == "APPLIED"
+        # Tampered injected command.accepted for stale_phone_reject is rejected by _accepted_founder_commands too.
+        sd = autonomy.sha256_json(stale_phone_reject)
+        body.journal.record("command.accepted", {
+            "kind": "CRITIQUE", "digest": sd, "nonce": stale_phone_reject["nonce"],
+            "founder_key_id": stale_phone_reject["founder_key_id"], "signer": "device:test-phone",
+            "issued_at": stale_phone_reject["issued_at"], "accepted_at": clock().isoformat().replace("+00:00", "Z"),
+            "envelope": stale_phone_reject, "channel": "direct", "result": {},
+        }, key=sd)
+        assert sd not in autonomy._accepted_founder_commands(body.journal, kinds=("CRITIQUE",), allow_devices=True)
+
+
+def test_exclude_strategy_precondition_and_settle_never_bricks_on_kept_records(tmp_path):
+    """Must-fix #2: exclude_strategy validates before recording; settle() skips broken kept records idempotently."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from greg.tribunal import CritiqueError
+
+    home, key, body_id, _ = make_body(tmp_path)
+    phone = Ed25519PrivateKey.generate()
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+    with Body(home, clock=clock) as body:
+        assert _enroll_device(body, key, phone, body_id, clock)["status"] == "APPLIED"
+        it = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="exclude repro", artifact_sha256="sha256:ex" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        ev = _item_eid(body.journal, it["item_id"])
+        for idx in (1, 2):
+            with pytest.raises(CritiqueError, match="mission-bound"):
+                body.apply(sign_command(phone, "CRITIQUE", {
+                    "target_event_id": ev, "verdict": "reject",
+                    "evidence_type": "founder_judgment", "text": f"bad {idx}", "exclude_strategy": True,
+                }, body_id=body_id, now=clock()))
+        assert body.journal.replay("critique.recorded") == []
+        grading.settle(body.journal, now=clock(), book=body.engine.book)
+        assert not body.tick().get("paused")
+
+        # Simulate two pre-fix append-only bad critique.recorded records (invalid approve_with_edits JSON)
+        # under verified command.accepted entries: settle() must record grading.settle_skipped once each and never raise.
+        for idx in (1, 2):
+            bad_env = sign_command(phone, "CRITIQUE", {
+                "target_event_id": ev, "verdict": "note",
+                "evidence_type": "founder_judgment", "text": f"approve_with_edits: {{broken-{idx}",
+            }, body_id=body_id, now=clock())
+            dig = autonomy.sha256_json(bad_env)
+            body.journal.record("command.accepted", {
+                "kind": "CRITIQUE", "digest": dig, "nonce": bad_env["nonce"],
+                "founder_key_id": bad_env["founder_key_id"], "signer": "device:test-phone",
+                "issued_at": bad_env["issued_at"], "accepted_at": clock().isoformat().replace("+00:00", "Z"),
+                "envelope": bad_env, "channel": "inbox", "result": {},
+            }, key=dig)
+            body.journal.record("critique.recorded", {
+                "critique_id": "crit-" + dig[7:31], "target_event_id": ev,
+                "target_event_hash": body.journal.event_hash(ev), "target_type": "greg.grading.item",
+                "verdict": "note", "evidence_type": "founder_judgment",
+                "text": f"approve_with_edits: {{broken-{idx}", "command_digest": dig,
+                "history_rewritten": False, "signer": "device:test-phone",
+            }, key="crit-" + dig[7:31])
+
+        grading.settle(body.journal, now=clock(), book=body.engine.book)
+        skip_count_1 = len(body.journal.replay(grading.SETTLE_SKIP_EVENT))
+        assert skip_count_1 == 2
+        # Repeating settle() and paused ticks does not raise or flood skip markers
+        grading.settle(body.journal, now=clock(), book=body.engine.book)
+        body.apply(sign_command(key, "BODY_PAUSE", {}, body_id=body_id, now=clock()))
+        assert body.tick()["paused"] is True
+        assert len(body.journal.replay(grading.SETTLE_SKIP_EVENT)) == 2
+
+    # Restarting the Body also succeeds cleanly
+    with Body(home, clock=clock) as body:
+        assert body.tick()["paused"] is True
+        assert len(body.journal.replay(grading.SETTLE_SKIP_EVENT)) == 2
+        # And a valid subsequent reject still lowers stage cleanly
+        body.apply(sign_command(key, "AUTONOMY_GRADUATE", _grad_payload(), body_id=body_id, now=clock()))
+        assert autonomy.organ_stages(body.journal)[("daleobanks", tk)]["stage"] == "BOUNDED_AUTONOMY"
+        body.apply(sign_command(phone, "CRITIQUE", {
+            "target_event_id": ev, "verdict": "reject",
+            "evidence_type": "founder_judgment", "text": "real veto still works",
+        }, body_id=body_id, now=clock()))
+        assert autonomy.organ_stages(body.journal)[("daleobanks", tk)]["stage"] == "SHADOW"
+
+
+@pytest.mark.parametrize("stop_step", ["critique.recorded", "grading.graded", "grading.drift_detected", "autonomy.regressed"])
+@pytest.mark.parametrize("signer", ["founder", "device:test-phone"])
+def test_legacy_08135898_interrupted_reject_survives_upgrade(tmp_path, stop_step, signer):
+    """Major #4: pre-upgrade interrupted rejects (no command.accepted) lower stage & revoke approval on settle()."""
+    from greg import tribunal
+
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+    with Body(home, clock=clock) as body:
+        mid = _setup_standing_approval(home, key, body_id, clock, body)
+        assert body.apply(sign_command(key, "AUTONOMY_GRADUATE", _grad_payload(), body_id=body_id, now=clock()))["status"] == "APPLIED"
+        it = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="legacy crash item", artifact_sha256="sha256:lg" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        ev = _item_eid(body.journal, it["item_id"])
+        legacy_digest = "sha256:" + "c" * 64
+        # Step 1: critique.recorded (NO command.accepted — exact 08135898 layout!)
+        tribunal.critique(body.journal, body.engine, {
+            "target_event_id": ev, "verdict": "reject",
+            "evidence_type": "founder_judgment", "text": "legacy interrupted reject",
+        }, legacy_digest, signer=signer)
+        if stop_step in ("grading.graded", "grading.drift_detected", "autonomy.regressed"):
+            # Step 2: grading.graded
+            body.journal.record(grading.GRADED_EVENT, {
+                "grade_id": "gde-legacy", "item_id": it["item_id"], "tuple": dict(BASE_TUPLE),
+                "organ": "DALEOBANKS", "verdict": "reject", "reason": "legacy interrupted reject",
+                "edits": None, "actor": signer, "held_out": True, "quality_score": 0.0,
+                "command_digest": legacy_digest, "at": clock().isoformat().replace("+00:00", "Z"),
+            }, key=legacy_digest)
+        if stop_step in ("grading.drift_detected", "autonomy.regressed"):
+            # Step 3: grading.drift_detected (without autonomy.regressed yet if stop_step == drift_detected)
+            g_eid = body.journal.replay(grading.GRADED_EVENT)[-1].event_id
+            body.journal.record(grading.DRIFT_EVENT, {
+                "tuple": dict(BASE_TUPLE), "organ": "DALEOBANKS",
+                "reasons": ["founder reject verdict recorded"], "reason": "founder reject verdict recorded",
+                "trigger_event_id": g_eid, "evidence": {"trigger_event_id": g_eid},
+                "demoted_to": "SHADOW", "at": clock().isoformat().replace("+00:00", "Z"),
+            }, key=[list(tk), g_eid, "legacy"])
+        if stop_step == "autonomy.regressed":
+            # Step 4: autonomy.regressed (without decision.withdrawn yet)
+            autonomy.demote_tuple(
+                body.journal, BASE_TUPLE, reason="legacy regression",
+                evidence={"command_digest": legacy_digest}, now=clock(), book=None,
+                target_stage="SHADOW", key=["legacy-reg", legacy_digest], demotion_kind="drift",
+            )
+        assert body.journal.replay("command.accepted")[-1].payload.get("digest") != legacy_digest
+
+    # Upgrade / restart 30 days later while paused -> settle() MUST finish demotion & withdraw approval.
+    clock.advance(30 * 86400)
+    with Body(home, clock=clock) as body:
+        body.apply(sign_command(key, "BODY_PAUSE", {}, body_id=body_id, now=clock()))
+        assert body.tick()["paused"] is True
+        assert autonomy.organ_stages(body.journal)[("daleobanks", tk)]["stage"] == "SHADOW"
+        body.engine.book.rebuild()
+        assert not body.engine.book.missions[mid].approved_scopes
+        assert len(body.journal.replay(grading.GRADED_EVENT)) == 1
+
+
+def test_legacy_fallback_refuses_rejected_or_tampered_critique_records(tmp_path):
+    """A critique.recorded whose digest has command.rejected or wrong hash never triggers legacy fallback."""
+    from greg import tribunal
+
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    tk = autonomy.tuple_key(BASE_TUPLE)
+    with Body(home, clock=clock) as body:
+        assert body.apply(sign_command(key, "AUTONOMY_GRADUATE", _grad_payload(), body_id=body_id, now=clock()))["status"] == "APPLIED"
+        it = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="neg legacy", artifact_sha256="sha256:nl" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        ev = _item_eid(body.journal, it["item_id"])
+        # 1) command.rejected exists for same digest
+        rej_dig = "sha256:" + "e" * 64
+        tribunal.critique(body.journal, body.engine, {
+            "target_event_id": ev, "verdict": "reject",
+            "evidence_type": "founder_judgment", "text": "rejected cmd",
+        }, rej_dig, signer="founder")
+        body.journal.record("command.rejected", {
+            "kind": "CRITIQUE", "digest": rej_dig, "reason": "denied",
+            "at": clock().isoformat().replace("+00:00", "Z"),
+        }, key=rej_dig)
+        # 2) tampered target_event_hash
+        bad_hash_dig = "sha256:" + "f" * 64
+        body.journal.record("critique.recorded", {
+            "critique_id": "crit-" + bad_hash_dig[7:31], "target_event_id": ev,
+            "target_event_hash": "sha256:" + "0" * 64, "target_type": "greg.grading.item",
+            "verdict": "reject", "evidence_type": "founder_judgment",
+            "text": "tampered hash", "command_digest": bad_hash_dig,
+            "history_rewritten": False, "signer": "founder",
+        }, key="crit-" + bad_hash_dig[7:31])
+        grading.settle(body.journal, now=clock(), book=body.engine.book)
+        assert body.journal.replay(grading.GRADED_EVENT) == []
+        assert autonomy.organ_stages(body.journal)[("daleobanks", tk)]["stage"] == "BOUNDED_AUTONOMY"
+
+
+def test_settle_recovers_verified_approve_and_edits_and_desk_renders_graded_reject(tmp_path):
+    """Minor: crash after critique.recorded recovers verified approve/edits (never unaccepted); desk renders Reject on graded."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        it_ok = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="approve crash", artifact_sha256="sha256:ac" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        it_ed = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="edits crash", artifact_sha256="sha256:ec" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        it_unacc = grading.submit_item(
+            body.journal, organ="DALEOBANKS", tuple_=BASE_TUPLE,
+            summary="unaccepted approve", artifact_sha256="sha256:ua" + "0" * 62,
+            producer_actor="organ:daleobanks", held_out=True, now=clock(),
+        )
+        for it, verd, text in (
+            (it_ok, "accept", "good <script>alert(1)</script>"),
+            (it_ed, "note", 'approve_with_edits: {"reason": "minor", "edits": "trim"}'),
+        ):
+            ev = _item_eid(body.journal, it["item_id"])
+            env = sign_command(key, "CRITIQUE", {
+                "target_event_id": ev, "verdict": verd,
+                "evidence_type": "founder_judgment", "text": text,
+            }, body_id=body_id, now=clock())
+            dig = autonomy.sha256_json(env)
+            body.journal.record("command.accepted", {
+                "kind": "CRITIQUE", "digest": dig, "nonce": env["nonce"],
+                "founder_key_id": env["founder_key_id"], "signer": "founder",
+                "issued_at": env["issued_at"], "accepted_at": clock().isoformat().replace("+00:00", "Z"),
+                "envelope": env, "channel": "inbox", "result": {},
+            }, key=dig)
+            body.journal.record("critique.recorded", {
+                "critique_id": "crit-" + dig[7:31], "target_event_id": ev,
+                "target_event_hash": body.journal.event_hash(ev), "target_type": "greg.grading.item",
+                "verdict": verd, "evidence_type": "founder_judgment",
+                "text": text, "command_digest": dig, "history_rewritten": False, "signer": "founder",
+            }, key="crit-" + dig[7:31])
+        # Unaccepted approve critique.recorded MUST NOT fabricate a grade
+        unacc_ev = _item_eid(body.journal, it_unacc["item_id"])
+        unacc_dig = "sha256:" + "9" * 64
+        body.journal.record("critique.recorded", {
+            "critique_id": "crit-" + unacc_dig[7:31], "target_event_id": unacc_ev,
+            "target_event_hash": body.journal.event_hash(unacc_ev), "target_type": "greg.grading.item",
+            "verdict": "accept", "evidence_type": "founder_judgment",
+            "text": "forged approve", "command_digest": unacc_dig, "history_rewritten": False, "signer": "founder",
+        }, key="crit-" + unacc_dig[7:31])
+
+        grading.settle(body.journal, now=clock(), book=body.engine.book)
+        by_item = {e.payload["item_id"]: e.payload["verdict"] for e in body.journal.replay(grading.GRADED_EVENT)}
+        assert by_item == {it_ok["item_id"]: "approve", it_ed["item_id"]: "approve_with_edits"}
+
+    # Console renders Reject form on already-graded items with XSS escaped and submits cleanly.
+    console, server, port, opener = _start_console(home, key)
+    try:
+        desk_html = _req_get(port, console.owner_path, "/grading", opener)
+        assert "<h2>Graded items</h2>" in desk_html
+        assert it_ok["item_id"] in desk_html
+        assert "name=verdict value=reject" in desk_html
+        assert "<script>alert(1)</script>" not in desk_html
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in desk_html
+        url, _ = _req_post(port, console.owner_path, "/grading/grade", {
+            "csrf": console.csrf, "item_id": it_ok["item_id"], "verdict": "reject", "reason": "veto from desk",
+        }, opener)
+        assert url.endswith("/grading")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+

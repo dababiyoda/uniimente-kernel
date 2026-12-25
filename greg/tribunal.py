@@ -214,15 +214,19 @@ def critique(journal: Journal, engine, body: dict, command_digest: str, *, signe
         record["regression"] = {"regression_id": "reg-" + command_digest[7:23],
                                 "description": str(body["regression"])[:1000], "state": "OPEN",
                                 "close_condition": condition}
-    journal.record("critique.recorded", record, key=critique_id)
-    reverted = improvement.founder_revert(journal, record, target, utcnow())
-    if reverted:
-        record["reverted"] = reverted
+    exclude_pair = None
     if body.get("exclude_strategy"):
         mission_id = target.payload.get("mission_id")
         action_id = target.payload.get("action_id") or body["exclude_strategy"]
         if not mission_id:
             raise CritiqueError("strategy exclusion needs a mission-bound target event")
+        exclude_pair = (mission_id, action_id)
+    journal.record("critique.recorded", record, key=critique_id)
+    reverted = improvement.founder_revert(journal, record, target, utcnow())
+    if reverted:
+        record["reverted"] = reverted
+    if exclude_pair is not None:
+        mission_id, action_id = exclude_pair
         engine.exclude_strategy(mission_id, action_id, f"founder critique ({body['evidence_type']}): "
                                 + body["text"][:200], critique_id)
     return record

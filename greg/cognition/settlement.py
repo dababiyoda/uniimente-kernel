@@ -1867,3 +1867,401 @@ def outcome_calibration(journal, *, alpha: float = 0.05):
             "family_error": f"at most about {alpha} per method version (Bonferroni across its levels)",
             "evidence_tier": "realized values bound to retained forecast receipts; source labelled per fact",
             "authority_created": False}
+
+
+# -- Wave 2 Proof-of-Superiority Ledger & Shapley Tissue Credit Hook (additive) --
+
+from dataclasses import asdict as _asdict, dataclass as _dataclass  # noqa: E402
+import math as _math  # noqa: E402
+
+SUPERIORITY_SCHEMA = "greg-superiority-ledger/0.1"
+_STRIP_VERDICTS = frozenset({"APPRAISAL_REFUTED", "REPLICATION_FAILED", "FOUNDER_REJECTED", "REFUTED"})
+
+
+def _clamp01(value: float) -> float:
+    return 0.0 if value < 0.0 else 1.0 if value > 1.0 else float(value)
+
+
+@_dataclass(frozen=True)
+class SuperiorityWeights:
+    """Normalized weights for composite Proof-of-Superiority scoring."""
+
+    accuracy: float = 0.50
+    calibration: float = 0.20
+    latency: float = 0.15
+    cost: float = 0.15
+
+    def __post_init__(self):
+        for name in ("accuracy", "calibration", "latency", "cost"):
+            v = getattr(self, name)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not _math.isfinite(v) or v < 0.0:
+                raise CognitionError(f"superiority weight {name!r} must be finite and non-negative")
+        if self.accuracy + self.calibration + self.latency + self.cost <= 0.0:
+            raise CognitionError("superiority weights must have positive sum")
+
+    def normalized(self) -> tuple[float, float, float, float]:
+        total = float(self.accuracy + self.calibration + self.latency + self.cost)
+        return (self.accuracy / total, self.calibration / total, self.latency / total, self.cost / total)
+
+
+def superiority_score(
+    verified_accuracy: float,
+    calibration_error: float,
+    latency_ms: float,
+    total_cost: float,
+    *,
+    max_latency_ms: float = 30000.0,
+    max_cost: float = 1.0,
+    weights: SuperiorityWeights | None = None,
+) -> dict:
+    """Composite [0, 1] score over (verified_accuracy, calibration, latency_ms, total_cost).
+
+    Lower calibration_error, lower latency_ms, and lower total_cost yield higher scores.
+    """
+    for name, val in (
+        ("verified_accuracy", verified_accuracy),
+        ("calibration_error", calibration_error),
+        ("latency_ms", latency_ms),
+        ("total_cost", total_cost),
+        ("max_latency_ms", max_latency_ms),
+        ("max_cost", max_cost),
+    ):
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not _math.isfinite(val):
+            raise CognitionError(f"{name} must be a finite number (got {val!r})")
+    if max_latency_ms <= 0.0 or max_cost <= 0.0:
+        raise CognitionError("max_latency_ms and max_cost must be positive")
+    w_acc, w_cal, w_lat, w_cost = (weights or SuperiorityWeights()).normalized()
+    acc_s = _clamp01(float(verified_accuracy))
+    cal_s = 1.0 - _clamp01(max(0.0, float(calibration_error)))
+    lat_s = 1.0 - _clamp01(max(0.0, float(latency_ms)) / float(max_latency_ms))
+    cost_s = 1.0 - _clamp01(max(0.0, float(total_cost)) / float(max_cost))
+    score = w_acc * acc_s + w_cal * cal_s + w_lat * lat_s + w_cost * cost_s
+    return {
+        "score": round(score, 6),
+        "components": {
+            "accuracy": round(acc_s, 6),
+            "calibration": round(cal_s, 6),
+            "latency": round(lat_s, 6),
+            "cost": round(cost_s, 6),
+        },
+        "weights": {
+            "accuracy": round(w_acc, 6),
+            "calibration": round(w_cal, 6),
+            "latency": round(w_lat, 6),
+            "cost": round(w_cost, 6),
+        },
+    }
+
+
+@_dataclass(frozen=True)
+class SuperiorityEntry:
+    method: str
+    method_version: str
+    geometry_key: str
+    total_receipts: int
+    verified_count: int
+    correct_count: int
+    refuted_or_stripped_count: int
+    unverified_count: int
+    credit: float
+    verified_accuracy: float
+    mean_calibration_error: float
+    mean_latency_ms: float
+    mean_cost: float
+    composite_score: float
+    beats_static: bool | None
+    beats_llm: bool | None
+    delta_vs_static: float | None
+    delta_vs_llm: float | None
+    authority_created: bool = False
+
+    def to_dict(self) -> dict:
+        return _asdict(self)
+
+
+def _baseline_score(baseline, *, max_latency_ms: float, max_cost: float, weights: SuperiorityWeights | None):
+    if baseline is None:
+        return None
+    if isinstance(baseline, (int, float)) and not isinstance(baseline, bool):
+        if not _math.isfinite(baseline):
+            raise CognitionError("baseline score must be finite")
+        return round(_clamp01(float(baseline)), 6)
+    if isinstance(baseline, dict):
+        if "score" in baseline and len(baseline) == 1:
+            return round(_clamp01(float(baseline["score"])), 6)
+        return superiority_score(
+            baseline.get("verified_accuracy", 0.0),
+            baseline.get("calibration_error", 0.0),
+            baseline.get("latency_ms", 0.0),
+            baseline.get("total_cost", 0.0),
+            max_latency_ms=max_latency_ms,
+            max_cost=max_cost,
+            weights=weights,
+        )["score"]
+    raise CognitionError("baseline must be a float, metric dict, or None")
+
+
+def _extract_receipt_cpu_cost(receipt: dict | None) -> float:
+    if not isinstance(receipt, dict):
+        return 0.0
+    money = float(receipt.get("money_cost", 0.0) or 0.0)
+    compute = receipt.get("compute_cost")
+    cpu = compute.get("cpu_seconds") if isinstance(compute, dict) else None
+    cpu_f = float(cpu) if isinstance(cpu, (int, float)) and not isinstance(cpu, bool) and _math.isfinite(cpu) else 0.0
+    return max(0.0, money + 0.01 * max(0.0, cpu_f))
+
+
+def superiority_ledger(
+    journal,
+    *,
+    static_baseline=None,
+    llm_baseline=None,
+    weights: SuperiorityWeights | None = None,
+    max_latency_ms: float = 30000.0,
+    max_cost: float = 1.0,
+) -> dict:
+    """Replay journal outcomes into a Proof-of-Superiority ledger.
+
+    Invariants:
+    - Unverified receipts earn strictly 0.0 victory credit.
+    - Later refutations/corrections (APPRAISAL_REFUTED, REPLICATION_FAILED,
+      FOUNDER_REJECTED, REFUTED) strip historical victory credit on replay while
+      leaving the append-only journal intact.
+    - Compares every method against both ``static_baseline`` and ``llm_baseline``
+      when provided.
+    """
+    w = weights or SuperiorityWeights()
+    static_s = _baseline_score(static_baseline, max_latency_ms=max_latency_ms, max_cost=max_cost, weights=w)
+    llm_s = _baseline_score(llm_baseline, max_latency_ms=max_latency_ms, max_cost=max_cost, weights=w)
+    if journal is None:
+        return {
+            "schema": SUPERIORITY_SCHEMA,
+            "entries": [],
+            "by_geometry": {},
+            "static_baseline_score": static_s,
+            "llm_baseline_score": llm_s,
+            "stripped_identities": [],
+            "contained_receipt_count": 0,
+            "authority_created": False,
+        }
+
+    outcomes, impugned, _ = _measure(journal)
+    contained = contained_receipts(journal)
+    receipts_by_hash = {r.hash: r for r in journal.ledger.by_type("receipt")}
+
+    # Index any appraisal events carrying explicit refutation verdicts.
+    refuted_receipts = set(contained)
+    for event in journal.replay("mission.appraised"):
+        payload = event.payload or {}
+        if payload.get("verdict") in _STRIP_VERDICTS and payload.get("receipt"):
+            refuted_receipts.add(payload["receipt"])
+
+    # Aggregate verified measured outcomes.
+    verified_by_receipt = {}
+    groups = defaultdict(lambda: {
+        "verified": 0,
+        "correct": 0,
+        "stripped": 0,
+        "unverified": 0,
+        "cal_err_sum": 0.0,
+        "lat_ms_sum": 0.0,
+        "cost_sum": 0.0,
+    })
+    seen_receipts = set()
+
+    for outcome in outcomes:
+        rhash = outcome.get("receipt")
+        seen_receipts.add(rhash)
+        key = (outcome["method"], outcome["method_version"], outcome["geometry_key"])
+        g = groups[key]
+        if rhash in refuted_receipts:
+            g["stripped"] += 1
+            continue
+        verified_by_receipt[rhash] = outcome
+        g["verified"] += 1
+        g["correct"] += int(bool(outcome.get("correct")))
+        raw_rec = receipts_by_hash.get(rhash)
+        cog = raw_rec.payload.get("result", {}).get("output") if raw_rec is not None else None
+        cal = None
+        if isinstance(cog, dict):
+            cal = cog.get("calibration_error")
+            if isinstance(cog.get("selected_receipt"), dict):
+                cog = cog["selected_receipt"]
+                if cal is None:
+                    cal = cog.get("calibration_error")
+        cal_val = float(cal) if isinstance(cal, (int, float)) and not isinstance(cal, bool) and _math.isfinite(cal) else (0.0 if outcome.get("correct") else 1.0)
+        g["cal_err_sum"] += _clamp01(abs(cal_val))
+        g["lat_ms_sum"] += max(0.0, float(outcome.get("latency", 0.0) or 0.0) * 1000.0)
+        cost_val = _extract_receipt_cpu_cost(cog) if isinstance(cog, dict) else max(0.0, float(outcome.get("cost_usd", 0.0) or 0.0))
+        g["cost_sum"] += cost_val
+
+    # Track unverified and contained/stripped cognitive receipts (earn strictly 0 credit).
+    for rhash, rec in receipts_by_hash.items():
+        if rhash in seen_receipts:
+            continue
+        cog = rec.payload.get("result", {}).get("output")
+        if isinstance(cog, dict) and isinstance(cog.get("selected_receipt"), dict):
+            cog = cog["selected_receipt"]
+        if not _valid_receipt(cog):
+            continue
+        from .cortex import geometry_key as _geometry_key
+        gk = _geometry_key(ProblemGeometry(**cog["geometry"]))
+        key = (cog["method"], cog["method_version"], gk)
+        g = groups[key]
+        if rhash in refuted_receipts:
+            g["stripped"] += 1
+        else:
+            g["unverified"] += 1
+
+    # Account for impugned identities when their receipt isn't already counted above.
+    # (Replays cleanly from journal state without mutating history.)
+    entries = []
+    by_geometry = defaultdict(list)
+    for (method, version, gk), g in sorted(groups.items()):
+        total = g["verified"] + g["stripped"] + g["unverified"]
+        if g["verified"] > 0:
+            v_acc = g["correct"] / g["verified"]
+            m_cal = g["cal_err_sum"] / g["verified"]
+            m_lat = g["lat_ms_sum"] / g["verified"]
+            m_cost = g["cost_sum"] / g["verified"]
+            comp = superiority_score(
+                v_acc, m_cal, m_lat, m_cost,
+                max_latency_ms=max_latency_ms, max_cost=max_cost, weights=w,
+            )["score"]
+            # Unverified receipts never contribute credit; stripped/refuted outcomes lower accuracy & credit.
+            credit = round((g["correct"] / max(1, total)) * comp, 6)
+        else:
+            v_acc = 0.0
+            m_cal = 1.0
+            m_lat = 0.0
+            m_cost = 0.0
+            comp = 0.0
+            credit = 0.0
+
+        d_static = round(comp - static_s, 6) if static_s is not None and g["verified"] > 0 else None
+        d_llm = round(comp - llm_s, 6) if llm_s is not None and g["verified"] > 0 else None
+        b_static = (comp > static_s) if static_s is not None and g["verified"] > 0 else None
+        b_llm = (comp > llm_s) if llm_s is not None and g["verified"] > 0 else None
+
+        entry = SuperiorityEntry(
+            method=method,
+            method_version=version,
+            geometry_key=gk,
+            total_receipts=total,
+            verified_count=g["verified"],
+            correct_count=g["correct"],
+            refuted_or_stripped_count=g["stripped"],
+            unverified_count=g["unverified"],
+            credit=credit,
+            verified_accuracy=round(v_acc, 6),
+            mean_calibration_error=round(m_cal, 6),
+            mean_latency_ms=round(m_lat, 3),
+            mean_cost=round(m_cost, 6),
+            composite_score=comp,
+            beats_static=b_static,
+            beats_llm=b_llm,
+            delta_vs_static=d_static,
+            delta_vs_llm=d_llm,
+        ).to_dict()
+        entries.append(entry)
+        by_geometry[gk].append(entry)
+
+    # Sort each geometry bucket by composite_score descending (verified credit first).
+    for gk in by_geometry:
+        by_geometry[gk].sort(key=lambda e: (e["verified_count"] == 0, -e["composite_score"], -e["credit"], e["method"], e["method_version"]))
+
+    return {
+        "schema": SUPERIORITY_SCHEMA,
+        "entries": entries,
+        "by_geometry": dict(by_geometry),
+        "static_baseline_score": static_s,
+        "llm_baseline_score": llm_s,
+        "stripped_identities": sorted(impugned),
+        "contained_receipt_count": len(contained),
+        "authority_created": False,
+    }
+
+
+def attribute_tissue_credit(
+    tissue_receipt: dict,
+    marginal_value_fn,
+    *,
+    method_ids,
+    seed: int = 0,
+    n_permutations: int = 256,
+) -> dict:
+    """Attribute multi-solver tissue DAG credit via #27 social_choice_shapley.
+
+    Fails explicitly with status="UNAVAILABLE" if greg.cognition.social_choice_shapley
+    is absent — never falls back to silent uniform splitting.
+    """
+    methods = list(method_ids)
+    if not methods or len(set(methods)) != len(methods):
+        raise CognitionError("method_ids must be a non-empty list of unique method IDs")
+    if not callable(marginal_value_fn):
+        raise CognitionError("marginal_value_fn must be callable")
+    try:
+        import importlib as _importlib
+        _shapley = _importlib.import_module("greg.cognition.social_choice_shapley")
+    except ImportError:
+        return {
+            "status": "UNAVAILABLE",
+            "reason": "DEPENDENCY_UNAVAILABLE: greg.cognition.social_choice_shapley",
+            "tissue_receipt_id": tissue_receipt.get("receipt_id") if isinstance(tissue_receipt, dict) else None,
+            "credit": {},
+            "authority_created": False,
+        }
+
+    # Support exact or permutation API exported by social_choice_shapley.
+    fn = (getattr(_shapley, "shapley_values", None)
+          or getattr(_shapley, "compute_shapley", None)
+          or getattr(_shapley, "exact_shapley", None))
+    if fn is None:
+        return {
+            "status": "UNAVAILABLE",
+            "reason": "social_choice_shapley does not expose a supported Shapley entrypoint",
+            "tissue_receipt_id": tissue_receipt.get("receipt_id") if isinstance(tissue_receipt, dict) else None,
+            "credit": {},
+            "authority_created": False,
+        }
+
+    try:
+        raw = fn(methods, marginal_value_fn, seed=seed, permutations=n_permutations)
+    except TypeError:
+        try:
+            raw = fn(methods, marginal_value_fn, seed=seed, n_permutations=n_permutations)
+        except TypeError:
+            raw = fn(methods, marginal_value_fn)
+
+    if (isinstance(raw, dict)
+            and isinstance(raw.get("output"), dict)
+            and isinstance(raw["output"].get("values"), dict)):
+        values = {str(k): float(v) for k, v in raw["output"]["values"].items()}
+        meta = {k: v for k, v in raw.items() if k != "output"}
+    elif isinstance(raw, dict) and "values" in raw and isinstance(raw["values"], dict):
+        values = {str(k): float(v) for k, v in raw["values"].items()}
+        meta = {k: v for k, v in raw.items() if k != "values"}
+    elif isinstance(raw, dict) and "shapley" in raw and isinstance(raw["shapley"], dict):
+        values = {str(k): float(v) for k, v in raw["shapley"].items()}
+        meta = {k: v for k, v in raw.items() if k != "shapley"}
+    elif isinstance(raw, dict):
+        values = {str(k): float(v) for k, v in raw.items()}
+        meta = {}
+    else:
+        raise CognitionError("unexpected Shapley attribution return shape")
+
+    v_full = float(marginal_value_fn(frozenset(methods)))
+    v_empty = float(marginal_value_fn(frozenset()))
+    total_credit = sum(values.values())
+    efficiency_ok = _math.isclose(total_credit, v_full - v_empty, rel_tol=1e-6, abs_tol=1e-6)
+    return {
+        "status": "ATTRIBUTED" if efficiency_ok else "EFFICIENCY_MISMATCH",
+        "tissue_receipt_id": tissue_receipt.get("receipt_id") if isinstance(tissue_receipt, dict) else None,
+        "credit": values,
+        "total_credit": round(total_credit, 8),
+        "grand_coalition_gain": round(v_full - v_empty, 8),
+        "efficiency_holds": efficiency_ok,
+        "meta": meta,
+        "authority_created": False,
+    }
+

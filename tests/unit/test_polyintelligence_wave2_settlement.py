@@ -1,0 +1,202 @@
+"""Unit tests for Wave 2 Slice A Feature #15: Proof-of-Superiority settlement & Shapley hook."""
+from __future__ import annotations
+
+import math
+import sys
+import types
+import pytest
+
+from greg.body import Body
+from greg.cognition import cortex, learned_routing, settlement
+from greg.cognition.contracts import ProblemGeometry
+from tests.greg_fixtures import Clock, drop, make_body, mission, signed
+
+EXPR = {"problem_id": "s:calc", "operation": "calculate", "data": {"expression": "2 + 3"}}
+
+
+def test_superiority_score_rewards_lower_cost_latency_and_calibration_error():
+    fast_cheap = settlement.superiority_score(1.0, 0.02, 50.0, 0.0)
+    slow_llm = settlement.superiority_score(1.0, 0.15, 4000.0, 0.25)
+    assert 0.0 <= slow_llm["score"] < fast_cheap["score"] <= 1.0
+
+    # Zero accuracy lowers score sharply relative to accurate baseline.
+    wrong = settlement.superiority_score(0.0, 0.0, 1.0, 0.0)
+    assert wrong["score"] < fast_cheap["score"]
+
+
+def test_superiority_ledger_unverified_zero_credit_and_refutation_strips_credit(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    value = cortex.reason(EXPR, registry=cortex.registry_view())["output"]
+    step = {"capability": "cognition.solve", "target": "cognition:s", "params": EXPR}
+    drop(home, signed(key, body_id, "MISSION", mission(
+        "m:calc",
+        checks=[{"check_id": "calc", "description": "exact calc", "sensor": step,
+                 "predicate": {"op": "equals", "field": "output", "value": value}}],
+        strategies=[{"action_id": "solve", **step, "advances": ["calc"], "rationale": "calc"}],
+        capabilities=["cognition.solve"], targets=("cognition:*",), ceiling="read_only")))
+
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        for _ in range(6):
+            body.tick()
+            clock.advance(31)
+
+        gk = cortex.geometry_key(ProblemGeometry(epistemic_class="arithmetic"))
+        static_base = {"verified_accuracy": 0.8, "calibration_error": 0.1, "latency_ms": 1000.0, "total_cost": 0.05}
+        llm_base = {"verified_accuracy": 0.9, "calibration_error": 0.15, "latency_ms": 3000.0, "total_cost": 0.20}
+
+        led = settlement.superiority_ledger(
+            body.journal, static_baseline=static_base, llm_baseline=llm_base,
+        )
+        assert led["authority_created"] is False
+        exact_entries = [e for e in led["entries"] if e["method"] == "cognition.exact"]
+        assert exact_entries
+        entry = exact_entries[0]
+        assert entry["verified_count"] == 1
+        assert entry["correct_count"] == 1
+        assert entry["credit"] > 0.0
+        assert entry["beats_static"] is True
+        assert entry["beats_llm"] is True
+        assert entry["delta_vs_static"] > 0.0
+        assert entry["delta_vs_llm"] > 0.0
+
+        # Emit an APPRAISAL_REFUTED correction against that receipt -> credit MUST be stripped on replay!
+        obs = list(body.journal.replay("mission.observed"))[0]
+        rhash = obs.payload["receipt"]
+        body.journal.record("evidence.correction", {
+            "cause_id": "corr-1",
+            "class": "APPRAISAL_REFUTED",
+            "impugns_measurement": True,
+            "affected": {"receipts": [rhash], "path": ["m:calc", "calc"]},
+        }, key="corr-1")
+        led_after = settlement.superiority_ledger(
+            body.journal, static_baseline=static_base, llm_baseline=llm_base,
+        )
+        entry_after = [e for e in led_after["entries"] if e["method"] == "cognition.exact"][0]
+        assert entry_after["verified_count"] == 0
+        assert entry_after["correct_count"] == 0
+        assert entry_after["credit"] == 0.0
+        assert entry_after["refuted_or_stripped_count"] >= 1
+        # Verify replay is deterministic.
+        assert settlement.superiority_ledger(body.journal, static_baseline=static_base, llm_baseline=llm_base) == led_after
+
+    # Also test unverified receipt in a fresh body -> strictly 0.0 credit!
+    unv_dir = tmp_path / "unv"
+    unv_dir.mkdir()
+    home2, key2, body_id2, _ = make_body(unv_dir)
+    with Body(home2, clock=Clock()) as body2:
+        body2.boot()
+        rec = cortex.reason(EXPR, registry=cortex.registry_view())
+        body2.journal.ledger.append("receipt", {"result": {"output": rec}})
+        led_unv = settlement.superiority_ledger(body2.journal)
+        exact_unv = [e for e in led_unv["entries"] if e["method"] == "cognition.exact"]
+        assert exact_unv
+        assert exact_unv[0]["unverified_count"] == 1
+        assert exact_unv[0]["verified_count"] == 0
+        assert exact_unv[0]["credit"] == 0.0
+        assert exact_unv[0]["composite_score"] == 0.0
+
+
+def test_rank_by_superiority_never_bypasses_eligibility():
+    gk = "gk-test"
+    cands = [
+        {"method": "m_inelig", "version": "1", "eligible": False},
+        {"method": "m_slow", "version": "1", "eligible": True},
+        {"method": "m_fast", "version": "1", "eligible": True},
+    ]
+    led = {
+        "by_geometry": {
+            gk: [
+                {"method": "m_inelig", "method_version": "1", "geometry_key": gk, "verified_count": 5, "composite_score": 0.99, "credit": 0.99},
+                {"method": "m_fast", "method_version": "1", "geometry_key": gk, "verified_count": 5, "composite_score": 0.95, "credit": 0.95},
+                {"method": "m_slow", "method_version": "1", "geometry_key": gk, "verified_count": 5, "composite_score": 0.70, "credit": 0.70},
+            ]
+        }
+    }
+    shadow = learned_routing.rank_by_superiority(cands, led, gk, mode="shadow")
+    assert shadow["executed_order"] == ["m_slow", "m_fast"]
+    assert shadow["memory_order"] == ["m_fast", "m_slow"]
+    assert shadow["would_change"] is True and shadow["changed_execution"] is False
+    assert shadow["candidates"][-1]["method"] == "m_inelig"
+
+    learned = learned_routing.rank_by_superiority(cands, led, gk, mode="learned")
+    assert learned["executed_order"] == ["m_fast", "m_slow"]
+    assert learned["changed_execution"] is True
+    assert learned["candidates"][-1]["method"] == "m_inelig"
+    assert learned["authority_created"] is False
+
+
+def test_attribute_tissue_credit_unavailable_without_shapley_and_efficiency_with_shapley(monkeypatch):
+    # 1. Absent social_choice_shapley -> explicit UNAVAILABLE, NEVER uniform split!
+    monkeypatch.setitem(sys.modules, "greg.cognition.social_choice_shapley", None)
+    unavail = settlement.attribute_tissue_credit(
+        {"receipt_id": "sha256:t1"},
+        lambda s: float(len(s)),
+        method_ids=["a", "b", "c"],
+    )
+    assert unavail["status"] == "UNAVAILABLE"
+    assert unavail["credit"] == {}
+    assert unavail["authority_created"] is False
+
+    # 2. With exact Shapley implementation -> efficiency axiom holds!
+    fake = types.ModuleType("greg.cognition.social_choice_shapley")
+
+    def _exact_shapley(players, value_fn):
+        n = len(players)
+        vals = {}
+        for p in players:
+            others = [x for x in players if x != p]
+            total = 0.0
+            for mask in range(1 << len(others)):
+                s = frozenset(others[i] for i in range(len(others)) if mask & (1 << i))
+                w = math.factorial(len(s)) * math.factorial(n - len(s) - 1) / math.factorial(n)
+                total += w * (value_fn(s | {p}) - value_fn(s))
+            vals[p] = total
+        return vals
+
+    fake.shapley_values = _exact_shapley
+    monkeypatch.setitem(sys.modules, "greg.cognition.social_choice_shapley", fake)
+
+    def _coalition_value(s):
+        v = 0.0
+        if "a" in s:
+            v += 2.0
+        if "b" in s:
+            v += 1.0
+        if "a" in s and "b" in s:
+            v += 3.0  # synergy
+        return v
+
+    res = settlement.attribute_tissue_credit(
+        {"receipt_id": "sha256:t2"},
+        _coalition_value,
+        method_ids=["a", "b", "c"],
+    )
+    assert res["status"] == "ATTRIBUTED"
+    assert res["efficiency_holds"] is True
+    assert res["credit"]["a"] == pytest.approx(3.5)
+    assert res["credit"]["b"] == pytest.approx(2.5)
+    assert res["credit"]["c"] == pytest.approx(0.0)
+    assert sum(res["credit"].values()) == pytest.approx(_coalition_value(frozenset({"a", "b", "c"})) - _coalition_value(frozenset()))
+    assert res["authority_created"] is False
+
+
+def test_attribute_tissue_credit_with_live_social_choice_shapley():
+    def _coalition_value(s):
+        return (2.0 if "a" in s else 0.0) + (1.0 if "b" in s else 0.0) + (3.0 if ("a" in s and "b" in s) else 0.0)
+
+    res = settlement.attribute_tissue_credit(
+        {"receipt_id": "sha256:live"},
+        _coalition_value,
+        method_ids=["a", "b", "c"],
+        seed=0,
+        n_permutations=256,
+    )
+    assert res["status"] == "ATTRIBUTED"
+    assert res["efficiency_holds"] is True
+    assert res["credit"]["a"] == pytest.approx(3.5)
+    assert res["credit"]["b"] == pytest.approx(2.5)
+    assert res["credit"]["c"] == pytest.approx(0.0)
+    assert res["authority_created"] is False
+

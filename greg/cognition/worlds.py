@@ -91,6 +91,17 @@ GENOMES = {
                                          "seeded damage and controller failures"),
     "mech_vcg": (SIMULATED, "synthetic bidder values and simulated bidding behaviour"),
     "pid_simopt": (SIMULATED, "seeded FOPDT plant simulations"),
+    "pattern_intel": (SIMULATED, "seeded observation streams with a planted anomaly spike, paired with a dependency "
+                                 "graph and typed moral-hazard predicate"),
+    "symbolic_law": (SIMULATED, "seeded noisy telemetry generated from planted closed-form symbolic laws; truth is "
+                                "the generator's hidden terms and coefficients"),
+    "dynamical_queueing": (SIMULATED, "seeded queueing, jump-diffusion SDE, and dynamical stability models; truth is "
+                                      "the model's declared rho, cliff warning, and stability state"),
+    "spectral_kalman": (SIMULATED, "seeded sinusoidal phase-lag signals (plus Haar, Kalman, and SIR particle-filter "
+                                   "modes); truth is the generator's planted frequency and phase lag"),
+    "experimental_stopping": (SIMULATED, "seeded prior/likelihood experimental-design instances (plus Wald SPRT, "
+                                         "Secretary, and Gittins modes); truth is the best experiment under the "
+                                         "declared generative model"),
     # mathematical instances: the instance is the problem; truth is computed from it independently
     "assignment_lsa": (MATHEMATICAL, "generated cost matrices; exact optimum"),
     "bimatrix_nash": (MATHEMATICAL, "generated bimatrix games; equilibria checked exactly"),
@@ -167,6 +178,18 @@ GENOMES = {
                                         "independent algorithm W"),
     "meta_global_workspace": (MATHEMATICAL, "generated block-partitioned spin glasses with a declared bus budget; "
                                             "exact minimum energy by enumerating all 2^n assignments"),
+    "temporal_check": (MATHEMATICAL, "declared finite transition systems and LTL/CTL formulas; truth is the "
+                                     "exhaustive model-checking verdict and shortest lasso counterexample"),
+    "info_theory": (MATHEMATICAL, "generated discrete sequence pairs and compression instances; truth is computed "
+                                  "from the declared sequences via empirical information-theoretic measures"),
+    "topology_transport": (MATHEMATICAL, "generated point clouds and discrete distributions; truth is exact GF(2) "
+                                         "Betti_0/Betti_1 homology and Wasserstein/Sinkhorn shift detection"),
+    "ergodic_submodular": (MATHEMATICAL, "declared gamble, return, and coverage instances; truth is ruin rejection, "
+                                         "Kelly/CVaR LP optimum, and lazy-greedy submodular coverage"),
+    "program_analysis": (MATHEMATICAL, "generated Python source snippets with planted sinks, taint flows, guards, "
+                                       "or safe code; truth is static AST safety checked by an independent scanner"),
+    "social_choice_shapley": (MATHEMATICAL, "declared preference ballots, cooperative games, and resource demands; "
+                                            "truth is exact Schulze/Kemeny-Young, Shapley, and DRF solutions"),
 }
 
 # P6 composition-lift families, as each frozen run's own ``limits`` describes them.

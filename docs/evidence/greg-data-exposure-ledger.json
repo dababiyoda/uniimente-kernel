@@ -106,7 +106,7 @@
     ]
    }
   ],
-  "equality_digest": "sha256:46a03ee6e03243b55793d07f5428c7e8b06fc5c43694475e9c06e96811035140",
+  "equality_digest": "sha256:d4c53bf67a94022fcf8b9bbac572ac0df615ce9f0d0cb514146c3fc454af79c3",
   "equivalences": [
    {
     "a": "greg.cognition.genomes.collective:flock_dropout_instance",
@@ -199,7 +199,7 @@
     ]
    }
   ],
-  "generators_sampled": 92,
+  "generators_sampled": 103,
   "sample_seeds": [
    0,
    1,
@@ -212,7 +212,90 @@
    8,
    9
   ],
-  "within_generator_duplicates": []
+  "within_generator_duplicates": [
+   {
+    "generator": "greg.cognition.genomes.dynamical_queueing:instance",
+    "seeds": [
+     1,
+     7
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.ergodic_submodular:_instance",
+    "seeds": [
+     3,
+     9
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.experimental_stopping:_instance",
+    "seeds": [
+     3,
+     7
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.experimental_stopping:_instance",
+    "seeds": [
+     0,
+     4,
+     8
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.info_theory:instance",
+    "seeds": [
+     2,
+     5,
+     8
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.social_choice_shapley:_instance",
+    "seeds": [
+     3,
+     7
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.social_choice_shapley:_instance",
+    "seeds": [
+     0,
+     4,
+     8
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.temporal_check:instance",
+    "seeds": [
+     3,
+     7
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.temporal_check:instance",
+    "seeds": [
+     1,
+     5,
+     9
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.temporal_check:instance",
+    "seeds": [
+     0,
+     4,
+     8
+    ]
+   },
+   {
+    "generator": "greg.cognition.genomes.temporal_check:instance",
+    "seeds": [
+     2,
+     6
+    ]
+   }
+  ]
  },
  "counts": {
   "by_lineage": {

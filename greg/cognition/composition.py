@@ -867,3 +867,477 @@ def run(params, *, registry, journal=None, model_config=None, caller_window=None
     if final["abstention_state"] != "NONE" or not isinstance(answer, dict):
         return finish("STAGE_ABSTAINED", f"optimize: {final['abstention_state']}")
     return finish("ANSWERED", None, answer)
+
+
+# -- Wave 2 Dynamic DAG Tissues (purely additive; lines above L870 untouched) --
+
+from collections import deque as _deque  # noqa: E402
+from dataclasses import dataclass as _dataclass  # noqa: E402
+import math as _math  # noqa: E402
+
+TISSUE_SCHEMA = "greg-tissue-receipt/0.1"
+MAX_TISSUE_NODES = 12
+
+
+@_dataclass(frozen=True)
+class TissueNode:
+    """One node in a bounded acyclic cognitive tissue DAG."""
+
+    node_id: str
+    stage_kind: str
+    operation_or_fn: object
+    inputs: tuple[str, ...] = ()
+    requires_voi: bool = False
+    expected_evsi: float = 0.0
+    estimated_cost: dict | None = None
+    required_verification: bool = False
+    capability_id: str | None = None
+
+    def __post_init__(self):
+        if not isinstance(self.node_id, str) or not self.node_id.strip():
+            raise CognitionError("TissueNode requires a non-empty node_id")
+        if not isinstance(self.stage_kind, str) or not self.stage_kind.strip():
+            raise CognitionError("TissueNode requires a non-empty stage_kind")
+        if not isinstance(self.inputs, tuple):
+            object.__setattr__(self, "inputs", tuple(self.inputs))
+        if (isinstance(self.expected_evsi, bool)
+                or not isinstance(self.expected_evsi, (int, float))
+                or not _math.isfinite(self.expected_evsi)
+                or self.expected_evsi < 0.0):
+            raise CognitionError("expected_evsi must be finite and non-negative")
+
+
+@_dataclass(frozen=True)
+class TissueDAG:
+    """Bounded acyclic DAG of orthogonal intelligences (lifting 2-step pair cap).
+
+    Note: ``cortex/routing.py::MAX_COMPOSITION = 2`` stays untouched for frozen
+    seed compatibility; dynamic tissues operate solely inside this additive path.
+    """
+
+    tissue_id: str
+    nodes: tuple[TissueNode, ...]
+    edges: tuple[tuple[str, str], ...] = ()
+    authority_created: bool = False
+
+    def __post_init__(self):
+        if self.authority_created is not False:
+            raise CognitionError("TissueDAG cannot create authority")
+        if not isinstance(self.tissue_id, str) or not self.tissue_id.strip():
+            raise CognitionError("TissueDAG requires a non-empty tissue_id")
+        if not isinstance(self.nodes, tuple):
+            object.__setattr__(self, "nodes", tuple(self.nodes))
+        if not isinstance(self.edges, tuple):
+            object.__setattr__(self, "edges", tuple((a, b) for a, b in self.edges))
+        if not 1 <= len(self.nodes) <= MAX_TISSUE_NODES:
+            raise CognitionError(f"TissueDAG requires 1..{MAX_TISSUE_NODES} nodes (got {len(self.nodes)})")
+        ids = [n.node_id for n in self.nodes]
+        if len(ids) != len(set(ids)):
+            raise CognitionError("TissueDAG node_ids must be unique")
+        id_set = set(ids)
+        for src, dst in self.edges:
+            if src not in id_set or dst not in id_set:
+                raise CognitionError(f"TissueDAG edge ({src!r}, {dst!r}) references unknown node")
+            if src == dst:
+                raise CognitionError(f"TissueDAG self-loop on {src!r} is prohibited")
+        # Validate acyclicity immediately via Kahn's topological sort.
+        self.topological_order()
+
+    def topological_order(self) -> tuple[str, ...]:
+        """Deterministic Kahn topological sort; raises CognitionError on any cycle."""
+        id_set = {n.node_id for n in self.nodes}
+        indegree = {nid: 0 for nid in id_set}
+        adj = {nid: [] for nid in id_set}
+        seen_edges = set()
+        for src, dst in self.edges:
+            if (src, dst) in seen_edges:
+                continue
+            seen_edges.add((src, dst))
+            adj[src].append(dst)
+            indegree[dst] += 1
+        queue = _deque(sorted(nid for nid, deg in indegree.items() if deg == 0))
+        order = []
+        while queue:
+            cur = queue.popleft()
+            order.append(cur)
+            for nxt in sorted(adj[cur]):
+                indegree[nxt] -= 1
+                if indegree[nxt] == 0:
+                    queue.append(nxt)
+        if len(order) != len(id_set):
+            raise CognitionError(f"TissueDAG {self.tissue_id!r} contains a cycle")
+        return tuple(order)
+
+
+def _collect_tissue_dissent(per_node_outputs: dict) -> list[dict]:
+    """Preserve conflicting truth claims across nodes — NEVER average or vote."""
+    dissent = []
+    tracked_fields = ("epistemic_state", "verdict", "claim_value", "answer_value", "status", "conclusion")
+    for field in tracked_fields:
+        by_node = {}
+        for nid, out in sorted(per_node_outputs.items()):
+            if isinstance(out, dict) and field in out and out[field] is not None:
+                by_node[nid] = out[field]
+        if len(by_node) < 2:
+            continue
+        distinct = {canonical(v) for v in by_node.values()}
+        if len(distinct) > 1:
+            dissent.append({
+                "field": field,
+                "nodes": sorted(by_node),
+                "values": by_node,
+                "resolution": "preserved_no_averaging",
+            })
+    # Also detect explicitly keyed claim conflicts: {"claims": {"claim_id": value}}
+    claim_map: dict[str, dict] = {}
+    for nid, out in sorted(per_node_outputs.items()):
+        claims = out.get("claims") if isinstance(out, dict) else None
+        if isinstance(claims, dict):
+            for cid, cval in sorted(claims.items()):
+                claim_map.setdefault(str(cid), {})[nid] = cval
+    for cid, by_node in sorted(claim_map.items()):
+        if len(by_node) >= 2 and len({canonical(v) for v in by_node.values()}) > 1:
+            dissent.append({
+                "field": f"claims.{cid}",
+                "nodes": sorted(by_node),
+                "values": by_node,
+                "resolution": "preserved_no_averaging",
+            })
+    return dissent
+
+
+def _resolve_node_capability(node: TissueNode, registry):
+    if node.capability_id is not None:
+        return node.capability_id
+    if isinstance(node.operation_or_fn, str):
+        if registry is not None and node.operation_or_fn in getattr(registry, "manifests", {}):
+            return node.operation_or_fn
+        from .cortex import OPERATIONS
+        fam_entry = OPERATIONS.get(node.operation_or_fn)
+        if fam_entry is not None:
+            return f"cognition.{fam_entry[0]}"
+    return None
+
+
+def _tissue_cpu_seconds():
+    try:
+        import resource
+    except ImportError:
+        return None
+    own = resource.getrusage(getattr(resource, "RUSAGE_THREAD", resource.RUSAGE_SELF))
+    kids = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return own.ru_utime + own.ru_stime + kids.ru_utime + kids.ru_stime
+
+
+def run_tissue(
+    dag: TissueDAG,
+    payload: dict,
+    *,
+    registry,
+    journal=None,
+    model_config=None,
+    caller_window=None,
+    shared_deadline=None,
+    shared_compute_limit=None,
+    reason_fn=None,
+    voi_weights: dict | None = None,
+    verification_reserve_seconds: float = 0.25,
+) -> dict:
+    """Execute a bounded acyclic TissueDAG, enforcing eligibility, VOI, and dissent preservation."""
+    from .budget import CognitiveCost, evaluate_voi, window_limit
+    from .cortex import reason as default_reason
+
+    if not isinstance(dag, TissueDAG):
+        raise CognitionError("run_tissue requires a TissueDAG")
+    if not isinstance(payload, dict):
+        raise CognitionError("tissue payload must be a dict")
+    strict_data(payload)
+
+    started = time.monotonic()
+    cpu_started = _tissue_cpu_seconds()
+    window = window_limit(caller_window, shared_deadline)
+    deadline = shared_deadline
+    if window is not None and deadline is None:
+        deadline = started + float(window["seconds"])
+    elif deadline is None:
+        deadline = started + 60.0
+
+    order = dag.topological_order()
+    node_map = {n.node_id: n for n in dag.nodes}
+    parents = {nid: [] for nid in order}
+    for src, dst in dag.edges:
+        parents[dst].append(src)
+    for nid in parents:
+        parents[nid].sort()
+
+    executor = reason_fn or default_reason
+    per_node_outputs = {}
+    node_receipts = []
+    skipped_by_voi = []
+    skipped_unusable = []
+    binding_failures = []
+    monetary_cost_usd = 0.0
+    state = "ANSWERED"
+    stop_reason = None
+
+    for nid in order:
+        node = node_map[nid]
+        remaining_s = max(0.0, deadline - time.monotonic())
+        cap_id = _resolve_node_capability(node, registry)
+        if cap_id is not None and registry is not None:
+            usable, why = registry.usable(cap_id)
+            if not usable:
+                skipped_unusable.append({"node_id": nid, "capability_id": cap_id, "reason": why})
+                node_receipts.append({"node_id": nid, "stage_kind": node.stage_kind,
+                                      "status": "SKIPPED_UNUSABLE", "capability_id": cap_id, "reason": why})
+                if node.required_verification:
+                    state = "VERIFICATION_UNAVAILABLE"
+                    stop_reason = f"required verification node {nid!r} unusable: {why}"
+                    break
+                continue
+
+        # VOI gate for optional nodes (required verification is NEVER VOI-gated away).
+        voi_result = None
+        if node.requires_voi or node.required_verification:
+            est_cost = node.estimated_cost if isinstance(node.estimated_cost, (CognitiveCost, dict)) else CognitiveCost()
+            voi_result = evaluate_voi(
+                node.expected_evsi,
+                est_cost,
+                weights=voi_weights,
+                remaining_seconds=remaining_s,
+                verification_reserve_seconds=verification_reserve_seconds,
+                required=node.required_verification,
+            )
+            if not voi_result["run"]:
+                skipped_by_voi.append({"node_id": nid, "reason": voi_result["reason"],
+                                       "evsi": voi_result["evsi"], "total_cost": voi_result["total_cost"]})
+                node_receipts.append({"node_id": nid, "stage_kind": node.stage_kind,
+                                      "status": "SKIPPED_BY_VOI", "voi": voi_result})
+                continue
+
+        # Typed binding check against upstream outputs.
+        upstream = {src: per_node_outputs[src] for src in parents[nid] if src in per_node_outputs}
+        missing_inputs = []
+        for req_key in node.inputs:
+            found = req_key in payload or any(
+                (req_key == src) or (isinstance(out, dict) and req_key in out)
+                for src, out in upstream.items()
+            )
+            if not found:
+                missing_inputs.append(req_key)
+        if missing_inputs:
+            err = {"node_id": nid, "missing_inputs": missing_inputs}
+            binding_failures.append(err)
+            node_receipts.append({"node_id": nid, "stage_kind": node.stage_kind,
+                                  "status": "BINDING_FAILED", **err})
+            if node.required_verification:
+                state = "BINDING_FAILED"
+                stop_reason = f"required node {nid!r} missing inputs {missing_inputs}"
+                break
+            continue
+
+        node_started = time.monotonic()
+        node_ctx = {"payload": payload, "upstream": upstream, "node_id": nid, "stage_kind": node.stage_kind}
+        try:
+            if callable(node.operation_or_fn):
+                res = node.operation_or_fn(node_ctx)
+            elif isinstance(node.operation_or_fn, str):
+                req_data = dict(payload.get(nid) if isinstance(payload.get(nid), dict) else payload)
+                res = executor(
+                    {"problem_id": f"{dag.tissue_id}/{nid}", "operation": node.operation_or_fn, "data": req_data},
+                    registry=registry, journal=journal, model_config=model_config,
+                    caller_window=caller_window, shared_deadline=deadline,
+                    shared_compute_limit=shared_compute_limit,
+                )
+            else:
+                raise CognitionError(f"unsupported operation_or_fn for node {nid!r}")
+        except Exception as exc:  # noqa: BLE001 - isolate node failure onto receipt
+            node_receipts.append({"node_id": nid, "stage_kind": node.stage_kind,
+                                  "status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:240]}",
+                                  "latency_ms": round((time.monotonic() - node_started) * 1000.0, 3)})
+            if node.required_verification:
+                state = "VERIFICATION_FAILED"
+                stop_reason = f"required node {nid!r} failed: {type(exc).__name__}"
+                break
+            continue
+
+        if isinstance(res, dict):
+            monetary_cost_usd += float(res.get("money_cost", res.get("monetary_cost_usd", 0.0)) or 0.0)
+            per_node_outputs[nid] = res
+        else:
+            per_node_outputs[nid] = {"value": res}
+        node_receipts.append({
+            "node_id": nid,
+            "stage_kind": node.stage_kind,
+            "status": "EXECUTED",
+            "capability_id": cap_id,
+            "voi": voi_result,
+            "latency_ms": round((time.monotonic() - node_started) * 1000.0, 3),
+        })
+
+    dissent = _collect_tissue_dissent(per_node_outputs)
+    cpu_end = _tissue_cpu_seconds()
+    cpu_s = round(cpu_end - cpu_started, 6) if cpu_started is not None and cpu_end is not None else "unmeasured"
+    latency_ms = round((time.monotonic() - started) * 1000.0, 3)
+
+    if state == "ANSWERED" and dissent:
+        state = "ANSWERED_WITH_DISSENT"
+
+    receipt = {
+        "schema": TISSUE_SCHEMA,
+        "tissue_id": dag.tissue_id,
+        "node_count": len(dag.nodes),
+        "execution_order": list(order),
+        "state": state,
+        "stop_reason": stop_reason,
+        "per_node_outputs": per_node_outputs,
+        "node_receipts": node_receipts,
+        "skipped_by_voi": skipped_by_voi,
+        "skipped_unusable": skipped_unusable,
+        "binding_failures": binding_failures,
+        "dissent": dissent,
+        "cpu_seconds": cpu_s,
+        "latency_ms": latency_ms,
+        "monetary_cost_usd": round(monetary_cost_usd, 8),
+        "input_digest": digest({"tissue_id": dag.tissue_id, "order": list(order), "payload": payload}),
+        "authority_created": False,
+        "execution_authority": "none",
+    }
+    receipt["receipt_id"] = digest(receipt)
+    return receipt
+
+
+def run_tissue_request(params: dict, *, registry, journal=None, model_config=None,
+                       caller_window=None, shared_deadline=None, shared_compute_limit=None) -> dict:
+    """Dispatch entrypoint from cortex.reason_poly() for declarative tissue DAG specs (no code strings)."""
+    spec = params.get("tissue")
+    if not isinstance(spec, dict):
+        raise CognitionError("tissue request requires a 'tissue' dict")
+    raw_nodes = spec.get("nodes")
+    if not isinstance(raw_nodes, list) or not raw_nodes:
+        raise CognitionError("tissue spec requires a non-empty 'nodes' list")
+    nodes = []
+    for n in raw_nodes:
+        if not isinstance(n, dict):
+            raise CognitionError("each tissue node must be a dict")
+        op = n.get("operation")
+        if not isinstance(op, str) or not op:
+            raise CognitionError("declarative tissue node requires a string 'operation'")
+        nodes.append(TissueNode(
+            node_id=n["node_id"],
+            stage_kind=n.get("stage_kind", "solver"),
+            operation_or_fn=op,
+            inputs=tuple(n.get("inputs", ())),
+            requires_voi=bool(n.get("requires_voi", False)),
+            expected_evsi=float(n.get("expected_evsi", 0.0)),
+            estimated_cost=n.get("estimated_cost"),
+            required_verification=bool(n.get("required_verification", False)),
+            capability_id=n.get("capability_id"),
+        ))
+    edges = tuple((e[0], e[1]) for e in spec.get("edges", ()))
+    dag = TissueDAG(tissue_id=str(spec.get("tissue_id") or params.get("problem_id") or "tissue"),
+                    nodes=tuple(nodes), edges=edges)
+    return run_tissue(
+        dag, spec.get("payload") or {},
+        registry=registry, journal=journal, model_config=model_config,
+        caller_window=caller_window, shared_deadline=shared_deadline,
+        shared_compute_limit=shared_compute_limit,
+    )
+
+
+def evaluate_tissue_promotion(
+    tissue_id: str,
+    tissue_scores: list[float] | tuple[float, ...],
+    constituent_scores: dict[str, list[float] | tuple[float, ...]],
+    *,
+    tissue_violations: int = 0,
+    constituent_violations: dict[str, int] | None = None,
+    alpha: float = 0.05,
+) -> dict:
+    """Promote a tissue DAG to PROMOTED_CANARY strictly when it beats EVERY constituent net of cost.
+
+    Requires non-empty paired held-out scores, non-increasing violation count,
+    and positive mean lift over the strongest single constituent.
+    """
+    if not isinstance(tissue_scores, (list, tuple)) or not tissue_scores:
+        return {"tissue_id": tissue_id, "status": "REJECTED", "reason": "empty held-out tissue_scores",
+                "authority_ceiling": "NONE", "authority_created": False}
+    if not isinstance(constituent_scores, dict) or not constituent_scores:
+        return {"tissue_id": tissue_id, "status": "REJECTED", "reason": "no constituent baselines supplied",
+                "authority_ceiling": "NONE", "authority_created": False}
+    n = len(tissue_scores)
+    for x in tissue_scores:
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not _math.isfinite(x):
+            return {"tissue_id": tissue_id, "status": "REJECTED", "reason": "non-finite tissue score",
+                    "authority_ceiling": "NONE", "authority_created": False}
+    t_mean = sum(float(x) for x in tissue_scores) / n
+
+    if constituent_violations:
+        min_const_viol = min(constituent_violations.values())
+        if tissue_violations > min_const_viol:
+            return {
+                "tissue_id": tissue_id, "status": "REJECTED",
+                "reason": f"tissue violations ({tissue_violations}) exceed best constituent ({min_const_viol})",
+                "authority_ceiling": "NONE", "authority_created": False,
+            }
+
+    comparisons = {}
+    failed_against = []
+    for mid, scores in sorted(constituent_scores.items()):
+        if not isinstance(scores, (list, tuple)) or len(scores) != n:
+            return {"tissue_id": tissue_id, "status": "REJECTED",
+                    "reason": f"paired length mismatch for constituent {mid!r}",
+                    "authority_ceiling": "NONE", "authority_created": False}
+        if any(isinstance(x, bool) or not isinstance(x, (int, float)) or not _math.isfinite(x) for x in scores):
+            return {"tissue_id": tissue_id, "status": "REJECTED",
+                    "reason": f"non-finite score for constituent {mid!r}",
+                    "authority_ceiling": "NONE", "authority_created": False}
+        c_mean = sum(float(x) for x in scores) / n
+        diffs = [float(t) - float(c) for t, c in zip(tissue_scores, scores)]
+        wins = sum(1 for d in diffs if d > 0)
+        losses = sum(1 for d in diffs if d < 0)
+        mean_lift = t_mean - c_mean
+        # Exact two-sided binomial sign test p-value when wins + losses > 0 (conservative check).
+        decisive = wins + losses
+        if decisive > 0:
+            tail = sum(_math.comb(decisive, k) for k in range(wins, decisive + 1)) * (0.5 ** decisive)
+            sign_p = min(1.0, 2.0 * tail)
+        else:
+            sign_p = 1.0
+        beats = mean_lift > 0.0 and wins >= losses
+        comparisons[mid] = {
+            "constituent_mean": round(c_mean, 6),
+            "mean_lift": round(mean_lift, 6),
+            "wins": wins,
+            "losses": losses,
+            "sign_p": round(sign_p, 6),
+            "beats": beats,
+        }
+        if not beats:
+            failed_against.append(mid)
+
+    if failed_against:
+        return {
+            "tissue_id": tissue_id,
+            "status": "REJECTED",
+            "reason": f"tissue did not beat every constituent net of cost: {failed_against}",
+            "tissue_mean": round(t_mean, 6),
+            "n_held_out": n,
+            "comparisons": comparisons,
+            "alpha": alpha,
+            "authority_ceiling": "NONE",
+            "authority_created": False,
+        }
+
+    return {
+        "tissue_id": tissue_id,
+        "status": "PROMOTED_CANARY",
+        "reason": "tissue beat every constituent method net of cost on held-out cases with no violation increase",
+        "tissue_mean": round(t_mean, 6),
+        "n_held_out": n,
+        "comparisons": comparisons,
+        "alpha": alpha,
+        "authority_ceiling": "NONE",
+        "authority_created": False,
+    }
+

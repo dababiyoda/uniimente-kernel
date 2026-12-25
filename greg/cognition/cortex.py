@@ -414,3 +414,22 @@ def knowledge(params, ctx):
                            for (method, version, geometry), record in sorted(rows.items())],
             "cells": cells(ctx.journal, registry),
             "authority_created": False, "limits": "locally appraised outcomes only; no external superiority is inferred"}
+
+
+def reason_poly(params, *, registry, journal=None, model_config=None, forced_family=None,
+                caller_window=None, shared_deadline=None, shared_compute_limit=None, trusted_clock=False):
+    """Canonical Polyintelligence dispatch entrypoint keeping ``reason()`` byte-identical for recipe lift bindings."""
+    if isinstance(params, dict) and "tissue" in params:
+        from .composition import run_tissue_request
+        return run_tissue_request(params, registry=registry, journal=journal, model_config=model_config,
+                                  caller_window=caller_window, shared_deadline=shared_deadline,
+                                  shared_compute_limit=shared_compute_limit)
+    if isinstance(params, dict) and "raw_text" in params:
+        from .router import route_and_solve
+        return route_and_solve(params, registry=registry, journal=journal, model_config=model_config,
+                               caller_window=caller_window, shared_deadline=shared_deadline,
+                               shared_compute_limit=shared_compute_limit)
+    return reason(params, registry=registry, journal=journal, model_config=model_config,
+                  forced_family=forced_family, caller_window=caller_window,
+                  shared_deadline=shared_deadline, shared_compute_limit=shared_compute_limit,
+                  trusted_clock=trusted_clock)

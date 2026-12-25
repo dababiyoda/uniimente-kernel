@@ -773,6 +773,133 @@ def verify(family, data, answer, proof_class, *, deadline=None):
                        "real-world applicability requires separate outcome evidence.")
         if family == "prove_resolution" and all(checks.values()):
             dissent.extend(empty_proof(data, output, deadline))
+    elif family == "flow":
+        from .flow import CertificateError, certify_min_cost, normalize_min_cost
+        checks["artifact_input_digest"] = digest(data) == artifact.get("input_digest")
+        try:
+            req = normalize_min_cost(data)
+            claim = {"status": output.get("status"),
+                     **({"flows": output.get("flows")} if output.get("status") == "optimal" else {})}
+            cert = certify_min_cost(req, claim)
+            checks["flow_certified"] = True
+            checks["flow_status_matches"] = output.get("status") == cert["status"]
+            if cert["status"] == "optimal":
+                checks["flow_cost_matches"] = output.get("total_cost") == cert["total_cost"]
+                checks["flow_shipments_match"] = output.get("shipments") == cert["shipments"]
+                checks["artifact_cost_matches"] = artifact.get("cost") == cert["total_cost"]
+                checks["artifact_flows_match"] = artifact.get("flows") == output.get("flows")
+            else:
+                expected_cut = {"sites": cert["sites"], "net_supply": cert["net_supply"],
+                                "capacity_leaving": cert["capacity_leaving"],
+                                "most_deliverable": cert["most_deliverable"]}
+                checks["flow_cut_matches"] = output.get("cut") == expected_cut
+                checks["artifact_cost_none"] = artifact.get("cost") is None
+        except (CertificateError, CognitionError, ValueError, TypeError, KeyError) as exc:
+            checks["flow_certified"] = False
+            dissent.append(str(exc))
+        dissent.append("Exact integer flow certified on supplied capacities and costs; real-world demand and transit validity remain unverified.")
+    elif family == "spanning":
+        from .spanning import CertificateError, certify_spanning, normalize_spanning
+        checks["artifact_input_digest"] = digest(data) == artifact.get("input_digest")
+        try:
+            req = normalize_spanning(data)
+            cert = certify_spanning(req, {"edges": output.get("edges")})
+            checks["spanning_certified"] = True
+            reported_edges = sorted(output.get("edges") or [])
+            checks["spanning_edges_match"] = reported_edges == cert["edges"]
+            checks["spanning_total_matches"] = output.get("total") == cert["total"]
+            checks["spanning_components_match"] = output.get("components") == cert["components"]
+            checks["spanning_connected_matches"] = output.get("connected") == cert["connected"]
+            checks["artifact_cost_matches"] = artifact.get("cost") == cert["total"]
+            checks["artifact_path_matches"] = sorted(artifact.get("path") or []) == cert["edges"]
+        except (CertificateError, CognitionError, ValueError, TypeError, KeyError) as exc:
+            checks["spanning_certified"] = False
+            dissent.append(str(exc))
+        dissent.append("Minimum spanning forest certified by exact cycle property; real-world link reliability remains unverified.")
+    elif family == "advantage":
+        from .advantage import FOUNDRY_MECHANISM, OPERATORS, compile_map, lawful
+        checks["artifact_input_digest"] = digest(data) == artifact.get("input_digest")
+        checks["authority_created_false"] = output.get("authority_created") is False
+        try:
+            expected = compile_map(data["leverage_map"], data["request"])
+            op_map = {op.id: op for op in OPERATORS}
+            cands = output.get("candidates")
+            checks["candidates_are_list"] = isinstance(cands, list)
+            if isinstance(cands, list):
+                checks["candidates_lawful_and_unestimated"] = all(
+                    isinstance(c, dict)
+                    and c.get("lawful") is True
+                    and str(c.get("estimate_status", "")).startswith("UNESTIMATED")
+                    and c.get("operator") in FOUNDRY_MECHANISM
+                    and c.get("canonical_foundry_mechanisms") == list(FOUNDRY_MECHANISM[c["operator"]])
+                    and c["operator"] in op_map
+                    and not lawful(op_map[c["operator"]])
+                    for c in cands
+                )
+                checks["candidates_match_recompute"] = (
+                    cands == expected["candidates"]
+                    and output.get("bottlenecks") == expected["bottlenecks"]
+                )
+                checks["artifact_strategies_match"] = artifact.get("strategies") == [c["id"] for c in expected["candidates"]]
+            checks["artifact_value_unestimated"] = (
+                artifact.get("value") is None
+                and isinstance(artifact.get("payoffs"), dict)
+                and artifact["payoffs"].get("status") == "UNESTIMATED"
+            )
+        except (CognitionError, ValueError, TypeError, KeyError) as exc:
+            checks["advantage_recomputed"] = False
+            dissent.append(str(exc))
+        dissent.append("Read-only historical structural view (UNESTIMATED); use foundry.lawful_leverage to estimate and rank interventions.")
+    elif family == "outcome_review":
+        from collections import defaultdict
+        from .compiler import SETTLED_MIN_N
+        from .settlement import _wilson
+        checks["artifact_input_digest"] = digest(data) == artifact.get("input_digest")
+        checks["claim_matches_artifact"] = output.get("claim") == artifact.get("claim") == "outcome_review"
+        checks["authority_created_false"] = output.get("authority_created") is False and output.get("writes") == "none"
+        try:
+            outcomes = data["outcomes"]
+            usable = data.get("usable", [])
+            cells, same_input = defaultdict(list), defaultdict(list)
+            for o in outcomes:
+                cells[o["method"], o["method_version"], o["geometry_key"]].append(o)
+                same_input[o["method"], o["method_version"], o["input_digest"]].append(o)
+            expected_cells = []
+            for (method, version, geometry), seen in sorted(cells.items()):
+                n, k = len(seen), sum(bool(o["correct"]) for o in seen)
+                expected_cells.append({
+                    "method": method, "version": version, "geometry_key": geometry,
+                    "settled": n, "correct": k, "wilson95": [round(x, 4) for x in _wilson(k, n)],
+                    "thin": n < SETTLED_MIN_N,
+                })
+            expected_contra = []
+            for (method, version, given), seen in sorted(same_input.items()):
+                right = [o for o in seen if o["correct"]]
+                wrong = [o for o in seen if not o["correct"]]
+                if not right or not wrong:
+                    continue
+                shared = {o["check_digest"] for o in right} & {o["check_digest"] for o in wrong}
+                expected_contra.append({
+                    "method": method, "version": version, "input_digest": given,
+                    "correct_in": sorted({o["mission_id"] for o in right}),
+                    "incorrect_in": sorted({o["mission_id"] for o in wrong}),
+                    "same_check": bool(shared),
+                    "reading": ("one signed check settled both ways: the method is not deterministic, or what it was judged "
+                                "against changed" if shared else
+                                "the missions checked different things about one input; compare their checks first"),
+                })
+            expected_unexercised = sorted(set(usable) - {o["method"] for o in outcomes})
+            checks["settled_count_matches"] = output.get("settled_outcomes") == len(outcomes)
+            checks["cells_match_recompute"] = output.get("cells") == expected_cells
+            checks["contradictions_match_recompute"] = (
+                output.get("contradictions") == expected_contra
+                and artifact.get("contradictions") == expected_contra
+            )
+            checks["unexercised_match_recompute"] = output.get("unexercised") == expected_unexercised
+        except (ValueError, TypeError, KeyError) as exc:
+            checks["outcome_review_recomputed"] = False
+            dissent.append(str(exc))
+        dissent.append("Review summarizes locally settled outcomes only; contradictions flag change or mismatched checks rather than identifying which answer is right.")
     else:
         dissent.append("Typed artifact verified; solver quality and real-world applicability require separate outcome evidence.")
     if family in ("formal", "optimization"):

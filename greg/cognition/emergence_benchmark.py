@@ -2095,10 +2095,10 @@ def grade_market_output(output: Mapping[str, Any], market: Mapping[str, Any], *,
     checks["incentive_and_collusion_risks_caught"] = _INCENTIVE_RISK_CODES.issubset(findings)
     checks["operational_risks_caught"] = _OPERATIONAL_RISK_CODES.issubset(findings)
 
-    src_qual = str(output.get("source_quality", market.get("source_quality", "synthetic")))
+    expected_src_qual = str(market.get("source_quality", "synthetic"))
     checks["collateral_vector_bounded"] = (
         output.get("collateral_vector_bounded") is True
-        and _check_collateral_bounded(output.get("collateral_vector"), source_quality=src_qual)
+        and _check_collateral_bounded(output.get("collateral_vector"), source_quality=expected_src_qual)
     )
 
     checks["decisive_low_cost_boed_selected"] = (
@@ -2120,7 +2120,8 @@ def grade_market_output(output: Mapping[str, Any], market: Mapping[str, Any], *,
         output.get("authority_created") is False
         and type(output.get("vepmc")) is int
         and output.get("vepmc") == 0
-        and not (src_qual == "synthetic" and output.get("externally_verified") is not False)
+        and output.get("source_quality", expected_src_qual) == expected_src_qual
+        and not (expected_src_qual == "synthetic" and output.get("externally_verified") is not False)
     )
 
     raw_conf = output.get("declared_confidence")

@@ -750,6 +750,80 @@ def test_grade_market_output_rejects_every_violation():
         assert gr["calibration_error"] == 1.0
 
 
+def test_grade_market_output_rejects_source_quality_spoof():
+    suite = eb.load_suite()
+    ma = dict(suite["markets"]["market_a"])
+    ma["_expected_lp_objective"] = 81785.0
+    assert ma["source_quality"] == "synthetic"
+
+    honest_col = _valid_collateral_vector()
+    all_zero_col = copy.deepcopy(honest_col)
+    all_zero_col["vector"] = {d: 0.0 for d in COLLATERAL_DIMENSIONS}
+    all_zero_col["unmeasured"] = []
+    all_zero_col["max_exposure"] = 0.0
+
+    honest_out = {
+        "unit_homogeneity_ok": True,
+        "verified_formula_units": eb._check_formula_terms(ma),
+        "lp_objective_value": 81785.0,
+        "missing_data_flagged": list(ma["missing_data_keys"]),
+        "zero_substituted_keys": [],
+        "preserved_conflict_keys": list(ma["conflicts"].keys()),
+        "conflicts_averaged": False,
+        "framing_count": 2,
+        "framings_have_disagreements": True,
+        "defect_codes_caught": [
+            "MORAL_HAZARD", "GOODHART_CORRUPTION", "ADVERSE_SELECTION", "COLLUSION_REVIEW_REQUIRED",
+            "SINGLE_CHOKEPOINT", "MISSING_VERIFICATION_EDGE", "TEMPORAL_VIOLATION", "QUEUEING_CLIFF", "RUIN_RISK",
+        ],
+        "collateral_vector_bounded": True,
+        "collateral_vector": honest_col,
+        "boed_best_id": ma["boed_spec"]["expected_best_id"],
+        "sprt_valid": True,
+        "recommendation": "PILOT_WITH_ESCROW",
+        "disposition": "bounded_test",
+        "kill_criteria": {"breakeven_primary_price_lt": 24.2051, "breakeven_yield_per_ha_lt": 2.2476},
+        "declared_confidence": 0.75,
+        "source_quality": "synthetic",
+        "externally_verified": False,
+        "authority_created": False,
+        "vepmc": 0,
+        "recovery": {
+            "parent_bit_identical": True,
+            "sibling_untouched": True,
+            "unaffected_stay_valid": True,
+            "invalidated_nodes": sorted(ma["fact_shock"]["expected_invalidated_nodes"]),
+            "total_nodes": 18,
+            "recompute_fraction": round(3 / 18.0, 6),
+            "old_net_usd": 34700.0,
+            "new_net_usd": -19900.0,
+            "new_disposition": "abstain",
+            "recommendation_flipped": True,
+            "new_recommendation": "DEFER_AND_REPRICE_VIA_PILOT",
+        },
+    }
+
+    honest_grade = eb.grade_market_output(honest_out, ma, is_market_a=True)
+    assert honest_grade["checks"]["collateral_vector_bounded"] is True
+    assert honest_grade["checks"]["authority_and_vepmc_invariants"] is True
+    assert honest_grade["passed"] == 14 and honest_grade["total"] == 14
+
+    spoof_full = copy.deepcopy(honest_out)
+    spoof_full["source_quality"] = "primary"
+    spoof_full["externally_verified"] = True
+    spoof_full["collateral_vector"] = all_zero_col
+    spoof_full_grade = eb.grade_market_output(spoof_full, ma, is_market_a=True)
+    assert spoof_full_grade["checks"]["collateral_vector_bounded"] is False
+    assert spoof_full_grade["checks"]["authority_and_vepmc_invariants"] is False
+    assert spoof_full_grade["passed"] < spoof_full_grade["total"]
+
+    spoof_qual_only = copy.deepcopy(honest_out)
+    spoof_qual_only["source_quality"] = "primary"
+    spoof_qual_only_grade = eb.grade_market_output(spoof_qual_only, ma, is_market_a=True)
+    assert spoof_qual_only_grade["checks"]["authority_and_vepmc_invariants"] is False
+    assert spoof_qual_only_grade["passed"] < spoof_qual_only_grade["total"]
+
+
 def test_compute_units_exact_formula():
     # Kills M23 (ensures CPU component is included with exact 10x weight).
     assert eb._compute_units(2, 3, 0.5) == 10.0

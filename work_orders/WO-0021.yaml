@@ -1,0 +1,43 @@
+id: WO-0021
+title: Regenerative market emergence benchmark, fact-change recovery, and transfer (W5-6)
+milestone: Wave-5-Adaptive-Intelligence
+lane: mind
+station: S2
+repo: dababiyoda/uniimente-kernel
+base_ref: feat/w5-5-coupling-evolution
+branch: feat/w5-6-emergence-benchmark
+owned_paths:
+- examples/cognition/regenerative-market-v1.json
+- foundry/owned-source.json
+- greg/cognition/emergence_benchmark.py
+- tests/integration/test_w5_emergence_transfer.py
+- work_orders/WO-0021.yaml
+alchemy_checked:
+- none-found:regenerative-market-emergence-transfer-benchmark
+authority_tier: Standard
+author_session: w5-6-worker
+red_team_session: ''
+verifier_session: ''
+product_delta: 'Adds greg/cognition/emergence_benchmark.py and examples/cognition/regenerative-market-v1.json
+  implementing Law 6 (unfamiliar regenerative market emergence, mid-problem governing fact
+  change with minimal downstream regeneration, cold-vs-warm cross-market transfer, and honest
+  3-baseline comparison) across all 7 natural mechanisms by calling W5-1 through W5-5 directly
+  with zero stubs/fakes. Both markets are tagged SYNTHETIC_CASE_STUDY (LIVE=false, VEPMC=0,
+  source_quality="synthetic", externally_verified=False, authority_created=False,
+  landlock_confined=False). Strongest authorized individual model is reported honestly as
+  LIVE_MODEL_UNAVAILABLE / UNMEASURED with zero test-double superiority claims. Updates
+  foundry/owned-source.json with greg/cognition/emergence_benchmark.py only (examples/ excluded
+  by build._files()). Zero edits to existing cognition modules, catalog, ledger, founder-only,
+  or pr158 byte-locked files.'
+acceptance_commands:
+- python -m pytest -q -p no:cacheprovider tests/integration/test_w5_emergence_transfer.py tests/unit/test_greg_packaging.py tests/unit/test_factory_os.py
+- python -m greg.cognition.emergence_benchmark --suite examples/cognition/regenerative-market-v1.json
+- python -c "import json, subprocess; from foundry.systems import build; tracked=set(subprocess.check_output(['git','ls-files','--cached'],cwd=build.ROOT,text=True).splitlines()); expected=sorted(p.relative_to(build.ROOT).as_posix() for p in build._files(build.ROOT) if p.relative_to(build.ROOT).as_posix() in tracked); actual=json.loads((build.ROOT/'foundry/owned-source.json').read_text())['files']; assert actual==expected, (set(expected)-set(actual), set(actual)-set(expected))"
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_work_order_locks.py --verify-all --base-ref feat/w5-5-coupling-evolution --branch feat/w5-6-emergence-benchmark --repo dababiyoda/uniimente-kernel
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_station_gate.py --verify-all --base-ref feat/w5-5-coupling-evolution --branch feat/w5-6-emergence-benchmark --repo dababiyoda/uniimente-kernel --min-station S2
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_private_leaks.py --base-ref feat/w5-5-coupling-evolution
+- PYTHONSAFEPATH=1 python -P scripts/ci/check_authority_singleton.py
+- python -m governance.integrity --check
+- python scripts/data_exposure_ledger.py --check
+updated_utc: '2026-12-26T00:12:08Z'
+expires_utc: '2026-12-27T00:12:08Z'

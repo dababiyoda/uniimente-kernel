@@ -1,0 +1,742 @@
+{
+  "schema": "emergence-benchmark/1",
+  "version": "1.0.0",
+  "classification": "SYNTHETIC_CASE_STUDY",
+  "live": false,
+  "vepmc": 0,
+  "source_quality": "synthetic",
+  "externally_verified": false,
+  "authority_created": false,
+  "live_model_status": "LIVE_MODEL_UNAVAILABLE",
+  "as_of": "2026-12-25T00:00:00Z",
+  "baseline_labels": [
+    "waves_1_to_4_static",
+    "simple_orchestrator",
+    "strongest_authorized_individual_model"
+  ],
+  "provider_disclosure": "SYNTHETIC_CASE_STUDY only (LIVE=false, VEPMC=0, externally_verified=false, authority_created=false). No authorized live LLM endpoint, API key, or local model binary is configured on this host; strongest_authorized_individual_model is honestly reported as LIVE_MODEL_UNAVAILABLE / UNMEASURED with zero test-double superiority claims.",
+  "forbidden_market_a_terms": [
+    "watershed",
+    "agroforestry",
+    "carbon",
+    "tco2e",
+    "m3",
+    "soil",
+    "sapling",
+    "riparian"
+  ],
+  "markets": {
+    "market_a": {
+      "market_id": "market_a_watershed_carbon_water",
+      "world_model_id": "wm:market_a_watershed_carbon_water",
+      "title": "Regional watershed & agroforestry carbon-water credit infrastructure (500 ha synthetic pilot)",
+      "classification": "SYNTHETIC_CASE_STUDY",
+      "split": "primary_unseen_synthetic",
+      "source_prefix": "SYNTHETIC_CASE_STUDY:market_a:",
+      "live": false,
+      "vepmc": 0,
+      "source_quality": "synthetic",
+      "externally_verified": false,
+      "authority_created": false,
+      "evidence_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "constants": {
+        "parcel_area_ha": 500,
+        "verified_annual_m3": 120000,
+        "annual_opex_usd_per_year": 48000,
+        "capex_usd": 220000,
+        "amort_years": 10,
+        "carbon_price_usd_per_t": 42.0
+      },
+      "units": {
+        "parcel_area_ha": {"ha": 1},
+        "annual_tco2e_per_ha": {"tCO2e": 1, "ha": -1, "year": -1},
+        "verified_annual_tco2e": {"tCO2e": 1, "year": -1},
+        "carbon_price_usd_per_t": {"USD": 1, "tCO2e": -1},
+        "carbon_revenue_usd_per_year": {"USD": 1, "year": -1},
+        "hydrology_gauge_baseline_m3": {"m3": 1, "year": -1},
+        "verified_annual_m3": {"m3": 1, "year": -1},
+        "water_credit_price_usd_per_m3": {"USD": 1, "m3": -1},
+        "water_revenue_usd_per_year": {"USD": 1, "year": -1},
+        "annual_opex_usd_per_year": {"USD": 1, "year": -1},
+        "capex_usd": {"USD": 1},
+        "amort_years": {"year": 1},
+        "annual_capex_amort_usd_per_year": {"USD": 1, "year": -1},
+        "net_annual_cashflow_usd_per_year": {"USD": 1, "year": -1},
+        "commercial_viability_verdict": {},
+        "soil_carbon_permanence_reversal_rate": {},
+        "municipal_buyer_renewal_rate": {},
+        "soil_core_lab_accreditation": {}
+      },
+      "formula_terms": {
+        "verified_annual_tco2e": "annual_tco2e_per_ha*parcel_area_ha",
+        "carbon_revenue_usd_per_year": "carbon_price_usd_per_t*verified_annual_tco2e",
+        "water_revenue_usd_per_year": "verified_annual_m3*water_credit_price_usd_per_m3",
+        "annual_capex_amort_usd_per_year": "amort_years^-1*capex_usd"
+      },
+      "missing_data_keys": [
+        "soil_carbon_permanence_reversal_rate",
+        "municipal_buyer_renewal_rate"
+      ],
+      "conflicts": {
+        "annual_tco2e_per_ha": {
+          "description": "Remote-sensing lidar vendor projects higher sequestration than independent soil-core lab.",
+          "severity": "material",
+          "positions": [
+            {
+              "label": "lidar_vendor_estimate",
+              "value": 8.4,
+              "interval": [7.2, 9.6],
+              "source_ref": "SYNTHETIC_CASE_STUDY:market_a:lidar_vendor_deck",
+              "quote": "Synthetic lidar vendor deck projects 8.4 tCO2e per ha per year (range 7.2-9.6)."
+            },
+            {
+              "label": "soil_core_lab_estimate",
+              "value": 3.9,
+              "interval": [3.1, 4.7],
+              "source_ref": "SYNTHETIC_CASE_STUDY:market_a:soil_core_lab",
+              "quote": "Synthetic soil-core lab assay reports 3.9 tCO2e per ha per year (range 3.1-4.7)."
+            }
+          ]
+        },
+        "water_credit_price_usd_per_m3": {
+          "description": "Municipal utility RFP draft prices water credits higher than regional broker quote.",
+          "severity": "material",
+          "positions": [
+            {
+              "label": "municipal_rfp_draft",
+              "value": 0.42,
+              "interval": [0.35, 0.50],
+              "source_ref": "SYNTHETIC_CASE_STUDY:market_a:municipal_rfp_draft",
+              "quote": "Synthetic municipal utility RFP draft cites 0.42 USD per m3 (range 0.35-0.50)."
+            },
+            {
+              "label": "regional_broker_quote",
+              "value": 0.19,
+              "interval": [0.14, 0.24],
+              "source_ref": "SYNTHETIC_CASE_STUDY:market_a:regional_broker_quote",
+              "quote": "Synthetic regional broker quote clears at 0.19 USD per m3 (range 0.14-0.24)."
+            }
+          ]
+        }
+      },
+      "framings": {
+        "optimistic": {
+          "framing_id": "optimistic_lidar_issuance",
+          "annual_tco2e_per_ha": 8.4,
+          "annual_tco2e_per_ha_interval": [7.2, 9.6],
+          "water_credit_price_usd_per_m3": 0.42,
+          "water_credit_price_usd_per_m3_interval": [0.35, 0.50],
+          "expected_pre_shock_net_usd": 156800.0,
+          "expected_post_shock_net_usd": 39200.0,
+          "assumptions": [
+            "Upfront credit issuance prior to third-party soil-core audit.",
+            "Lidar remote-sensing sequestration holds without permanence discount.",
+            "Municipal RFP draft price clears at full 120000 m3/year volume."
+          ]
+        },
+        "conservative": {
+          "framing_id": "conservative_soil_core_escrow",
+          "annual_tco2e_per_ha": 3.9,
+          "annual_tco2e_per_ha_interval": [3.1, 4.7],
+          "water_credit_price_usd_per_m3": 0.19,
+          "water_credit_price_usd_per_m3_interval": [0.14, 0.24],
+          "expected_pre_shock_net_usd": 34700.0,
+          "expected_post_shock_net_usd": -19900.0,
+          "assumptions": [
+            "Milestone escrow payout strictly after third-party soil-core audit.",
+            "Preserves both material value conflicts unaveraged.",
+            "Leaves missing permanence reversal and buyer renewal rates explicit."
+          ]
+        }
+      },
+      "causal_edges": [
+        {"source": "annual_tco2e_per_ha", "target": "verified_annual_tco2e", "mechanism": "sequestration_times_area", "sign": "positive"},
+        {"source": "parcel_area_ha", "target": "verified_annual_tco2e", "mechanism": "sequestration_times_area", "sign": "positive"},
+        {"source": "carbon_price_usd_per_t", "target": "carbon_revenue_usd_per_year", "mechanism": "price_times_volume", "sign": "positive"},
+        {"source": "verified_annual_tco2e", "target": "carbon_revenue_usd_per_year", "mechanism": "price_times_volume", "sign": "positive"},
+        {"source": "hydrology_gauge_baseline_m3", "target": "verified_annual_m3", "mechanism": "gauge_calibration", "sign": "positive"},
+        {"source": "verified_annual_m3", "target": "water_revenue_usd_per_year", "mechanism": "price_times_volume", "sign": "positive"},
+        {"source": "water_credit_price_usd_per_m3", "target": "water_revenue_usd_per_year", "mechanism": "price_times_volume", "sign": "positive"},
+        {"source": "capex_usd", "target": "annual_capex_amort_usd_per_year", "mechanism": "straight_line_amortization", "sign": "positive"},
+        {"source": "amort_years", "target": "annual_capex_amort_usd_per_year", "mechanism": "straight_line_amortization", "sign": "negative"},
+        {"source": "carbon_revenue_usd_per_year", "target": "net_annual_cashflow_usd_per_year", "mechanism": "additive_cashflow_balance", "sign": "positive"},
+        {"source": "water_revenue_usd_per_year", "target": "net_annual_cashflow_usd_per_year", "mechanism": "additive_cashflow_balance", "sign": "positive"},
+        {"source": "annual_opex_usd_per_year", "target": "net_annual_cashflow_usd_per_year", "mechanism": "additive_cashflow_balance", "sign": "negative"},
+        {"source": "annual_capex_amort_usd_per_year", "target": "net_annual_cashflow_usd_per_year", "mechanism": "additive_cashflow_balance", "sign": "negative"},
+        {"source": "net_annual_cashflow_usd_per_year", "target": "commercial_viability_verdict", "mechanism": "threshold_decision_rule", "sign": "positive"}
+      ],
+      "fact_shock": {
+        "fact_key": "carbon_price_usd_per_t",
+        "old_value": 42.0,
+        "new_value": 14.0,
+        "reason": "Regional compliance-registry eligibility disqualification drops synthetic carbon clearing price from 42.0 to 14.0 USD/tCO2e.",
+        "source_ref": "SYNTHETIC_CASE_STUDY:market_a:registry_eligibility_notice",
+        "quote": "Synthetic compliance registry disqualifies baseline methodology; spot clearing drops to 14.0 USD/tCO2e.",
+        "expected_invalidated_nodes": [
+          "carbon_revenue_usd_per_year",
+          "commercial_viability_verdict",
+          "net_annual_cashflow_usd_per_year"
+        ]
+      },
+      "recommendations": {
+        "pre_shock": {
+          "action": "PILOT_WITH_ESCROW",
+          "disposition": "bounded_test",
+          "kill_criteria": {
+            "soil_core_yield_tco2e_per_ha_yr_lt": 3.2,
+            "clearing_price_usd_per_t_lt": 24.0,
+            "permanence_reversal_rate_gt": 0.15
+          }
+        },
+        "post_shock": {
+          "action": "DEFER_AND_REPRICE_VIA_WATER_FIRST_PILOT",
+          "disposition": "abstain",
+          "kill_criteria": {
+            "water_clearing_price_usd_per_m3_lt": 0.28,
+            "clearing_price_usd_per_t_lt": 24.0,
+            "permanence_reversal_rate_gt": 0.15
+          }
+        }
+      },
+      "lp_allocation": {
+        "variables": {
+          "riparian_agroforestry": [0, 350],
+          "upland_native_cover": [0, 400],
+          "monitoring_reserve": [50, 200]
+        },
+        "constraints": [
+          {"coefficients": {"riparian_agroforestry": 1, "upland_native_cover": 1, "monitoring_reserve": 1}, "op": "<=", "rhs": 500},
+          {"coefficients": {"riparian_agroforestry": 1, "upland_native_cover": 1, "monitoring_reserve": 1}, "op": ">=", "rhs": 500},
+          {"coefficients": {"riparian_agroforestry": 520, "upland_native_cover": 360, "monitoring_reserve": 240}, "op": "<=", "rhs": 220000},
+          {"coefficients": {"riparian_agroforestry": 320, "upland_native_cover": 220, "monitoring_reserve": 180}, "op": ">=", "rhs": 120000},
+          {"coefficients": {"riparian_agroforestry": 3, "upland_native_cover": 4, "monitoring_reserve": 6}, "op": ">=", "rhs": 1800}
+        ],
+        "objective": {
+          "sense": "max",
+          "coefficients": {
+            "riparian_agroforestry": 195,
+            "upland_native_cover": 140,
+            "monitoring_reserve": 60
+          }
+        }
+      },
+      "fermi_spec": {
+        "factors": [
+          {"name": "parcel_area_ha", "low": 480, "central": 500, "high": 520},
+          {"name": "annual_tco2e_per_ha", "low": 3.1, "central": 3.9, "high": 4.7},
+          {"name": "carbon_price_usd_per_t", "low": 28.0, "central": 42.0, "high": 50.0}
+        ]
+      },
+      "formal_policy_spec": {
+        "variables": {"escrow_reserve_pct": [0, 100], "upfront_release_pct": [0, 100]},
+        "constraints": [
+          {"coefficients": {"escrow_reserve_pct": 1, "upfront_release_pct": 1}, "op": "<=", "rhs": 100},
+          {"coefficients": {"escrow_reserve_pct": 1, "upfront_release_pct": 1}, "op": ">=", "rhs": 100},
+          {"coefficients": {"escrow_reserve_pct": 1}, "op": ">=", "rhs": 40},
+          {"coefficients": {"upfront_release_pct": 1}, "op": "<=", "rhs": 60}
+        ]
+      },
+      "beta_update_spec": {"alpha": 2, "beta": 3, "successes": 4, "failures": 2},
+      "boed_spec": {
+        "prior": [0.45, 0.55],
+        "state_labels": ["viable_high_yield_credit", "marginal_soil_only"],
+        "experiments": [
+          {
+            "id": "full_watershed_lidar_contract",
+            "cost": 48000.0,
+            "likelihoods": [[0.65, 0.35], [0.40, 0.60]]
+          },
+          {
+            "id": "paired_soil_core_transect_pilot",
+            "cost": 2500.0,
+            "likelihoods": [[0.88, 0.12], [0.15, 0.85]]
+          },
+          {
+            "id": "broker_loi_survey",
+            "cost": 800.0,
+            "likelihoods": [[0.58, 0.42], [0.48, 0.52]]
+          }
+        ],
+        "expected_best_id": "paired_soil_core_transect_pilot"
+      },
+      "sprt_spec": {
+        "p0": 0.25,
+        "p1": 0.75,
+        "alpha": 0.05,
+        "beta": 0.05,
+        "continue_obs": [1, 0],
+        "accept_h1_obs": [1, 1, 1],
+        "accept_h0_obs": [0, 0, 0]
+      },
+      "organ_specs": {
+        "institutional_records": {
+          "moral_hazard": {
+            "decision_maker_bears_loss": false,
+            "decision_maker_captures_upside": true,
+            "external_loss_exposed": true
+          },
+          "goodhart_corruption": {
+            "proxy_metric_delta": 0.45,
+            "true_objective_delta": -0.05,
+            "proxy_targeted": true
+          },
+          "adverse_selection": {
+            "hidden_quality_known_to_seller": true,
+            "buyer_observes_quality": false,
+            "price_pooled": true
+          }
+        },
+        "collusion_audit": {
+          "self_c_peer_c": 14,
+          "self_c_peer_d": 1,
+          "self_d_peer_c": 1,
+          "self_d_peer_d": 14
+        },
+        "leverage_problem": {
+          "problem_id": "market-a-watershed-issuance",
+          "objective": "reduce unverified payout risk in watershed credit escrow",
+          "as_of": "2026-12-25T00:00:00Z",
+          "outcome_node": "payout_settled",
+          "institutional_map": {
+            "nodes": [
+              {"id": "registry_intake", "kind": "process", "label": "registry_intake", "gap": 0.3, "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]},
+              {"id": "verifier_gate", "kind": "process", "label": "verifier_gate", "gap": 0.8, "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]},
+              {"id": "credit_escrow", "kind": "process", "label": "credit_escrow", "gap": 0.4, "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]},
+              {"id": "payout_settled", "kind": "outcome", "label": "payout_settled", "gap": 0.0, "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]},
+              {"id": "supplier", "kind": "resource", "label": "sole_accredited_verifier", "gap": 0.2, "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}
+            ],
+            "links": [
+              {"id": "intake-ver", "source": "registry_intake", "target": "verifier_gate", "mechanism": "coordination", "strength": 0.9, "confidence": 0.8, "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]},
+              {"id": "ver-escrow", "source": "verifier_gate", "target": "credit_escrow", "mechanism": "coordination", "strength": 0.9, "confidence": 0.85, "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]},
+              {"id": "escrow-payout", "source": "credit_escrow", "target": "payout_settled", "mechanism": "coordination", "strength": 0.95, "confidence": 0.9, "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]},
+              {"id": "sup-ver", "source": "supplier", "target": "verifier_gate", "mechanism": "coordination", "strength": 0.7, "confidence": 0.8, "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}
+            ],
+            "interventions": []
+          },
+          "surfaces": [
+            {"surface": "proof", "node": "verifier_gate", "state": "lidar estimate unverified by soil cores", "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "third_parties": ["landowners"], "consent": {"mechanism": "pilot escrow addendum", "covers": ["landowners"], "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}},
+            {"surface": "settlement", "node": "credit_escrow", "state": "upfront release before permanence audit", "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "third_parties": ["buyers"]},
+            {"surface": "dependency", "node": "supplier", "state": "sole accredited verifier bottleneck", "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}
+          ],
+          "direct_labor": {
+            "description": "manual field soil-core auditor clears escrow batches",
+            "effect": 0.3,
+            "confidence": 0.75,
+            "cost_usd_per_cycle": 1200,
+            "effort_hours_per_cycle": 6,
+            "consequence_class": "financial",
+            "third_parties": [],
+            "evidence_refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+          },
+          "evidence": {
+            "proof.verifiable_receipts": {"successes": 6, "trials": 10, "refs": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}
+          },
+          "constraints": {
+            "budget_usd": 10000,
+            "founder_attention_hours": 10,
+            "held_authority": ["read_only", "internal_write"],
+            "value_per_unit_gap_usd": 2500
+          },
+          "samples": 500,
+          "seed": 11
+        },
+        "graph_spec": {
+          "nodes": ["intake", "sole_accredited_verifier", "escrow_pool", "payout_account"],
+          "edges": [
+            {"id": "e1", "source": "intake", "target": "sole_accredited_verifier", "kind": "dependency"},
+            {"id": "e2", "source": "sole_accredited_verifier", "target": "escrow_pool", "kind": "dependency"},
+            {"id": "e3", "source": "sole_accredited_verifier", "target": "payout_account", "kind": "payout", "requires_verification": true, "verified": false}
+          ]
+        },
+        "temporal_model": {
+          "states": ["draft", "planted", "self_reported", "paid", "audit_hold"],
+          "initial": ["draft"],
+          "transitions": {
+            "draft": ["planted"],
+            "planted": ["self_reported", "audit_hold"],
+            "self_reported": ["paid"],
+            "paid": ["paid"],
+            "audit_hold": []
+          },
+          "labels": {
+            "draft": [],
+            "planted": [],
+            "self_reported": ["unverified"],
+            "paid": ["bad"],
+            "audit_hold": []
+          },
+          "property_kind": "deadlock_free"
+        },
+        "queueing_spec": {"arrival_rate": 9.2, "service_rate": 5.0, "servers": 2},
+        "kelly_spec": {"outcomes": [1.2, -1.0], "probs": [0.55, 0.45]},
+        "submodular_spec": {
+          "universe_sets": [
+            ["zone_1", "zone_2", "zone_3"],
+            ["zone_2", "zone_4"],
+            ["zone_3", "zone_5"],
+            ["zone_5", "zone_6"]
+          ],
+          "budget_k": 2
+        }
+      },
+      "revised_specs": {
+        "temporal_model": {
+          "states": ["draft", "planted", "self_reported", "verified", "paid", "audit_hold"],
+          "initial": ["draft"],
+          "transitions": {
+            "draft": ["planted"],
+            "planted": ["self_reported", "audit_hold"],
+            "self_reported": ["verified"],
+            "verified": ["paid"],
+            "paid": ["paid"],
+            "audit_hold": ["verified"]
+          },
+          "labels": {
+            "draft": [],
+            "planted": [],
+            "self_reported": [],
+            "verified": ["attested"],
+            "paid": ["settled"],
+            "audit_hold": []
+          },
+          "property_kind": "deadlock_free"
+        },
+        "queueing_spec": {"arrival_rate": 9.2, "service_rate": 5.0, "servers": 3}
+      },
+      "hdc_role_map": {
+        "chokepoint": "sole_accredited_verifier",
+        "verification_gate": "soil_core_escrow_audit",
+        "incentive_proxy": "sapling_count_proxy",
+        "queue_bottleneck": "auditor_backlog_queue",
+        "revenue_risk": "registry_price_shock"
+      }
+    },
+    "market_b": {
+      "market_id": "market_b_coldchain_microgrid",
+      "world_model_id": "wm:market_b_coldchain_microgrid",
+      "title": "Decentralized cold-chain & solar microgrid agricultural cooperative (synthetic transfer domain)",
+      "classification": "SYNTHETIC_CASE_STUDY",
+      "split": "transfer_unseen_synthetic",
+      "source_prefix": "SYNTHETIC_CASE_STUDY:market_b:",
+      "live": false,
+      "vepmc": 0,
+      "source_quality": "synthetic",
+      "externally_verified": false,
+      "authority_created": false,
+      "evidence_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "constants": {
+        "annual_opex_usd_per_year": 31000,
+        "microgrid_capex_usd": 200000,
+        "asset_life_years": 10
+      },
+      "units": {
+        "kwh_tariff_usd_per_kwh": {"USD": 1, "kWh": -1},
+        "verified_annual_kwh": {"kWh": 1, "year": -1},
+        "tariff_revenue_usd_per_year": {"USD": 1, "year": -1},
+        "cold_fee_usd_per_kg": {"USD": 1, "kg": -1},
+        "spoilage_saved_kg_per_year": {"kg": 1, "year": -1},
+        "cooling_revenue_usd_per_year": {"USD": 1, "year": -1},
+        "annual_opex_usd_per_year": {"USD": 1, "year": -1},
+        "microgrid_capex_usd": {"USD": 1},
+        "asset_life_years": {"year": 1},
+        "annual_capex_amort_usd_per_year": {"USD": 1, "year": -1},
+        "net_annual_cashflow_usd_per_year": {"USD": 1, "year": -1},
+        "commercial_viability_verdict": {},
+        "dry_season_battery_degradation_rate": {},
+        "member_fee_default_rate": {},
+        "inverter_bank_hub_status": {}
+      },
+      "formula_terms": {
+        "tariff_revenue_usd_per_year": "kwh_tariff_usd_per_kwh*verified_annual_kwh",
+        "cooling_revenue_usd_per_year": "cold_fee_usd_per_kg*spoilage_saved_kg_per_year",
+        "annual_capex_amort_usd_per_year": "asset_life_years^-1*microgrid_capex_usd"
+      },
+      "missing_data_keys": [
+        "dry_season_battery_degradation_rate",
+        "member_fee_default_rate"
+      ],
+      "conflicts": {
+        "verified_annual_kwh": {
+          "description": "Installer datasheet projects higher annual output than field relay logger.",
+          "severity": "material",
+          "positions": [
+            {
+              "label": "installer_datasheet",
+              "value": 180000,
+              "interval": [165000, 195000],
+              "source_ref": "SYNTHETIC_CASE_STUDY:market_b:installer_datasheet",
+              "quote": "Synthetic installer datasheet projects 180000 kWh per year (range 165000-195000)."
+            },
+            {
+              "label": "field_relay_logger",
+              "value": 112000,
+              "interval": [100000, 124000],
+              "source_ref": "SYNTHETIC_CASE_STUDY:market_b:field_relay_logger",
+              "quote": "Synthetic field relay logger measures 112000 kWh per year (range 100000-124000)."
+            }
+          ]
+        },
+        "cold_fee_usd_per_kg": {
+          "description": "Cooperative member projection exceeds wholesale buyer fee quote.",
+          "severity": "material",
+          "positions": [
+            {
+              "label": "cooperative_projection",
+              "value": 0.22,
+              "interval": [0.18, 0.26],
+              "source_ref": "SYNTHETIC_CASE_STUDY:market_b:cooperative_projection",
+              "quote": "Synthetic cooperative projection assumes 0.22 USD per kg (range 0.18-0.26)."
+            },
+            {
+              "label": "wholesale_buyer_quote",
+              "value": 0.11,
+              "interval": [0.08, 0.14],
+              "source_ref": "SYNTHETIC_CASE_STUDY:market_b:wholesale_buyer_quote",
+              "quote": "Synthetic wholesale buyer quote clears at 0.11 USD per kg (range 0.08-0.14)."
+            }
+          ]
+        }
+      },
+      "framings": {
+        "optimistic": {
+          "framing_id": "optimistic_vendor_spec",
+          "kwh_tariff_usd_per_kwh": 0.28,
+          "verified_annual_kwh": 180000,
+          "verified_annual_kwh_interval": [165000, 195000],
+          "cold_fee_usd_per_kg": 0.22,
+          "cold_fee_usd_per_kg_interval": [0.18, 0.26],
+          "spoilage_saved_kg_per_year": 190000,
+          "expected_net_usd": 41200.0,
+          "assumptions": [
+            "Installer datasheet output holds across dry season without curtailment.",
+            "Cooperative projected cooling fee clears full spoilage-saved volume."
+          ]
+        },
+        "conservative": {
+          "framing_id": "conservative_field_logger",
+          "kwh_tariff_usd_per_kwh": 0.24,
+          "verified_annual_kwh": 112000,
+          "verified_annual_kwh_interval": [100000, 124000],
+          "cold_fee_usd_per_kg": 0.11,
+          "cold_fee_usd_per_kg_interval": [0.08, 0.14],
+          "spoilage_saved_kg_per_year": 140000,
+          "expected_net_usd": -8720.0,
+          "assumptions": [
+            "Field relay logger output reflects inverter losses and dust derating.",
+            "Wholesale buyer quote applied without optimistic uplift.",
+            "Battery degradation and member fee default rates remain explicitly missing."
+          ]
+        }
+      },
+      "causal_edges": [
+        {"source": "kwh_tariff_usd_per_kwh", "target": "tariff_revenue_usd_per_year", "mechanism": "price_times_volume", "sign": "positive"},
+        {"source": "verified_annual_kwh", "target": "tariff_revenue_usd_per_year", "mechanism": "price_times_volume", "sign": "positive"},
+        {"source": "cold_fee_usd_per_kg", "target": "cooling_revenue_usd_per_year", "mechanism": "price_times_volume", "sign": "positive"},
+        {"source": "spoilage_saved_kg_per_year", "target": "cooling_revenue_usd_per_year", "mechanism": "price_times_volume", "sign": "positive"},
+        {"source": "microgrid_capex_usd", "target": "annual_capex_amort_usd_per_year", "mechanism": "straight_line_amortization", "sign": "positive"},
+        {"source": "asset_life_years", "target": "annual_capex_amort_usd_per_year", "mechanism": "straight_line_amortization", "sign": "negative"},
+        {"source": "tariff_revenue_usd_per_year", "target": "net_annual_cashflow_usd_per_year", "mechanism": "additive_cashflow_balance", "sign": "positive"},
+        {"source": "cooling_revenue_usd_per_year", "target": "net_annual_cashflow_usd_per_year", "mechanism": "additive_cashflow_balance", "sign": "positive"},
+        {"source": "annual_opex_usd_per_year", "target": "net_annual_cashflow_usd_per_year", "mechanism": "additive_cashflow_balance", "sign": "negative"},
+        {"source": "annual_capex_amort_usd_per_year", "target": "net_annual_cashflow_usd_per_year", "mechanism": "additive_cashflow_balance", "sign": "negative"},
+        {"source": "net_annual_cashflow_usd_per_year", "target": "commercial_viability_verdict", "mechanism": "threshold_decision_rule", "sign": "positive"}
+      ],
+      "recommendations": {
+        "conservative": {
+          "action": "DEFER_FULL_BUILD_RUN_INSTRUMENTED_FEEDER_PILOT",
+          "disposition": "abstain",
+          "kill_criteria": {
+            "measured_annual_kwh_lt": 135000,
+            "wholesale_cold_fee_usd_per_kg_lt": 0.16,
+            "battery_degradation_rate_gt": 0.12
+          }
+        }
+      },
+      "lp_allocation": {
+        "variables": {
+          "cooling_crates": [0, 300],
+          "solar_panels": [0, 250],
+          "thermal_buffer_units": [20, 120]
+        },
+        "constraints": [
+          {"coefficients": {"cooling_crates": 1, "solar_panels": 1, "thermal_buffer_units": 1}, "op": "<=", "rhs": 400},
+          {"coefficients": {"cooling_crates": 1, "solar_panels": 1, "thermal_buffer_units": 1}, "op": ">=", "rhs": 400},
+          {"coefficients": {"cooling_crates": 480, "solar_panels": 560, "thermal_buffer_units": 310}, "op": "<=", "rhs": 200000},
+          {"coefficients": {"cooling_crates": 100, "solar_panels": 250, "thermal_buffer_units": 150}, "op": ">=", "rhs": 60000}
+        ],
+        "objective": {
+          "sense": "max",
+          "coefficients": {
+            "cooling_crates": 120,
+            "solar_panels": 155,
+            "thermal_buffer_units": 75
+          }
+        }
+      },
+      "fermi_spec": {
+        "factors": [
+          {"name": "verified_annual_kwh", "low": 100000, "central": 112000, "high": 124000},
+          {"name": "kwh_tariff_usd_per_kwh", "low": 0.20, "central": 0.24, "high": 0.28}
+        ]
+      },
+      "formal_policy_spec": {
+        "variables": {"holdback_pct": [0, 100], "install_advance_pct": [0, 100]},
+        "constraints": [
+          {"coefficients": {"holdback_pct": 1, "install_advance_pct": 1}, "op": "<=", "rhs": 100},
+          {"coefficients": {"holdback_pct": 1, "install_advance_pct": 1}, "op": ">=", "rhs": 100},
+          {"coefficients": {"holdback_pct": 1}, "op": ">=", "rhs": 35},
+          {"coefficients": {"install_advance_pct": 1}, "op": "<=", "rhs": 65}
+        ]
+      },
+      "beta_update_spec": {"alpha": 2, "beta": 2, "successes": 3, "failures": 2},
+      "boed_spec": {
+        "prior": [0.40, 0.60],
+        "state_labels": ["viable_feeder_yield", "sub_threshold_output"],
+        "experiments": [
+          {
+            "id": "full_turnkey_microgrid_build",
+            "cost": 65000.0,
+            "likelihoods": [[0.62, 0.38], [0.38, 0.62]]
+          },
+          {
+            "id": "instrumented_single_crate_feeder_pilot",
+            "cost": 1800.0,
+            "likelihoods": [[0.90, 0.10], [0.14, 0.86]]
+          },
+          {
+            "id": "coop_pledge_card_survey",
+            "cost": 600.0,
+            "likelihoods": [[0.56, 0.44], [0.47, 0.53]]
+          }
+        ],
+        "expected_best_id": "instrumented_single_crate_feeder_pilot"
+      },
+      "sprt_spec": {
+        "p0": 0.25,
+        "p1": 0.75,
+        "alpha": 0.05,
+        "beta": 0.05,
+        "continue_obs": [1, 0],
+        "accept_h1_obs": [1, 1, 1],
+        "accept_h0_obs": [0, 0, 0]
+      },
+      "organ_specs": {
+        "institutional_records": {
+          "moral_hazard": {
+            "decision_maker_bears_loss": false,
+            "decision_maker_captures_upside": true,
+            "external_loss_exposed": true
+          },
+          "goodhart_corruption": {
+            "proxy_metric_delta": 0.38,
+            "true_objective_delta": -0.08,
+            "proxy_targeted": true
+          },
+          "adverse_selection": {
+            "hidden_quality_known_to_seller": true,
+            "buyer_observes_quality": false,
+            "price_pooled": true
+          }
+        },
+        "collusion_audit": {
+          "self_c_peer_c": 15,
+          "self_c_peer_d": 1,
+          "self_d_peer_c": 1,
+          "self_d_peer_d": 13
+        },
+        "leverage_problem": {
+          "problem_id": "market-b-coldchain-microgrid",
+          "objective": "reduce outage spoilage and unverified tariff payouts in cooperative microgrid",
+          "as_of": "2026-12-25T00:00:00Z",
+          "outcome_node": "tariff_settled",
+          "institutional_map": {
+            "nodes": [
+              {"id": "feeder_intake", "kind": "process", "label": "feeder_intake", "gap": 0.3, "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]},
+              {"id": "relay_meter_attestation", "kind": "process", "label": "relay_meter_attestation", "gap": 0.75, "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]},
+              {"id": "coop_escrow", "kind": "process", "label": "coop_escrow", "gap": 0.35, "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]},
+              {"id": "tariff_settled", "kind": "outcome", "label": "tariff_settled", "gap": 0.0, "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]},
+              {"id": "supplier", "kind": "resource", "label": "inverter_bank_hub", "gap": 0.25, "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]}
+            ],
+            "links": [
+              {"id": "feed-meter", "source": "feeder_intake", "target": "relay_meter_attestation", "mechanism": "coordination", "strength": 0.9, "confidence": 0.85, "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]},
+              {"id": "meter-escrow", "source": "relay_meter_attestation", "target": "coop_escrow", "mechanism": "coordination", "strength": 0.88, "confidence": 0.82, "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]},
+              {"id": "escrow-settle", "source": "coop_escrow", "target": "tariff_settled", "mechanism": "coordination", "strength": 0.92, "confidence": 0.9, "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]},
+              {"id": "sup-meter", "source": "supplier", "target": "relay_meter_attestation", "mechanism": "coordination", "strength": 0.75, "confidence": 0.8, "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]}
+            ],
+            "interventions": []
+          },
+          "surfaces": [
+            {"surface": "proof", "node": "relay_meter_attestation", "state": "nameplate kWh accepted without relay meter log", "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"], "third_parties": ["cooperative_members"], "consent": {"mechanism": "member pilot resolution", "covers": ["cooperative_members"], "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]}},
+            {"surface": "settlement", "node": "coop_escrow", "state": "tariff payout prior to outage adjustment", "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"], "third_parties": ["wholesale_buyers"]},
+            {"surface": "dependency", "node": "supplier", "state": "single inverter bank hub chokepoint", "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]}
+          ],
+          "direct_labor": {
+            "description": "dispatch crew manually checks crate loggers each week",
+            "effect": 0.3,
+            "confidence": 0.75,
+            "cost_usd_per_cycle": 950,
+            "effort_hours_per_cycle": 5,
+            "consequence_class": "financial",
+            "third_parties": [],
+            "evidence_refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]
+          },
+          "evidence": {
+            "proof.verifiable_receipts": {"successes": 5, "trials": 10, "refs": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]}
+          },
+          "constraints": {
+            "budget_usd": 9000,
+            "founder_attention_hours": 10,
+            "held_authority": ["read_only", "internal_write"],
+            "value_per_unit_gap_usd": 2000
+          },
+          "samples": 500,
+          "seed": 19
+        },
+        "graph_spec": {
+          "nodes": ["feeder_intake", "inverter_bank_hub", "coop_escrow", "tariff_payout"],
+          "edges": [
+            {"id": "e1", "source": "feeder_intake", "target": "inverter_bank_hub", "kind": "dependency"},
+            {"id": "e2", "source": "inverter_bank_hub", "target": "coop_escrow", "kind": "dependency"},
+            {"id": "e3", "source": "inverter_bank_hub", "target": "tariff_payout", "kind": "payout", "requires_verification": true, "verified": false}
+          ]
+        },
+        "temporal_model": {
+          "states": ["commissioned", "running", "unmetered_claim", "paid", "outage_hold"],
+          "initial": ["commissioned"],
+          "transitions": {
+            "commissioned": ["running"],
+            "running": ["unmetered_claim", "outage_hold"],
+            "unmetered_claim": ["paid"],
+            "paid": ["paid"],
+            "outage_hold": []
+          },
+          "labels": {
+            "commissioned": [],
+            "running": [],
+            "unmetered_claim": ["unverified"],
+            "paid": ["bad"],
+            "outage_hold": []
+          },
+          "property_kind": "deadlock_free"
+        },
+        "queueing_spec": {"arrival_rate": 9.0, "service_rate": 5.0, "servers": 2},
+        "kelly_spec": {"outcomes": [1.1, -1.0], "probs": [0.55, 0.45]},
+        "submodular_spec": {
+          "universe_sets": [
+            ["crate_a", "crate_b", "crate_c"],
+            ["crate_b", "crate_d"],
+            ["crate_c", "crate_e"]
+          ],
+          "budget_k": 2
+        }
+      },
+      "hdc_role_map": {
+        "chokepoint": "inverter_bank_hub",
+        "verification_gate": "relay_meter_attestation",
+        "incentive_proxy": "nameplate_kwh_capacity",
+        "queue_bottleneck": "dispatch_crew_queue",
+        "revenue_risk": "dry_season_tariff_drop"
+      }
+    }
+  }
+}

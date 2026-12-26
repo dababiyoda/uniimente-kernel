@@ -527,6 +527,7 @@
     "greg/cognition/disclosure.py",
     "greg/cognition/dynamical_queueing.py",
     "greg/cognition/efference.py",
+    "greg/cognition/emergence_benchmark.py",
     "greg/cognition/engines.py",
     "greg/cognition/epistemic_tom.py",
     "greg/cognition/ergodic_submodular.py",

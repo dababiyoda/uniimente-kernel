@@ -20,15 +20,18 @@ red_team_session: ''
 verifier_session: ''
 product_delta: 'Adds greg/cognition/emergence_benchmark.py and examples/cognition/regenerative-market-v1.json
   implementing Law 6 (unfamiliar regenerative market emergence, mid-problem governing fact
-  change with minimal downstream regeneration, cold-vs-warm cross-market transfer, and honest
-  3-baseline comparison) across all 7 natural mechanisms by calling W5-1 through W5-5 directly
-  with zero stubs/fakes. Both markets are tagged SYNTHETIC_CASE_STUDY (LIVE=false, VEPMC=0,
-  source_quality="synthetic", externally_verified=False, authority_created=False,
-  landlock_confined=False). Strongest authorized individual model is reported honestly as
-  LIVE_MODEL_UNAVAILABLE / UNMEASURED with zero test-double superiority claims. Updates
-  foundry/owned-source.json with greg/cognition/emergence_benchmark.py only (examples/ excluded
-  by build._files()). Zero edits to existing cognition modules, catalog, ledger, founder-only,
-  or pr158 byte-locked files.'
+  change with minimal downstream regeneration plus follow-on ma-v3-a2-post-shock-recomputed,
+  real extracted redacted LearningAsset, single-path 2-pass cold-vs-warm cross-market transfer,
+  Option A full-arm matched budget cap, 9/9 valid Branch 2 adaptive TissueDAG nodes, and honest
+  3-baseline comparison with unified compute_accounting) across all 7 natural mechanisms by
+  calling W5-1 through W5-5 and composition.run_tissue() directly (score_escrow_margin adapter,
+  real TissueReceipt, memoized exact non-additive subset Shapley) with zero stubs/fakes. Both
+  markets are tagged SYNTHETIC_CASE_STUDY (LIVE=false, VEPMC=0, source_quality="synthetic",
+  externally_verified=False, authority_created=False, landlock_confined=False). Strongest
+  authorized individual model is reported honestly as LIVE_MODEL_UNAVAILABLE / UNMEASURED with
+  zero test-double superiority claims. Updates foundry/owned-source.json with
+  greg/cognition/emergence_benchmark.py only (examples/ excluded by build._files()). Zero edits
+  to existing cognition modules, catalog, ledger, founder-only, or pr158 byte-locked files.'
 acceptance_commands:
 - python -m pytest -q -p no:cacheprovider tests/integration/test_w5_emergence_transfer.py tests/unit/test_greg_packaging.py tests/unit/test_factory_os.py
 - python -m greg.cognition.emergence_benchmark --suite examples/cognition/regenerative-market-v1.json
